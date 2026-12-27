@@ -10,6 +10,7 @@ import { exact } from './areas/majorstuen/plan';
 import { harbour, onPaving } from './areas/vestbanen/plan';
 import { cover, digging, land } from './land';
 import { roofed } from '../shade/roofs';
+import { unseen, type Told } from '../progress';
 import { Cutting } from './metro/cutting';
 import { Bank } from './metro/bank';
 import { distances, fogOf, type Distances, type Reach } from '../reach';
@@ -207,13 +208,14 @@ export class World {
 
   /**
    * Resolves once everything the fog does not hide around a point is in the scene, or once another place is asked for.
-   * Works without update() being called, as behind the menu. Fails if the worker cannot make anything.
+   * `told` hears how much of it is there. Works without update() being called, as behind the menu. Fails if the worker cannot make anything.
    */
-  async ready(x: number, z: number): Promise<void> {
+  async ready(x: number, z: number, told: Told = unseen): Promise<void> {
     const here: NonNullable<World['anchor']> = { x, z }, call = ++this.calls;
     this.anchor = here;
     while (this.broken || !this.complete(here)) {
       if (this.broken) throw this.broken;
+      told(this.share(here));
       const before = this.tick;
       await new Promise((r) => setTimeout(r, 30));
       if (call !== this.calls) return;
@@ -342,20 +344,23 @@ export class World {
     }
   }
 
-  private complete(p: { x: number; z: number }): boolean {
-    let ok = true;
+  private complete(p: { x: number; z: number }): boolean { return this.share(p) === 1; }
+  /** How much of what complete() asks for is there. A chunk counts for more than a tile, as it takes longer. */
+  private share(p: { x: number; z: number }): number {
+    let all = 0, there = 0;
+    const count = (weight: number, ok: boolean): void => { all += weight; if (ok) there += weight; };
     const now = performance.now();
     // At the largest draw distance only so far: the rest comes nearest first while driving, rather than make the start wait twice as long.
     this.near(p, this.size, Math.min(this.far.load, READY) - 150, (key) => {
       const c = this.chunks.get(key);
-      if (c ? c.waiting > 0 || c.weather !== this.weather : now > (this.failed.get('chunk' + key) ?? 0)) ok = false;
+      count(3, c ? !(c.waiting > 0 || c.weather !== this.weather) : now <= (this.failed.get('chunk' + key) ?? 0));
     });
     this.near(p, TILE, 150, (key) => {
       if (!this.nearTrack.has(key) || !this.known.has(this.chunkOf(key)) || now < (this.failed.get('tile' + key) ?? 0)) return;
       const t = this.tiles.get(key);
-      if (!t || t.waiting || t.weather !== this.weather) ok = false;
+      count(1, !!t && !t.waiting && t.weather === this.weather);
     });
-    return ok;
+    return all === there ? 1 : there / all;
   }
 
   private prune(): void {

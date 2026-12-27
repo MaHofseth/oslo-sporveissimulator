@@ -1,6 +1,7 @@
 import './travel.css';
 import type { NetworkData, StopSite } from './map';
 import { color, onColor, pairs } from './menu';
+import { Bar, onward, part, type Told } from './progress';
 import type { Network } from './sim/network';
 import type { Service } from './sim/service';
 import { extent, places, search, spotOf, toPlace, toStop, type Place, type Platform, type Spot } from './sim/travel';
@@ -14,9 +15,9 @@ export interface TravelHost {
   /** The map just opened: let go of everything held down. */
   opened(): void;
   /** Behind the curtain: the tram is at the new place already, a car is for the host to move. Resolves when the city there is loaded. */
-  moved(to: Spot): void | Promise<void>;
+  moved(to: Spot, told: Told): void | Promise<void>;
   /** When nothing is missing from the picture. */
-  drawn(): Promise<void>;
+  drawn(told: Told): Promise<void>;
 }
 
 /** A row of the list and a dot on the map. On a line `index` is its place in the route. */
@@ -209,16 +210,18 @@ export class Travel {
   private async go(to: Entry, site?: StopSite): Promise<void> {
     if (this.going) return;
     this.going = true;
-    this.curtain.textContent = to.name;
+    const bar = new Bar('Loading the streets…'), told = onward((share) => bar.show(share));
+    this.curtain.replaceChildren(make('div', '', to.name), bar.el);
     this.root.className = 'going';
     await wait(FADE);
     try {
       const service = this.host.service(), car = this.host.car(), at = site ?? to.depot!;
       if (!car) { if (to.index !== undefined) toStop(service, to.index); else toPlace(service, at); }
-      await this.host.moved(car ? spotOf(this.network, 'start' in at ? at.start : at) : service.path.pose(service.tram.s));
+      await this.host.moved(car ? spotOf(this.network, 'start' in at ? at.start : at) : service.path.pose(service.tram.s), part(told, 0, 0.8));
       // The new place must be drawn before it is seen. A page in the background draws nothing, so do not wait for ever.
       for (let i = 0; i < 3; i++) await Promise.race([new Promise(requestAnimationFrame), wait(250)]);
-      await this.host.drawn();
+      await this.host.drawn(part(told, 0.8, 1));
+      told(1);
     } catch (e) { console.error(e); }
     this.root.className = 'arriving';
     await wait(ARRIVE);

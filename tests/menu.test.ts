@@ -422,12 +422,16 @@ describe('the Christmas lights', () => {
 
 describe('while a drive loads', () => {
   /** Only what is needed of the page: a whole menu cannot be made without one. */
-  const closed: string[] = [], dialog = (name: string) => ({ close: () => { closed.push(name); } });
-  const parts = { root: { hidden: false }, form: { inert: false }, list: dialog('controls'), prefs: dialog('settings'), label: () => {} };
+  const closed: string[] = [], shown: [number, string][] = [], dialog = (name: string) => ({ close: () => { closed.push(name); } });
+  const parts = { root: { hidden: false }, form: { inert: false }, list: dialog('controls'), prefs: dialog('settings'), label: () => {}, bar: { show: (share: number, text: string) => { shown.push([share, text]); } } };
   const menu = Object.assign(Object.create(Menu.prototype), parts) as Menu;
   it('lets nobody change the settings or go back until it is done', () => {
     menu.busy('Loading the streets…'); expect(parts.form.inert).toBe(true);
     menu.busy(); expect(parts.form.inert).toBe(false);
+  });
+  it('says how far it is, for the next step to go on from there', () => {
+    menu.busy('Loading Oslo…', 0.4); expect(shown.at(-1)).toEqual([0.4, 'Loading Oslo…']); expect(menu.loaded).toBe(0.4);
+    menu.busy(); expect(menu.loaded).toBe(0);
   });
   it('closes an open dialog before the menu goes, or the page behind could not be clicked', () => {
     menu.hide();

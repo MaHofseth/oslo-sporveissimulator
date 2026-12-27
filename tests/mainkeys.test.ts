@@ -16,5 +16,5 @@ describe('main.ts', () => {
     expect(begin.indexOf('departure`')).toBeGreaterThan(begin.indexOf('await reveal()'));
   });
   it('lets the sound fall asleep in a pause that is no longer drawn', () => { expect(main).toMatch(/if \(paused && stir\.still\(\d+\)\) return sound\.rest\(\);/); });
-  it('stops all speech first when the player is moved, tram or van', () => { expect(between('moved: async (to) => {', 'await ')).toContain('sound.hush();'); });
+  it('stops all speech first when the player is moved, tram or van', () => { expect(between('moved: async (to, told) => {', 'await ')).toContain('sound.hush();'); });
 });

@@ -9,6 +9,7 @@ import { places, type Place, type Platform } from './sim/travel';
 import type { Mode } from './sim/types';
 import type { Weather } from './sim/tram';
 import { carsFor, type Cars } from './sim/cars';
+import { Bar } from './progress';
 import { REACHES, reachOf, type Reach } from './reach';
 
 export { color, onColor, pairs } from './menumap';
@@ -234,8 +235,23 @@ export class Menu {
   /** An open dialog is closed first: hidden while it is open, it would keep the rest of the page from being clicked. */
   hide(): void { this.list.close(); this.prefs.close(); this.root.hidden = true; }
 
-  /** Locks the page and puts a message on the start button, e.g. while the first streets load: the drive has its weather by then. Call without text to unlock. */
-  busy(text = ''): void { this.busyText = text; this.form.inert = !!text; this.label(); }
+  /** Locks the page and puts a message and a loading bar on the start button, while the first streets load: the drive has its weather by then. Call without text to unlock. */
+  busy(text = '', share = 0): void {
+    const was = this.busyText;
+    this.busyText = text; this.loaded = text ? share : 0; this.form.inert = !!text;
+    if (text) this.bar.show(share, text);
+    if (!text !== !was) this.label();
+  }
+  /** How far the loading on the start button is, 0 to 1. */
+  loaded = 0;
+  private readonly bar = new Bar();
+  /** The same for the vehicles, where they will stand. Call without a share once they do. */
+  arriving(share?: number): void {
+    if (share === undefined) return this.coming.el.remove();
+    this.coming.show(share);
+    if (!this.coming.el.isConnected) this.stage.append(this.coming.el);
+  }
+  private readonly coming = new Bar('Loading the vehicles…');
 
   /** Fades the edge above the start button while there is something below it. The whole menu scrolls on phones, the left column elsewhere. */
   private more(): void {
@@ -432,6 +448,7 @@ export class Menu {
   private label(): void {
     const mode = this.mode(), from = this.place();
     this.go.disabled = !!this.busyText;
-    this.go.textContent = this.busyText || (mode.kind === 'line' ? `Drive line ${mode.line} ${mode.from ? `from ${from} ` : ''}to ${lineOf(this.net, mode.line)!.dirs[mode.dir].to}` : `Drive ${mode.kind === 'car' ? 'the van ' : ''}from ${from}`);
+    if (this.busyText) return this.go.replaceChildren(this.bar.el);
+    this.go.textContent = (mode.kind === 'line' ? `Drive line ${mode.line} ${mode.from ? `from ${from} ` : ''}to ${lineOf(this.net, mode.line)!.dirs[mode.dir].to}` : `Drive ${mode.kind === 'car' ? 'the van ' : ''}from ${from}`);
   }
 }

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runnerImport, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -18,10 +18,51 @@ function menuNet(): Plugin {
   };
 }
 
+/** Fetches the first files with the bar in index.html filling up, and runs them. Written into the page itself, as nothing else is there yet. */
+const FIRST = `const all = FILES, box = document.getElementById('menu-loading'), sum = all.reduce((n, f) => n + f[1], 0);
+let here = 0;
+await Promise.all(all.map(async ([url]) => {
+  try {
+    const reader = (await fetch(url)).body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      const share = Math.min(100, Math.floor((here += value.length) / sum * 100));
+      box.querySelector('b').textContent = box.querySelector('i').style.width = share + '%';
+      box.setAttribute('aria-valuenow', share);
+    }
+  } catch { /* import() says so */ }
+}));
+await import(all[0][0]);`;
+
+/** Tells the page which files come after the first one, and how large they are, for the loading bars: see src/download.ts. */
+function later(): Plugin {
+  return {
+    name: 'later-files', apply: 'build',
+    transformIndexHtml: { order: 'post', handler(html, { bundle, chunk }) {
+      if (!bundle || !chunk) return undefined;
+      const seen = new Set<string>(), bring = (name: string): [string, number][] => {
+        const file = bundle[name];
+        if (seen.has(name) || file?.type !== 'chunk') return [];
+        seen.add(name);
+        return [[`./${name}`, Buffer.byteLength(file.code)], ...file.imports.flatMap(bring)];
+      };
+      const first = JSON.stringify(bring(chunk.fileName)), whole = html.replace(/<script type="module"[^>]* src="[^"]*"><\/script>/, '');
+      if (whole === html) throw new Error('The built page has no first script to replace');
+      const named = (end: string) => Object.values(bundle).find((f) => f.type === 'chunk' && f.facadeModuleId?.endsWith(end))!.fileName;
+      const stage = bring(named('/src/stage.ts')), main: [string, number][] = [...bring(named('/src/main.ts')), ['./map/network.json', statSync(fileURLToPath(new URL('./public/map/network.json', import.meta.url))).size]];
+      return { html: whole, tags: [
+        { tag: 'script', attrs: { type: 'application/json', id: 'later' }, children: JSON.stringify({ stage, main }), injectTo: 'body' },
+        { tag: 'script', attrs: { type: 'module' }, children: FIRST.replace('FILES', () => first), injectTo: 'body' },
+      ] };
+    } },
+  };
+}
+
 /** Relative addresses, so that the built game runs from any folder, as on GitHub Pages. */
 export default defineConfig({
   base: './',
-  plugins: [menuNet()],
+  plugins: [menuNet(), later()],
   // Lets `new Profiler(…)` in the console show where a frame's time goes (only in the development server).
   server: { headers: { 'Document-Policy': 'js-profiling' } },
   // The tests that run trams along the whole network take a second or two here, and several times that on GitHub.

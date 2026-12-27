@@ -19,9 +19,9 @@ export async function breathe(): Promise<void> {
 }
 /** Work that pauses with `yield` after each piece, and what comes of it. */
 export type Pieces<T> = Generator<void, T>;
-/** Works through the pieces, with a breath between them. */
-export async function calmly<T>(pieces: Pieces<T>): Promise<T> {
-  for (;;) { const { done, value } = pieces.next(); if (done) return value; await breathe(); }
+/** Works through the pieces, with a breath between them, and tells how many are done. */
+export async function calmly<T>(pieces: Pieces<T>, told?: (pieces: number) => void): Promise<T> {
+  for (let n = 1; ; n++) { const { done, value } = pieces.next(); if (done) return value; told?.(n); await breathe(); }
 }
 /** All of it at once, for whoever has the time: the worker, the tests and the pages in dev/. */
 export function atOnce<T>(pieces: Pieces<T>): T {

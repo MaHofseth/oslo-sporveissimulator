@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { atOnce, calmly, type Pieces } from '../breath';
+import { unseen, type Told } from '../progress';
 import { idle } from '../lean';
 import type { NetworkData } from '../map';
 import type { Weather } from '../sim/tram';
@@ -67,6 +68,9 @@ export interface Area {
   update(camera: THREE.Vector3, dt?: number, passing?: readonly Passing[]): void;
 }
 
+/** How many pieces they are built in, about: only for the loading bar. */
+const PIECES = 54;
+
 export class Areas implements Area {
   readonly group = idle(new THREE.Group());
   readonly solids: THREE.Object3D[] = [];
@@ -78,7 +82,7 @@ export class Areas implements Area {
   private readonly turns = new Turns(this.all);
 
   /** The same as `new Areas(net)`, with pauses for the page. */
-  static async soon(net: NetworkData): Promise<Areas> { const areas = new Areas(net, false); await calmly(areas.build(net)); return areas; }
+  static async soon(net: NetworkData, told: Told = unseen): Promise<Areas> { const areas = new Areas(net, false); await calmly(areas.build(net), (n) => told(n / PIECES)); return areas; }
   constructor(net: NetworkData, now = true) { if (now) atOnce(this.build(net)); }
 
   private *build(net: NetworkData): Pieces<void> {
