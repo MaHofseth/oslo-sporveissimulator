@@ -11,7 +11,7 @@ import { EDGE, FENCES, HIGH, INWARD, LANDINGS, LEFT, MIDDLE, ONWARD, OUTWARD, PL
 import { DECKS, Deck, deckHeight, out, streetHeight, type Station } from '../src/world/decks';
 import { SITES, built, land, surface } from '../src/world/land';
 import type { Mesher } from '../src/world/mesh';
-import { CAR, GAP, HALF, long, stance } from '../src/world/metro/train';
+import { HALF, LENGTH, SECTIONS, SPAN } from '../src/vehicle/mx3000/plan';
 import { Shelter } from '../src/world/shelter';
 import { layout } from '../src/world/stops/layout';
 import { bilinear } from '../src/world/terrain';
@@ -52,12 +52,18 @@ describe('the underground at Forskningsparken', () => {
       for (const q of every(d, 2)) { const f = along(track, q.x, q.z); expect(f.d - WIDE / 2).toBeGreaterThan(EDGE - 0.1); expect(f.d - WIDE / 2).toBeLessThan(EDGE + 0.15); expect(Math.abs(q.y - f.y - HIGH)).toBeLessThan(0.06); }
     }
     for (const [t, d, halt] of [[inward, platforms[0], HALT.inward], [outward, platforms[1], HALT.outward]] as const) {
-      const at = halt - long() / 2; let beside = 0;
-      for (let i = 0; i < 3; i++) for (const f of [-CAR / 2, 0, CAR / 2]) {
-        const s = stance(t, at, i), x = s.x + s.dx * f, z = s.z + s.dz * f, g = d.find(x, z, 3); expect(g).toBeDefined(); beside++;
-        const free = Math.abs(g!.side) - WIDE / 2 - HALF; expect(free).toBeGreaterThan(0.02); expect(free).toBeLessThan(0.35);
+      for (const { from, centre, to } of SECTIONS) {
+        // The rigid body follows the chord between its two bogies.
+        const at = halt - LENGTH / 2 + centre, a = t.at(at - SPAN), b = t.at(at + SPAN);
+        const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+        for (const f of [from - centre, 0, to - centre]) {
+          const g = d.find((a.x + b.x) / 2 + dx * f / length, (a.z + b.z) / 2 + dz * f / length, 3);
+          expect(g).toBeDefined();
+          const free = Math.abs(g!.side) - WIDE / 2 - HALF; expect(free).toBeGreaterThan(0.02); expect(free).toBeLessThan(0.35);
+        }
       }
-      expect(beside).toBe(9); expect(GAP).toBeGreaterThan(0);
+      expect(SECTIONS).toHaveLength(3);
+      expect(SECTIONS[1].from).toBeGreaterThan(SECTIONS[0].to);
     }
   });
   it('lets no land cover tracks, platforms or stairs', () => {

@@ -1,4 +1,4 @@
-import { Finish, along, bench, pane, type Builder, type Site } from '../../stops/build';
+import { Finish, along, bench, pane, type Builder, type Site } from '../../stops/geometry';
 import type { Platform } from '../../stops/layout';
 import { onto } from '../../stops/station';
 import { GATES } from './cutting';

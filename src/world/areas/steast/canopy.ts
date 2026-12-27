@@ -4,7 +4,7 @@
  * (stops/build.ts): out from the track, up, and along it.
  */
 import { ceiling } from '../../decks';
-import { bench, Finish, pane, type Site } from '../../stops/build';
+import { bench, Finish, pane, type Site } from '../../stops/geometry';
 import type { Platform } from '../../stops/layout';
 
 /** Lamps: an arm out over the platform and a short one up beside it, where they were rebuilt, and two that bend out to both sides where they were not. */

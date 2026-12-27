@@ -1,7 +1,5 @@
-import type { Network } from './network';
-import { Service, startOf } from './service';
-import { ADHESION, TRAM, traction, type Drive, type Weather } from './tram';
-import type { Mode } from './types';
+import type { Service } from './service';
+import { ADHESION, traction } from './tram';
 
 /** Acceleration and braking the autopilot aims for, m/s2. */
 const GENTLE = 0.9;
@@ -48,21 +46,4 @@ export function autopilot(service: Service, traffic: Traffic = FREE): void {
   const want = Math.max(-type.maxBrake, Math.min(GENTLE, (target - tram.v) * 1.2)); // the tram sees to the slope itself
   if (want < 0) tram.setNotch((want / type.maxBrake) * 5);
   else tram.setNotch(Math.min(Math.round((want / type.maxAccel) * 5), Math.floor((traction(tram.weather, tram.v, type) / type.maxAccel) * 5)), true); // no wheelspin
-}
-
-const timetables = new WeakMap<Network, Map<string, number[]>>();
-
-/** An achievable timetable for a trip: the autopilot drives the whole line, with a little slack added. Kept per line, weather and type of tram, whatever stop a trip starts at. */
-export function buildTimetable(network: Network, mode: Mode, weather: Weather = 'clear', slack = 1.04, type: Drive = TRAM): number[] {
-  if (mode.kind === 'free') return [];
-  let known = timetables.get(network);
-  if (!known) timetables.set(network, known = new Map());
-  const key = `${mode.line}/${mode.dir}/${weather}/${slack}/${type.length}`, times: number[] = known.get(key) ?? [], at = () => { const i = startOf(mode, times.length); return i ? times.slice(i).map((t) => t - times[i]) : times; };
-  if (times.length) return at();
-  const service = new Service(network, { ...mode, from: 0 }, weather, () => 0.5, type);
-  service.timetable = []; service.alone = true;
-  service.onStop = (event, i) => { if (event === 'arrived') times[i] = Math.round(service.time * slack); };
-  while (!service.finished && service.time < 3 * 3600) { autopilot(service); service.step(1 / 20); }
-  known.set(key, times);
-  return at();
 }

@@ -1,5 +1,5 @@
 import type { Link, StopSite } from '../map';
-import { buildTimetable } from './autopilot';
+import { autopilot } from './autopilot';
 import { markerShift } from './cars';
 import { switchFor, type DoorMode } from './doors';
 import { isMX, MX6 } from './drives';
@@ -58,7 +58,7 @@ export class Service {
   finished = false;
   /** Where the tram is while off its rails (src/car/loose.ts), by metres behind its nose. The odometer then stands still. */
   loose?: { pose(back: number): Pose };
-  /** Driven for its times only (autopilot.ts), with no other train about: the metro's signals are clear, and nobody else hears of it. */
+  /** Driven for its times only (buildTimetable), with no other train about: the metro's signals are clear, and nobody else hears of it. */
   alone = false;
   /** Seconds spent clearly over the limit, and the count of rough moments. */
   speeding = 0;
@@ -559,4 +559,21 @@ export class Service {
       });
     }
   }
+}
+
+const timetables = new WeakMap<Network, Map<string, number[]>>();
+
+/** An achievable timetable for a trip: the autopilot drives the whole line, with a little slack added. Kept per line, weather and type of tram, whatever stop a trip starts at. */
+export function buildTimetable(network: Network, mode: Mode, weather: Weather = 'clear', slack = 1.04, type: Drive = TRAM): number[] {
+  if (mode.kind === 'free') return [];
+  let known = timetables.get(network);
+  if (!known) timetables.set(network, known = new Map());
+  const key = `${mode.line}/${mode.dir}/${weather}/${slack}/${type.length}`, times: number[] = known.get(key) ?? [], at = () => { const i = startOf(mode, times.length); return i ? times.slice(i).map((t) => t - times[i]) : times; };
+  if (times.length) return at();
+  const service = new Service(network, { ...mode, from: 0 }, weather, () => 0.5, type);
+  service.timetable = []; service.alone = true;
+  service.onStop = (event, i) => { if (event === 'arrived') times[i] = Math.round(service.time * slack); };
+  while (!service.finished && service.time < 3 * 3600) { autopilot(service); service.step(1 / 20); }
+  known.set(key, times);
+  return at();
 }

@@ -4,7 +4,7 @@
  */
 import type { LineData, Link, NetworkData, StopSite } from '../map';
 import type { Timetable } from './fleet';
-import { buildTimetable } from './autopilot';
+import { buildTimetable } from './service';
 import { MX3000 } from './drives';
 import { key, Network } from './network';
 import { METRO_PLAN, type MetroPlan } from './metroplan';

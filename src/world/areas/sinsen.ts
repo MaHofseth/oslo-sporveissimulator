@@ -17,7 +17,7 @@ const SIGHT: Record<Weather, number> = { clear: 950, rain: 500, snow: 350 }, MID
 
 /**
  * Sinsenkrysset: the bridges of Trondheimsveien, the roundabout, Ring 3 under and over it, and the cuttings and tunnels of the tram and the
- * cycleways. Heights are in sinsen/plan.ts and cuts.ts, and the ground that goes with them comes from the chunk worker (sinsen/fine.ts).
+ * cycleways. Heights are in sinsen/plan.ts and cuts.ts, and the ground that goes with them comes from the chunk worker (SITE in sinsen/land.ts).
  */
 export class Sinsen implements Area {
   readonly group = new THREE.Group();

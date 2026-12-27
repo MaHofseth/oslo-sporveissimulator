@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { glassOf, type Glass } from '../../shade/cab';
 import { Mesher, at, cell, loft } from '../mesh';
-import { CAB_END, DOME, EYE, K, REACH, ROWS, cabColour, skin } from '../sl18';
+import { CAB_END, EYE, K } from '../plan';
+import { DOME, REACH, ROWS, cabColour, skin } from './shape';
 import { BIG, BOARD, CONTROLS, DIAL, FACES, HMI, HUD, KEYS, KEY_ROW, LIVE, MUSHROOM, PAGE, PIVOT, RADIUS, RING, SCREENS, SLOW, TETRA, TIMES, TREAD, seen, spot, uv, type Control, type Face, type Name } from './layout';
 import { PRINTED, capRect } from './print';
 

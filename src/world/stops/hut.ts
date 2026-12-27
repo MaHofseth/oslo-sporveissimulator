@@ -1,6 +1,6 @@
 /** The wooden houses of the Ekeberg line, board by board. What stands where is in ekeberg.ts. */
 import * as A from './atlas';
-import { bench, Finish, type Site } from './build';
+import { bench, Finish, type Site } from './geometry';
 import { EAVES } from './ekeberg';
 
 type V = [number, number, number];

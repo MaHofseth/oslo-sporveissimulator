@@ -6,8 +6,7 @@ import { CityGround } from '../src/car/ground';
 import { Walls } from '../src/car/walls';
 import type { ChunkData, NetworkData } from '../src/map';
 import { CUTS, RING3, TRAM } from '../src/world/areas/sinsen/cuts';
-import { fine } from '../src/world/areas/sinsen/fine';
-import { BOX, surface } from '../src/world/areas/sinsen/land';
+import { BOX, SITE, surface } from '../src/world/areas/sinsen/land';
 import { SINSEN } from '../src/world/areas/sinsen/plan';
 import { DECKS, deckHeight, grounded, out, streetHeight } from '../src/world/decks';
 import { below, land, roof } from '../src/world/land';
@@ -58,7 +57,7 @@ describe('the tram at Sinsenkrysset', () => {
 describe('the ground there', () => {
   it('is whole, faces up, and meets the map at its edges', () => {
     let area = 0;
-    fine(3000, -2500, 500, map, (p) => {
+    SITE.fine(3000, -2500, 500, map, (p) => {
       for (let i = 2; i < p.length; i++) { const [a, b, c] = [p[0], p[i - 1], p[i]], up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]); expect(up).toBeGreaterThan(-1e-6); area += up / 2; }
     });
     const all = (BOX[2] - 3000) * (-2000 - BOX[1]); expect(Math.abs(area - all)).toBeLessThan(all * 2e-4);

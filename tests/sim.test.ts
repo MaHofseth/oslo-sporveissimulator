@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildTimetable } from '../src/sim/autopilot';
 import { pointsKey } from '../src/sim/network';
 import { RailPath } from '../src/sim/railpath';
-import { Service } from '../src/sim/service';
+import { buildTimetable, Service } from '../src/sim/service';
 import { TRAM, Tram, type Weather } from '../src/sim/tram';
 import { MX3000, MX6, SL79, SL95 } from '../src/sim/drives';
 import type { Mode, RailView } from '../src/sim/types';

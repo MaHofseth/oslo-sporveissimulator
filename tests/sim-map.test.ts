@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Link } from '../src/map';
-import { autopilot, buildTimetable } from '../src/sim/autopilot';
+import { autopilot } from '../src/sim/autopilot';
 import { Network, flip, same } from '../src/sim/network';
 import { RailPath } from '../src/sim/railpath';
-import { Service } from '../src/sim/service';
+import { buildTimetable, Service } from '../src/sim/service';
 import { TRAM } from '../src/sim/tram';
 import { drive, hasMap, jumps, loadMap } from './sim-shared';
 

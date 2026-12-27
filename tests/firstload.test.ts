@@ -14,15 +14,29 @@ import { Network } from '../src/sim/network';
 import { places } from '../src/sim/travel';
 
 /** Every file and package a file brings along by itself. What it asks for with import() comes later and does not count. */
-function brings(file: string, seen = new Set<string>()): Set<string> {
-  seen.add(relative('.', file));
-  for (const [, from] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?from\s+)?'([^']+)'/gm)) {
+function brings(file: string, seen = new Set<string>(), parents: string[] = []): Set<string> {
+  const name = relative('.', file).replaceAll('\\', '/');
+  if (parents.includes(name)) throw new Error(`Circular import: ${[...parents.slice(parents.indexOf(name)), name].join(' -> ')}`);
+  if (seen.has(name)) return seen;
+  seen.add(name);
+  parents.push(name);
+  for (const [, from] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)(?:[^'";]*?from\s+)?['"]([^'"]+)['"]/gm)) {
     if (!from.startsWith('.')) { seen.add(from); continue; }
     const at = resolve(dirname(file), from), found = [`${at}.ts`, `${at}/index.ts`, at].find((f) => existsSync(f) && statSync(f).isFile())!;
-    if (!seen.has(relative('.', found))) brings(found, seen);
+    brings(found, seen, parents);
   }
+  parents.pop();
   return seen;
 }
+
+it('builds the game and worker without circular imports or pulling the game into the worker', () => {
+  const game = brings(resolve('src/main.ts')), worker = brings(resolve('src/world/chunk.worker.ts'));
+  const survey = 'src/world/metro/bridges/survey.ts';
+  expect(game).toContain(survey);
+  expect(worker).toContain(survey);
+  expect(worker).not.toContain('src/main.ts');
+  expect(game).not.toContain('src/world/chunk.worker.ts');
+});
 
 describe('what comes before the start menu', () => {
   const first = [...brings(resolve('src/start.ts'))], stage = [...brings(resolve('src/stage.ts'))];
