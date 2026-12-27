@@ -2,7 +2,7 @@
 
 Drive Oslo's trams through the real city, right in your browser. The track, stops, streets, hills and buildings follow the real Oslo, and the other trams run to the real timetable.
 
-**▶ [Play it here](https://oslosimulator.martinhofseth.com/)**: nothing to install. Use a computer with a keyboard and an up-to-date browser such as Chrome or Edge.
+**▶ [Play it here](https://simulator.martinhofseth.com/)**: nothing to install. Use a computer with a keyboard and an up-to-date browser such as Chrome or Edge.
 
 ![Choosing a tram on the start page](docs/pictures/menu.jpg)
 
