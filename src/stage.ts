@@ -30,6 +30,7 @@ export class Stage {
     this.resize();
     menu.onGraphics = (g) => { this.graphics = g; this.limit.fps = SETTINGS[g].fps; this.resize(); };
     menu.onVehicle = (id, cars) => this.showroom.show(id, cars);
+    menu.onFree = (free) => this.showroom.fly(free);
     menu.onPage = (page) => { if (page === 'drive') canvas.style.visibility = 'hidden'; };
     menu.tell();
     let last = performance.now();

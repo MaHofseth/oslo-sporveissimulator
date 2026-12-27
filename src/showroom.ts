@@ -3,6 +3,7 @@
  * live, and a picture of each for its card. It borrows the game's renderer while the menu is up.
  */
 import * as THREE from 'three';
+import { Flight, FLY, rolled, zoomed } from './camera/showroom';
 import { CarModel } from './car/model';
 import type { Choosable, Livery } from './livery';
 import type { Cars } from './sim/cars';
@@ -57,6 +58,10 @@ export class Showroom {
   /** How far it has been turned by hand, how much is left of the turn it comes in with, and the time for its swaying. */
   private turned = 0; private entering = 0; private clock = 0;
   private ready = false;
+  /** How many times larger than what fits the stage. */
+  private zoom = 1;
+  /** The free camera: whether it is on, where it is once it has taken off, and the keys it is flown with. */
+  private free = false; private flight?: Flight; private readonly held = new Set<string>();
 
   /** `stage` is the part of the page that the vehicle should fill. */
   constructor(private readonly renderer: THREE.WebGLRenderer, private readonly stage: HTMLElement, private readonly still: () => boolean) {
@@ -71,17 +76,53 @@ export class Showroom {
     this.under.renderOrder = 2; this.under.position.y = 0.012; // after the beacon's glow on the floor, which would light it up
     this.floor.add(glow, rails, this.under); this.scene.add(this.floor, shade);
 
-    let held: number | undefined;
-    stage.addEventListener('pointerdown', (e) => { held = e.clientX; stage.setPointerCapture(e.pointerId); });
-    stage.addEventListener('pointermove', (e) => { if (held !== undefined) { this.turned += (e.clientX - held) * 0.008; held = e.clientX; } }); // the model follows the hand: the camera goes round the other way
-    for (const end of ['pointerup', 'pointercancel']) stage.addEventListener(end, () => { held = undefined; });
+    this.steer();
   }
+
+  /** The mouse, the fingers and the keys. */
+  private steer(): void {
+    const { stage, held } = this, down = new Map<number, { x: number; y: number }>();
+    /** The middle of all the fingers, and how far apart they are. */
+    const grip = () => { const [a, b = a] = down.values(); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.hypot(a.x - b.x, a.y - b.y) }; };
+    stage.addEventListener('pointerdown', (e) => { if (down.size < 2) { down.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); } });
+    stage.addEventListener('pointermove', (e) => {
+      if (!down.has(e.pointerId)) return;
+      const was = grip(); down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = grip(), dx = now.x - was.x, dy = now.y - was.y, { flight } = this;
+      if (down.size > 1) {
+        if (was.apart > 0) this.zoom = zoomed(this.zoom, now.apart / was.apart);
+      } else if (flight) flight.swing(dx, dy);
+      else this.turned += dx * 0.008; // the model follows the hand: the camera goes round the other way
+    });
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) stage.addEventListener(end, (e) => { down.delete(e.pointerId); });
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (this.flight) this.flight.move(0, 0, rolled(e) * 10); else this.zoom = zoomed(this.zoom, Math.exp(rolled(e)));
+    }, { passive: false });
+    addEventListener('keydown', (e) => {
+      if (!this.free || !FLY.test(e.code) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
+      if (e.code.startsWith('Arrow') && e.target instanceof HTMLInputElement) return; // they choose among the cards
+      held.add(e.code); e.preventDefault();
+    });
+    addEventListener('keyup', (e) => { held.delete(e.code); });
+    addEventListener('blur', () => held.clear());
+  }
+  /** Lets go of the camera, to be flown from where it is, or puts it back. */
+  fly(free: boolean): void {
+    if (free === this.free) return;
+    this.free = free; this.land();
+  }
+  /** Back to where the whole vehicle is seen. While the free camera is on, it takes off from there. */
+  private land(): void { this.flight = undefined; this.held.clear(); if (!this.free) this.zoom = 1; }
 
   /** Puts another one on the floor; the MX3000 with as many cars as are asked for. */
   show(id: Choosable, cars: Cars = 3): void {
     if (id === this.shown && (cars === this.cars || id !== 'mx3000') && this.ready) { this.cars = cars; return; }
-    this.cars = cars;
-    this.shown = id; this.turned = 0; this.entering = this.still() ? 0 : 0.5;
+    const same = id !== 'car' && this.shown !== 'car' && drawnAs(id, cars) === drawnAs(this.shown, this.cars);
+    this.cars = cars; this.shown = id;
+    if (this.flight && same) return; // another paint, seen from the same place
+    this.turned = 0; this.entering = this.still() || this.free ? 0 : 0.5;
+    this.zoom = 1; this.land();
   }
   /** Draws a picture of it, as soon as there is time. */
   picture(id: Choosable, to: HTMLCanvasElement, done?: () => void): void { this.pending.push({ id, to, done }); }
@@ -105,13 +146,25 @@ export class Showroom {
     return e;
   }
   /** Points the camera so that the box fills so much of the page, given in pixels of a picture `full` across and high. */
-  private aim(size: Size, yaw: number, full: [number, number], at: { x: number; y: number; w: number; h: number }): void {
+  private aim(size: Size, yaw: number, full: [number, number], at: { x: number; y: number; w: number; h: number }, zoom: number): void {
     const { camera } = this, focus = full[1] / 2 / Math.tan((FOV * Math.PI) / 360), { off, x, y } = frame(size, yaw, TILT, focus, at.w, at.h);
-    camera.aspect = full[0] / full[1];
-    camera.far = Math.max(400, off + size.long); // setViewOffset below brings the projection up to date
-    camera.setViewOffset(full[0], full[1], full[0] / 2 + x - at.x, full[1] / 2 + y - at.y, full[0], full[1]);
+    /** The middle of the stage, from where the camera points. */
+    const mx = x * zoom, my = y * zoom;
+    this.lens(full, at, mx, my, zoom, 1, Math.max(400, off + size.long));
     camera.position.set(Math.sin(yaw) * Math.cos(TILT) * off, size.high / 2 + Math.sin(TILT) * off, -Math.cos(yaw) * Math.cos(TILT) * off);
     camera.lookAt(0, size.high / 2, 0);
+    if (!this.free) return;
+    // The free camera takes off with the same picture: it looks at the middle of the stage, and goes nearer instead of zooming.
+    const ahead = new THREE.Vector3(mx, -my, -focus * zoom).normalize().applyQuaternion(camera.quaternion);
+    this.flight = new Flight(camera.position.clone().addScaledVector(ahead, off * (1 - 1 / zoom)), ahead);
+  }
+  /** What the camera points at is drawn (`mx`, `my`) pixels from the middle of the stage, up and to the left. */
+  private lens(full: [number, number], at: { x: number; y: number }, mx: number, my: number, zoom: number, near: number, far: number): void {
+    const { camera } = this;
+    Object.assign(camera, { aspect: full[0] / full[1], zoom, near, far });
+    camera.setViewOffset(full[0], full[1], full[0] / 2 + mx - at.x, full[1] / 2 + my - at.y, full[0], full[1]); // brings the projection up to date
+  }
+  private lamp(size: Size): void {
     // The lamp stays where it is when the view is turned, so the shadow stays put under the vehicle instead of swinging round
     // it; from where it shone at the first view, a little higher so the shadow lies close.
     this.light.from(Math.sin(YAW + 0.75), 1.4, -Math.cos(YAW + 0.75), Math.max(21, size.long / 2 + 4));
@@ -126,7 +179,14 @@ export class Showroom {
     const { size } = this.place(this.shown, this.still() ? 0 : dt), yaw = ((r.width < r.height * 1.3 && this.shown !== 'car') || size.long > LONG ? AHEAD : YAW) + this.turned + this.entering + 0.16 * Math.sin(this.clock * 0.28);
     const share = this.shown === 'car' ? 0.66 : 0.94; // or the van would look larger than a tram
     if (r.width < 20 || r.height < 20) { this.ready = true; return; } // the other page is up
-    this.aim(size, yaw, full, { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width * share, h: r.height * share });
+    const at = { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width * share, h: r.height * share };
+    if (!this.flight) this.aim(size, yaw, full, at, this.zoom);
+    if (this.flight) {
+      this.flight.step(dt, this.held);
+      camera.position.copy(this.flight.at); camera.quaternion.setFromEuler(this.flight.look);
+      this.lens(full, at, 0, 0, 1, 0.1, 600);
+    }
+    this.lamp(size);
     this.floor.visible = true; scene.background = tint.set(FLOOR);
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
