@@ -34,10 +34,15 @@ a { color: inherit; }
 
 /* The first page: the vehicle itself is drawn on the canvas behind it, as large as .stage lets it be (src/showroom.ts). */
 #menu[data-page='vehicle'] { background: none; overflow: hidden; }
+#menu[data-page='vehicle'] :is(h1, h2, .tools, #credits) { text-shadow: 0 0 3px var(--solid), 0 0 8px var(--solid); } /* the vehicle may be behind them, close up */
 #menu .garage { min-height: 0; flex: 1 1 0; }
-#menu .stage { flex: 1 1 0; min-height: 90px; touch-action: pan-y; cursor: grab; } #menu .stage:active { cursor: grabbing; }
-#menu .about { text-align: center; padding: 0 var(--pad) 12px; text-wrap: balance; pointer-events: none; }
+#menu .stage { flex: 1 1 0; min-height: 90px; touch-action: none; cursor: grab; } #menu .stage:active { cursor: grabbing; }
+#menu .about { position: relative; width: 100%; max-width: 760px; margin-inline: auto; text-align: center; padding: 0 var(--pad) 12px; text-wrap: balance; pointer-events: none; }
 #menu h2 small { display: inline; margin-left: .6em; font-size: 15px; font-weight: 400; color: var(--dim); } /* what is odd about a vehicle, on the same line as its name */
+#menu .fly[aria-pressed='true'] { background: #34495a; box-shadow: inset 0 0 0 1.5px var(--blue); color: var(--ink); }
+@media (hover: none) and (pointer: coarse) { #menu .fly { display: none; } } /* it is flown with keys */
+/* Over the stage, which keeps its size. */
+#menu .fly-how { position: absolute; bottom: calc(100% + 8px); left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 2 * var(--pad)); padding: 7px 12px; border-radius: 8px; background: var(--panel); font-size: 14px; line-height: 1.3; } #menu .fly-how[hidden] { display: none; }
 /* All five in one row, narrower than wide and as high as four would be: the pictures are nearly head-on, so their sides can go. Below some 370 px the row scrolls sideways. */
 #menu .cards { display: grid; grid-template-columns: repeat(5, minmax(64px, 1fr)); gap: 8px; width: 100%; max-width: 760px; margin-inline: auto; padding: 0 var(--pad); overflow-x: auto; scrollbar-width: none; }
 #menu .card { display: grid; align-content: start; overflow: hidden; border-radius: 10px; background: var(--field); text-align: center; font-size: 14px; line-height: 1.2; color: var(--dim); }

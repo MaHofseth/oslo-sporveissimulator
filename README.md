@@ -14,6 +14,8 @@ Drive Oslo's trams through the real city, right in your browser. The track, stop
 
 ![Choosing a line and where to start](docs/pictures/lines.jpg)
 
+On the page with the vehicles, drag to turn the one you look at and scroll to zoom. **Free camera**, at the top on a computer, lets you fly round it, and into it: drag to look, **W A S D** to move, **Q** and **E** for down and up, **Shift** for speed.
+
 ## Driving a tram
 
 ![The view from the SL18's cab](docs/pictures/cab.jpg)

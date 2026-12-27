@@ -8,6 +8,7 @@ import type { NetworkData } from '../src/map';
 import { anyOf, along, board, drive, HOME, metroOf, bothOf, metroLineOf, metroLines, modeOf, nearest, onMetro, pickAny, pickStop, railOf, restore, roam, siteOf, startIndex, startsOf, step, take, tramLines, turn, type Start } from '../src/pick';
 import { festive, nameOf, typeOf, vehicleOf, VEHICLES } from '../src/livery';
 import { farther } from '../src/camera/outside';
+import { Flight, FLY, rolled, ZOOM, zoomed } from '../src/camera/showroom';
 import { Menu } from '../src/menu';
 import { frame } from '../src/showroom';
 import { MX3000, MX6, SL79, SL95 } from '../src/sim/drives';
@@ -380,6 +381,30 @@ describe('the showroom', () => {
       expect(Math.max(wide / w, high / h), `${size.long} m at ${yaw.toFixed(1)} in ${w} by ${h}`).toBeLessThan(1.02);
       expect(Math.max(wide / w, high / h)).toBeGreaterThan(0.95);
     }
+  });
+});
+
+describe('the camera in the showroom', () => {
+  const flight = () => new Flight(new THREE.Vector3(0, 5, 50), new THREE.Vector3(0, 0, -1));
+  it('zooms in when scrolling up, and only so far', () => {
+    const roll = (deltaY: number) => Math.exp(rolled({ deltaY, deltaMode: 0, ctrlKey: false }));
+    expect(zoomed(1, roll(-100))).toBeGreaterThan(1); expect(zoomed(1, roll(100))).toBeLessThan(1);
+    expect(zoomed(1, roll(-1e4))).toBe(ZOOM.max); expect(zoomed(1, roll(1e4))).toBe(ZOOM.min);
+  });
+  it('takes off looking the way it is told', () => {
+    const to = new THREE.Vector3(0.5, -0.3, 0.8).normalize(), ahead = new THREE.Vector3(0, 0, -1).applyEuler(new Flight(new THREE.Vector3(0, 5, 0), to).look);
+    expect(ahead.distanceTo(to)).toBeLessThan(1e-6);
+  });
+  it('flies with the keys of the game, no faster across, and faster with Shift', () => {
+    const go = (...keys: string[]) => { const f = flight(); expect(keys.every((k) => FLY.test(k))).toBe(true); f.step(1, new Set(keys)); return f.at.sub(new THREE.Vector3(0, 5, 50)); };
+    expect(go('KeyW').z).toBeLessThan(0); expect(go('KeyD').x).toBeGreaterThan(0); expect(go('KeyE').y).toBeGreaterThan(0);
+    expect(go('KeyW', 'KeyD').length()).toBeCloseTo(go('KeyW').length()); expect(go('KeyW', 'ShiftLeft').length()).toBeGreaterThan(go('KeyW').length() * 2);
+  });
+  it('stays over the floor and near the vehicle, and never tips over', () => {
+    const f = flight();
+    for (let i = 0; i < 60; i++) f.step(1, new Set(['KeyS', 'KeyQ', 'ShiftLeft']));
+    expect(f.at.y).toBeGreaterThan(0); expect(Math.hypot(f.at.x, f.at.z)).toBeLessThan(71);
+    f.swing(0, -1e5); expect(f.look.x).toBeGreaterThan(-Math.PI / 2);
   });
 });
 

@@ -104,6 +104,8 @@ export class Menu {
   onReach: (r: Reach) => void = () => {};
   /** Another vehicle stands in the showroom. */
   onVehicle: (id: Choosable, cars: Cars) => void = () => {};
+  /** The camera in the showroom is let go of, or put back. */
+  onFree: (free: boolean) => void = () => {};
   /** Fires when one page gives way to the other. */
   onPage: (page: Page, dark: number) => void = () => {};
   /** Fires when anything about where or what to drive is picked, and when the menu opens. */
@@ -154,6 +156,7 @@ export class Menu {
     this.garage.addEventListener('change', (e) => { const { name, value } = e.target as HTMLInputElement; if (name === 'cars') { this.choice.cars = Number(value) as Cars; this.refresh(false); this.onVehicle(this.vehicle, this.choice.cars); return; } this.take(name === 'skin' ? value as Choosable : this.worn.get(value) ?? VEHICLES.find((v) => v.id === value)!.skins[0].id); });
     this.garage.addEventListener('submit', (e) => { e.preventDefault(); this.turnTo('drive'); });
     this.garage.addEventListener('dblclick', (e) => { if ((e.target as Element).closest('.card')) this.turnTo('drive'); });
+    this.garage.querySelector('.fly')!.addEventListener('click', () => this.fly(!this.free));
     this.form.querySelector('.back')!.addEventListener('click', () => this.turnTo('vehicle'));
     this.form.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.busyText) this.turnTo('vehicle'); });
     this.form.querySelector('select')!.addEventListener('change', (e) => this.startAt((e.target as HTMLSelectElement).value));
@@ -195,6 +198,7 @@ export class Menu {
     this.onReach(this.choice.reach);
     this.onChoice(this.mode());
     this.onVehicle(this.vehicle, this.choice.cars);
+    this.onFree(this.free);
     this.onPage(this.page, DARK[this.choice.time]);
   }
   /** The land behind the network, before the page with the map is turned to. */
@@ -202,8 +206,18 @@ export class Menu {
   /** A card has got its picture: the other page shows one of them. */
   pictured(): void { if (this.page === 'drive') this.thumb(); }
 
+  /** Whether the camera in the showroom flies freely. */
+  private free = false;
+  private fly(free: boolean): void {
+    this.free = free;
+    this.garage.querySelector('.fly')!.setAttribute('aria-pressed', String(free));
+    this.garage.querySelector<HTMLElement>('.fly-how')!.hidden = !free;
+    this.onFree(free);
+  }
+
   private turnTo(page: Page): void {
     this.page = page;
+    if (page === 'drive') this.fly(false);
     this.root.dataset.page = page;
     this.garage.hidden = page !== 'vehicle'; this.form.hidden = page !== 'drive';
     this.root.scrollTop = this.choices.scrollTop = 0;
@@ -338,11 +352,11 @@ export class Menu {
       <div class="seg">${options.map(([value, text]) => `<label><input type="radio" name="${name}" value="${value}"><span>${text}</span></label>`).join('')}</div></div>`;
     const card = (group: string, value: string, skin: string, name: string, of = '') => `<label class="card"${of && ` data-for="${of}"`}><input type="radio" name="${group}" value="${value}"><canvas data-of="${skin}" width="2" height="1" aria-hidden="true"></canvas><span>${esc(name)}</span></label>`;
     const cards = VEHICLES.map(({ id, name, skins }) => card('vehicle', id, skins[0].id, name)), skins = VEHICLES.flatMap((v) => v.skins.map((s) => card('skin', s.id, s.id, s.name, v.id)));
-    const tools = '<div class="tools"><button type="button" class="set quiet">Settings</button><button type="button" class="keys quiet">Controls</button></div>';
+    const open = '<button type="button" class="set quiet">Settings</button><button type="button" class="keys quiet">Controls</button>', tools = `<div class="tools">${open}</div>`;
     return `<form class="garage">
-      <header><h1>Oslo Sporveissimulator</h1>${tools}</header>
+      <header><h1>Oslo Sporveissimulator</h1><div class="tools"><button type="button" class="fly quiet" aria-pressed="false">Free camera</button>${open}</div></header>
       <div class="stage"></div>
-      <div class="about"><h2></h2></div>
+      <div class="about"><h2></h2><p class="fly-how" role="status" hidden>Drag to look, scroll to move nearer. W A S D to fly, Q and E down and up, Shift faster</p></div>
       <div class="cards" role="radiogroup" aria-label="Vehicle">${cards.join('')}</div>
       <div class="skins" role="radiogroup" aria-label="Paint">${skins.join('')}</div>
       <div class="skins cars" role="radiogroup" aria-label="Cars" hidden>${CARS.map(([n, text]) => `<label class="card"><input type="radio" name="cars" value="${n}"><span>${text}</span></label>`).join('')}</div>
