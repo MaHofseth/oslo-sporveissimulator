@@ -18,6 +18,23 @@ function menuNet(): Plugin {
   };
 }
 
+/** Build the module worker in the game's graph so both can reuse the same cached map and geometry files. */
+function townWorker(): Plugin {
+  const id = 'virtual:town-worker';
+  let build = false;
+  return {
+    name: 'town-worker',
+    configResolved(config) { build = config.command === 'build'; },
+    resolveId: (asked) => asked === id ? `\0${id}` : undefined,
+    load(asked) {
+      if (asked !== `\0${id}`) return;
+      if (!build) return "export { default } from '/src/world/chunk.worker.ts?worker&url'";
+      const worker = this.emitFile({ type: 'chunk', id: fileURLToPath(new URL('./src/world/chunk.worker.ts', import.meta.url)) });
+      return `export default import.meta.ROLLUP_FILE_URL_${worker}`;
+    },
+  };
+}
+
 /** Fetches the first files with the bar in index.html filling up, and runs them. Written into the page itself, as nothing else is there yet. */
 const FIRST = `const all = FILES, box = document.getElementById('menu-loading'), sum = all.reduce((n, f) => n + f[1], 0);
 let here = 0;
@@ -47,22 +64,24 @@ catch (error) {
 function later(): Plugin {
   return {
     name: 'later-files', apply: 'build',
-    transformIndexHtml: { order: 'post', handler(html, { bundle, chunk }) {
-      if (!bundle || !chunk) return undefined;
+    // Vite adds the dynamic import preload list after transformIndexHtml. Measure the final code.
+    generateBundle: { order: 'post', handler(_, bundle) {
+      const page = bundle['index.html'];
+      if (page?.type !== 'asset') throw new Error('Missing index.html');
+      const html = Buffer.from(page.source).toString();
+      const named = (end: string) => Object.values(bundle).find((f) => f.type === 'chunk' && f.facadeModuleId?.endsWith(end))!.fileName;
       const seen = new Set<string>(), bring = (name: string): [string, number][] => {
         const file = bundle[name];
         if (seen.has(name) || file?.type !== 'chunk') return [];
         seen.add(name);
         return [[`./${name}`, Buffer.byteLength(file.code)], ...file.imports.flatMap(bring)];
       };
-      const first = JSON.stringify(bring(chunk.fileName)), whole = html.replace(/<script type="module"[^>]* src="[^"]*"><\/script>/, '');
-      if (whole === html) throw new Error('The built page has no first script to replace');
-      const named = (end: string) => Object.values(bundle).find((f) => f.type === 'chunk' && f.facadeModuleId?.endsWith(end))!.fileName;
+      const first = JSON.stringify(bring(named('/index.html'))), whole = html.replace(/<script type="module"[^>]* src="[^"]*"><\/script>/, '');
+      if (whole === html || !whole.includes('</body>')) throw new Error('Cannot insert the loading script into index.html');
       const stage = bring(named('/src/stage.ts')), main: [string, number][] = [...bring(named('/src/main.ts')), ['./map/network.json', statSync(fileURLToPath(new URL('./public/map/network.json', import.meta.url))).size]];
-      return { html: whole, tags: [
-        { tag: 'script', attrs: { type: 'application/json', id: 'later' }, children: JSON.stringify({ stage, main }), injectTo: 'body' },
-        { tag: 'script', attrs: { type: 'module' }, children: FIRST.replace('FILES', () => first), injectTo: 'body' },
-      ] };
+      page.source = whole.replace('</body>', () => `<script type="application/json" id="later">${JSON.stringify({ stage, main })}</script>
+<script type="module">${FIRST.replace('FILES', () => first)}</script>
+</body>`);
     } },
   };
 }
@@ -70,7 +89,15 @@ function later(): Plugin {
 /** Relative addresses, so that the built game runs from any folder, as on GitHub Pages. */
 export default defineConfig({
   base: './',
-  plugins: [menuNet(), later()],
+  plugins: [menuNet(), townWorker(), later()],
+  // Keep the large, seldom-changing survey and the renderer cached across game updates.
+  build: { rolldownOptions: { output: { codeSplitting: {
+    includeDependenciesRecursively: false,
+    groups: [
+      { name: 'bridges', test: /metro[\\/]bridges[\\/]survey\.ts$/ },
+      { name: 'webgl', test: /three[\\/]build[\\/]three\.module\.js$/ },
+    ],
+  } } } },
   // Lets `new Profiler(…)` in the console show where a frame's time goes (only in the development server).
   server: { headers: { 'Document-Policy': 'js-profiling' } },
   // The tests that run trams along the whole network take a second or two here, and several times that on GitHub.

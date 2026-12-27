@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { NetworkData } from '../map';
 import type { Weather } from '../sim/tram';
 import type { Request } from './chunk.worker';
+import workerUrl from 'virtual:town-worker';
 import { Materials, paved } from './materials';
 import { COARSE, TILE, type ChunkResult, type Forest, type Part, type Result, type SignalPost, type Switch } from './mesh';
 import { height as fortress } from './areas/akershus/ground';
@@ -70,7 +71,7 @@ export class World {
   readonly group = new THREE.Group();
   /** Meshes of nearby buildings, for keeping cameras out of walls. */
   readonly solids: THREE.Object3D[] = [];
-  private readonly worker = new Worker(new URL('./chunk.worker.ts', import.meta.url), { type: 'module' });
+  private readonly worker = new Worker(workerUrl, { type: 'module' });
   private readonly materials: Materials;
   private readonly known: Set<string>;
   private readonly size: number;
