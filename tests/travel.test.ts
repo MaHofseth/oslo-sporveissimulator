@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { pointsKey } from '../src/sim/network';
-import { MX3000 } from '../src/sim/drives';
+import { Network, pointsKey } from '../src/sim/network';
+import { MX3000, MX6 } from '../src/sim/drives';
+import { withMetro } from '../src/sim/metrolines';
 import { STOP_WINDOW, Service } from '../src/sim/service';
 import { TRAM } from '../src/sim/tram';
 import { extent, fold, nearestStreet, places, search, spotOf, toPlace, toStop, toTrack } from '../src/sim/travel';
@@ -207,6 +208,18 @@ describe.skipIf(!hasMap)('in Oslo', () => {
       expect(service.tram.s).toBeGreaterThan(from + 300);
     }
   }, 60_000);
+  it('puts six cars at the same shifted marker as a fresh start, including at Østerås', () => {
+    const metro = new Network(withMetro(loadMap().data)), mode = { kind: 'free', depot: 'grefsen' } as const;
+    const train = new Service(metro, mode, 'clear', () => 0.5, MX6);
+    const shifted = metro.data.stops.filter((site) => train.shiftAt(site) > 0.01);
+    expect(shifted.some((site) => site.name === 'Østerås')).toBe(true);
+    for (const site of shifted) {
+      const start = new Service(metro, { ...mode, site: site.id }, 'clear', () => 0.5, MX6);
+      toPlace(train, site);
+      expect(train.current?.site).toBe(site);
+      expect(train.toStop, site.name).toBeCloseTo(start.toStop, 5);
+    }
+  });
   it('gives a long train room before the buffers behind it at Bekkestua, on its line and roaming', () => {
     const length = MX3000.length, tail = (s: Service) => s.tram.s - length - s.path.begin, line = () => new Service(network, { kind: 'line', line: '13', dir: network.data.lines.find((l) => l.id === '13')!.dirs.findIndex((d) => d.from === 'Bekkestua') as 0 | 1 }, 'clear', () => 0.5, MX3000);
     const service = line(), start = service.tram.s;

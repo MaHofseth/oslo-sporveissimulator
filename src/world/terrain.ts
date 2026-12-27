@@ -36,8 +36,13 @@ export class Terrain {
       if (this.refused(key)) return Promise.reject(new Error(`chunk ${key}: failed a moment ago`));
       p = this.known.has(key) ? this.fetch(key) : this.fill(key);
       this.files.set(key, p);
-      p.then((c) => { if (this.files.get(key) === p) this.cells.set(key, c); this.failed.delete(key); }, () => {
-        if (this.files.get(key) === p) this.files.delete(key);
+      p.then((c) => {
+        if (this.files.get(key) !== p) return;
+        this.cells.set(key, c);
+        this.failed.delete(key);
+      }, () => {
+        if (this.files.get(key) !== p) return;
+        this.files.delete(key);
         this.failed.set(key, performance.now() + PAUSE);
       });
     }
@@ -53,7 +58,16 @@ export class Terrain {
       const k = `${i + a}_${j + b}`;
       if ((a || b) && this.known.has(k)) need.push(this.load(k));
     }
-    await Promise.allSettled(need);
+    // A mapped cell can arrive alongside its neighbours. Only filling in land needs their heights first.
+    if (this.known.has(key)) {
+      const center = this.load(key);
+      const [result] = await Promise.allSettled([center, ...need]);
+      if (result.status === 'rejected') throw result.reason;
+      if (this.files.get(key) === center) return result.value;
+      // A jump across town may have evicted it while the neighbours were loading.
+    } else {
+      await Promise.allSettled(need);
+    }
     return this.load(key);
   }
 

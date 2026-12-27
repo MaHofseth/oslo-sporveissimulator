@@ -1,4 +1,41 @@
 import type { Told } from './progress';
+import type { NetworkData } from './map';
+import type { Timetable } from './sim/fleet';
+
+async function mapFile(file: string): Promise<unknown> {
+  const response = await fetch(`${import.meta.env.BASE_URL}map/${file}.json`);
+  if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+  return response.json();
+}
+
+export const loadNetwork = () => mapFile('network') as Promise<NetworkData>;
+
+/** Check the references Fleet.load follows before adding the metro's own departures. */
+function validDay(day: Timetable['days'][number]): boolean {
+  if (!day || typeof day !== 'object' || Array.isArray(day)) return false;
+  for (const dirs of Object.values(day)) {
+    if (!Array.isArray(dirs) || dirs.length > 2) return false;
+    for (const dir of dirs) {
+      if (!Array.isArray(dir?.runs) || !Array.isArray(dir.trips)) return false;
+      for (const run of dir.runs) {
+        if (!Number.isInteger(run?.from) || run.from < 0 || !Array.isArray(run.t) || !run.t.length || !run.t.every(Number.isFinite)) return false;
+      }
+      for (const trip of dir.trips) {
+        if (!Array.isArray(trip) || !Number.isFinite(trip[0]) || !Number.isInteger(trip[1]) || !dir.runs[trip[1]]) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** The tram timetable is optional. The metro adds its own departures to these three days later. */
+export async function loadTimetable(): Promise<Timetable> {
+  try {
+    const table = await mapFile('timetable') as Timetable;
+    if (Array.isArray(table?.days) && table.days.length === 3 && table.days.every(validDay)) return table;
+  } catch { /* a missing or unreadable timetable leaves the streets emptier */ }
+  return { days: [{}, {}, {}] };
+}
 
 /** An address and how many bytes it is, unpacked. */
 export type File = [url: string, bytes: number];

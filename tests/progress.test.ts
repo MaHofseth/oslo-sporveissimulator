@@ -1,6 +1,28 @@
-import { describe, expect, it, vi } from 'vitest';
-import { download } from '../src/download';
+import { existsSync, readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { download, loadNetwork, loadTimetable } from '../src/download';
 import { onward, part } from '../src/progress';
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('starting with the full map', () => {
+  it('requires the network but can run without the tram timetable on HTTP errors', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ days: [{ '13': [] }, {}, {}] }, { status: 503 }));
+    await expect(loadNetwork()).rejects.toThrow('network: HTTP 503');
+    expect((await loadTimetable()).days).toEqual([{}, {}, {}]);
+  });
+
+  it.each(['missing', '{}', '{"days":[null,{},{}]}', '{"days":[{"13":[{"runs":[],"trips":[[5,0]]}]},{},{}]}'])('ignores damaged timetables (%s)', async (body) => {
+    vi.stubGlobal('fetch', async () => new Response(body));
+    expect((await loadTimetable()).days).toEqual([{}, {}, {}]);
+  });
+
+  it.skipIf(!existsSync('public/map/timetable.json'))('keeps the complete tram timetable', async () => {
+    const body = readFileSync('public/map/timetable.json', 'utf8');
+    vi.stubGlobal('fetch', async () => new Response(body));
+    expect(await loadTimetable()).toEqual(JSON.parse(body));
+  });
+});
 
 describe('how far the loading is', () => {
   it('never goes back, and never past the end', () => {
@@ -18,7 +40,6 @@ describe('how far the loading is', () => {
     vi.stubGlobal('fetch', async (url: string) => { if (url === 'gone') throw new Error('gone'); return new Response(new Uint8Array(url === 'a' ? 30 : 60)); });
     const told: number[] = [];
     await download([['a', 30], ['b', 60], ['gone', 10]], (share) => told.push(share));
-    vi.unstubAllGlobals();
     expect(Math.max(...told.slice(0, -1))).toBeCloseTo(0.9); expect(told.at(-1)).toBe(1);
     expect(told).toEqual([...told].sort((a, b) => a - b));
   });

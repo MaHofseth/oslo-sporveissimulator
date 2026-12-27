@@ -33,7 +33,15 @@ await Promise.all(all.map(async ([url]) => {
     }
   } catch { /* import() says so */ }
 }));
-await import(all[0][0]);`;
+try { await import(all[0][0]); }
+catch (error) {
+  console.error(error);
+  const message = document.createElement('p');
+  message.id = 'failed';
+  message.setAttribute('role', 'alert');
+  message.textContent = 'Could not load Oslo. Reload to try again.';
+  box.replaceWith(message);
+}`;
 
 /** Tells the page which files come after the first one, and how large they are, for the loading bars: see src/download.ts. */
 function later(): Plugin {

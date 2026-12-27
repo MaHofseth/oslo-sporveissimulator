@@ -48,6 +48,39 @@ describe('a chunk that fails to load', () => {
     expect((await t.load('20_0')).h[0]).toBe(10); expect(asked).toHaveLength(2);
   });
 
+  it('starts a mapped cell and its neighbours together, once each', async () => {
+    const t = land(), pending = t.around('20_0');
+    expect(asked.slice().sort()).toEqual(['20_0', '21_0']);
+    expect((await pending).key).toBe('20_0');
+    expect(asked).toHaveLength(2);
+  });
+
+  it('does not let an evicted request put a revisited cell into backoff', async () => {
+    const t = land();
+    let reject!: (error: Error) => void;
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => new Promise<Response>((_, fail) => { reject = fail; }));
+    const old = t.load('20_0');
+    t.forget(0, 0, 1);
+    reject(new Error('old'));
+    await expect(old).rejects.toThrow('old');
+    expect((await t.load('20_0')).key).toBe('20_0');
+  });
+
+  it('keeps a newer failure in backoff when the evicted request succeeds', async () => {
+    const t = land();
+    let resolve!: (response: Response) => void;
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(() => new Promise<Response>((done) => { resolve = done; }));
+    const old = t.load('20_0');
+    t.forget(0, 0, 1);
+    down.add('20_0');
+    await expect(t.load('20_0')).rejects.toThrow('503');
+    resolve(Response.json(flat!('20_0')));
+    await old;
+    down.clear();
+    await expect(t.load('20_0')).rejects.toThrow('failed a moment ago');
+    expect(asked).toEqual(['20_0']);
+  });
+
   it('is told of by its neighbours until it is there', async () => {
     const t = land(); down.add('21_0');
     expect((await t.around('20_0')).h[0]).toBe(10); expect(t.lacks('20_0')).toEqual(['21_0']);
@@ -144,7 +177,7 @@ describe.skipIf(!hasMap)('the worker that makes the town', () => {
 });
 
 describe('the streamed city', () => {
-  type Inside = { receive(r: object): void; stream(hurry?: number): void; wanted(n: number): [string, string][]; ready(x: number, z: number): Promise<void>; update(c: THREE.Vector3, dt: number): void; dropChunk(key: string): void; chunks: Map<string, { group: THREE.Group; old?: object }>; tiles: Map<string, { weather: string }>; group: THREE.Group; queue: unknown[]; anchor?: object; asked: Map<number, object> };
+  type Inside = { receive(r: object): void; stream(hurry?: number): void; wanted(n: number): [string, string][]; ready(x: number, z: number, told?: (share: number) => void): Promise<void>; update(c: THREE.Vector3, dt: number): void; dropChunk(key: string): void; chunks: Map<string, { group: THREE.Group; old?: object }>; tiles: Map<string, { weather: string }>; group: THREE.Group; queue: unknown[]; anchor?: object; asked: Map<number, object> };
   const size = 400;
   function city(more: object = {}) {
     const sent: { type: string; x?: number; id?: number; key?: string }[] = [];
@@ -180,10 +213,30 @@ describe('the streamed city', () => {
     w.dropChunk('0_0'); w.stream(Infinity); expect(w.group.children).toHaveLength(1); expect(first.texture.closed && second.texture.closed).toBe(true);
   });
 
+  it.each(['chunk', 'paint'])('does not wait for a failed %s during backoff, and retries after it', async (kind) => {
+    const here = { x: 200, z: 200 };
+    const { w } = city({ limits: { load: 300 }, focus: [here], nearTrack: new Set(['1_1']) });
+    if (kind === 'paint') {
+      w.receive(chunk('0_0', { weather: 'rain' }));
+      w.stream(Infinity);
+      w.asked.clear(); // replace the automatically scheduled repaint with the failed request below
+      w.tiles.set('1_1', { weather: 'clear' });
+    }
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    w.asked.set(99, { kind, key: '0_0' });
+    w.receive({ kind: 'error', id: 99, key: '0_0', message: 'offline' });
+    expect(w.wanted(100)).not.toContainEqual([kind, '0_0']);
+    const progress: number[] = [];
+    await w.ready(here.x, here.z, (n) => progress.push(n));
+    expect(progress).toEqual([1]);
+    later = PAUSE + 1;
+    expect(w.wanted(100)).toContainEqual([kind, '0_0']);
+  }, 2000);
+
   it('lets go of a place it got ready a few seconds after, wherever the camera is, but not while it is still loading', async () => {
-    const { w, sent } = city({ complete: () => false }), eye = new THREE.Vector3(5000, 0, 5000), run = (s: number) => { for (let t = 0; t < s; t += 0.1) w.update(eye, 0.1); };
+    const { w, sent } = city({ share: () => 0 }), eye = new THREE.Vector3(5000, 0, 5000), run = (s: number) => { for (let t = 0; t < s; t += 0.1) w.update(eye, 0.1); };
     void w.ready(0, 0); run(20); expect(w.anchor).toBeDefined(); expect(sent.filter((m) => m.type === 'forget')).toEqual([]);
-    Object.assign(w, { complete: () => true }); await w.ready(0, 0); expect(sent.filter((m) => m.type === 'forget')).toMatchObject([{ x: 0 }]);
+    Object.assign(w, { share: () => 1 }); await w.ready(0, 0); expect(sent.filter((m) => m.type === 'forget')).toMatchObject([{ x: 0 }]);
     run(2); expect(w.anchor).toBeDefined(); run(4); expect(w.anchor).toBeUndefined();
     expect(sent.filter((m) => m.type === 'forget')).toMatchObject([{ x: 0 }, { x: 5000 }]);
   });

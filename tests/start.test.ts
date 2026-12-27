@@ -6,6 +6,8 @@ import { CityGround } from '../src/car/ground';
 import { HULL } from '../src/car/physics';
 import type { ChunkData } from '../src/map';
 import { clash, Fleet, shapeOf, type Timetable } from '../src/sim/fleet';
+import { metroIds, withMetro } from '../src/sim/metrolines';
+import { Network } from '../src/sim/network';
 import { Service, startOf, STOP_WINDOW } from '../src/sim/service';
 import { TRAM } from '../src/sim/tram';
 import { besideStreet, railsNear, spotOf } from '../src/sim/travel';
@@ -114,6 +116,13 @@ describe.skipIf(!hasMap)('starting in Oslo', () => {
       }
     }
   }, 60_000);
+
+  it('can start a van shift when only the metro has a timetable', () => {
+    const tracks = new Network(withMetro(loadMap().data));
+    const fleet = new Fleet(tracks, { days: [{ '1': [{ runs: [{ from: 0, t: [0, 1] }], trips: [[60, 0]] }] }, {}, {}] });
+    const company = new Company(tracks, { x: 0, z: 0 }, 'clear', seeded(), (line) => fleet.runs(line));
+    expect(metroIds.has(company.trip.line)).toBe(false);
+  });
 
   it('looks after a tram on a line that runs', () => {
     for (let k = 1; k < 30; k++) {

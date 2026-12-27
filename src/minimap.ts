@@ -12,8 +12,8 @@ const EVERY = 30;
 
 export class Minimap {
   readonly canvas = document.createElement('canvas');
-  /** The other trams about, as places along each. */
-  others: { p: number[]; color: string }[] = [];
+  /** Sample the other trams only when this map is actually redrawn. */
+  others: () => { p: number[]; color: string }[] = () => [];
   /** Places worth a visit. */
   marks: Dot[] = [];
   private cells = new Map<string, Set<number>>();
@@ -92,7 +92,7 @@ export class Minimap {
     c.stroke();
 
     c.lineWidth = 11;
-    for (const o of this.others) { c.strokeStyle = o.color; c.beginPath(); for (let i = 0; i < o.p.length; i += 2) if (i) c.lineTo(o.p[i], o.p[i + 1]); else c.moveTo(o.p[0], o.p[1]); c.stroke(); }
+    for (const o of this.others()) { c.strokeStyle = o.color; c.beginPath(); for (let i = 0; i < o.p.length; i += 2) if (i) c.lineTo(o.p[i], o.p[i + 1]); else c.moveTo(o.p[0], o.p[1]); c.stroke(); }
 
     for (const d of dots) { c.fillStyle = d.color; c.beginPath(); c.arc(d.x, d.z, d.r, 0, 7); c.fill(); }
     c.translate(at.x, at.z); c.rotate(Math.atan2(at.dx, -at.dz));

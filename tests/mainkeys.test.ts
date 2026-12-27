@@ -13,7 +13,11 @@ describe('main.ts', () => {
   });
   it('tells of the departure once the menu is gone, as the notice fades by itself', () => {
     const begin = between('async function begin(', 'async function patrol(');
-    expect(begin.indexOf('departure`')).toBeGreaterThan(begin.indexOf('await reveal()'));
+    expect(begin).toContain('await reveal(');
+    expect(begin.indexOf('departure`')).toBeGreaterThan(begin.indexOf('await reveal('));
+  });
+  it('keeps early clicks queued until the initial menu selections have been applied', () => {
+    expect(between('export async function play(', 'menu.onStart =')).toContain('menu.tell()');
   });
   it('lets the sound fall asleep in a pause that is no longer drawn', () => { expect(main).toMatch(/if \(paused && stir\.still\(\d+\)\) return sound\.rest\(\);/); });
   it('stops all speech first when the player is moved, tram or van', () => { expect(between('moved: async (to, told) => {', 'await ')).toContain('sound.hush();'); });

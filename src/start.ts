@@ -4,13 +4,11 @@
  * everything in it stands between the player and the menu (tests/firstload.test.ts).
  */
 import packed from 'virtual:menu-net';
-import { download, later } from './download';
+import { download, later, loadNetwork, loadTimetable } from './download';
 import { failed } from './failed';
-import type { NetworkData } from './map';
 import { Menu } from './menu';
 import { unpack } from './menunet';
 import { onward, part } from './progress';
-import type { Timetable } from './sim/fleet';
 import { openEarly } from './sound/context';
 
 /** How far the bar on the start button goes until the town is there. The rest is for the streets round the start (src/main.ts). */
@@ -32,12 +30,16 @@ async function begin(): Promise<void> {
     const { Stage } = await vehicles, stage = new Stage(menu);
     await Promise.race([stage.drawn, new Promise((done) => setTimeout(done, 3000))]); // in a tab that is not on top nothing is drawn
     menu.arriving(); menu.fetchMap();
-    const load = async (file: string) => (await fetch(`${import.meta.env.BASE_URL}map/${file}.json`)).json();
-    const timetable = (load('timetable') as Promise<Timetable>).catch((): Timetable => ({ days: [{}, {}, {}] })); // without one, the streets are just emptier
+    const timetable = loadTimetable();
     await download(files.main, part(told, 0, 0.3)); // the network among them
-    const { play } = await import('./main'), map = await Promise.all([load('network') as Promise<NetworkData>, timetable]);
-    await play(menu, stage, ...map, part(told, 0.3, 1));
-  } catch (e) { menu.arriving(); menu.busy(); throw e; }
+    const [{ play }, network, table] = await Promise.all([import('./main'), loadNetwork(), timetable]);
+    await play(menu, stage, network, table, part(told, 0.3, 1));
+  } catch (e) {
+    menu.arriving();
+    menu.busy();
+    menu.onStart = () => location.reload();
+    throw e;
+  }
   if (wish) menu.onStart(...wish);
 }
 begin().catch(failed);

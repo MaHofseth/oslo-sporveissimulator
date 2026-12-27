@@ -1,6 +1,7 @@
 /** Something for a fagleder to look after: one tram in service near the car, driven by the autopilot. */
 import type { NetworkData } from '../map';
 import { autopilot, type Traffic } from '../sim/autopilot';
+import { isMetroLine } from '../sim/metrolines';
 import type { Network } from '../sim/network';
 import { Service } from '../sim/service';
 import type { Drive, Weather } from '../sim/tram';
@@ -19,7 +20,10 @@ export class Company {
 
   /** `runs` tells the lines that trams are out on from those that are closed. */
   constructor(private readonly network: Network, at: { x: number; z: number }, private readonly weather: Weather, private readonly random: () => number = Math.random, runs: (line: string) => boolean = () => true, private readonly type?: Drive) {
-    this.courses = network.data.lines.filter((l) => runs(l.id)).flatMap((l) => l.dirs.map((d, dir) => ({ line: l.id, dir: dir as 0 | 1, at: course(network.data, d.path) })));
+    // If only the metro timetable loaded, any tram line can supply the van's companion.
+    const trams = network.data.lines.filter((l) => !isMetroLine(network.data, l)), scheduled = trams.filter((l) => runs(l.id));
+    this.courses = (scheduled.length ? scheduled : trams).flatMap((l) => l.dirs.map((d, dir) => ({ line: l.id, dir: dir as 0 | 1, at: course(network.data, d.path) })));
+    if (!this.courses.length) throw new Error('No tram routes for the van');
     this.service = this.send(at);
   }
 

@@ -213,9 +213,11 @@ export class World {
   async ready(x: number, z: number, told: Told = unseen): Promise<void> {
     const here: NonNullable<World['anchor']> = { x, z }, call = ++this.calls;
     this.anchor = here;
-    while (this.broken || !this.complete(here)) {
+    for (;;) {
       if (this.broken) throw this.broken;
-      told(this.share(here));
+      const share = this.share(here);
+      told(share);
+      if (share === 1) break;
       const before = this.tick;
       await new Promise((r) => setTimeout(r, 30));
       if (call !== this.calls) return;
@@ -300,7 +302,7 @@ export class World {
     const busy = new Set([...this.asked.values()].map((a) => a.kind + a.key)), seen = new Set<string>();
     const add = (kind: 'chunk' | 'paint' | 'tile', key: string, d: number) => {
       const id = kind + key;
-      if (!busy.has(id) && !seen.has(id) && now > (this.failed.get(id) ?? 0)) { seen.add(id); out.push({ kind, key, d }); }
+      if (!busy.has(id) && !seen.has(id) && !this.deferred(id, now)) { seen.add(id); out.push({ kind, key, d }); }
     };
     // Chunks by how near the nearest of the points is, so that one wanted sharp by one is never painted coarse for another.
     const close = new Map<string, number>();
@@ -344,8 +346,9 @@ export class World {
     }
   }
 
-  private complete(p: { x: number; z: number }): boolean { return this.share(p) === 1; }
-  /** How much of what complete() asks for is there. A chunk counts for more than a tile, as it takes longer. */
+  /** While a request is backing off, ready() must not wait for it or anything that needs it. */
+  private deferred(id: string, now: number): boolean { return now < (this.failed.get(id) ?? 0); }
+  /** How much of what ready() asks for is there. A chunk counts for more than a tile, as it takes longer. */
   private share(p: { x: number; z: number }): number {
     let all = 0, there = 0;
     const count = (weight: number, ok: boolean): void => { all += weight; if (ok) there += weight; };
@@ -353,10 +356,13 @@ export class World {
     // At the largest draw distance only so far: the rest comes nearest first while driving, rather than make the start wait twice as long.
     this.near(p, this.size, Math.min(this.far.load, READY) - 150, (key) => {
       const c = this.chunks.get(key);
-      count(3, c ? !(c.waiting > 0 || c.weather !== this.weather) : now <= (this.failed.get('chunk' + key) ?? 0));
+      if (!c) count(3, this.deferred('chunk' + key, now));
+      else count(3, !c.waiting && (c.weather === this.weather || this.deferred('paint' + key, now)));
     });
     this.near(p, TILE, 150, (key) => {
-      if (!this.nearTrack.has(key) || !this.known.has(this.chunkOf(key)) || now < (this.failed.get('tile' + key) ?? 0)) return;
+      if (!this.nearTrack.has(key) || this.deferred('tile' + key, now)) return;
+      const parent = this.chunkOf(key);
+      if (!this.known.has(parent) || (!this.chunks.has(parent) && this.deferred('chunk' + parent, now))) return;
       const t = this.tiles.get(key);
       count(1, !!t && !t.waiting && t.weather === this.weather);
     });

@@ -1,12 +1,12 @@
 // Bakes data/raw into public/map/network.json and public/map/chunks/*.json (formats: src/map.ts).
 import { mouths } from './mouths.mjs';
-import { mkdir, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { area, geometry, inside, loadOsm } from './osm.mjs';
 import { ahead, buildChains, buildGraph, smoothHeights, smoothPlan } from './track.mjs';
 import { DEPOT_WAYS, JAR, SIDINGS, TRAMLINE, addLimits, buildDepots, buildSignals, buildStops, depotSites } from './railway.mjs';
 import { CUTTING, beneath, beside, bridgesOver, cutting, grades, joinUp, metroDirections, metroStops, metroWays, ownRanges, platformLines, roadland, scenery } from './metro.mjs';
 import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'; // BUILDCACHE: copyFileSync, existsSync, statSync
-import { missing } from './files.mjs';
+import { missing, removeOldChunks } from './files.mjs';
 import { AREAS, PLACES, rows } from './places.mjs';
 import { underBridges } from './underbridge.mjs';
 import { roadHeights } from './roadheights.mjs';
@@ -402,7 +402,7 @@ await mkdir(`${OUT}/chunks`, { recursive: true });
 let bytes = 0, largest = 0;
 for (const [key, chunk] of world.chunks) { const n = await save(`${OUT}/chunks/${key}.json`, chunk); bytes += n; largest = Math.max(largest, n); }
 const size = await save(`${OUT}/network.json`, network);
-for (const f of await readdir(`${OUT}/chunks`)) if (!world.chunks.has(f.replace('.json', ''))) await unlink(`${OUT}/chunks/${f}`); // left over from an earlier build
+await removeOldChunks(`${OUT}/chunks`, world.chunks);
 log(`network.json ${(size / 1e6).toFixed(2)} MB, ${network.chunks.length} chunks, ${(bytes / 1e6).toFixed(1)} MB, largest ${(largest / 1e3).toFixed(0)} kB`);
 // BUILDCACHE: a private map is whole, with the files other tools bake (the menu's backdrop, the timetable) as public/map has them.
 if (OUT !== 'public/map') for (const f of ['backdrop.json', 'timetable.json']) if (existsSync(`public/map/${f}`) && (!existsSync(`${OUT}/${f}`) || statSync(`${OUT}/${f}`).mtimeMs < statSync(`public/map/${f}`).mtimeMs)) copyFileSync(`public/map/${f}`, `${OUT}/${f}`);

@@ -1,5 +1,15 @@
 // What the map tools share about files: how one is saved, and which of data/raw the map is built from.
 import { existsSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { readdir, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
+
+/** Only the map builder's grid files belong to it, especially in a custom output folder. */
+export async function removeOldChunks(dir, chunks) {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const key = /^(-?\d+_-?\d+)\.json$/.exec(entry.name)?.[1];
+    if (entry.isFile() && key && !chunks.has(key)) await unlink(join(dir, entry.name));
+  }
+}
 
 /** Writes a file under another name first, so that nobody finds half a file, also when the tool is stopped while it writes. Text and bytes as they are, all else as JSON. */
 export function save(file, data) {

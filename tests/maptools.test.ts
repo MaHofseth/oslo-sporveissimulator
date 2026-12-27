@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 // @ts-expect-error a tool without types
-import { NEEDED, missing, save } from '../tools/files.mjs';
+import { NEEDED, missing, removeOldChunks, save } from '../tools/files.mjs';
 // @ts-expect-error a tool without types
 import { unproject } from '../tools/geo.mjs';
 
@@ -97,6 +97,14 @@ describe('fetching the map', () => {
 });
 
 describe('building the map', () => {
+  it('only removes stale grid files from a custom chunk folder', async () => {
+    const dir = join(folder(), 'chunks');
+    mkdirSync(dir);
+    for (const name of ['0_0.json', '-2_1.json', 'notes.txt', 'index.json', '0_1.json.tmp']) save(join(dir, name), {});
+    mkdirSync(join(dir, '4_2.json'));
+    await removeOldChunks(dir, new Set(['0_0']));
+    expect(readdirSync(dir).sort()).toEqual(['0_0.json', '0_1.json.tmp', '4_2.json', 'index.json', 'notes.txt']);
+  });
   it('knows the height of a road only while the road is as long as when it was measured', () => {
     const dir = folder(); save(join(dir, 'data/raw/road-heights.json'), { roads: { 1: [20, [1000, 1000, 1000]], 2: [20, [1000, 1000, 1000]] } });
     writeFileSync(join(dir, 'ask.mjs'), `import { roadHeights } from ${JSON.stringify(pathToFileURL(join(ROOT, 'tools/roadheights.mjs')).href)};

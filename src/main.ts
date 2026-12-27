@@ -142,6 +142,14 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   const halls = new Halls(net), switches = new Switches(net), caller = new Caller(net, (m) => sound.call(m));
   await breathe();
   const sound = new Sound(), hud = new Hud(net);
+  hud.map.others = () => fleet.runners.map(({ trip, service: s }) => {
+    const { tram, path } = s, p: number[] = [];
+    for (let k = 0; k < 4; k++) {
+      const at = path.pose(tram.s - (k * Math.floor(tram.type.length - 1)) / 3);
+      p.push(at.x, at.z);
+    }
+    return { color: color(trip.line), p };
+  });
   await breathe();
   const fixed = [...depots.solids, ...landmarks.solids, ...square.solids, ...areas.solids], solids = () => [...world.solids, ...fixed];
   const places = bases(net);
@@ -315,7 +323,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     menu.hide();
   }
 
-  async function begin(mode: Mode, told: Told): Promise<void> {
+  async function begin(mode: Mode, told: Told = unseen): Promise<void> {
     running = driving = false;
     boost(false); board(); hands.drop();
     sound.start(); // must happen inside the click that got us here
@@ -345,7 +353,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   }
 
   /** A shift for the fagleder: the van is driven, and a tram nearby drives itself. */
-  async function patrol(told: Told, from: string, site?: number): Promise<void> {
+  async function patrol(from: string, site?: number, told: Told = unseen): Promise<void> {
     running = false;
     boost(false); board(); hands.drop();
     const to = where({ kind: 'car', from, site });
@@ -361,7 +369,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     van.setWeather(weather);
     trams.clear();
     stops.overshoot = jolt = 0;
-    company = new Company(network, to, weather, Math.random, (line) => fleet.runs(line) && !metroIds.has(line), vehicle.kind.drive); // the van looks after trams, not the metro
+    company = new Company(network, to, weather, Math.random, (line) => fleet.runs(line), vehicle.kind.drive);
     tend();
     auto = autoUsed = paused = leaving = false; cam = 1; look = { yaw: 0, pitch: 0 };
     van.park(to);
@@ -383,7 +391,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     loading = true; document.getElementById('failed')?.remove();
     const from = menu.loaded, told = onward((share) => menu.busy('Loading the streets…', from + (1 - from) * share)); // on from where the wait for the town got
     menu.busy('Loading the streets…', from); // or a second click would start all over again
-    try { await (mode.kind === 'car' ? patrol(told, mode.from, mode.site) : begin(mode, told)); } catch (e) { failed(e); } finally { loading = false; menu.busy(); }
+    try { await (mode.kind === 'car' ? patrol(mode.from, mode.site, told) : begin(mode, told)); } catch (e) { failed(e); } finally { loading = false; menu.busy(); }
   }
 
   /** The tram while it is off its rails. */
@@ -974,7 +982,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   menu.onVehicle = (id, cars) => showroom.show(id, cars);
   // The picture behind the menu is only of use to the first page; by the second the city takes shape out of sight.
   menu.onPage = (page, dark) => { if (page === 'drive') { canvas.style.visibility = 'hidden'; sky.setTime(dark); lamps(); } };
-  menu.onStart = (mode, w, tram, wish) => {
+  const startDrive: Menu['onStart'] = (mode, w, tram, wish) => {
     if (w !== weather) setWeather(w);
     // The MX3000 as one unit or two: six cars only where they fit, and a word when it has to be three (sim/cars.ts).
     const { cars, note } = tram === 'mx3000' && mode.kind !== 'car' ? carsFor(net, mode, wish) : { cars: 3 as const, note: undefined };
@@ -1277,7 +1285,6 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     trams.update(camera.position, (scene.fog as THREE.Fog).far, fleet.runners, still ? 0 : dt, met());
     vehicle.ride(service, still ? 0 : dt, camera, !driving && !walker && CAMERAS[cam] === 'cab' && (running || service.finished));
     traffic.update(camera.position, ours(), running && still ? 0 : dt, driving ? van : undefined, othersNear(camera.position));
-    hud.map.others = fleet.runners.map((r) => ({ color: color(r.trip.line), p: [0, 1, 2, 3].flatMap((k) => { const { tram: t } = r.service, p = r.service.path.pose(t.s - (k * Math.floor(t.type.length - 1)) / 3); return [p.x, p.z]; }) }));
     const heard = listen();
     sound.passes(heard.others, !running || still, inTram() || (!walker && CAMERAS[cam] === 'cab'));
     sound.crossing(areas.crossings.ringing, !running || still, !walker || inTram());
@@ -1383,6 +1390,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   });
   hud.show(false);
   menu.tell(); // what has been chosen so far
+  menu.onStart = startDrive; // until the handover is complete, start.ts queues an early click
 
   if (import.meta.env.DEV) {
     // For checking things from the console: __sim.advance(60) skips a minute, __sim.camera(1) changes camera.

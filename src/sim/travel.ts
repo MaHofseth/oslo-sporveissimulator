@@ -20,12 +20,17 @@ export function places(network: Network, keep: (site: StopSite) => boolean = () 
   for (const site of stops) if (keep(site)) by.set(site.name, [...(by.get(site.name) ?? []), site]);
   const out: Place[] = [...by].sort(([a], [b]) => a.localeCompare(b, 'nb')).map(([name, sites]) => {
     const at = sites.map((site) => spotOf(network, site)), mean = (k: 'x' | 'z') => at.reduce((sum, p) => sum + p[k], 0) / at.length;
-    return { name, ...onTrack(mean('x'), mean('z')), platforms: sites.map((site) => platform(site)) };
+    return { name, ...onTrack(mean('x'), mean('z'), sites[0]), platforms: sites.map((site) => platform(site)) };
   });
   return out.concat(depots.map((depot) => ({ name: depot.name, ...spotOf(network, depot.start), platforms: [], depot })));
 
   /** The middle of a stop may be beside the rails, if its platforms are in several streets. */
-  function onTrack(x: number, z: number): { x: number; z: number } {
+  function onTrack(x: number, z: number, site: StopSite): { x: number; z: number } {
+    // Any sample within five metres keeps the mean. Most stops have one on their own track.
+    const local = network.data.edges[site.edge].p;
+    for (let i = 0; i < local.length; i += 2) {
+      if ((local[i] - x) ** 2 + (local[i + 1] - z) ** 2 < 25) return { x, z };
+    }
     let best = Infinity, at = { x, z };
     for (const { p } of network.data.edges) for (let i = 0; i < p.length; i += 2) { const d = (p[i] - x) ** 2 + (p[i + 1] - z) ** 2; if (d < best) { best = d; at = { x: p[i], z: p[i + 1] }; } }
     return best < 25 ? { x, z } : at;
@@ -50,7 +55,8 @@ export function toPlace(service: Service, at: StopSite | DepotData): void {
   if (service.mode.kind === 'line') throw new Error('A tram on a line stays on its route');
   const spot = 'start' in at ? at.start : at;
   service.travelled++;
-  service.relocate({ edge: spot.edge, dir: spot.dir }, front(service.network, spot));
+  const shift = 'start' in at ? 0 : service.shiftAt(at);
+  service.relocate({ edge: spot.edge, dir: spot.dir }, front(service.network, spot) + shift);
 }
 
 /**
