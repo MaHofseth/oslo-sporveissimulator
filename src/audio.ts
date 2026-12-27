@@ -12,6 +12,7 @@ import type { Ground } from './sound/wheels';
 import { MetroSound } from './vehicle/mx3000/sound';
 import { voiceOf, type Beep, type Partial } from './vehicle/voice';
 import { glide } from './sound/glide';
+import { audioContext } from './sound/context';
 
 /** Where the train is and where one listens, as far as main.ts knows: all of it may be left out. */
 export interface Place {
@@ -77,7 +78,7 @@ export class Sound {
     // What was being said when the last shift was left must not go on in this one.
     this.hush();
     if (this.ctx) { this.van.engine.reset(); this.sleep(false); return; }
-    const ctx = (this.ctx = new AudioContext());
+    const ctx = (this.ctx = audioContext());
     this.out = ctx.createGain();
     this.out.gain.value = this.muted ? 0 : 0.6;
     // When much sounds at once it is rounded off softly before it is clipped: straight up to 0.7, and bent over to 0.93 at 1.

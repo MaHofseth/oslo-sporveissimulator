@@ -18,8 +18,10 @@ import { laid } from './areas/undergrounds/plans';
 import { Mesher, rgb, type Part, type RGB, type SignalPost, type Switch, type Vec } from './mesh';
 import { onBridge as overMouth } from './structures/mouth/plan';
 import { lidded } from './structures/west/land';
+import { hang, WIRE, type Pose } from './wire';
 
-export const WIRE = 5.6, GAUGE = 1.435;
+export { WIRE, type Pose };
+export const GAUGE = 1.435;
 /** Where a tram's tube is lower than the rest under a metro track, as in the Øraker tunnel: the height of its roof by place, for the wire and the camera behind (camera/tunnel.ts). knowLowTubes fills it in. */
 const lowTubes = new Map<number, { x: number; z: number; roof: number }[]>();
 /**
@@ -67,6 +69,7 @@ export function wireOver(p: Pose, rise = 0): number {
   }
   return low;
 }
+hang(wireOver);
 /** Nothing may stand closer than this to the middle of any track. */
 export const CLEAR = 2.1;
 const BLADE = 7; // metres of moving rail at points
@@ -97,7 +100,6 @@ const HEAP = 80;
 /** A hall over a metro platform underground: the side of the track it lies on, and from where to where along the edge (from node a). */
 interface Hall { from: number; to: number; side: 1 | -1; w: number; end: boolean }
 
-export interface Pose { x: number; y: number; z: number; dx: number; dz: number }
 /** Samples from..to (inclusive) of one edge. */
 export interface Run { edge: number; from: number; to: number }
 interface Sign { edge: number; s: number; dir: 1 | -1; v: number }

@@ -183,12 +183,23 @@ export class Menu {
     this.root.hidden = false;
     this.refresh(false);
     this.turnTo(page);
+    this.tell();
+  }
+
+  /** Tells whoever listens all that is chosen: when the menu opens, and when somebody comes to listen while it is up. */
+  tell(): void {
     this.onWeather(this.choice.weather);
     this.onGraphics(this.choice.graphics);
     this.onView(this.choice.fov);
     this.onReach(this.choice.reach);
     this.onChoice(this.mode());
+    this.onVehicle(this.vehicle, this.choice.cars);
+    this.onPage(this.page, DARK[this.choice.time]);
   }
+  /** The land behind the network, before the page with the map is turned to. */
+  fetchMap(): void { this.map.fetch(); }
+  /** A card has got its picture: the other page shows one of them. */
+  pictured(): void { if (this.page === 'drive') this.thumb(); }
 
   private turnTo(page: Page): void {
     this.page = page;
@@ -197,13 +208,18 @@ export class Menu {
     this.root.scrollTop = this.choices.scrollTop = 0;
     this.onPage(page, DARK[this.choice.time]);
     if (page === 'vehicle') { this.onVehicle(this.vehicle, this.choice.cars); this.garage.querySelector<HTMLElement>('.cards :checked')?.focus({ preventScroll: true }); return; }
+    this.thumb();
+    this.refresh(false); // the map has had no size until now
+    this.more();
+    this.go.focus({ preventScroll: true }); // Enter or one click repeats the last drive
+  }
+
+  /** The vehicle chosen, beside the map. */
+  private thumb(): void {
     const thumb = this.form.querySelector<HTMLCanvasElement>('.chosen canvas')!, from = this.garage.querySelector<HTMLCanvasElement>(`.skins canvas[data-of="${this.vehicle}"]`)!;
     thumb.width = 104 * Math.min(2, Math.ceil(devicePixelRatio)); thumb.height = thumb.width / 2;
     const c = thumb.getContext('2d')!;
     c.imageSmoothingQuality = 'high'; c.drawImage(from, 0, 0, thumb.width, thumb.height);
-    this.refresh(false); // the map has had no size until now
-    this.more();
-    this.go.focus({ preventScroll: true }); // Enter or one click repeats the last drive
   }
 
   /** Chooses a vehicle. What a tram was to do is kept while the car is looked at. Another vehicle opens on its own rails, another paint keeps them. */

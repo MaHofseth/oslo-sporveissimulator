@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Pieces } from '../../breath';
 import { afar } from '../../reach';
 import type { NetworkData } from '../../map';
 import type { Weather } from '../../sim/tram';
@@ -16,25 +17,34 @@ const SIGHT = 700, GLIMPSE = 75, SMALL = 120; // metres from which the house, th
 export class BigDipper implements Area {
   readonly group = new THREE.Group();
   readonly solids: THREE.Object3D[] = [];
-  readonly shop = new Shop();
-  private readonly blossoms = bouquet();
-  readonly clerk = new Clerk(this.blossoms);
+  readonly shop: Shop;
+  readonly clerk: Clerk;
   /** By the door, with flowers to take. */
-  readonly bucket = new Bucket(this.blossoms);
+  readonly bucket: Bucket;
   private readonly vases = [vase(), vase()] as const;
   /** In the office behind the door for staff only. */
-  readonly boss = new Boss();
+  readonly boss: Boss;
   /** Whether that door should be open. */
   staff = false;
   /** Around the till, to point at. Never drawn. */
   readonly till = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.6, 0.8).translate(TILL.u, TILL.y + 0.2, -TILL.v), new THREE.MeshBasicMaterial({ visible: false }));
   /** Called while nobody is near, with how far away they are. */
   deserted?: (away: number) => void;
-  private readonly house = new House();
+  private readonly house: House;
   private open = 0;
   private ajar = 0;
 
-  constructor(net: NetworkData) {
+  /** Its parts take a while each, so there is a pause after every one. */
+  static *making(net: NetworkData): Pieces<BigDipper> {
+    const blossoms = bouquet(), bucket = new Bucket(blossoms); yield;
+    const shop = new Shop(); yield;
+    const clerk = new Clerk(blossoms); yield;
+    const boss = new Boss(); yield;
+    const house = new House(); yield;
+    return new BigDipper(net, { shop, clerk, bucket, boss, house });
+  }
+  private constructor(net: NetworkData, { shop, clerk, bucket, boss, house }: { shop: Shop; clerk: Clerk; bucket: Bucket; boss: Boss; house: House }) {
+    this.shop = shop; this.clerk = clerk; this.bucket = bucket; this.boss = boss; this.house = house;
     const { group } = this;
     group.name = 'bigdipper';
     if (!net.landmarks?.some((l) => (l.id as string) === 'mollergata-3')) return; // the map still has its own house there

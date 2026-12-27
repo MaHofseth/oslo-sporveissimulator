@@ -8,7 +8,8 @@ import { height as fortress } from './areas/akershus/ground';
 import { bilinear, faceted, PAUSE } from './terrain';
 import { exact } from './areas/majorstuen/plan';
 import { harbour, onPaving } from './areas/vestbanen/plan';
-import { digging, land } from './land';
+import { cover, digging, land } from './land';
+import { roofed } from '../shade/roofs';
 import { Cutting } from './metro/cutting';
 import { Bank } from './metro/bank';
 import { distances, fogOf, type Distances, type Reach } from '../reach';
@@ -60,6 +61,8 @@ const ARRIVE = 5;
 
 /** Lets go of a picture of the ground, and of what it was made from, which an upload would have closed. */
 const free = (map: THREE.Texture | null): void => { (map?.image as ImageBitmap | undefined)?.close?.(); map?.dispose(); };
+
+roofed(cover);
 
 /** The streamed city: ground, houses, trees, and everything along the rails except platforms and depots. */
 export class World {

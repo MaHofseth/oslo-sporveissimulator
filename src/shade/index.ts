@@ -90,6 +90,7 @@ export class Sky {
    * far from the middle it throws shadows, metres.
    */
   static studio(scene: THREE.Scene, backdrop: string): { from(x: number, y: number, z: number, reach?: number): void } {
+    air[15] = isSmall(innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches) ? 0 : 1; // as the town's sky sets it, which may come later
     const sun = new THREE.DirectionalLight('#fff3e2', 3), fill = new THREE.HemisphereLight('#cfe2f2', '#59656c', 1.5), way = new THREE.Vector3(), own = new Float32Array(air.length), kept = new Float32Array(air.length);
     sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
     Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 5, far: 90 });

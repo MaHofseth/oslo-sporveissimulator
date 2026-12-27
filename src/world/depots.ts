@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { atOnce, calmly, type Pieces } from '../breath';
 import { afar } from '../reach';
 import type { DepotData, DepotId, NetworkData } from '../map';
 import type { Weather } from '../sim/tram';
@@ -44,16 +45,21 @@ export class Depots {
   /** Simplified walls and roofs for ray tests, such as keeping a camera out of them. Not drawn. */
   readonly solids: THREE.Object3D[] = [];
   private readonly materials = new Materials();
-  private readonly sites: Site[];
+  private readonly sites: Site[] = [];
 
-  constructor(net: NetworkData) {
+  /** The same as `new Depots(net)`, with pauses for the page. */
+  static async soon(net: NetworkData): Promise<Depots> { const depots = new Depots(net, false); await calmly(depots.all(net)); return depots; }
+  constructor(net: NetworkData, now = true) { if (now) atOnce(this.all(net)); }
+
+  private *all(net: NetworkData): Pieces<void> {
     const yards: Yard[] = [];
-    this.sites = net.depots.map((d) => this.build(net, d, yards));
+    for (const d of net.depots) this.sites.push(yield* this.build(net, d, yards));
+    yield;
     parkTrams(yards, this.sites.map((s) => s.group));
     this.setWeather('clear');
   }
 
-  private build(net: NetworkData, d: DepotData, yards: Yard[]): Site {
+  private *build(net: NetworkData, d: DepotData, yards: Yard[]): Pieces<Site> {
     const list = d.buildings.map((b) => ({ ...b, ring: toRing(b.p) })).filter((b) => b.ring.length > 2);
     if (d.id === 'grefsen' && !list.some((b) => b.hall)) list.push({ p: GREFSEN_HALL, o: [], h: 8, hall: true, ring: toRing(GREFSEN_HALL) });
     const area = d.area && d.area.length > 5 ? toRing(d.area) : undefined;
@@ -90,12 +96,13 @@ export class Depots {
 
     const yard: Yard = { rails, halls: halls.map((b) => b.ring), buildings: list.map((b) => b.ring), area, surface: d.id === 'grefsen' ? 'setts' : 'asphalt', tint: d.id === 'grefsen' ? '#a39c92' : '#77787a' };
     yards.push(yard);
-    paving(out, yard);
-    grooves(out, yard);
-    fence(out, yard);
+    yield; paving(out, yard);
+    yield; grooves(out, yard);
+    yield; fence(out, yard);
     masts(out, yard);
     clutter(out, inner, yard);
     markings(inner, yard);
+    yield;
 
     const near = new THREE.Group(), insides = inner.meshes(this.materials.all);
     for (const m of out.meshes(this.materials.all)) {

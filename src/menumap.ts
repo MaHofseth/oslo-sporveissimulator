@@ -113,6 +113,9 @@ export class NetworkMap {
     this.mode = mode; this.draw(animate); this.reveal(this.chosen);
   }
 
+  /** Asks for the land behind it, if nobody has yet. */
+  fetch(): void { this.land.ask(); }
+
   private get stops(): Place[] { return this.sheets[this.view].stops; }
   private get lines(): string[][] { return this.sheets[this.view].lines; }
   private get box(): Sheet['box'] { return this.sheets[this.view].box; }

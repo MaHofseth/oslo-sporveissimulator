@@ -14,7 +14,9 @@ import { thing } from './hands/kit';
 import { Hud } from './hud';
 import { Look, steady, turn } from './look';
 import type { NetworkData } from './map';
-import { color, Menu, VIEW, type CarShift } from './menu';
+import { color, VIEW, type CarShift, type Menu } from './menu';
+import { breathe } from './breath';
+import { failed } from './failed';
 import type { Livery } from './livery';
 import { lineFile } from './shop/lines';
 import { Visit, type Offer } from './shop/visit';
@@ -56,14 +58,15 @@ import { Landmarks } from './world/landmarks';
 import { LineSignals } from './world/linesignals';
 import { realPoints } from './world/pointnumbers';
 import { Traffic } from './world/traffic';
-import { idle, sparing } from './lean';
+import { idle } from './lean';
 import { Limit, SETTINGS, sharpness, Stir, type Graphics } from './frames';
 import { Trams, viewOf, type Player } from './world/trams';
 import type { TramView } from './world/traffic/drivers';
 import { PointSignals } from './world/pointsignals';
-import { Showroom } from './showroom';
+import type { Stage } from './stage';
 import { Shelter } from './world/shelter';
 import { Stops } from './world/stops';
+import { plot } from './world/stops/layout';
 import { about as peopleNear } from './world/stops/manners';
 import { stairFloor } from './world/decks';
 import { World } from './world/world';
@@ -87,20 +90,15 @@ const CAR_CAMERAS = [1, 0, 3];
 const RIDE_CAMERAS = [1, 2, 3];
 
 interface CabControl { action: string; label: string; /** Acts for as long as it is held. */ hold?: boolean }
-async function main(): Promise<void> {
-  const load = async (file: string) => (await fetch(`${import.meta.env.BASE_URL}map/${file}.json`)).json();
-  const [net, timetable] = await Promise.all([load('network') as Promise<NetworkData>, (load('timetable') as Promise<Timetable>).catch((): Timetable => ({ days: [{}, {}, {}] }))]); // without one, the streets are just emptier
+/** Puts the game together behind the start menu, piece by piece, as the player is choosing meanwhile. Done once a drive can begin. */
+export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable: Timetable): Promise<void> {
+  const { renderer, showroom } = stage;
   withMetro(net); // the metro's lines are laid onto its track here, as network.json has the trams' only
   const network = new Network(net);
   /** The metro's own timetables are worked out behind the start menu. */
   const timed = metroTimetableSoon(network, () => new Promise((done) => setTimeout(done, 30))).then((days) => days.forEach((day, k) => Object.assign(timetable.days[k] ??= {}, day)));
 
-  const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('#view'), antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(sharpness(devicePixelRatio, 'balanced'));
-  renderer.shadowMap.enabled = true;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  sparing(renderer);
-  renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking makes the game wait for every new shader
+  await breathe();
   const scene = idle(new THREE.Scene());
   const camera = new THREE.PerspectiveCamera(FOV.orbit, 1, 0.15, 2500);
   /** How much wider than usual the player wants every view, from the field of view chosen on the start menu. */
@@ -115,23 +113,35 @@ async function main(): Promise<void> {
     if (back) network.returns.set(pointsKey(exits), back === 'left' ? 0 : 1);
   }
   let service = new Service(network, { kind: 'free', depot: net.depots[0].id }); // stands in until the first drive
+  await plot(net); // the platforms, for the land under them and for Stops
   const world = new World(net, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), baseUrl: import.meta.env.BASE_URL });
   // When too many pages draw at once, the browser takes the graphics card from the one drawn longest ago and gives it back later.
   renderer.domElement.addEventListener('webglcontextrestored', () => world.restored());
-  const stops = new Stops(net), depots = new Depots(net), landmarks = new Landmarks(net), square = new Jernbanetorget(net), areas = new Areas(net), pointSignals = new PointSignals(network), lineSignals = new LineSignals(network), traffic = new Traffic(net, world);
+  await breathe(); const stops = await Stops.soon(net);
+  await breathe(); const depots = await Depots.soon(net);
+  await breathe(); const landmarks = new Landmarks(net);
+  await breathe(); const square = new Jernbanetorget(net);
+  await breathe(); const areas = await Areas.soon(net);
+  await breathe(); const pointSignals = new PointSignals(network), lineSignals = new LineSignals(network);
+  await breathe(); const traffic = new Traffic(net, world);
+  await breathe();
   stops.ground = (x, z, y) => { const h = world.surface(x, z); return h === undefined ? undefined : support(x, y, z, h); };
   // Points nobody has moved lie the way their signals say.
   for (const approach of network.splits()) world.setPoints(net.edges[approach.edge][approach.dir === 1 ? 'b' : 'a'], network.exits(approach)[network.prefer(approach)].edge);
+  await breathe();
   const fleet = new Fleet(network, timetable), trams = new Trams();
   trams.onBell = (away) => sound.bell(false, 0.8 / (1 + away / 12)); // a driver says hello
   const drawn = (kind: TramKind) => new Vehicle({ pose: (s) => service.path.pose(s) }, kind);
+  await breathe();
   let vehicle = drawn(KINDS.sl18);
+  await breathe();
   const fallout = precipitation(), shelter = new Shelter();
   for (const o of [stops, depots, landmarks, trams]) idle(o.group);
   scene.add(world.group, stops.group, depots.group, landmarks.group, square.group, areas.group, pointSignals.group, lineSignals.group, traffic.group, trams.group, vehicle.group, fallout.points);
   const halls = new Halls(net), switches = new Switches(net), caller = new Caller(net, (m) => sound.call(m));
-  const sound = new Sound(), hud = new Hud(net), menu = new Menu(net), showroom = new Showroom(renderer, menu.stage, () => matchMedia('(prefers-reduced-motion: reduce)').matches);
-  for (const { id, to } of menu.pictures) showroom.picture(id, to);
+  await breathe();
+  const sound = new Sound(), hud = new Hud(net);
+  await breathe();
   const fixed = [...depots.solids, ...landmarks.solids, ...square.solids, ...areas.solids], solids = () => [...world.solids, ...fixed];
   const places = bases(net);
   /** The fagleder's van, made when first driven, and the tram it looks after. `driving` while the van is what moves. */
@@ -151,11 +161,13 @@ async function main(): Promise<void> {
     for (const site of depots.group.children) { const m = site.children.find((o) => o.name === 'parked') as THREE.InstancedMesh | undefined; for (let i = 0; m && i < m.count; i++) { const at = new THREE.Matrix4(); m.getMatrixAt(i, at); parked.push(at); } }
     return around = new Around(net, world, stops.platforms, fixed, parked);
   }
+  await breathe();
   const visit = new Visit(areas.dipper, {
     notice: (n) => hud.notice(n),
     say: (line, meaning) => { void sound.say(lineFile(line)); hud.notice({ text: `“${meaning}”`, tone: 'info' }); },
     sound: (what) => sound[what](),
   });
+  await breathe();
   const hands = new Hands({
     notice: (n) => hud.notice(n), sound: (what) => sound[what](), fire: () => fire(),
     changed: (id) => hud.holds(id && thing(id)),
@@ -1324,6 +1336,7 @@ async function main(): Promise<void> {
     return CAMERAS[cam] === 'cab' ? (driving ? 1.8 : 2.6) : 0;
   }
 
+  await breathe();
   const travel = new Travel(net, {
     service: () => service,
     car: () => (driving ? van : undefined),
@@ -1345,9 +1358,12 @@ async function main(): Promise<void> {
     },
   });
 
+  await breathe();
   setWeather('clear');
+  await breathe();
   // Shaders for what is still hidden would otherwise be made on sight, with the picture standing still.
   ahead.look();
+  stage.leave(); resize();
   let last = performance.now();
   const stir = new Stir(window);
   renderer.setAnimationLoop((now) => {
@@ -1355,14 +1371,15 @@ async function main(): Promise<void> {
     if (!limit.due(now)) return;
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); // the first can be from before now, in a tab that was hidden
     last = now;
-    if (home) { if (menu.choosing) { showroom.frame(dt); canvas.style.visibility = ''; } sound.passes([], true); return sound.update(service.tram, 0, false, true); } // until it has died away
+    if (home) { if (menu.choosing || showroom.busy) showroom.frame(dt); if (menu.choosing) canvas.style.visibility = ''; sound.passes([], true); return sound.update(service.tram, 0, false, true); } // until it has died away
     if (running && !paused && !travel.open) advance(dt);
     // Under the map nothing shows, and in a pause nothing moves unless the player moves it: the last picture stays up meanwhile.
     if (travel.covers) { sound.passes([], true); return sound.update(service.tram, 0, false, true); }
     if (paused && stir.still(1000)) return sound.rest();
     draw(dt);
   });
-  goHome();
+  hud.show(false);
+  menu.tell(); // what has been chosen so far
 
   if (import.meta.env.DEV) {
     // For checking things from the console: __sim.advance(60) skips a minute, __sim.camera(1) changes camera.
@@ -1405,8 +1422,3 @@ function precipitation() {
   };
 }
 
-function failed(e: unknown): void {
-  console.error(e);
-  if (!document.getElementById('failed')) document.body.insertAdjacentHTML('beforeend', '<p id="failed">Could not load Oslo. Reload to try again.</p>');
-}
-main().catch(failed);
