@@ -53,7 +53,7 @@ export class Showroom {
   private readonly under = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blot(), color: '#000', transparent: true, opacity: 0.92, depthWrite: false, fog: false, toneMapped: false }));
   private readonly made = new Map<TramKind | 'car', Exhibit>();
   private shown: Choosable = 'standard'; private cars: Cars = 3;
-  private readonly pending: { id: Choosable; to: HTMLCanvasElement }[] = [];
+  private readonly pending: { id: Choosable; to: HTMLCanvasElement; done?: () => void }[] = [];
   /** How far it has been turned by hand, how much is left of the turn it comes in with, and the time for its swaying. */
   private turned = 0; private entering = 0; private clock = 0;
   private ready = false;
@@ -84,7 +84,9 @@ export class Showroom {
     this.shown = id; this.turned = 0; this.entering = this.still() ? 0 : 0.5;
   }
   /** Draws a picture of it, as soon as there is time. */
-  picture(id: Choosable, to: HTMLCanvasElement): void { this.pending.push({ id, to }); }
+  picture(id: Choosable, to: HTMLCanvasElement, done?: () => void): void { this.pending.push({ id, to, done }); }
+  /** Whether the one chosen has no picture yet: the second page wants that, too. The other cards can wait until the first is up again. */
+  get busy(): boolean { return this.pending.some((p) => p.id === this.shown); }
 
   /** The models are built once, when first seen. */
   private exhibit(id: Choosable): Exhibit {
@@ -118,12 +120,12 @@ export class Showroom {
   /** Once a frame while the page is up. */
   frame(dt: number): void {
     const { renderer, scene, camera } = this, full: [number, number] = [innerWidth, innerHeight], r = this.stage.getBoundingClientRect();
-    const next = this.ready ? this.pending.shift() : undefined; // one a frame, as a new model takes a moment to build
-    if (next) this.take(next.id, next.to, full);
+    const first = Math.max(0, this.pending.findIndex((p) => p.id === this.shown)), next = this.ready ? this.pending.splice(first, 1)[0] : undefined; // one a frame, as a new model takes a moment to build
+    if (next) { this.take(next.id, next.to, full); next.done?.(); }
     this.clock += this.still() ? 0 : dt; this.entering *= Math.exp(-dt * 3.2);
     const { size } = this.place(this.shown, this.still() ? 0 : dt), yaw = ((r.width < r.height * 1.3 && this.shown !== 'car') || size.long > LONG ? AHEAD : YAW) + this.turned + this.entering + 0.16 * Math.sin(this.clock * 0.28);
     const share = this.shown === 'car' ? 0.66 : 0.94; // or the van would look larger than a tram
-    if (r.width < 20 || r.height < 20) return;
+    if (r.width < 20 || r.height < 20) { this.ready = true; return; } // the other page is up
     this.aim(size, yaw, full, { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width * share, h: r.height * share });
     this.floor.visible = true; scene.background = tint.set(FLOOR);
     renderer.setRenderTarget(null);

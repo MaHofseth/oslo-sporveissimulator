@@ -40,9 +40,12 @@ export class Backdrop {
     root.prepend(this.svg);
   }
 
+  /** Fetches it, once. */
+  ask(): void { if (!this.asked) { this.asked = true; setTimeout(() => void this.load(), 60); } } // the menu itself is on the screen first
+
   /** `k` pixels per metre, `x`, `y` where the local origin is in the view. */
   draw(k: number, x: number, y: number): void {
-    if (!this.asked) { this.asked = true; setTimeout(() => void this.load(), 60); } // the menu itself is on the screen first
+    this.ask();
     if (!this.group) return;
     this.group.setAttribute('transform', `matrix(${k} 0 0 ${k} ${x.toFixed(2)} ${y.toFixed(2)})`);
     [STREETS, LANES].forEach((range, i) => { const on = ease(k, range), { style } = this.streets[i]; style.display = on ? '' : 'none'; style.opacity = on.toFixed(2); });

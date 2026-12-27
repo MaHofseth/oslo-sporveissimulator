@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Weather } from '../../sim/tram';
 import { around } from '../../lean';
 import { underAll } from '../../shade/under';
-import { random } from './layout';
+import { random } from './numbers';
 import { crowds, MANNERS, uniforms } from './manners';
 
 /**

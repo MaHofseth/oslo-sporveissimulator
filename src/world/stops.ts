@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { atOnce, calmly, type Pieces } from '../breath';
 import { afar } from '../reach';
 import type { NetworkData } from '../map';
 import type { Weather } from '../sim/tram';
@@ -51,9 +52,9 @@ export class Stops {
   /** The street beyond the ends of the platforms, for somebody at about height y. */
   ground: (x: number, z: number, y: number) => number | undefined = () => undefined;
 
-  private places: Place[];
+  private places!: Place[];
   private blocks: Block[] = [];
-  private walking: Crowd;
+  private walking!: Crowd;
   private leavers: Leaver[] = [];
   /** Where a tram was served last, and how long ago somebody went in at each of its doors. */
   private served?: Place;
@@ -71,8 +72,14 @@ export class Stops {
   private later: Platform[] = [];
   private tried = 0;
 
-  constructor(net: NetworkData) {
+  /** The same as `new Stops(net)`, with pauses for the page. */
+  static async soon(net: NetworkData): Promise<Stops> { const stops = new Stops(net, false); await calmly(stops.build()); return stops; }
+  constructor(net: NetworkData, now = true) {
     this.platforms = layout(net);
+    if (now) atOnce(this.build());
+  }
+
+  private *build(): Pieces<void> {
     const atlas = new Atlas(), solid = this.paving(), glass = this.panes();
     const groups = new Map<string, Platform[]>();
     for (const p of this.platforms) {
@@ -82,6 +89,7 @@ export class Stops {
     }
     const byId: Place[] = [], built: { area: Area; group: THREE.Group }[] = [];
     for (const list of groups.values()) {
+      yield;
       const c = middle(list[0]), origin = new THREE.Vector3(Math.round(c.x), Math.round(c.y), Math.round(c.z)), o: [number, number, number] = [origin.x, origin.y, origin.z];
       const area: Area = { solid: new Builder(o), glass: new Builder(o), faces: new Faces(o, atlas) };
       for (const p of list) buildPlatform(p, area, atlas);
@@ -105,6 +113,7 @@ export class Stops {
       this.group.add(group);
     }
     // Sign faces need the finished atlas.
+    yield;
     const map = atlas.texture(), signs = this.signs(map);
     for (const { area, group } of built) {
       const m = new THREE.Mesh(area.faces.geometry(), signs);

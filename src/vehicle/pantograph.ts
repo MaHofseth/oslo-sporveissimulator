@@ -3,7 +3,7 @@
  * turns about its foot, the upper one about the elbow, and the head stays level under the wire. One skinned mesh with three bones, so one draw.
  */
 import * as THREE from 'three';
-import { WIRE, wireOver, type Pose } from '../world/tracks';
+import { WIRE, wireAt, type Pose } from '../world/wire';
 import { Mesher, at } from './mesh';
 import { K, SECTIONS } from './plan';
 
@@ -76,7 +76,7 @@ export class Pantograph {
     const p = track.pose(s), moved = Math.hypot(p.x - this.x, p.z - this.z);
     if (moved < 0.25) return;
     this.x = p.x; this.z = p.z;
-    const want = Math.max(LOWEST, TOP + wireOver(p, (track.pose(s + 2).y - track.pose(s - 2).y) / 4) - WIRE), most = moved > 10 ? Infinity : moved * 0.2; // the wire itself never slopes more than this against the rails
+    const want = Math.max(LOWEST, TOP + wireAt(p, (track.pose(s + 2).y - track.pose(s - 2).y) / 4) - WIRE), most = moved > 10 ? Infinity : moved * 0.2; // the wire itself never slopes more than this against the rails
     const top = this.top + Math.max(-most, Math.min(most, want - this.top));
     if (Math.abs(top - this.top) < 1e-4) return;
     this.top = top;

@@ -1,10 +1,14 @@
 import * as THREE from 'three';
-import { cover } from '../world/land';
 
 const SIZE = 128, CELL = 2, BUDGET = 900; // cells across, metres to each, and how many are looked up for one picture
 /** Metres across the picture: it repeats after that. */
 export const SPAN = SIZE * CELL;
 const mod = (v: number) => ((v % SIZE) + SIZE) % SIZE;
+
+type Roof = (x: number, z: number) => number | undefined;
+let town: Roof = () => undefined;
+/** The town says where its roofs are (world/world.ts). The showroom has none, and does without the town. */
+export const roofed = (by: Roof): void => { town = by; };
 
 /**
  * Where bridges and tunnels keep the ground dry, as a picture from above round the eye: whether there is a roof, and its height times
@@ -15,7 +19,7 @@ export class Roofs {
   readonly texture = new THREE.DataTexture(this.data, SIZE, SIZE, THREE.RGFormat, THREE.HalfFloatType);
   private readonly held = new Int32Array(SIZE * SIZE * 2).fill(1 << 30);
   private i = NaN; private j = NaN; private open = true; private count = 0;
-  constructor(private readonly roof: (x: number, z: number) => number | undefined = cover) {
+  constructor(private readonly roof: Roof = (x, z) => town(x, z)) {
     const { texture: t } = this; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
     t.clone = () => t; // the same for every material
   }

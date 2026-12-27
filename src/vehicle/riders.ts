@@ -4,7 +4,7 @@ import { aboard as lit } from '../shade/cabin';
 import { underAll } from '../shade/under';
 import { STOP_MARGIN, type Service } from '../sim/service';
 import type { Weather } from '../sim/tram';
-import { METRO } from '../world/stops/layout';
+import { METRO } from '../world/stops/numbers';
 import { crowds } from '../world/stops/manners';
 import { dress, FIELDS, LOOK, wardrobe } from '../world/stops/people';
 import { CUSHION, RAIL, SL18, type Plan } from './plan';

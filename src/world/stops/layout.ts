@@ -1,10 +1,13 @@
 import type { EdgeData, Link, NetworkData, StopSite } from '../../map';
+import { atOnce, calmly, type Pieces } from '../../breath';
 import { off, plan, spot, type House, type Plan, type Wall } from './ekeberg';
 import { platformOf, sixCall } from '../../sim/cars';
 import { DESIGNS, LETTERED, look, SHELTERED, WALLS, SHELTERS, type Design, type Look } from './special';
 import { shellOf } from '../areas/undergrounds/shells';
 import { STAIR_DECKS } from '../decks';
+import { METRO, random } from './numbers';
 import { bare, footings, narrow, onto, open, past, roofsOf, styleOf, waysOf, type Style, type Way } from './station';
+export { METRO, random };
 
 /**
  * Where everything on a platform goes. Plain numbers, no three.js, so the tests can check the real map.
@@ -19,8 +22,6 @@ export const EDGE = 1.45;
 export const EDGE_GAP = 0.11, GAP = 0.16;
 /** Platform height above rail. */
 export const RISE = 0.28;
-/** On the metro, platforms are as high as the trains' floors, and their edges further out, as the trains are wider. They have no ramps. */
-export const METRO = { rise: 1.0, edge: 1.62 };
 /** Furniture and other tracks' platforms keep this far from every track centreline. */
 export const CLEAR = 1.5;
 const RAMP = 1.8;
@@ -101,10 +102,6 @@ export interface Platform {
 const BIG = /^(Majorstuen|Jernbanetorget|Storo|Nationaltheatret|Stortorvet|Aker brygge|Stortinget|Tinghuset|Grefsen stasjon|Bjørvika|Kirkeristen|Olaf Ryes plass|Ljabru|Rikshospitalet|Skøyen)\b/i;
 
 export const hash = (text: string): number => { let h = 2166136261; for (const c of text) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); return h >>> 0; };
-export function random(seed: number): () => number {
-  let a = (seed * 2654435761 + 1013904223) >>> 0;
-  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
 
 /** Half the width of the tram's first section at a distance from the middle of its bogie. The nose is 5.27 m ahead of it. */
 const PLAN: [number, number][] = [[2.93, 1.325], [3.94, 1.2], [4.58, 1.03], [4.85, 0.94], [5.05, 0.8], [5.2, 0.58]], NOSE = 5.27;
@@ -239,7 +236,12 @@ function outlineWidth(ring: number[], f: Frame): number | undefined {
 /** Whether an earlier stop has the same platform: on the same edge, the other way, with the platform on the same side of the track. */
 const twinned = (net: NetworkData, site: StopSite): boolean => net.stops.some((o) => o.edge === site.edge && o.id < site.id && o.name === site.name && o.dir === -site.dir && o.side === -site.side);
 
-export function layout(net: NetworkData): Platform[] {
+const kept = new WeakMap<NetworkData, Platform[]>();
+/** Every platform of a network. The game has them worked out piece by piece behind the menu first (`plot`), and both the land and Stops then use those. */
+export const layout = (net: NetworkData): Platform[] => kept.get(net) ?? atOnce(plots(net));
+export async function plot(net: NetworkData): Promise<void> { kept.set(net, await calmly(plots(net))); }
+
+function* plots(net: NetworkData): Pieces<Platform[]> {
   const tracks = new Tracks(net.edges);
   const ends = new Map<number, Piece[]>();
   // On the metro a platform where six cars call reaches back as far as they need (sim/cars.ts).
@@ -250,7 +252,7 @@ export function layout(net: NetworkData): Platform[] {
   const named = new Map<string, StopSite[]>();
   for (const s of net.stops) named.set(s.name, [...(named.get(s.name) ?? []), s]);
 
-  const out = spans.map(({ site, pieces }): Platform => {
+  const make = ({ site, pieces }: (typeof spans)[number]): Platform => {
     const length = pieces.reduce((n, p) => n + p.to - p.from, 0), own = pieces[pieces.length - 1];
     const at = (q: number): Frame => along(net.edges, pieces, q);
     const marker = length - Math.max(0, Math.min(own.to - own.from, site.dir === 1 ? own.to - site.s : site.s - own.from));
@@ -324,7 +326,9 @@ export function layout(net: NetworkData): Platform[] {
     if (platform.deep && shellOf(site.name)?.furniture === false) platform.items = platform.items.filter((i) => i.kind === 'marker' || i.kind === 'column');
     platform.slots = standing(platform, at);
     return platform;
-  });
+  };
+  const out: Platform[] = [];
+  for (const span of spans) { out.push(make(span)); yield; }
   // Behind buffers the platforms on both sides are one floor.
   for (const p of out) if (ISLANDS.has(p.site.name) && !p.twin && !p.metro && p.runs.length) { const floor = round(net, tracks, p, out.filter((o) => o !== p && o.site.name === p.site.name)); if (floor) { p.runs.push(floor); p.runs.sort((a, b) => a[0].q - b[0].q); } }
   // Two platforms of a station back to back are one island: no fence between them.
