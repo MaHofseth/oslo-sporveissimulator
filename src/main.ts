@@ -15,6 +15,7 @@ import { Hud } from './hud';
 import { Look, steady, turn } from './look';
 import type { NetworkData } from './map';
 import { color, VIEW, type CarShift, type Menu } from './menu';
+import { onward, part, unseen, type Told } from './progress';
 import { breathe } from './breath';
 import { failed } from './failed';
 import type { Livery } from './livery';
@@ -91,7 +92,7 @@ const RIDE_CAMERAS = [1, 2, 3];
 
 interface CabControl { action: string; label: string; /** Acts for as long as it is held. */ hold?: boolean }
 /** Puts the game together behind the start menu, piece by piece, as the player is choosing meanwhile. Done once a drive can begin. */
-export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable: Timetable): Promise<void> {
+export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable: Timetable, told: Told = unseen): Promise<void> {
   const { renderer, showroom } = stage;
   withMetro(net); // the metro's lines are laid onto its track here, as network.json has the trams' only
   const network = new Network(net);
@@ -113,15 +114,15 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     if (back) network.returns.set(pointsKey(exits), back === 'left' ? 0 : 1);
   }
   let service = new Service(network, { kind: 'free', depot: net.depots[0].id }); // stands in until the first drive
-  await plot(net); // the platforms, for the land under them and for Stops
+  await plot(net, part(told, 0.02, 0.3)); // the platforms, for the land under them and for Stops
   const world = new World(net, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), baseUrl: import.meta.env.BASE_URL });
   // When too many pages draw at once, the browser takes the graphics card from the one drawn longest ago and gives it back later.
   renderer.domElement.addEventListener('webglcontextrestored', () => world.restored());
-  await breathe(); const stops = await Stops.soon(net);
-  await breathe(); const depots = await Depots.soon(net);
-  await breathe(); const landmarks = new Landmarks(net);
-  await breathe(); const square = new Jernbanetorget(net);
-  await breathe(); const areas = await Areas.soon(net);
+  await breathe(); const stops = await Stops.soon(net); told(0.4);
+  await breathe(); const depots = await Depots.soon(net); told(0.5);
+  await breathe(); const landmarks = new Landmarks(net); told(0.55);
+  await breathe(); const square = new Jernbanetorget(net); told(0.6);
+  await breathe(); const areas = await Areas.soon(net, part(told, 0.6, 0.9));
   await breathe(); const pointSignals = new PointSignals(network), lineSignals = new LineSignals(network);
   await breathe(); const traffic = new Traffic(net, world);
   await breathe();
@@ -305,21 +306,21 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     world.ready(x, z).catch(failed);
   }
   /** Out from behind the menu, once the first picture is there and nothing is missing from it. */
-  async function reveal(): Promise<void> {
-    draw(1 / 60); await complete();
+  async function reveal(told: Told): Promise<void> {
+    draw(1 / 60); await complete(part(told, 0, 0.8));
     home = false; running = true;
     advance(1 / 60); draw(1 / 60);
-    await ahead.ready(); draw(1 / 60); // the cab is only fitted out once somebody drives
+    await ahead.ready(part(told, 0.8, 1)); draw(1 / 60); // the cab is only fitted out once somebody drives
     canvas.style.visibility = '';
     menu.hide();
   }
 
-  async function begin(mode: Mode): Promise<void> {
+  async function begin(mode: Mode, told: Told): Promise<void> {
     running = driving = false;
     boost(false); board(); hands.drop();
     sound.start(); // must happen inside the click that got us here
     const start = where(mode);
-    await Promise.all([world.ready(start.x, start.z), timed]);
+    await Promise.all([world.ready(start.x, start.z, part(told, 0, 0.6)), timed]);
     trip = mode;
     service = new Service(network, mode, weather, undefined, vehicle.kind.drive);
     trams.clear();
@@ -339,12 +340,12 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     hud.begin(service);
     const leaves = fleet.begin(inOslo(new Date()), mode.kind === 'line' ? { ...mode, from: startOf(mode, line!.stops.length) } : undefined, service.timetable);
     if (fleet.planned) service.timetable = fleet.planned;
-    await reveal();
+    await reveal(part(told, 0.6, 1));
     if (leaves !== undefined) hud.notice({ text: `You drive the ${new Date(leaves * 1000).toISOString().slice(11, 16)} departure`, tone: 'info' }); // it fades by itself, so not behind the menu
   }
 
   /** A shift for the fagleder: the van is driven, and a tram nearby drives itself. */
-  async function patrol(from: string, site?: number): Promise<void> {
+  async function patrol(told: Told, from: string, site?: number): Promise<void> {
     running = false;
     boost(false); board(); hands.drop();
     const to = where({ kind: 'car', from, site });
@@ -356,7 +357,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
       ahead.look();
     }
     sound.start();
-    await Promise.all([world.ready(to.x, to.z), timed]);
+    await Promise.all([world.ready(to.x, to.z, part(told, 0, 0.6)), timed]);
     van.setWeather(weather);
     trams.clear();
     stops.overshoot = jolt = 0;
@@ -369,7 +370,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     hud.beginCar();
     fleet.begin(inOslo(new Date()));
     driving = true;
-    await reveal();
+    await reveal(part(told, 0.6, 1));
   }
   function tend(): void {
     service = company!.service;
@@ -380,8 +381,9 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   async function start(mode: Mode | CarShift): Promise<void> {
     if (loading) return;
     loading = true; document.getElementById('failed')?.remove();
-    menu.busy('Loading the streets…'); // or a second click would start all over again
-    try { await (mode.kind === 'car' ? patrol(mode.from, mode.site) : begin(mode)); } catch (e) { failed(e); } finally { loading = false; menu.busy(); }
+    const from = menu.loaded, told = onward((share) => menu.busy('Loading the streets…', from + (1 - from) * share)); // on from where the wait for the town got
+    menu.busy('Loading the streets…', from); // or a second click would start all over again
+    try { await (mode.kind === 'car' ? patrol(told, mode.from, mode.site) : begin(mode, told)); } catch (e) { failed(e); } finally { loading = false; menu.busy(); }
   }
 
   /** The tram while it is off its rails. */
@@ -419,22 +421,23 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     void settle(service.path.pose(service.tram.s));
   }
   /** The tram has been put down somewhere else on the tracks. */
-  async function settle(to: { x: number; z: number }): Promise<void> {
+  async function settle(to: { x: number; z: number }, told: Told = unseen): Promise<void> {
     side = 1; sound.hush(); caller.begin(service); // it stands there already, so the next stop is the next to be announced
     stops.overshoot = 0;
     fleet.makeRoom(service);
     for (const approach of network.splits()) world.setPoints(net.edges[approach.edge][approach.dir === 1 ? 'b' : 'a'], network.exits(approach)[service.path.lie(approach)].edge);
-    await world.ready(to.x, to.z).catch(failed);
-    await ahead.ready();
+    await world.ready(to.x, to.z, part(told, 0, 0.8)).catch(failed);
+    await ahead.ready(part(told, 0.8, 1));
   }
   /** Everything round the camera is as it will be, before anybody sees it. */
-  async function complete(): Promise<void> {
-    await built(); await ahead.ready();
+  async function complete(told: Told): Promise<void> {
+    await built(part(told, 0, 0.4)); await ahead.ready(part(told, 0.4, 1));
     for (let i = 0; i < 2; i++) nookMap.update(camera.position.x, camera.position.z, Infinity); // twice, as it may have been in the middle of another place's
   }
   /** The special places round the camera are finished, while nobody can see the picture anyway. Not for ever: some have parts of their own to fetch. */
-  async function built(): Promise<void> {
+  async function built(told: Told): Promise<void> {
     for (const from = performance.now(); performance.now() - from < 4000;) {
+      told((performance.now() - from) / 4000);
       areas.update(camera.position, 0, [], 40);
       await new Promise((done) => setTimeout(done, areas.busy ? 0 : 120)); // one that has only just begun to fetch its parts asks for its turn a little later
       if (areas.busy) continue;
@@ -1342,19 +1345,19 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     car: () => (driving ? van : undefined),
     opened: letGo,
     drawn: complete,
-    moved: async (to) => {
+    moved: async (to, told) => {
       sound.hush();
       look = { yaw: 0, pitch: 0 }; postAt = -Infinity;
       if (CAMERAS[cam] === 'free') view(driving ? 1 : 0);
       paused = leaving = false;
       board(); hands.settle();
       if (driving) {
-        await world.ready(to.x, to.z).catch(failed);
+        await world.ready(to.x, to.z, told).catch(failed);
         van!.park(to);
         trail.yaw = van!.car.yaw;
         return;
       }
-      await settle(to);
+      await settle(to, told);
     },
   });
 

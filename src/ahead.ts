@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { breathe } from './breath';
+import { unseen, type Told } from './progress';
 
 /** What has been put somewhere since the last look, whether that is in the scene yet or not. */
 let added: THREE.Object3D[] = [];
@@ -15,6 +17,8 @@ THREE.Object3D.prototype.add = function (...things) {
 const LONGEST = 1500; // ms until something is shown whatever its shader says
 /** Milliseconds of a picture that go to making shaders and sending pictures over, and how many layers of a stack go at once. */
 const PICTURE = 3, LAYERS = 4;
+/** The same for each go behind the menu or the curtain, where no picture waits. */
+const BEHIND = 60;
 type Drawn = THREE.Object3D & { material?: THREE.Material | THREE.Material[]; geometry?: THREE.BufferGeometry; instanceColor?: unknown; isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
 /** What decides which shader a thing gets, apart from the material itself. */
 const kindOf = (o: Drawn) => { const color = o.geometry?.attributes.color; return `${o.isInstancedMesh ? 'i' : ''}${o.instanceColor ? 'c' : ''}${o.isSkinnedMesh ? 's' : ''}${o.receiveShadow ? 'r' : ''}${color ? color.itemSize : ''}${o.type}`; };
@@ -57,16 +61,25 @@ export class Ahead {
       }
       if (!fits) fresh.push(o);
     });
-    for (const o of fresh) { this.queue.push({ o, mask: o.layers.mask }); o.layers.mask = 0; }
+    for (const o of fresh) { this.queue.push({ o, mask: o.layers.mask }); this.hidden.add(o); o.layers.mask = 0; }
     this.work(PICTURE);
   }
   /** When everything there is now has its shader and its pictures. */
-  async ready(): Promise<void> {
+  async ready(told: Told = unseen): Promise<void> {
     this.look();
-    this.work(Infinity); await Promise.all(this.making);
-    this.work(Infinity);
+    // In pieces, so that the page can show how far it is: the shader is half of a thing, and its pictures the other half.
+    const mine = [...this.hidden], all = mine.length * 2;
+    for (;;) {
+      this.work(BEHIND);
+      const dressed = new Set(this.dressing.map(({ o }) => o)), left = mine.reduce((n, o) => n + (this.hidden.has(o) ? dressed.has(o) ? 1 : 2 : 0), 0);
+      if (!left) return told(1);
+      told(1 - left / all);
+      if (this.queue.length || this.dressing.length) await breathe(); else await Promise.race(this.making);
+    }
   }
 
+  /** Whatever stays out of the picture until it has its shader and its pictures. */
+  private readonly hidden = new Set<Drawn>();
   private readonly queue: { o: Drawn; mask: number }[] = [];
   private readonly making = new Set<Promise<unknown>>();
   /** Has its shader, but not yet all of its pictures. */
@@ -89,7 +102,7 @@ export class Ahead {
       if (!first.wears.length) { this.dressing.shift(); this.show(first); }
     }
   }
-  private show({ o, mask }: { o: Drawn; mask: number }): void { if (!o.layers.mask) o.layers.mask = mask; }
+  private show({ o, mask }: { o: Drawn; mask: number }): void { this.hidden.delete(o); if (!o.layers.mask) o.layers.mask = mask; }
 
   /** Sends a picture, or some more of a stack. Says whether all of it is there now. */
   private send(t: THREE.Texture, whole: boolean): boolean {

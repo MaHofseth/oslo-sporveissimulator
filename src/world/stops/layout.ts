@@ -1,5 +1,6 @@
 import type { EdgeData, Link, NetworkData, StopSite } from '../../map';
 import { atOnce, calmly, type Pieces } from '../../breath';
+import { unseen, type Told } from '../../progress';
 import { off, plan, spot, type House, type Plan, type Wall } from './ekeberg';
 import { platformOf, sixCall } from '../../sim/cars';
 import { DESIGNS, LETTERED, look, SHELTERED, WALLS, SHELTERS, type Design, type Look } from './special';
@@ -239,7 +240,7 @@ const twinned = (net: NetworkData, site: StopSite): boolean => net.stops.some((o
 const kept = new WeakMap<NetworkData, Platform[]>();
 /** Every platform of a network. The game has them worked out piece by piece behind the menu first (`plot`), and both the land and Stops then use those. */
 export const layout = (net: NetworkData): Platform[] => kept.get(net) ?? atOnce(plots(net));
-export async function plot(net: NetworkData): Promise<void> { kept.set(net, await calmly(plots(net))); }
+export async function plot(net: NetworkData, told: Told = unseen): Promise<void> { kept.set(net, await calmly(plots(net), (n) => told(n / net.stops.length))); }
 
 function* plots(net: NetworkData): Pieces<Platform[]> {
   const tracks = new Tracks(net.edges);
