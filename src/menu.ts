@@ -190,6 +190,9 @@ export class Menu {
     this.tell();
   }
 
+  /** What the town can start loading before the rest of the game takes over the menu. */
+  get streets() { return { mode: this.mode(), weather: this.choice.weather, reach: this.choice.reach }; }
+
   /** Tells whoever listens all that is chosen: when the menu opens, and when somebody comes to listen while it is up. */
   tell(): void {
     this.onWeather(this.choice.weather);

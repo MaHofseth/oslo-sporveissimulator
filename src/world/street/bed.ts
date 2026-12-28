@@ -10,6 +10,7 @@ import type { Cut } from '../cuts/cut';
 import { streetHeight } from '../decks';
 import { paving, placeAt, SITES } from '../land';
 import { behind } from '../areas/sinsen/rails';
+import type { Platform } from '../stops/layout';
 import { shelvesOf, type Shelves } from '../stops/shelf';
 import { driven } from './roads';
 
@@ -513,8 +514,8 @@ export function lend(roads: (key: string) => readonly Road[] | undefined): void 
  * Lays the roads into the land that land.ts gives: `roads(key)` is the list of roads of a chunk, as long as it is loaded.
  * The main thread, the worker that makes the ground and the tests each call it once.
  */
-export function pave(net: Pick<NetworkData, 'edges' | 'chunkSize'>, roads: (key: string) => readonly Road[] | undefined): (x: number, z: number) => Bed | undefined {
-  rails ??= new Rails(net); const shelves = shelvesOf(net);
+export function pave(net: Pick<NetworkData, 'edges' | 'chunkSize'>, roads: (key: string) => readonly Road[] | undefined, platforms?: readonly Platform[]): (x: number, z: number) => Bed | undefined {
+  rails ??= new Rails(net); const shelves = shelvesOf(net, platforms);
   let li = NaN, lj = NaN, lb: Bed | undefined; // the last asked for, as most asks come from the chunk before
   const size = net.chunkSize, of = (x: number, z: number): Bed | undefined => {
     const i = Math.floor(x / size), j = Math.floor(z / size); if (i === li && j === lj && lb) return lb;

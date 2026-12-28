@@ -4,7 +4,7 @@ import type { NetworkData } from '../src/map';
 import { CityGround } from '../src/car/ground';
 import { Footing, Walker } from '../src/car/walker';
 import { around, EKEBERG, off } from '../src/world/stops/ekeberg';
-import { CLEAR, layout, surface, Tracks } from '../src/world/stops/layout';
+import { CLEAR, layout, Nearby, surface, Tracks } from '../src/world/stops/layout';
 import { DESIGNS } from '../src/world/stops/special';
 
 const net: NetworkData = JSON.parse(readFileSync('public/map/network.json', 'utf8'));
@@ -15,6 +15,15 @@ const label = (i: number) => `${net.stops[i].name} #${i}`;
 const ONE_WAY = new Set(['Frydenlund', 'Welhavens gate', 'Jomfrubråten']);
 
 describe('stops', () => {
+  it('checks the nearest point of each track against the platform radius, including the boundary', () => {
+    const segment = { edge: 0, s: 0, ax: -20, az: 2, ux: 1, uz: 0, l: 40 };
+    const near = new Nearby([segment, { ...segment, az: 2.01 }, { ...segment, l: 18 }], []);
+    const hits: number[] = [];
+    near.each(0, 0, (d) => hits.push(d), 2);
+    expect(hits).toEqual([2]);
+    expect(near.distance(0, 10)).toBeCloseTo(7.99);
+  });
+
   it('builds a platform, a marker and the name for every stop site', () => {
     expect(platforms).toHaveLength(net.stops.length);
     const without = (ok: (p: (typeof platforms)[number]) => boolean) => platforms.filter((p) => !ok(p)).map((p) => label(p.site.id));

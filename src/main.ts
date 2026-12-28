@@ -67,7 +67,6 @@ import { PointSignals } from './world/pointsignals';
 import type { Stage } from './stage';
 import { Shelter } from './world/shelter';
 import { Stops } from './world/stops';
-import { plot } from './world/stops/layout';
 import { about as peopleNear } from './world/stops/manners';
 import { stairFloor } from './world/decks';
 import { World } from './world/world';
@@ -114,8 +113,15 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     if (back) network.returns.set(pointsKey(exits), back === 'left' ? 0 : 1);
   }
   let service = new Service(network, { kind: 'free', depot: net.depots[0].id }); // stands in until the first drive
-  await plot(net, part(told, 0.02, 0.3)); // the platforms, for the land under them and for Stops
-  const world = new World(net, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), baseUrl: import.meta.env.BASE_URL });
+  const world = await World.soon(net, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), baseUrl: import.meta.env.BASE_URL }, part(told, 0.02, 0.3));
+  // Fetch streets while the stops and landmarks are built. menu.tell() will pick up any change of plan.
+  const places = bases(net);
+  if (!menu.choosing) {
+    const { mode, weather, reach } = menu.streets, first = where(mode);
+    world.setReach(reach);
+    world.setWeather(weather);
+    world.ready(first.x, first.z).catch(failed);
+  }
   // When too many pages draw at once, the browser takes the graphics card from the one drawn longest ago and gives it back later.
   renderer.domElement.addEventListener('webglcontextrestored', () => world.restored());
   await breathe(); const stops = await Stops.soon(net); told(0.4);
@@ -152,7 +158,6 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   });
   await breathe();
   const fixed = [...depots.solids, ...landmarks.solids, ...square.solids, ...areas.solids], solids = () => [...world.solids, ...fixed];
-  const places = bases(net);
   /** The fagleder's van, made when first driven, and the tram it looks after. `driving` while the van is what moves. */
   let van: Fagleder | undefined, company: Company | undefined, driving = false;
   /** Whoever is at the controls, while out on foot. `driving` stays as it was: it tells which vehicle waits for them. */
@@ -313,6 +318,10 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     const { x, z } = where(choice);
     world.ready(x, z).catch(failed);
   }
+  /** Compile the shaders already in the scene while the worker builds the streets. reveal() also waits for what arrives later. */
+  async function loadStart({ x, z }: Spot, told: Told): Promise<void> {
+    await Promise.all([world.ready(x, z, part(told, 0, 0.6)), timed, ahead.ready()]);
+  }
   /** Out from behind the menu, once the first picture is there and nothing is missing from it. */
   async function reveal(told: Told): Promise<void> {
     draw(1 / 60); await complete(part(told, 0, 0.8));
@@ -327,8 +336,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     running = driving = false;
     boost(false); board(); hands.drop();
     sound.start(); // must happen inside the click that got us here
-    const start = where(mode);
-    await Promise.all([world.ready(start.x, start.z, part(told, 0, 0.6)), timed]);
+    await loadStart(where(mode), told);
     trip = mode;
     service = new Service(network, mode, weather, undefined, vehicle.kind.drive);
     trams.clear();
@@ -365,7 +373,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
       ahead.look();
     }
     sound.start();
-    await Promise.all([world.ready(to.x, to.z, part(told, 0, 0.6)), timed]);
+    await loadStart(to, told);
     van.setWeather(weather);
     trams.clear();
     stops.overshoot = jolt = 0;
@@ -973,8 +981,9 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   menu.onView = (fov) => { widen = fov - VIEW.normal; };
   // How far the world is drawn: the town, the fog, the sky and the camera's far plane together, at once.
   menu.onReach = (r) => {
+    world.setReach(r);
     if (r === reachNow()) return;
-    setReach(r); world.setReach(r); farOut();
+    setReach(r); farOut();
     prepare();
   };
   menu.onChoice = (mode) => { choice = mode; prepare(); };

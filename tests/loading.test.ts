@@ -10,6 +10,7 @@ import { Trondheimsveien } from '../src/world/areas/trondheimsveien';
 import { DECKS } from '../src/world/decks';
 import type { ChunkResult, Result } from '../src/world/mesh';
 import { MetroStructures } from '../src/world/metro/structures';
+import * as platforms from '../src/world/stops/layout';
 import { town } from '../src/world/structures/town';
 import { TOWN } from '../src/world/structures/town/plan';
 import { PAUSE, Terrain } from '../src/world/terrain';
@@ -159,8 +160,10 @@ describe.skipIf(!hasMap)('the worker that makes the town', () => {
     const posted: Result[] = [], self = { postMessage: (m: Result) => { posted.push(m); }, onmessage: undefined as unknown as (e: { data: object }) => void };
     vi.stubGlobal('self', self); vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} arc() {} rect() {} addPath() {} }); vi.stubGlobal('OffscreenCanvas', class { constructor() { return blank(); } });
     await import('../src/world/chunk.worker');
+    const layout = vi.spyOn(platforms, 'layout');
     let id = 0; const ask = async (type: string, key: string): Promise<Result> => { const n = posted.length; self.onmessage({ data: { type, id: ++id, key, weather: 'clear' } }); await vi.waitFor(() => expect(posted.length).toBe(n + 1), 120_000); return posted[n]; };
     self.onmessage({ data: { type: 'init', net, base: '' } });
+    expect(layout).toHaveBeenCalledTimes(1); // tracks and road beds use the same platforms
     const chunk = async (): Promise<ChunkResult> => { const r = await ask('chunk', '1_0'); if (r.kind !== 'chunk') throw new Error(JSON.stringify(r)); return r; };
     const pavement = (r: ChunkResult): number => r.parts.filter((p) => p.mat === 'walk').reduce((n, p) => n + p.part.pos.length, 0);
     down.add('2_0'); const first = await chunk(), again = await chunk();
@@ -244,6 +247,25 @@ describe('the streamed city', () => {
   it('says so when its worker cannot begin, rather than wait for ever', async () => {
     const { w } = city(), before = w.ready(0, 0); w.receive({ kind: 'broken', message: 'no script' });
     await expect(before).rejects.toThrow('no script'); await expect(w.ready(900, 0)).rejects.toThrow('no script');
+  });
+
+  it('starts the worker before plotting and remembers a failure while the platforms are being laid out', async () => {
+    const sent = vi.fn(), terminate = vi.fn();
+    let worker: { onerror?: (e: object) => void };
+    vi.stubGlobal('Worker', class { constructor() { worker = this as object; } postMessage = sent; terminate = terminate; });
+    vi.stubGlobal('document', { baseURI: 'http://localhost/', createElement: () => blank() });
+    const map = { chunkSize: 500, chunks: [], edges: [], nodes: [], stops: [], lines: [], depots: [] } as unknown as NetworkData;
+    const opts = { anisotropy: 1, baseUrl: '/' };
+    const plot = vi.spyOn(platforms, 'plot').mockImplementationOnce(async () => {
+      expect(sent).toHaveBeenCalledWith(expect.objectContaining({ type: 'init', net: map }));
+      worker.onerror!({ message: 'early failure' });
+    });
+    const w = await World.soon(map, opts);
+    await expect(w.ready(0, 0)).rejects.toThrow('early failure');
+    w.dispose();
+    plot.mockRejectedValueOnce(new Error('bad platform'));
+    await expect(World.soon(map, opts)).rejects.toThrow('bad platform');
+    expect(terminate).toHaveBeenCalledTimes(2);
   });
 
   it('hears of a worker that did not start', async () => {

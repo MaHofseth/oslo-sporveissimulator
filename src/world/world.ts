@@ -21,6 +21,7 @@ import { nookMap } from '../shade/nooks';
 import { walks, type Spot } from './sidewalks/walks';
 import { MARK_RANGE, street } from './street/look';
 import { RAIL } from './tracks';
+import { plot } from './stops/layout';
 import { pave } from './street/bed';
 
 import type { Aspect } from '../sim/service';
@@ -65,6 +66,8 @@ const ARRIVE = 5;
 const free = (map: THREE.Texture | null): void => { (map?.image as ImageBitmap | undefined)?.close?.(); map?.dispose(); };
 
 roofed(cover);
+
+interface Options { anisotropy: number; baseUrl: string }
 
 /** The streamed city: ground, houses, trees, and everything along the rails except platforms and depots. */
 export class World {
@@ -116,17 +119,32 @@ export class World {
   cost = 0;
   private received = 0;
 
-  constructor(net: NetworkData, private readonly opts: { anisotropy: number; baseUrl: string }) {
+  /** Start the worker while the main thread lays out the platforms. Only the road beds need to wait for them. */
+  static async soon(net: NetworkData, opts: Options, told: Told = unseen): Promise<World> {
+    const world = new World(net, opts, false);
+    try {
+      await plot(net, told);
+      world.pave(net);
+      return world;
+    } catch (e) { world.dispose(); throw e; }
+  }
+
+  private pave(net: NetworkData): void {
+    const cutting = new Cutting(net), bank = new Bank(net);
+    digging((x, z) => cutting.floor(x, z) ?? bank.floor(x, z), (x, z) => cutting.under(x, z));
+    pave(net, (key) => this.chunks.get(key)?.streets);
+  }
+
+  constructor(net: NetworkData, private readonly opts: Options, paveNow = true) {
     this.size = net.chunkSize;
     this.known = new Set(net.chunks);
-    const cutting = new Cutting(net), bank = new Bank(net); digging((x, z) => cutting.floor(x, z) ?? bank.floor(x, z), (x, z) => cutting.under(x, z)); // the floor of the metro's cuttings is the land there
-    pave(net, (key) => this.chunks.get(key)?.streets); // the car roads at their own heights (street/bed.ts)
-    walks.open(this.size, (key) => this.send({ type: 'walks', id: 0, key }));
-    this.materials = new Materials(opts.anisotropy);
-    this.send({ type: 'init', net, base: new URL(opts.baseUrl, document.baseURI).href });
     this.worker.onmessage = (e: MessageEvent<Result>) => { const t0 = performance.now(), r = e.data; this.receive(r); this.received += performance.now() - t0; };
     const broken = (why: string): void => this.receive({ kind: 'broken', message: why });
     this.worker.onerror = (e) => broken(e.message || 'the worker did not start'); this.worker.onmessageerror = () => broken('an answer could not be read');
+    this.send({ type: 'init', net, base: new URL(opts.baseUrl, document.baseURI).href });
+    if (paveNow) this.pave(net);
+    walks.open(this.size, (key) => this.send({ type: 'walks', id: 0, key }));
+    this.materials = new Materials(opts.anisotropy);
     for (const e of net.edges) for (let i = 0; i < e.p.length; i += 20) {
       for (const [dx, dz] of [[0, 0], [45, 0], [-45, 0], [0, 45], [0, -45]]) this.nearTrack.add(`${Math.floor((e.p[i] + dx) / TILE)}_${Math.floor((e.p[i + 1] + dz) / TILE)}`);
     }

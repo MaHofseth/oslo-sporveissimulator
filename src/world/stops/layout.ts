@@ -121,10 +121,11 @@ const WHEELBASE = 0.92;
 export class Nearby {
   constructor(readonly segments: Segment[], private readonly bodies: Body[]) {}
 
-  each(x: number, z: number, see: (distance: number, segment: Segment, t: number) => void): void {
+  each(x: number, z: number, see: (distance: number, segment: Segment, t: number) => void, radius = Infinity): void {
     for (const g of this.segments) {
       const dx = x - g.ax, dz = z - g.az, t = Math.max(0, Math.min(g.l, dx * g.ux + dz * g.uz));
-      see(Math.hypot(dx - g.ux * t, dz - g.uz * t), g, t);
+      const x0 = dx - g.ux * t, z0 = dz - g.uz * t;
+      if (x0 * x0 + z0 * z0 <= radius * radius) see(Math.hypot(x0, z0), g, t);
     }
   }
   /** Distance to the nearest centreline, or 99 if none is close. */
@@ -278,7 +279,7 @@ function* plots(net: NetworkData): Pieces<Platform[]> {
             const h = frame(net.edges[g.edge], o.dir, o.side, s);
             if ((x - h.x) * h.nx + (z - h.z) * h.nz > 0) { ok = false; met = true; }
           }
-        });
+        }, Math.max(CLEAR, r)); // farther tracks cannot touch this section or share its island
         if (!ok) break;
       }
       return [e, r - 0.1, met];

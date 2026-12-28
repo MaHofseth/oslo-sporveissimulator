@@ -217,7 +217,7 @@ async function handle(m: Request): Promise<void> {
     const network = new Network(m.net), platforms = layout(m.net);
     tracks = new Tracks(m.net, [...placePointSignals(network), ...placeLineSignals(network), ...gates(m.net)].flatMap((s) => [s.x, s.z]), platformPoints(platforms));
     digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z));
-    pave(m.net, (key) => terrain.cells.get(key)?.data?.roads); // the car roads at their own heights (street/bed.ts)
+    pave(m.net, (key) => terrain.cells.get(key)?.data?.roads, platforms); // reuse the track layout for the land under the platforms
     shelters = platforms.flatMap((p) => p.items.filter((i) => i.kind === 'shelter' || i.kind === 'house').map((i) => ({ x: i.x, z: i.z, at: [i.x + i.nx * i.r, i.z + i.nz * i.r], reach: i.house ? i.along / 2 + 2.5 : 0 })));
     mouths = mouthsOf(m.net.mouths); dug = undergroundOf(m.net);
     halts = m.net.stops.map((site) => { const { x, z } = tracks.pose(site.edge, site.s); return { x, z, site }; });

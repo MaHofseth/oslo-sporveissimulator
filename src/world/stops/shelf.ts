@@ -5,7 +5,7 @@
  * with the roads, so it is drawn and stood on alike. Plain numbers, no graphics.
  */
 import type { NetworkData } from '../../map';
-import { layout, type Section } from './layout';
+import { layout, type Platform, type Section } from './layout';
 import { climb } from './station';
 
 /** Under the top of the rails beside the track, and under the platform's floor at its back. */
@@ -27,8 +27,8 @@ export class Shelves {
   /** The lines the land bends along: ax, az, bx, bz. */
   private readonly lines = new Map<number, number[]>();
 
-  constructor(net: NetworkData) {
-    const all = layout(net); climb(all);
+  constructor(net: NetworkData, all: readonly Platform[] = layout(net)) {
+    climb(all);
     for (const p of all) {
       if (!(p.metro ? !p.site.own && !p.twin : BANKED.has(p.site.name)) || p.deep || net.edges[p.site.edge].cut) continue;
       for (const run of p.runs) for (let i = 1; i < run.length; i++) {
@@ -99,8 +99,8 @@ export class Shelves {
 
 const made = new WeakMap<object, Shelves>();
 /** The shelves of a network, worked out once; none for a network without stops, as some tests have. */
-export function shelvesOf(net: Partial<NetworkData>): Shelves | undefined {
+export function shelvesOf(net: Partial<NetworkData>, platforms?: readonly Platform[]): Shelves | undefined {
   if (!net.stops || !net.lines) return undefined;
-  let s = made.get(net); if (!s) made.set(net, s = new Shelves(net as NetworkData));
+  let s = made.get(net); if (!s) made.set(net, s = new Shelves(net as NetworkData, platforms));
   return s;
 }
