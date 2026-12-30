@@ -57,6 +57,8 @@ export class RailSound {
   private readonly aboard: GainNode; private readonly open: GainNode; private readonly pan: StereoPannerNode;
   private readonly grind: { filter: BiquadFilterNode; gain: GainNode };
   private readonly scrape: { filter: BiquadFilterNode; gain: GainNode };
+  /** Noise of its own under the floor, for a train whose recording lacks it (Voice.under). */
+  private readonly under: { filter: BiquadFilterNode; gain: GainNode }[];
   private readonly closing = new Closing();
   private last?: { s: number; t: number; type: Drive };
   /** How wild the flanges are just now: they cry in fits. */
@@ -82,6 +84,7 @@ export class RailSound {
     this.tones = Array.from({ length: MOST_TONES }, () => { const g = gain(this.body), osc = ctx.createOscillator(); osc.type = 'sine'; osc.connect(g); osc.start(); return { osc, gain: g, drift: 0 }; });
     this.grind = rough('bandpass', 300, 5);
     this.scrape = rough('lowpass', 800, 0.7);
+    this.under = [rough('lowpass', 125, 1), rough('bandpass', 800, 1)];
   }
 
   /** Sends for the recordings a train needs. */
@@ -114,6 +117,9 @@ export class RailSound {
     this.roll.play(voice.roll.name, some(voice.roll.level * loud * Math.sqrt(1 - deep) * (1 + 0.35 * h.within)), pace(voice.roll.at));
     this.deep.play(voice.deep?.name ?? voice.roll.name, some((voice.deep?.level ?? 0) * loud * Math.sqrt(deep)), pace(voice.deep?.at ?? 14));
     this.outer.play('outRoll', some(out ? 1.15 * loud : 0), Math.max(0.5, Math.min(1.6, 0.45 + v / 16)) * bend);
+
+    const push = h.loose ? 0 : Math.min(1.9, (v / 7) ** 1.8) * (h.snow ? 0.7 : 1) * (out ? 0.4 : 1);
+    this.under.forEach(({ filter, gain }, i) => { const u = voice.under?.[i]; if (u) { glide(filter.frequency, u.hz, t, 0.05); glide(filter.Q, u.q, t, 0.05); } set(gain.gain, u ? u.level * push : 0); });
 
     // The motors. No machine holds a tone quite still: each wavers a little in pitch and in strength.
     const tones = voice.tones(v, h.loose ? h.work * 0.6 : h.work);

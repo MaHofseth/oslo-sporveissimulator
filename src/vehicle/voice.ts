@@ -1,21 +1,23 @@
 /**
  * What each type of tram, and the metro, sounds like, in the numbers src/audio.ts and src/sound/ play them with: the recorded loops of its
  * rolling and of its rest, and the tones of its motors, which are made here as they follow speed and load. The pitches of the SL79 and
- * the MX3000 are measured from free recordings made on board in Oslo, those of the SL95 from one of a street in Oslo that such a tram
- * brakes along. Speeds are not told in any of them, so they are judged from the ratios of the tones and from how far it is
- * between stops, good to a tenth or so. No free recording of an SL18 was found but its bell and its beeps: its tones are those of
+ * the MX3000 are measured from free recordings made on board in Oslo, those of the SL95 from a passenger's film. Speeds are not told
+ * in any of them, so they are judged from the ratios of the tones and from how far it is between stops, good to a tenth or so. No free recording of an SL18 was found but its bell and its beeps: its tones are those of
  * a like tram in Leipzig.
  */
 import { MX3000, MX6, SL79, SL95 } from '../sim/drives';
 import type { Drive } from '../sim/tram';
 import type { Name } from '../sound/shelf';
 import { motors } from './mx3000/sound';
+import { tonesOf, UNDER } from './sl95/sound';
 
 export interface Voice {
   /** Standing: fans, converter and whatever else never stops. */
   rest: { name: Name; level: number };
   /** Rolling, as heard on board: the recording, how fast the train went in it, m/s, and how loud at 50 km/h. */
   roll: { name: Name; at: number; level: number };
+  /** Noise made here on top of that, for what the recording lacks, a rumble below one pitch and a rush round another: the pitch, how sharp, and how loud at 7 m/s. */
+  under?: readonly { hz: number; q: number; level: number }[];
   /** The same in a tunnel, where there is a recording of it. */
   deep?: { name: Name; at: number; level: number };
   /** The tones of motors and gears at a speed, with that much work, from -1 for full electric brake to 1 for full power: always as many, in the same order. */
@@ -68,18 +70,8 @@ const SL18_VOICE: Voice = {
 };
 const VOICES = new Map<Drive, Voice>([
   [SL95, {
-    rest: { name: 'tramIdle', level: 0.29 }, roll: { name: 'tramLow', at: 11, level: 0.95 },
-    tones: (v, work) => {
-      const live = current(v, work, 1), turning = over(v, 0.3, 2), start = 1 - over(v, 4, 4.6), climb = over(v, 3.8, 4.6), high = 1 - 0.85 * over(v, 9, 12), loud = 0.35 + 0.65 * live;
-      return [
-        // Steady at 560 Hz up to about 15 km/h, with a pair round 1790 Hz that opens out; then tones that climb with the speed, each twice the one below.
-        // They were heard up to 1250 Hz; that the upper two give way to the lowest above that is guessed.
-        [560, 0.034 * live * start], [1120, 0.012 * live * start], [1790 - 11 * v, 0.014 * live * start], [1790 + 11 * v, 0.014 * live * start],
-        [75 * v, 0.026 * loud * climb], [150 * v, 0.03 * loud * climb * high], [300 * v, 0.008 * loud * climb * high],
-        // Its gears are heard all the time.
-        [38 * v, 0.02 * turning], [51 * v, 0.012 * turning * loud],
-      ];
-    },
+    rest: { name: 'tramIdle', level: 0.42 }, roll: { name: 'tramLow', at: 11, level: 0.95 }, under: UNDER,
+    tones: (v, work) => tonesOf(v, current(v, work, 1), work < 0), // measured in sl95/sound.ts
     speaker: 4800, bell: GONG, beeps: CHIRPS, stop: { groan: 330, hiss: 0.05 },
   }],
   [SL79, {
