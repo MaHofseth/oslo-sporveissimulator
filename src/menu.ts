@@ -76,7 +76,7 @@ export class Menu {
   static carControls: typeof Menu.controls = [
     ['W, S', 'Gas, brake and reverse'],
     ['A, D', 'Steer (the arrow keys work too)'],
-    ['Space', 'Handbrake'],
+    ['Space', 'Handbrake: in a turn it throws the tail out, and the gas keeps it there'],
     ['Shift', 'Super boost while held. With the brake: super brake'],
     ['L', 'Amber beacon: other cars make room'],
     ['H', 'Horn'],

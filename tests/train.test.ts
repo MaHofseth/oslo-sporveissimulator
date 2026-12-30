@@ -63,6 +63,27 @@ describe('a metro train off its rails', () => {
     for (let i = 0; i < 12; i++) { go(l, { gas: i % 2 ? -0.6 : 0.6, turn: i % 2 ? -1 : 1 }, 3.5, () => whole(l, MX6, 1.6)); least = Math.min(least, -l.pose(1).dz); }
     expect(least).toBeLessThan(-0.7); // it has faced south
   });
+  it('neither folds up nor throws its nose about, whatever way it is turned in several goes', () => {
+    const J = joints(MX6);
+    for (const gas of [0.4, 0.6, 0.8, 1]) for (const seconds of [2, 2.5, 3, 3.5, 4]) for (const other of [-1, 0, 1]) {
+      const l = start(); let was = l.pose(0), fold = 0, jump = 0, v = 0;
+      for (let i = 0; i < 12; i++) go(l, { gas: i % 2 ? -gas : gas, turn: i % 2 ? other : 1 }, seconds, () => {
+        const p = l.pose(0); jump = Math.max(jump, apart(p, was) - Math.max(Math.abs(v), Math.abs(l.v)) * 0.05); was = p; v = l.v;
+        for (let k = 1; k < J.length - 1; k++) { const a = l.pose(J[k] - 1), b = l.pose(J[k] + 1); fold = Math.max(fold, Math.acos(Math.min(1, a.dx * b.dx + a.dz * b.dz))); }
+      });
+      expect(fold, `${gas} ${seconds} ${other}`).toBeLessThan(1.6); expect(jump, `${gas} ${seconds} ${other}`).toBeLessThan(0.8);
+    }
+  });
+  it('always finds a way on, on drives that once broke it or left it standing', () => {
+    const walls = town(); for (const [a, b, c, d] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) walls.add('fence', 25 + a * 383, 25 + b * 383, 25 + c * 383, 25 + d * 383, 0, 9);
+    for (const first of [7, 292, 583, 999, 1262]) {
+      let seed = first, still = 0, longest = 0, jump = 0, fast = 0; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, l = start(MX6, flat(walls)); let was = l.pose(0);
+      for (let n = 0; n < 400; n++) go(l, { gas: random() < 0.65 ? 1 : -1, turn: Math.round(random() * 2 - 1), handbrake: random() < 0.1, boost: random() < 0.1 }, 0.4 + random() * 1.6, () => {
+        const p = l.pose(0); jump = Math.max(jump, apart(p, was) - Math.max(fast, Math.abs(l.v)) * 0.09); was = p; fast = Math.abs(l.v); still = fast < 0.5 ? still + 0.05 : 0; longest = Math.max(longest, still);
+      });
+      expect(longest, `${first}`).toBeLessThan(12); expect(jump, `${first}`).toBeLessThan(1.5);
+    }
+  });
   it('is not held by what the cars behind come near, and draws them clear of a corner', () => {
     const walls = town(), l = start(MX6, flat(walls)); let deep = 0, slow = 0, t = 0;
     go(l, { gas: 1 }, 2); // up the street, then right round the corner
@@ -97,6 +118,32 @@ describe('a metro train off its rails', () => {
       was = now; fast = Math.abs(l.v);
     });
     expect(nose).toBeLessThan(0.1); expect(out).toBe(false); expect(jump).toBeLessThan(1.5); expect(longest).toBeLessThan(8); expect(bad / all).toBeLessThan(0.01); expect(sharp / all).toBeLessThan(0.02);
+  });
+  it('goes round and round in a ring, always as wide', () => {
+    for (const plan of [MX3000, MX6]) for (const turn of [-1, 1]) {
+      const l = start(plan, flat(), 8), wide = new Set<number>(); let was = l.pose(0), step = 0;
+      go(l, { gas: 0.1, turn }, 60, () => { if (l.v > 9) l.v = 9; const p = l.pose(0), a = l.pose(plan.pivots[0] - 1), b = l.pose(plan.pivots[0] + 1); step = Math.max(step, apart(p, was)); was = p; wide.add(Math.round(Math.acos(Math.min(1, a.dx * b.dx + a.dz * b.dz)) * 10)); });
+      expect(step).toBeLessThan(0.7); expect(Math.max(...wide)).toBeLessThan(8); // tenths of a radian, well inside its fold
+    }
+  });
+  it('throws the first car about in a drift, both ways, and the rest snakes after it', () => {
+    for (const weather of ['clear', 'rain', 'snow'] as const) {
+      const l = new Train(flat(), (back) => ({ x: 0, y: 1, z: back, dx: 0, dz: -1 }), 18, weather, MX6), on = { gas: 1, handbrake: true }; let least = 99;
+      go(l, { ...on, turn: 1 }, 1, () => { whole(l); least = Math.min(least, l.v); }); expect(l.helm.tail).toBeLessThan(-0.3);
+      go(l, { ...on, turn: -1 }, 1.2, () => { whole(l); least = Math.min(least, l.v); }); expect(l.helm.tail).toBeGreaterThan(0.3);
+      let past = 0; go(l, { gas: 1 }, 2.5, () => { whole(l); past = Math.min(past, l.helm.tail); least = Math.min(least, l.v); });
+      expect(past).toBeLessThan(-0.03); expect(Math.abs(l.helm.tail)).toBeLessThan(0.03); expect(least).toBeGreaterThan(15);
+    }
+  });
+  it('keeps its speed along a wall that it meets at a slant', () => {
+    for (const v of [8, 15, 25]) for (const a of [10, 20, 35, 50, 70]) {
+      const walls = new Walls(), dx = Math.sin((a * Math.PI) / 180) * 300, dz = Math.cos((a * Math.PI) / 180) * 300; walls.add('house', -dx, -20 + dz, dx, -20 - dz, 0, 9);
+      const l = start(MX6, flat(walls), v); let was = v; go(l, { gas: 1 }, 3, () => { expect(was - l.v, `${v} ${a}`).toBeLessThan(1.6); was = l.v; }); expect(l.v, `${v} ${a}`).toBeGreaterThan(17);
+    }
+  });
+  it('goes the same way at 30, 60 and 144 frames a second', () => {
+    const ends = [30, 60, 144].map((fps) => { const l = start(MX6, flat(), 12); for (const c of [{ turn: 1 }, { turn: -1 }, { turn: 1, handbrake: true }, {}]) for (let i = 0; i < fps; i++) l.step(1 / fps, { ...IDLE, gas: 1, ...c }); return [l.pose(0), l.pose(MX6.length)]; });
+    for (const e of ends) for (const k of [0, 1]) expect(apart(e[k], ends[1][k])).toBeLessThan(1);
   });
   it('gets away from any hill, and keeps to the ground', () => {
     for (const gas of [1, -1]) {

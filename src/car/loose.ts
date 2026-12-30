@@ -1,7 +1,7 @@
 /**
  * The tram off its rails. One end is driven like a car in an arcade game, the front when going ahead and the rear when
- * backing: quick, glued to the street and easy to drift. Nothing real about that, but the rest is: stiff sections with hinges between them, wheels under some, and those only roll the way they
- * point. So it bends through corners, and never stretches or comes apart whatever it runs into. No graphics here.
+ * backing: quick, glued to the street and easy to drift. `Helm` is that part, and drives the metro train (train.ts) too. Nothing real about it, but the rest is: stiff sections with hinges
+ * between them, wheels under some, and those only roll the way they point. So it bends through corners, and never stretches or comes apart whatever it runs into. No graphics here.
  */
 import { TRAM, type Weather } from '../sim/tram';
 import type { Pose } from '../sim/types';
@@ -11,24 +11,102 @@ import { type Contact, type Controls, type Ground } from './physics';
 const G = 9.81, STEP = 0.25;
 /** Metres behind the nose: nose, hinges and tail of an SL18, and the middle of each bogie. */
 export const JOINTS = [0, ...SL18.pivots, SL18.length], AXLES = SL18.axles.map(([, d]) => d);
-export const LOOSE = { accel: 8, power: 160, top: 150 / 3.6, reverse: 50 / 3.6, brake: 15, /** Sideways in a bend, m/s2: about 2.4 g. */ side: 24, radius: 10, /** Most a hinge bends. */ hinge: 0.85 };
+export const LOOSE = {
+  accel: 8, power: 160, top: 150 / 3.6, reverse: 50 / 3.6, back: 0.7, brake: 15, /** Sideways in a bend, m/s2: about 2.4 g. */ side: 24, radius: 10, /** Most a hinge bends. */ hinge: 0.85,
+  /** How fast it answers the wheel, and its tail the handbrake, per second. How far the tail comes out in a drift, radians, and how much of that the driven end does. */
+  quick: 15, sway: 8, tail: 0.6, nose: 0.35, /** Whether it drifts backwards, too. */ both: true,
+};
 /** What the weather leaves of that. Enough to notice, never enough to be stuck or helpless. */
 export const HOLD: Record<Weather, number> = { clear: 1, rain: 0.88, snow: 0.72 };
+/** And how far the tail runs wide in a fast bend without the handbrake, radians. */
+const WIDE: Record<Weather, number> = { clear: 0.04, rain: 0.09, snow: 0.16 };
+/** How quick the springs under it are, per second. */
+const RIDE = 18;
 const HALF = 1.3, NOSE = 1.2, SHORE = 0.25; // metres: half its width, how far in from an end it touches things, and where the fjord begins
 const HOP = 0.55; // seconds in the air on leaving the rails, one section after the other
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 const lean = (from: number, to: number) => from + clamp(turned(to - from), LOOSE.hinge);
 /** The directions of the sections, rearwards, from their hinges and ends. */
 const turns = (x: readonly number[], z: readonly number[]) => x.slice(1).map((v, i) => Math.atan2(v - x[i], z[i + 1] - z[i]));
+/** A spring let go for `dt`: exact, so that it does the same at any frame rate. `w` is how quick it is, `z` below 1 lets it swing past a little. */
+function spring(x: number, u: number, goal: number, w: number, z: number, dt: number): [number, number] {
+  const a = x - goal, d = w * Math.sqrt(1 - z * z), e = Math.exp(-z * w * dt), c = Math.cos(d * dt), s = Math.sin(d * dt);
+  return [goal + e * (a * c + ((u + z * w * a) / d) * s), e * (u * c - ((z * w * u + w * w * a) / d) * s)];
+}
+
+/** What is felt at the controls: gas, brakes, steering and drifting. It knows nothing of hinges and walls. */
+export class Helm {
+  /** Which way the driven end turns, 1/m, positive to the right. */
+  bend = 0;
+  /** How far askew the far end slides, radians, positive to the right: so it is negative in a turn to the right. */
+  tail = 0;
+  /** In a drift. The handbrake and the wheel start it; it goes on with the handbrake and the gas, or with the gas and the wheel. */
+  drifting = false;
+  /** Out of a drift, until its tail has swung in behind it. */
+  private swings = false;
+  private lock = 0; private turning = 0; private sweep = 0; private pull = 0; private bite = 0;
+  constructor(private readonly f: Omit<typeof LOOSE, 'hinge'>) {}
+
+  /** The speed after `dt`. `slope` is how much it climbs. */
+  step(v: number, dt: number, c: Readonly<Controls>, slope: number, weather: Weather): number {
+    const { f } = this, hold = HOLD[weather], fast = Math.abs(v), turn = clamp(c.turn, 1), way = fast > 0.3 ? Math.sign(v) : Math.sign(c.gas) || 1, on = c.gas * way > 0;
+    const round = Math.abs(this.tail) > 0.05 ? -Math.sign(this.tail) : 0; // the way it is drifting round
+    this.drifting = (f.both || way > 0) && (on || fast > 1.5) && (c.handbrake ? !!turn && (on || fast > 4 || this.drifting) || (this.drifting && on && !!round) : this.drifting && on && turn * round > 0);
+
+    // With the wheels straight the handbrake stops it. In a drift it hardly brakes.
+    const brakes = (c.handbrake && !this.drifting) || c.gas * v < 0 && fast > 0.3;
+    let pull = 0;
+    if (c.gas && !brakes) pull = way > 0 ? (v < f.top ? c.gas * Math.min(f.accel, f.power / Math.max(1, fast)) : 0) : v > -f.reverse ? c.gas * f.accel * f.back : 0;
+    pull *= 0.4 + 0.6 * hold;
+    // Both take a moment to build up: it is heavy.
+    this.pull = this.pull * pull < 0 || (!pull && Math.abs(this.pull) < 0.1) ? 0 : pull + (this.pull - pull) * Math.exp(-dt * 12); this.bite += (+brakes - this.bite) * (1 - Math.exp(-dt * 14));
+    const share = Math.min(1, (Math.abs(this.bend) * v * v) / f.side), askew = Math.min(1, Math.abs(this.tail) / f.tail);
+    let drag = c.gas && !brakes ? 0.2 : 0.9 + 0.035 * fast;
+    drag += fast * (0.2 * share * share * (1 - askew) + 0.3 * askew * hold); // hard bends and drifts cost some speed
+    drag += f.brake * hold * this.bite * (brakes ? Math.min(1, 0.4 + fast / 4) : 1);
+    pull = this.pull;
+    if (c.boost && c.gas < 0) drag += v > 0.3 ? TRAM.superBrake : 0;
+    else if (c.boost && v < TRAM.boostTop) { pull += TRAM.boostAccel; drag = 0; }
+    if (!pull && fast < 0.6) drag += 4; // it holds itself on hills
+    // Hills are only felt when rolling: on the gas, the motors make up for them.
+    const next = v + (pull - (pull * slope > 0 ? 0 : G * 0.5 * slope)) * dt;
+
+    // It sticks to the street far better than any wheels could. The steering answers at once, and swells and settles.
+    const most = Math.min(1 / f.radius, (f.side * hold * (1 + 0.35 * askew)) / Math.max(1, v * v));
+    [this.lock, this.turning] = spring(this.lock, this.turning, this.drifting && c.handbrake ? clamp(turn * 0.85 + round * 0.25, 1) : turn, f.quick, 0.9, dt);
+    this.bend = this.lock * most;
+    // The tail: out in a drift, less far at a crawl and at great speed, and back in line with a sweep.
+    const full = f.tail * (1.35 - 0.35 * hold) * Math.min(1, fast / 6) / (1 + Math.max(0, fast - 18) / 30);
+    const goal = this.drifting ? -full * (c.handbrake ? turn || round * 0.55 : turn * 0.65) : -Math.sign(this.bend) * share * WIDE[weather];
+    this.swings = !this.drifting && (this.swings ? Math.abs(this.tail - goal) + Math.abs(this.sweep) * 0.2 > 0.03 : Math.abs(this.tail) > 0.2);
+    [this.tail, this.sweep] = spring(this.tail, this.sweep, goal, f.sway * (this.drifting ? 1 : 0.8) * hold, this.swings ? 0.42 : 0.8, dt);
+    return Math.abs(next) <= drag * dt ? 0 : next - Math.sign(next) * drag * dt;
+  }
+  /** A wall is in the way of the tail. */
+  held(dt: number): void { const k = Math.exp(-dt * 12); this.tail *= k; this.sweep *= k; }
+  /** All at rest. */
+  still(): void { this.bend = this.tail = this.lock = this.turning = this.sweep = this.pull = this.bite = 0; this.drifting = this.swings = false; }
+}
+
+/** What is drawn rides on springs over the ground, so that a kerb is a heave and not a step, and up a hill it still keeps to the ground. */
+export class Springs {
+  y: readonly number[]; private ground: readonly number[]; private up: number[];
+  constructor(ground: readonly number[]) { this.y = this.ground = ground; this.up = ground.map(() => 0); }
+  step(ground: readonly number[], dt: number): void {
+    this.y = ground.map((to, i) => {
+      const from = this.ground[i], rate = (to - from) / dt, [off, u] = spring(this.y[i] - from, this.up[i] - rate, 0, RIDE, 0.7, dt);
+      this.up[i] = u + rate;
+      return to + clamp(off, 0.2);
+    });
+    this.ground = ground;
+  }
+}
 interface Bogie { x: number; z: number; /** Of the section on it, forwards. */ yaw: number }
 
 export class Loose {
   /** Forwards, m/s. */
   v: number;
-  /** Which way the driven end turns, 1/m, positive to the right. */
-  bend = 0;
-  /** How fast the far end is sliding sideways, m/s to the right. */
-  slide = 0;
+  readonly helm = new Helm(LOOSE);
   /** Seconds in the water. */
   wet = 0;
   /** Ran into something, at so many m/s. */
@@ -40,7 +118,8 @@ export class Loose {
   private readonly length: number;
   /** At each of the joints. */
   private x: number[]; private y: number[]; private z: number[];
-  private age = 0;
+  private springs: Springs;
+  private age = 0; private bumped = -1; private hardest = 0;
   private steer = 0;
   /** Seconds on the gas without getting anywhere, and the hop that frees it. */
   private idle = 0;
@@ -56,6 +135,7 @@ export class Loose {
     this.v = v;
     this.follow(1, 0); // in a curve the track is a little longer than the tram
     this.lie();
+    this.springs = new Springs(this.y);
   }
 
   /** A place on the tram by metres behind its nose, or ahead of it if negative. */
@@ -66,7 +146,7 @@ export class Loose {
     const f = (back - J[i]) / (J[i + 1] - J[i]), dx = x[i] - x[i + 1], dz = z[i] - z[i + 1], l = Math.hypot(dx, dz) || 1, up = this.high(i);
     return { x: x[i] - dx * f, y: up + (this.high(i + 1) - up) * f, z: z[i] - dz * f, dx: dx / l, dz: dz / l };
   }
-  private high(i: number): number { const t = (this.age - this.joints[i] * 0.012) / HOP; return this.y[i] + (this.hop ? Math.sin(this.hop.t * Math.PI) * 3 : 0) + (t > 0 && t < 1 ? Math.sin(t * Math.PI) * 0.7 : 0); }
+  private high(i: number): number { const t = (this.age - this.joints[i] * 0.012) / HOP; return this.springs.y[i] + (this.hop ? Math.sin(this.hop.t * Math.PI) * 3 : 0) + (t > 0 && t < 1 ? Math.sin(t * Math.PI) * 0.7 : 0); }
 
   /** The joint nearest the middle. */
   private get mid(): number { return this.tail >> 1; }
@@ -78,10 +158,10 @@ export class Loose {
 
   step(dt: number, c: Readonly<Controls>): void {
     this.age += dt;
-    if (this.hop) return this.fly(dt);
+    if (this.hop) { this.fly(dt); return this.springs.step(this.y, dt); }
     const { x, z } = this;
     const n = Math.max(1, Math.ceil(dt * 60), Math.ceil((Math.abs(this.v) * dt) / STEP));
-    for (let i = 0; i < n; i++) this.move(dt / n, c);
+    for (let i = 0; i < n; i++) { this.move(dt / n, c); this.springs.step(this.y, dt / n); }
     this.wet = this.y[this.v < 0 ? this.tail : 0] < SHORE ? this.wet + dt : 0;
     // Folded up between two walls there may be no way out but up. Straight on against one, it can still back away.
     this.idle = c.gas && Math.hypot(this.x[this.mid] - x[this.mid], this.z[this.mid] - z[this.mid]) < dt ? this.idle + dt : Math.max(0, this.idle - dt * 2);
@@ -106,7 +186,7 @@ export class Loose {
         if (!room) continue;
         const [toX, toZ] = at(-LENGTH / 2);
         this.hop = { t: 0, x: x[0], z: z[0], yaws, toX, toZ, yaw };
-        this.v = this.bend = this.slide = 0;
+        this.v = 0; this.helm.still();
         return;
       }
     }
@@ -119,34 +199,18 @@ export class Loose {
   }
 
   private move(dt: number, c: Readonly<Controls>): void {
-    const { v, y } = this, hold = HOLD[this.weather], fast = Math.abs(v), slope = (y[0] - y[this.tail]) / this.length;
-    // With the wheels straight the handbrake stops it. In a turn it throws the tail out instead, and hardly costs any speed.
+    const { v, y, helm } = this, was = helm.tail;
     this.steer = clamp(c.turn, 1);
-    const drifts = c.handbrake && !!c.turn && fast > 4, brakes = (c.handbrake && !drifts) || (c.gas < 0 && v > 0.3) || (c.gas > 0 && v < -0.3);
-    let pull = 0, drag = c.gas && !brakes ? 0.2 : 1.5 + 0.05 * fast;
-    if (c.gas > 0 && v >= -0.3) pull = v < LOOSE.top ? c.gas * Math.min(LOOSE.accel, LOOSE.power / Math.max(1, fast)) * (drifts ? 0.5 : 1) : 0;
-    else if (c.gas < 0 && v <= 0.3) pull = v > -LOOSE.reverse ? c.gas * LOOSE.accel * 0.7 : 0;
-    if (brakes) { pull = 0; drag = LOOSE.brake * hold; } else if (drifts) drag = 1.5;
-    if (c.boost && c.gas < 0) drag += v > 0.3 ? TRAM.superBrake : 0;
-    else if (c.boost && v < TRAM.boostTop) { pull += TRAM.boostAccel; drag = 0; }
-    if (!pull && fast < 0.6) drag += 4; // it holds itself on hills
-    // Hills are only felt when rolling: on the gas, the motors make up for them.
-    const next = v + (pull - (pull * slope > 0 ? 0 : G * 0.5 * slope)) * dt;
-    this.v = Math.abs(next) <= drag * dt ? 0 : next - Math.sign(next) * drag * dt;
-
-    // It sticks to the street far better than any wheels could, and the steering answers at once.
-    const most = Math.min(1 / LOOSE.radius, (LOOSE.side * hold * (drifts ? 1.4 : 1)) / Math.max(1, v * v)), want = this.steer * most;
-    this.bend += clamp(want - this.bend, (dt * (want * this.bend < 0 || !want ? 9 : 5)) / LOOSE.radius);
-    this.slide += (-Math.sign(this.bend) * Math.min(1, Math.abs(this.bend) / most) * (drifts ? 9 : fast > 4 ? (1 - hold) * 2.5 : 0) - this.slide) * Math.min(1, dt * 6);
-    if (this.v) this.drive(this.v * dt, dt);
+    this.v = helm.step(v, dt, c, (y[0] - y[this.tail]) / this.length, this.weather);
+    if (this.v) this.drive(((v + this.v) / 2 || this.v) * dt, dt, (helm.tail - was) * LOOSE.nose);
   }
 
   /** Moves the driven end, and lets the rest follow. If that would put any of it in a wall, it goes less wildly, or not at all. */
-  private drive(ds: number, dt: number): void {
-    const was = this.bogies, { x, z, v } = this, slip = this.slide * dt, end = ds < 0 ? this.tail : 0;
-    for (const [bend, slide] of [[this.bend, slip], [this.bend, 0], [0, 0], [-this.bend, 0], [1 / LOOSE.radius, 0], [-1 / LOOSE.radius, 0]]) {
+  private drive(ds: number, dt: number, swing: number): void {
+    const was = this.bogies, { x, z, v, helm: { bend, tail } } = this, end = ds < 0 ? this.tail : 0;
+    for (const [turn, slip] of [[bend, tail], [bend, 0], [0, 0], [-bend, 0], [1 / LOOSE.radius, 0], [-1 / LOOSE.radius, 0]]) {
       this.bogies = was.map((b) => ({ ...b })); this.v = v;
-      this.pull(ds, bend, slide);
+      this.pull(ds, dt, turn, slip, slip && swing);
       const far = Math.max(...this.x.map((_, i) => Math.hypot(this.x[i] - x[i], this.z[i] - z[i]))), most = 0.03 + Math.abs(ds) * 2.5;
       if (far > most) this.ease(ds, most / far, x, z);
       if (this.ground.height(this.x[end], this.z[end], this.y[end]) !== undefined && !this.x.some((_, i) => this.jammed(i, x, z))) {
@@ -154,18 +218,25 @@ export class Loose {
         this.y = this.y.map((y, i) => y + clamp((this.ground.height(this.x[i], this.z[i], y) ?? y) - y, most));
         return;
       }
-      this.slide = 0;
+      this.helm.held(dt);
     }
     this.bogies = was; this.x = x; this.z = z;
     this.v = v * -0.25;
-    if (Math.abs(v) > 1) this.onBump(Math.abs(v));
+    this.bump(Math.abs(v));
   }
-  private pull(ds: number, bend: number, slip: number): void {
-    const way = ds < 0 ? -1 : 1, lead = this.bogies[way > 0 ? 0 : this.bogies.length - 1];
-    lead.yaw -= bend * ds;
-    lead.x -= Math.sin(lead.yaw) * ds; lead.z -= Math.cos(lead.yaw) * ds;
-    this.steerClear(lead, way, Math.abs(ds));
-    this.follow(way, Math.abs(ds), slip);
+  /** A blow is heard once, unless a harder one follows. */
+  private bump(hard: number): void {
+    if (hard < 1 || (this.age - this.bumped < 0.4 && hard < this.hardest * 1.5)) return;
+    this.bumped = this.age; this.hardest = hard; this.onBump(hard);
+  }
+  /** `slip` is how far askew the far end slides, and `swing` how much the driven end turns in with it. */
+  private pull(ds: number, dt: number, bend: number, slip: number, swing: number): void {
+    const way = ds < 0 ? -1 : 1, far = Math.abs(ds), lead = this.bogies[way > 0 ? 0 : this.bogies.length - 1], wide = Math.tan(slip * LOOSE.nose) * far;
+    lead.yaw += swing * way - bend * ds / 2;
+    lead.x += Math.cos(lead.yaw) * wide - Math.sin(lead.yaw) * ds; lead.z -= Math.sin(lead.yaw) * wide + Math.cos(lead.yaw) * ds;
+    lead.yaw -= bend * ds / 2;
+    this.steerClear(lead, way, far, dt);
+    this.follow(way, far, Math.tan(slip) * far);
     this.lie();
   }
   /** A small push from a wall can swing the far end of a section a long way. This does only a part of the turning, so that it takes a moment. */
@@ -247,7 +318,7 @@ export class Loose {
     return hit && { ...hit, depth: Math.min(hit.depth + 1e-3, 0.05 + ds * 1.5) };
   }
   /** Walls stop the driven end head on, and turn it along them otherwise. */
-  private steerClear(b: Bogie, way: 1 | -1, ds: number): void {
+  private steerClear(b: Bogie, way: 1 | -1, ds: number, dt: number): void {
     const i = way > 0 ? 0 : this.bogies.length - 1, reach = this.arm(i, way) - NOSE;
     for (const at of [reach, reach, 0]) {
       const hx = -Math.sin(b.yaw) * way, hz = -Math.cos(b.yaw) * way, hit = this.wall(b.x + hx * at, b.z + hz * at, i, ds);
@@ -256,11 +327,11 @@ export class Loose {
       const into = -(hx * hit.nx + hz * hit.nz);
       if (into <= 0 || !at) continue;
       const hard = Math.abs(this.v) * into;
-      if (hard > 1) this.onBump(hard);
-      if (into > 0.93 && !this.steer) { this.v *= hard > 3 ? -0.3 : 0; return; } // straight on: it bounces off
+      this.bump(hard);
+      if (into > 0.985 && !this.steer) { this.v *= hard > 3 ? -0.3 : 0; return; } // straight on: it bounces off
       // Otherwise it swings along the wall and goes on, to the side with open air, or the one steered to if there is nothing in it.
-      b.yaw += (into > 0.93 ? -Math.sign(this.steer) * way : Math.sign(hz * hit.nx - hx * hit.nz)) * Math.min(Math.asin(Math.min(1, into)) * 0.5, 0.03 + ds * 0.4);
-      this.v *= 1 - into * Math.min(0.08, ds * 0.3);
+      b.yaw += (into > 0.985 && this.steer ? -Math.sign(this.steer) * way : Math.sign(hz * hit.nx - hx * hit.nz)) * Math.min(Math.asin(Math.min(1, into)) * 0.5, dt * 1.6);
+      this.v *= 1 - into * Math.min(0.08, ds * 0.12);
     }
   }
 }

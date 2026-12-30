@@ -12,7 +12,7 @@ const RUBBER = '#111315', DASH = '#25282c', PLASTIC = '#191b1e', CLOTH = '#2d313
 const SEAT = -0.41, EYE = new THREE.Vector3(SEAT, 1.5, -0.4);
 
 /** As much of the car as its looks depend on. */
-export type Posed = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ax' | 'ay' | 'rolled' | 'steer' | 'braking' | 'reversing'>;
+export type Posed = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ax' | 'ay' | 'rolled' | 'steer' | 'braking' | 'reversing'> & Partial<Pick<Car, 'heave'>>;
 /** What the instruments show. */
 export interface Panel { kmh: number; gear: 'D' | 'R' | 'P'; near: string; tram: string }
 
@@ -37,7 +37,7 @@ export class CarModel {
   private readonly map: THREE.CanvasTexture;
   private shown = '';
   private clock = 0;
-  private lean = { pitch: 0, roll: 0 };
+  private lean = { pitch: 0, roll: 0, pitching: 0, rolling: 0 };
   private wipe = 0;
 
   /** `screen` is drawn on the screen in the middle of the dashboard. */
@@ -173,10 +173,15 @@ export class CarModel {
   update(car: Posed, o: { inside: boolean; beacon: boolean; wet: boolean; panel: Panel }, dt: number): void {
     this.group.position.set(car.x, car.y, car.z);
     this.group.rotation.set(car.pitch, car.yaw, -car.roll);
-    const k = Math.min(1, dt * 7);
-    this.lean.pitch += (THREE.MathUtils.clamp(car.ax, -11, 8) * 0.0042 - this.lean.pitch) * k;
-    this.lean.roll += (THREE.MathUtils.clamp(car.ay, -10, 10) * 0.006 - this.lean.roll) * k;
-    this.body.rotation.set(this.lean.pitch, 0, this.lean.roll);
+    // It leans on springs, a little too far at first.
+    const { lean } = this, nose = THREE.MathUtils.clamp(car.ax, -11, 8) * 0.0042, over = THREE.MathUtils.clamp(car.ay, -10, 10) * 0.006;
+    for (let left = Math.min(dt, 0.25); left > 1e-6; left -= 1 / 60) {
+      const t = Math.min(left, 1 / 60);
+      lean.pitching += ((nose - lean.pitch) * 110 - lean.pitching * 11) * t; lean.pitch += lean.pitching * t;
+      lean.rolling += ((over - lean.roll) * 90 - lean.rolling * 10) * t; lean.roll += lean.rolling * t;
+    }
+    this.body.rotation.set(lean.pitch, 0, lean.roll);
+    this.body.position.y = car.heave ?? 0;
     this.outside.visible = !o.inside; this.inside.visible = o.inside;
 
     let i = 0;

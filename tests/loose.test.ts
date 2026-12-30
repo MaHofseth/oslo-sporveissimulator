@@ -9,7 +9,11 @@ import { Service } from '../src/sim/service';
 import { TRAM } from '../src/sim/tram';
 import { RailPath } from '../src/sim/railpath';
 import { toTrack } from '../src/sim/travel';
+import { SL18, type Plan } from '../src/vehicle/plan';
 import { K, PIVOTS, SECTIONS } from '../src/vehicle/sl18';
+import { SL79 } from '../src/vehicle/sl79/plan';
+import { SL95 } from '../src/vehicle/sl95/plan';
+import type { Weather } from '../src/sim/tram';
 
 const network = new Network(JSON.parse(readFileSync('public/map/network.json', 'utf8')) as NetworkData);
 const flat = (walls = new Walls()): Ground => ({ height: () => 1, touch: (...a) => walls.touch(...a) });
@@ -22,6 +26,84 @@ const whole = (l: Loose) => {
   for (let i = 1; i < 5; i++) { const a = l.pose(JOINTS[i] - 1), b = l.pose(JOINTS[i] + 1); expect(Math.acos(Math.min(1, a.dx * b.dx + a.dz * b.dz))).toBeLessThan(LOOSE.hinge + 0.01); }
 };
 
+const WEATHERS = ['clear', 'rain', 'snow'] as const, TRAMS = [SL18, SL95, SL79], DEG = 180 / Math.PI;
+const north = (back: number) => ({ x: 0, y: 1, z: back, dx: 0, dz: -1 });
+const facing = (l: Loose, back = 1) => { const p = l.pose(back); return Math.atan2(p.dx, -p.dz); };
+/** Drives it frame by frame, and tells after each how far its nose has turned in it, in degrees, and how askew its last wheels slide. */
+const feel = (l: Loose, plan: Plan, c: Partial<Controls>, seconds: number, each: (now: { t: number; turned: number; slip: number }) => void = () => {}, fps = 60) => {
+  const at = plan.axles.at(-1)![1]; let yaw = facing(l), q = l.pose(at);
+  for (let i = 1; i <= Math.round(seconds * fps); i++) {
+    l.step(1 / fps, { ...IDLE, ...c }); const now = facing(l), p = l.pose(at), vx = p.x - q.x, vz = p.z - q.z;
+    each({ t: i / fps, turned: Math.atan2(Math.sin(now - yaw), Math.cos(now - yaw)) * DEG, slip: Math.atan2(p.dx * vz - p.dz * vx, p.dx * vx + p.dz * vz) * DEG }); yaw = now; q = p;
+  }
+};
+
+describe('how the tram off its rails feels', () => {
+  it('answers the wheel as fast at any speed, and swells into the turn instead of twitching', () => {
+    for (const v of [6, 12, 20, 30, 40]) {
+      const l = start(flat(), v), rate: number[] = []; feel(l, SL18, { gas: 0.5, turn: 1 }, 0.6, ({ turned }) => rate.push(turned));
+      const most = Math.max(...rate), reached = (part: number) => (rate.findIndex((r) => r >= most * part) + 1) / 60;
+      expect(rate[0], `at ${v}`).toBeLessThan(most * 0.15); expect(reached(0.5), `at ${v}`).toBeLessThan(0.17);
+      const back: number[] = []; feel(l, SL18, { gas: 0.5 }, 0.6, ({ turned }) => back.push(turned));
+      expect(back[0], `at ${v}`).toBeGreaterThan(most * 0.8); expect(Math.abs(back.at(-1)!), `at ${v}`).toBeLessThan(most * 0.1);
+    }
+  });
+  it('holds a drift for as long as asked, in any weather, without spinning out or stopping', () => {
+    for (const plan of TRAMS) for (const weather of WEATHERS) for (const v of [8, 14, 20, 30]) for (const turn of [-1, 1]) {
+      const l = new Loose(flat(), north, v, weather, plan), name = `${plan.length} ${weather} ${v}`; let least = 90, most = 0;
+      feel(l, plan, { gas: 1, turn, handbrake: true }, 6, ({ t, slip }) => { if (t > 0.6) { least = Math.min(least, -slip * turn); most = Math.max(most, -slip * turn); } });
+      expect(least, name).toBeGreaterThan(20); expect(most, name).toBeLessThan(55); expect(l.v, name).toBeGreaterThan(14);
+    }
+  });
+  it('steers the drift both ways, and goes on when the wheel is let go', () => {
+    for (const plan of TRAMS) for (const weather of WEATHERS) {
+      const l = new Loose(flat(), north, 18, weather, plan), on = { gas: 1, handbrake: true }; let slid = 0;
+      feel(l, plan, { ...on, turn: 1 }, 1); feel(l, plan, { ...on, turn: -1 }, 1, ({ slip }) => { slid = slip; expect(l.v).toBeGreaterThan(15); }); expect(slid).toBeGreaterThan(20);
+      feel(l, plan, on, 3, ({ slip }) => { slid = slip; expect(l.v).toBeGreaterThan(15); }); expect(slid).toBeGreaterThan(8);
+    }
+  });
+  it('lands back in line with a sweep of its tail past it', () => {
+    for (const plan of TRAMS) for (const weather of WEATHERS) {
+      const l = new Loose(flat(), north, 18, weather, plan); let past = 0, step = 0, was: number | undefined;
+      feel(l, plan, { gas: 1, turn: 1, handbrake: true }, 0.8);
+      feel(l, plan, { gas: 1 }, 3, ({ slip }) => { past = Math.max(past, slip); step = Math.max(step, Math.abs(slip - (was ?? slip))); was = slip; });
+      expect(past).toBeGreaterThan(2); expect(past).toBeLessThan(15); expect(step).toBeLessThan(5); expect(l.v).toBeGreaterThan(20);
+      expect(Math.abs(facing(l) - facing(l, plan.length - 1)) * DEG).toBeLessThan(3);
+    }
+  });
+  it('swings away from a standstill too, and the handbrake alone still holds it', () => {
+    const l = start(); feel(l, SL18, { gas: 1, turn: 1, handbrake: true }, 2); expect(l.v).toBeGreaterThan(8);
+    const s = start(); feel(s, SL18, { handbrake: true, gas: 1 }, 2); expect(s.v).toBe(0);
+    const n = start(flat(), 15); feel(n, SL18, { handbrake: true, gas: 1, turn: 1 }, 0.03); feel(n, SL18, { handbrake: true, gas: 1 }, 2.5); expect(n.v).toBe(0); // a touch of the wheel is no drift
+  });
+  it('slides on along a wall without a jerk, and is heard once for each blow', () => {
+    for (const plan of TRAMS) for (const v of [8, 15, 25]) for (const a of [10, 20, 35, 50, 70, 80]) {
+      const walls = new Walls(), dx = Math.sin(a / DEG) * 300, dz = Math.cos(a / DEG) * 300, name = `${plan.length} at ${v}, ${a} degrees`; walls.add('house', -dx, -20 + dz, dx, -20 - dz, 0, 9);
+      const l = new Loose(flat(walls), north, v, 'clear', plan); let was = v, bumps = 0; l.onBump = () => { bumps++; };
+      feel(l, plan, { gas: 1 }, 3, ({ turned }) => { expect(was - l.v, name).toBeLessThan(1.6); expect(Math.abs(turned), name).toBeLessThan(3); was = l.v; });
+      expect(l.v, name).toBeGreaterThan(17); expect(bumps, name).toBeLessThan(6);
+    }
+  });
+  it('heaves over a kerb on its springs, and lies on the ground again after it, also up a hill', () => {
+    for (const v of [8, 20]) {
+      const l = start({ height: (_x, z) => (z < -20 ? 1.15 : 1), touch: () => undefined }, v); let was = 1;
+      feel(l, SL18, {}, 0.7); feel(l, SL18, { gas: 0.3 }, 3, () => { const { y } = l.pose(0); expect(Math.abs(y - was)).toBeLessThan(0.06); was = y; }); expect(was).toBeCloseTo(1.15, 2);
+    }
+    const hill = (z: number) => 100 - z * 0.2, l = new Loose({ height: (_x, z) => hill(z), touch: () => undefined }, (back) => ({ ...north(back), y: hill(back) }), 20);
+    feel(l, SL18, { gas: 1 }, 3, ({ t }) => { const p = l.pose(0); if (t > 1) expect(Math.abs(p.y - hill(p.z))).toBeLessThan(0.02); });
+  });
+  it('feels the weather, but is never helpless', () => {
+    const far = (weather: Weather, c: Partial<Controls>, v: number, seconds: number) => { const l = new Loose(flat(), north, v, weather); feel(l, SL18, c, seconds); return -l.pose(0).z; };
+    const [clear, rain, snow] = WEATHERS.map((w) => far(w, { gas: 1 }, 0, 4)); expect(rain).toBeLessThan(clear); expect(snow).toBeLessThan(rain); expect(snow).toBeGreaterThan(clear * 0.7);
+    const [a, b, c] = WEATHERS.map((w) => far(w, { handbrake: true }, 20, 3)); expect(b).toBeGreaterThan(a); expect(c).toBeGreaterThan(b); expect(c).toBeLessThan(a * 1.5);
+  });
+  it('goes the same way at 30, 60 and 144 frames a second', () => {
+    for (const plan of TRAMS) {
+      const ends = [30, 60, 144].map((fps) => { const l = new Loose(flat(), north, 12, 'clear', plan); for (const c of [{ turn: 1 }, { turn: -1 }, { turn: 1, handbrake: true }, { turn: -1, handbrake: true }, {}]) feel(l, plan, { gas: 1, ...c }, 1, undefined, fps); return [l.pose(0), l.pose(plan.length)]; });
+      for (const e of ends) for (const k of [0, 1]) expect(Math.hypot(e[k].x - ends[1][k].x, e[k].z - ends[1][k].z)).toBeLessThan(1);
+    }
+  });
+});
 describe('the tram off its rails', () => {
   it('pulls away, steers both ways like a car, and brakes to a stand', () => {
     for (const turn of [-1, 1]) {

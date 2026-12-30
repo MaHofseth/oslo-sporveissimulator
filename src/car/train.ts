@@ -6,18 +6,20 @@
  * Backing, the train goes back the way it came, the first car along with the rest, and steering swings its nose round, as for turning in
  * several goes. Once it is back where it left the rails, it goes on as its last car points. No graphics here.
  */
-import { TRAM, type Weather } from '../sim/tram';
+import type { Weather } from '../sim/tram';
 import type { Pose } from '../sim/types';
 import type { Plan } from '../vehicle/plan';
-import { HOLD, Loose } from './loose';
+import { Helm, Loose, Springs } from './loose';
 import type { Contact, Controls, Ground } from './physics';
 
 export const TRAIN = {
-  accel: 7, power: 150, top: 130 / 3.6, reverse: 40 / 3.6, brake: 14,
+  accel: 7, power: 150, top: 130 / 3.6, reverse: 40 / 3.6, back: 0.6, brake: 14,
   /** Sideways in a bend, m/s2, and the tightest one its rear wheels take, metres: any tighter and the cars would be folded into each other. */
   side: 16, radius: 17,
+  /** As for the trams (loose.ts), but slower: it is longer and heavier. */
+  quick: 11, sway: 6, tail: 0.5, nose: 0.4, both: false,
   /** Most the first car may stand askew to the second. */
-  fold: 1.05,
+  fold: 0.9,
   /** Metres of its track that it remembers behind its last car. */
   memory: 600,
 };
@@ -25,7 +27,12 @@ export const TRAIN = {
 const HALF = 1.35, NOSE = 1.3, SHORE = 0.25;
 /** The track is kept as a point every so many metres; the longest step; and seconds in the air on leaving the rails. */
 const EVERY = 0.4, STEP = 0.25, HOP = 0.55;
-const G = 9.81;
+/** How far steering swings the first car out as it backs, as a share of the most it may stand askew. */
+const SWING = 0.5;
+/** How much of too great a fold it straightens out for each metre, radians. */
+const STRAIGHTEN = 0.2;
+/** Straighter into a wall than this it stops, unless it is steered. */
+const HEAD_ON = 0.97;
 const turned = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v: number, most: number): number => Math.max(-most, Math.min(most, v));
 
 /** Where the coupling behind the first car has been, with which way that car pointed there. */
@@ -43,9 +50,7 @@ export const offRails = (ground: Ground, from: (back: number) => Pose, v: number
 export class Train {
   /** Forwards, m/s. */
   v: number;
-  /** Which way the first car turns, 1/m, positive to the right, and how fast its rear is sliding that way, m/s. */
-  bend = 0;
-  slide = 0;
+  readonly helm = new Helm(TRAIN);
   /** Seconds in the water. */
   wet = 0;
   /** Ran into something, at so many m/s. */
@@ -65,6 +70,7 @@ export class Train {
   /** Backing: how far the first car is swung out from the way it stood there. */
   private swing = 0;
   private age = 0; private bumped = -1;
+  private springs: Springs;
 
   /** `from` is the train on its rails, by metres behind the nose. */
   constructor(private readonly ground: Ground, from: (back: number) => Pose, v: number, public weather: Weather, plan: Plan) {
@@ -76,6 +82,7 @@ export class Train {
     this.v = v;
     this.y = J.map((d) => from(d).y);
     this.settle();
+    this.springs = new Springs(this.y);
   }
 
   /** A place on the train by metres behind its nose, or ahead of it if negative. */
@@ -87,61 +94,51 @@ export class Train {
     return { x: x[i] - dx * f, y: up + (this.high(i + 1) - up) * f, z: z[i] - dz * f, dx: dx / l, dz: dz / l };
   }
   /** Car after car hops off the rails. */
-  private high(i: number): number { const t = (this.age - this.joints[i] * 0.008) / HOP; return this.y[i] + (t > 0 && t < 1 ? Math.sin(t * Math.PI) * 0.6 : 0); }
+  private high(i: number): number { const t = (this.age - this.joints[i] * 0.008) / HOP; return this.springs.y[i] + (t > 0 && t < 1 ? Math.sin(t * Math.PI) * 0.6 : 0); }
 
   step(dt: number, c: Readonly<Controls>): void {
     this.age += dt;
     const n = Math.max(1, Math.ceil(dt * 60), Math.ceil((Math.abs(this.v) * dt) / STEP)), was = this.lead;
-    for (let i = 0; i < n; i++) this.move(dt / n, c);
+    for (let i = 0; i < n; i++) { this.move(dt / n, c); this.springs.step(this.y, dt / n); }
     const far = Math.hypot(this.lead.x - was.x, this.lead.z - was.z);
     if (far > 1e-4) this.widen(far);
     this.wet = this.y[this.v < 0 ? this.y.length - 1 : 0] < SHORE ? this.wet + dt : 0;
   }
 
   private move(dt: number, c: Readonly<Controls>): void {
-    const { v, y } = this, hold = HOLD[this.weather], fast = Math.abs(v), turn = clamp(c.turn, 1), slope = (y[0] - y[y.length - 1]) / this.joints[this.joints.length - 1];
-    // With the wheels straight the handbrake stops it. In a turn it throws the rear of the first car out instead.
-    const drifts = c.handbrake && !!turn && v > 4, brakes = (c.handbrake && !drifts) || (c.gas < 0 && v > 0.3) || (c.gas > 0 && v < -0.3);
-    let pull = 0, drag = c.gas && !brakes ? 0.2 : 1.5 + 0.05 * fast;
-    if (c.gas > 0 && v >= -0.3) pull = v < TRAIN.top ? c.gas * Math.min(TRAIN.accel, TRAIN.power / Math.max(1, fast)) * (drifts ? 0.5 : 1) : 0;
-    else if (c.gas < 0 && v <= 0.3) pull = v > -TRAIN.reverse ? c.gas * TRAIN.accel * 0.6 : 0;
-    if (brakes) { pull = 0; drag = TRAIN.brake * hold; } else if (drifts) drag = 1.5;
-    if (c.boost && c.gas < 0) drag += v > 0.3 ? TRAM.superBrake : 0;
-    else if (c.boost && v < TRAM.boostTop) { pull += TRAM.boostAccel; drag = 0; }
-    if (!pull && fast < 0.6) drag += 4; // it holds itself on hills
-    const next = v + (pull - (pull * slope > 0 ? 0 : G * 0.5 * slope)) * dt; // the motors make up for the hills
-    this.v = Math.abs(next) <= drag * dt ? 0 : next - Math.sign(next) * drag * dt;
-
-    const most = Math.min(1 / TRAIN.radius, (TRAIN.side * hold * (drifts ? 1.4 : 1)) / Math.max(1, v * v)), want = turn * most;
-    this.bend += clamp(want - this.bend, (dt * (want * this.bend < 0 || !want ? 7 : 4)) / TRAIN.radius);
-    this.slide += ((drifts ? -Math.sign(this.bend) * Math.min(1, Math.abs(this.bend) / most) * 5 : 0) - this.slide) * Math.min(1, dt * 6);
-    if (this.v > 0) this.ahead(this.v * dt, dt, turn); else if (this.v < 0) this.back(-this.v * dt);
+    const { v, y, helm } = this, was = helm.tail, turn = clamp(c.turn, 1);
+    this.v = helm.step(v, dt, c, (y[0] - y[y.length - 1]) / this.joints[this.joints.length - 1], this.weather);
+    const ds = ((v + this.v) / 2 || this.v) * dt;
+    if (this.v > 0) this.ahead(Math.abs(ds), dt, turn, (helm.tail - was) * TRAIN.nose); else if (this.v < 0) this.back(Math.abs(ds));
   }
 
   // ---------- going ahead ----------
 
   /** The first car goes on as it is steered, or as the walls turn it. If it can't, it stops: it can always go back the way it came. */
-  private ahead(ds: number, dt: number, turn: number): void {
-    const was = this.lead, before = this.depths(was), least = 1 / TRAIN.radius;
-    for (const [bend, slide] of [[this.bend, this.slide], [this.bend, 0], [0, 0], [-this.bend, 0], [least, 0], [-least, 0]]) {
-      const to = this.clear(this.roll(was, bend, ds, slide * dt), ds, turn);
-      if (!to || !this.room(to, before)) { this.slide = 0; continue; }
+  private ahead(ds: number, dt: number, turn: number, swing: number): void {
+    const was = this.lead, before = this.depths(was), least = 1 / TRAIN.radius, { bend, tail } = this.helm;
+    for (const [way, slip] of [[bend, tail], [bend, 0], [0, 0], [-bend, 0], [least, 0], [-least, 0]]) {
+      const to = this.clear(this.roll(was, way, ds, slip, slip && swing), ds, turn);
+      if (!to || !this.room(to, before)) { this.helm.held(dt); continue; }
       this.lead = to; this.swing = 0;
       this.settle(ds);
       return;
     }
     const hard = this.v;
-    this.v = hard > 3 ? hard * -0.15 : 0; this.bend = 0;
+    this.v = hard > 3 ? hard * -0.15 : 0; this.helm.still();
     if (hard > 1) this.onBump(hard);
   }
-  /** The first car `ds` further on: its rear wheels roll the way it points, and its coupling comes along behind them. */
-  private roll(m: Spot, bend: number, ds: number, slip: number): Spot {
-    const over = this.hook - this.wheels, yaw = this.unfolded(m.yaw - bend * ds);
+  /**
+   * The first car `ds` further on: its front wheels go the way it is steered, and its rear ones, with the coupling behind them, come along.
+   * In a drift they slide askew by `slip`, and it turns in by `swing`.
+   */
+  private roll(m: Spot, bend: number, ds: number, slip: number, swing: number): Spot {
+    const over = this.hook - this.wheels, yaw = this.unfolded(m.yaw + swing - bend * ds, ds), mid = m.yaw + turned(yaw - m.yaw) / 2, wide = Math.tan(slip) * ds;
     const px = m.x - Math.sin(m.yaw) * over, pz = m.z - Math.cos(m.yaw) * over;
-    return { x: px - Math.sin(yaw) * (ds - over) + Math.cos(yaw) * slip, z: pz - Math.cos(yaw) * (ds - over) - Math.sin(yaw) * slip, yaw };
+    return { x: px - Math.sin(mid) * ds + Math.sin(yaw) * over + Math.cos(mid) * wide, z: pz - Math.cos(mid) * ds + Math.cos(yaw) * over - Math.sin(mid) * wide, yaw };
   }
-  /** No further askew to the second car than the gangway between them takes. */
-  private unfolded(yaw: number): number { const { x, z } = this, a = Math.atan2(x[2] - x[1], z[2] - z[1]); return a + clamp(turned(yaw - a), TRAIN.fold); }
+  /** No further askew to the second car than the gangway between them takes. After backing it may stand further askew already: then it straightens out as it goes, or the nose would jump. */
+  private unfolded(yaw: number, ds: number): number { const { x, z, lead } = this, a = Math.atan2(x[2] - x[1], z[2] - z[1]); return a + clamp(turned(yaw - a), Math.max(TRAIN.fold, Math.abs(turned(lead.yaw - a)) - ds * STRAIGHTEN)); }
 
   /** Places along the first car where walls are felt, metres ahead of its coupling: the nose first. */
   private readonly feelers: readonly number[];
@@ -156,15 +153,15 @@ export class Train {
       const hit = this.feel({ x, z, yaw }, at);
       if (!hit) continue;
       const fx = -Math.sin(yaw), fz = -Math.cos(yaw), into = -(fx * hit.nx + fz * hit.nz), depth = Math.min(hit.depth + 1e-3, 0.05 + ds * 1.5);
-      if (i === 0 && into > 0.9 && !turn) return undefined; // head on
+      if (i === 0 && into > HEAD_ON && !turn) return undefined;
       // To the right of it is (-fz, fx). A push there turns it round its rear wheels, the more the nearer the nose; what is left moves it.
       const side = hit.nx * -fz + hit.nz * fx, arm = at - pivot;
       if (arm > 3) {
-        const way = i === 0 && into > 0.9 ? Math.sign(turn) : Math.sign(side) || 1;
-        yaw = this.unfolded(yaw - way * (Math.max(depth * Math.abs(side), i === 0 ? depth * Math.max(0, into) : 0) / arm));
+        const way = i === 0 && into > HEAD_ON && turn ? Math.sign(turn) : Math.sign(side) || 1;
+        yaw = this.unfolded(yaw - way * (Math.max(depth * Math.abs(side), i === 0 ? depth * Math.max(0, into) * 1.6 : 0) / arm), ds);
         if (i === 0 && into > 0) {
           if (this.v * into > 3 && this.age - this.bumped > 0.4) { this.bumped = this.age; this.onBump(this.v * into); }
-          this.v *= 1 - into * Math.min(0.08, ds * 0.25);
+          this.v *= 1 - into * Math.min(0.03, ds * 0.04);
         }
         x += hit.nx * depth * 0.35; z += hit.nz * depth * 0.35;
       } else { x += hit.nx * depth; z += hit.nz * depth; }
@@ -196,17 +193,17 @@ export class Train {
       const f = left / d; yaw += turned(m.yaw - yaw) * f; at = { x: at.x + (m.x - at.x) * f, z: at.z + (m.z - at.z) * f, yaw }; left = 0;
     }
     // Pushed back it swings in behind the others by itself, if it is not steered.
-    const old = this.swing * (this.bend ? 1 : Math.exp(-ds / 14)), want = clamp(old + this.bend * ds, TRAIN.fold * 0.6), before = this.depths(was);
-    // Swung out it may meet a wall that it did not on the way out: that turns it back in, and if it can't, nothing moves.
+    const old = this.swing * (Math.abs(this.helm.bend) > 0.002 ? 1 : Math.exp(-ds / 14)), want = turned(this.unfolded(yaw + clamp(old + this.helm.bend * ds, TRAIN.fold * SWING), 0) - yaw), before = this.depths(was);
+    // Swung out it may meet a wall that it did not on the way out: that turns it back in, and if it can't, nothing moves. As it stood on the way out there is always room.
     let held = true;
-    for (let swing of want === old ? [old] : [want, old]) {
+    for (let swing of want === old ? [old, 0] : [want, old, 0]) {
       for (let round = 0; round < 3; round++) for (const arm of this.feelers) {
         const a = yaw + swing, hit = swing && arm > 3 ? this.feel({ x: at.x, z: at.z, yaw: a }, arm) : undefined;
-        if (hit) swing = clamp(swing - (Math.min(hit.depth + 1e-3, 0.05 + ds) * (hit.nx * Math.cos(a) - hit.nz * Math.sin(a))) / arm, TRAIN.fold * 0.6);
+        if (hit) swing = clamp(swing - (Math.min(hit.depth + 1e-3, 0.05 + ds) * (hit.nx * Math.cos(a) - hit.nz * Math.sin(a))) / arm, TRAIN.fold * SWING);
       }
       swing = turned(this.eased(was.yaw, yaw + swing, ds) - yaw);
       const to = { x: at.x, z: at.z, yaw: turned(yaw + swing) };
-      if (swing && !this.depths(to).every((d, i) => d <= 0.12 || d <= before[i] + 1e-6)) continue;
+      if (Math.abs(swing) > 0.005 && !this.depths(to).every((d, i) => d <= 0.12 || d <= before[i] + 1e-6)) continue;
       this.swing = swing; this.lead = to; held = false;
       break;
     }
@@ -219,7 +216,7 @@ export class Train {
     const now = this.last < this.fresh ? touch(bx, bz) : 0;
     if ((now > 0.15 && now > touch(wx, wz) + 1e-4) || this.ground.height(bx, bz, h) === undefined) {
       marks.push(mark({ x: at.x, z: at.z, yaw })); this.lead = was; this.swing = swung; this.settle(ds);
-      if (this.last > 1) { const cut = Math.min(this.last - 1, this.fresh); marks.splice(0, cut); this.fresh -= cut; this.last -= cut; } // to be laid anew, another way
+      if (this.last > 1) { const cut = Math.min(this.last - 1, this.fresh); marks.splice(0, cut); this.fresh -= cut; this.last -= cut; this.by = this.by.map((k, i) => (i ? Math.max(0, k - cut) : k)); } // to be laid anew, another way
       if (this.v < -1) this.onBump(-this.v);
       this.v = 0;
     }
@@ -228,7 +225,7 @@ export class Train {
   private reach(more: number): void {
     const { marks } = this, laid: Mark[] = [], a = marks[0], b = marks[Math.min(marks.length - 1, 4)];
     let { x, z } = a, yaw = Math.atan2(a.x - b.x, a.z - b.z);
-    for (let d = 0; d < more; d += EVERY) { yaw += this.bend * 0.5 * EVERY; x += Math.sin(yaw) * EVERY; z += Math.cos(yaw) * EVERY; laid.unshift(mark({ x, z, yaw })); }
+    for (let d = 0; d < more; d += EVERY) { yaw += this.helm.bend * 0.5 * EVERY; x += Math.sin(yaw) * EVERY; z += Math.cos(yaw) * EVERY; laid.unshift(mark({ x, z, yaw })); }
     marks.unshift(...laid); this.fresh += laid.length; this.last += laid.length;
   }
 
@@ -277,7 +274,7 @@ export class Train {
       let worst: Contact | undefined;
       for (const f of [0.08, 0.22, 0.36, 0.5, 0.64, 0.78, 0.92]) {
         // From the track, which is clear, in to the side of the car: the first wall on that way is the one to stay on this side of.
-        const m = marks[Math.max(0, Math.round(by[i] + (by[i + 1] - by[i]) * f))], x = X[i] + (X[i + 1] - X[i]) * f, z = Z[i] + (Z[i + 1] - Z[i]) * f, ux = x - m.x, uz = z - m.z, n = Math.ceil(Math.hypot(ux, uz) / 0.4);
+        const m = marks[Math.max(0, Math.min(marks.length - 1, Math.round(by[i] + (by[i + 1] - by[i]) * f)))], x = X[i] + (X[i + 1] - X[i]) * f, z = Z[i] + (Z[i + 1] - Z[i]) * f, ux = x - m.x, uz = z - m.z, n = Math.ceil(Math.hypot(ux, uz) / 0.4);
         for (let k = 0; k <= n; k++) {
           const t = n ? k / n : 1, hit = this.ground.touch(m.x + ux * t, m.z + uz * t, HALF, h + 0.7, h + 3.2);
           if (!hit || hit.depth < 0.02) continue;

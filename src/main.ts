@@ -239,7 +239,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   let weather: Weather = 'clear', running = false, paused = false, auto = false, autoUsed = false, cam = 0, leaving = false;
   let look = { yaw: 0, pitch: 0 }, orbit = { yaw: 0.3, pitch: 0.3, dist: 38 };
   /** Camera behind the van: how far, which way it trails, and when it was last turned by hand. */
-  const trail = { dist: 8.5, yaw: 0, turned: -Infinity };
+  const trail = { dist: 8.5, yaw: 0, turned: -Infinity, /** How high the van is taken to be, and how fast, 0 to 1: both a little late. */ y: 0, haste: 0 };
   /** The trams that have been out, each with its inside. Another type is made the first time somebody chooses it. */
   const garage = new Map<TramKind, { vehicle: Vehicle; saloon: Aboard }>([[KINDS.sl18, { vehicle, saloon }]]);
   /** Takes out the tram that was chosen. */
@@ -1069,7 +1069,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   function wander(l: OffRails, dt: number): void {
     const { tram } = service, wants = walker ? STANDING : pedals();
     if (tram.doorsOpen && wants.gas) service.toggleDoors();
-    const c = tram.doorsOpen || tram.doors > 0 ? STANDING : wants, brakes = c.gas * l.v < 0 || c.handbrake;
+    const c = tram.doorsOpen || tram.doors > 0 ? STANDING : wants, brakes = c.gas * l.v < 0 || (c.handbrake && !l.helm.drifting);
     surroundings().gather(l.pose(l.v < 0 ? service.tram.type.length : 0), dt);
     for (let left = dt; left > 1e-6; left -= 0.05) { l.step(Math.min(0.05, left), c); ram(); }
     service.drift(dt, Math.abs(l.v), brakes ? -1.5 : Math.abs(c.gas) * 1.2);
@@ -1152,13 +1152,15 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     // Looking round by hand lasts a moment; then the road ahead comes back.
     if (car.speed > 3 && performance.now() - trail.turned > 2500) { look.yaw -= Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)) * Math.min(1, dt * 3); look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)); look.pitch *= 1 - Math.min(1, dt * 3); }
     if (inside) return model.seat(camera, look.yaw, look.pitch);
-    const behind = car.yaw - trail.yaw;
+    // In a slide it looks half the way the van goes, so that one sees where it will end up.
+    const askew = Math.atan2(-car.vx, -car.vz) - car.yaw, off = Math.atan2(Math.sin(askew), Math.cos(askew)), behind = car.yaw + (car.along > 4 ? off * 0.45 * Math.min(1, (car.along - 4) / 4) : 0) - trail.yaw;
     trail.yaw += Math.atan2(Math.sin(behind), Math.cos(behind)) * Math.min(1, dt * (1.5 + car.speed * 0.25));
-    const a = trail.yaw + look.yaw, up = 0.2 + look.pitch, r = Math.cos(up) * trail.dist;
-    target.set(car.x, car.y + 1.5, car.z);
+    const a = trail.yaw + look.yaw, up = 0.2 + look.pitch, far = trail.dist * (1 + 0.15 * trail.haste), r = Math.cos(up) * far;
+    trail.y = Math.abs(car.y - trail.y) > 3 ? car.y : trail.y + (car.y - trail.y) * Math.min(1, dt * 11); // kerbs and landings shake the van, not the view
+    target.set(car.x, trail.y + 1.5, car.z);
     // Stay in front of any house between the van and the camera.
     const way = Math.max(0.28, ground.walls.clear(target.x, target.z, target.x + Math.sin(a) * r, target.z + Math.cos(a) * r, target.y + 0.5) * 0.94 - 0.03);
-    camera.position.set(target.x + Math.sin(a) * r * way, target.y + 0.4 + Math.sin(up) * trail.dist * way, target.z + Math.cos(a) * r * way);
+    camera.position.set(target.x + Math.sin(a) * r * way, target.y + 0.4 + Math.sin(up) * far * way, target.z + Math.cos(a) * r * way);
     camera.position.y = clearOf(0.7, target.y, target);
     camera.lookAt(target);
   }
@@ -1167,7 +1169,8 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     // The view stretches in a boost, and eases back.
     const riding = mode !== 'free' && ridden(), push = riding ? (kicked && riding.v > 4 ? 0.5 : 0) : mode === 'free' || walker ? 0 : driving ? (clamping() ? (van!.car.speed > 1 ? -0.5 : 0) : Number(kicked)) : tram.superbrake ? (tram.v > 1 ? -0.5 : 0) : Number(tram.boost);
     rush += (push - rush) * Math.min(1, dt * 5);
-    const fov = (riding && ownEyes() ? RIDE_FOV : FOV[mode]) + widen + (Math.abs(rush) > 0.01 ? rush * 16 : 0);
+    trail.haste += ((driving && !walker && mode !== 'free' ? Math.min(1, van!.car.speed / 65) : 0) - trail.haste) * Math.min(1, dt * 3);
+    const fov = (riding && ownEyes() ? RIDE_FOV : FOV[mode]) + widen + (Math.abs(rush) > 0.01 ? rush * 16 : 0) + (trail.haste > 0.01 ? trail.haste * 9 : 0);
     const near = riding ? 0.07 : inTram() && mode !== 'free' ? 0.09 : 0.15; // the walls in the saloon are close
     if (camera.fov !== fov || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
     if ((driving || walker) && mode !== 'free') return follow(dt);
@@ -1181,8 +1184,10 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
       camera.rotation.set(vehicle.cab.rotation.x - (vehicle.rear ? 0.3 : 0.1) + look.pitch, vehicle.cab.rotation.y + look.yaw, 0, 'YXZ'); // the desk at the back is low
     } else if (mode === 'orbit') {
       // Off the rails it stays higher, clear of the houses, and takes its time to come round.
-      const off = !!service.loose, turn = Math.atan2(-mid.dx, -mid.dz) - course, pitch = off ? Math.max(0.55, orbit.pitch) : orbit.pitch;
-      course += Math.atan2(Math.sin(turn), Math.cos(turn)) * (off ? Math.min(1, dt * 3.4) : 1);
+      // A tram that bends is seen most of all from behind its nose, or one could not see where it is going round.
+      const off = !!service.loose, nose = off && !drawn && loose()!.v > -0.3 ? track.pose(tram.s - 2) : mid, to = Math.atan2(-mid.dx, -mid.dz), bent = Math.atan2(-nose.dx, -nose.dz) - to;
+      const turn = to + Math.atan2(Math.sin(bent), Math.cos(bent)) * 0.7 - course, pitch = off ? Math.max(0.55, orbit.pitch) : orbit.pitch;
+      course += Math.atan2(Math.sin(turn), Math.cos(turn)) * (off ? Math.min(1, dt * 4.5) : 1);
       const a = course + orbit.yaw, dist = orbit.dist * (off ? 1 : farther(tram.type.length)), r = Math.cos(pitch) * dist;
       camera.position.set(target.x + Math.sin(a) * r, target.y + Math.sin(pitch) * dist, target.z + Math.cos(a) * r);
       // Pull in front of any building between the tram and the camera.

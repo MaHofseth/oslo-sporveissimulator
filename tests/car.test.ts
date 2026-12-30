@@ -4,7 +4,7 @@ import { ARCH, AXLES, BOTTOM, FRONT, HUB, REAR, WELL, WHEEL, shell, side, surrou
 import { bases } from '../src/car/bases';
 import { Company } from '../src/car/company';
 import { CityGround } from '../src/car/ground';
-import { CAR, Car, HULL, IDLE, type Contact, type Controls, type Ground } from '../src/car/physics';
+import { AIR, CAR, Car, DRIFT, HULL, IDLE, type Contact, type Controls, type Ground } from '../src/car/physics';
 import { Walls } from '../src/car/walls';
 import type { NetworkData } from '../src/map';
 import { Network } from '../src/sim/network';
@@ -96,6 +96,119 @@ describe('van', () => {
   });
 });
 
+describe('van in a slide', () => {
+  const DEG = 180 / Math.PI, STEP = 1 / 60;
+  /** How far the nose points off the way it goes, degrees, to the left if positive. */
+  const askew = (car: Car) => { const a = car.yaw - Math.atan2(-car.vx, -car.vz); return Math.atan2(Math.sin(a), Math.cos(a)) * DEG; };
+  const drive = (car: Car, c: Partial<Controls>, seconds: number, each: () => void = () => {}, dt = STEP) => { for (let i = 0; i < Math.round(seconds / dt); i++) { car.step(dt, { ...IDLE, ...c }); each(); } return car; };
+  const off = (v: number, w: Weather = 'clear') => { const car = fresh(flat, w); car.vz = -v; return car; };
+
+  it('is held on the handbrake and the gas for as long as one likes, without spinning round or stopping', () => {
+    for (const w of WEATHERS) for (const v of [10, 20, 35]) for (const turn of [1, -1]) {
+      const car = drive(off(v, w), { gas: 1, turn, handbrake: true }, 1), name = `${w} ${v} ${turn}`;
+      drive(car, { gas: 1, turn, handbrake: true }, 5, () => { expect(askew(car) * -turn, name).toBeGreaterThan(45); expect(askew(car) * -turn, name).toBeLessThan(DRIFT.most * DEG + 5); });
+      expect(car.speed, name).toBeGreaterThan(v * 0.85);
+      expect(car.yaw * -turn, name).toBeGreaterThan(1.5);
+    }
+  });
+
+  it('goes on after a tug on the handbrake while steered into it on the gas, and gathers itself up when let go of', () => {
+    for (const v of [12, 20, 35]) {
+      const car = drive(off(v), { gas: 1, turn: 1, handbrake: true }, 0.4);
+      drive(car, { gas: 1, turn: 1 }, 2);
+      expect(-askew(car), `${v}`).toBeGreaterThan(30); expect(-askew(car), `${v}`).toBeLessThan(45);
+      const { speed } = car;
+      drive(car, { gas: 1 }, 0.8);
+      expect(car.drifting).toBe(false); expect(Math.abs(askew(car))).toBeLessThan(3); expect(car.speed).toBeGreaterThan(speed - 0.5); // and it costs no speed
+    }
+  });
+
+  it('is thrown over to the other side', () => {
+    const car = drive(off(22), { gas: 1, turn: 1, handbrake: true }, 1);
+    expect(-askew(car)).toBeGreaterThan(45);
+    drive(car, { gas: 1, turn: -1, handbrake: true }, 0.9);
+    expect(askew(car)).toBeGreaterThan(35); expect(car.speed).toBeGreaterThan(18);
+    drive(car, { gas: 1, turn: 1, handbrake: true }, 0.15); drive(car, { gas: 1, turn: 1 }, 1); // a tug is enough
+    expect(-askew(car)).toBeGreaterThan(25);
+  });
+
+  it('is only there when asked for: steering, gas and brake alone never start one', () => {
+    for (const c of [{ gas: 1, turn: 1 }, { gas: -1, turn: 1 }, { turn: -1 }, { gas: 1, turn: 1, boost: true }]) for (const w of WEATHERS) { const car = off(25, w); drive(car, c, 1.5, () => expect(car.drifting).toBe(false)); }
+  });
+
+  it('goes the same way whatever the frame rate', () => {
+    const ends = [30, 60, 144].map((fps) => { const car = off(20), dt = 1 / fps; drive(car, { gas: 1, turn: 1, handbrake: true }, 0.5, undefined, dt); drive(car, { gas: 1, turn: 1 }, 1, undefined, dt); return drive(car, { gas: 1, turn: -0.5 }, 1.5, undefined, dt); });
+    for (const e of ends) { expect(Math.hypot(e.x - ends[1].x, e.z - ends[1].z)).toBeLessThan(1); expect(Math.abs(e.yaw - ends[1].yaw)).toBeLessThan(0.05); }
+  });
+});
+
+describe('van on its springs', () => {
+  it('bumps over a kerb at any speed without taking off, up and down', () => {
+    for (const h of [0.12, -0.12]) for (const v of [3, 8, 15, 30]) {
+      const g: Ground = { height: (_, z) => (z < -10 ? h : 0), touch: () => undefined }, car = fresh(g); car.vz = -v;
+      let air = 0, moved = 0;
+      for (let i = 0; i < 300; i++) { car.step(1 / 60, { ...IDLE, gas: car.speed < v ? 1 : 0 }); if (car.airborne) air++; moved = Math.max(moved, Math.abs(car.heave)); }
+      expect(air, `${h} at ${v}`).toBe(0); expect(moved).toBeGreaterThan(0.004); expect(Math.abs(car.heave)).toBeLessThan(0.002);
+    }
+  });
+  it('still flies off a crest taken fast, sinks on landing and settles', () => {
+    const g: Ground = { height: (_, z) => (z > -30 ? 0 : z > -60 ? (-z - 30) * 0.12 : Math.max(0, 3.6 + (z + 60) * 0.12)), touch: () => undefined }, car = fresh(g); car.vz = -30;
+    let air = 0, low = 0;
+    for (let i = 0; i < 480; i++) { car.step(1 / 60, { ...IDLE, gas: car.speed < 30 ? 1 : 0 }); if (car.airborne) air += 1 / 60; low = Math.min(low, car.heave); }
+    expect(air).toBeGreaterThan(0.8); expect(low).toBeLessThan(-0.015); expect(car.airborne).toBe(false); expect(Math.abs(car.heave)).toBeLessThan(0.002);
+  });
+});
+
+describe('van in the air', () => {
+  /** Thrown up at 20 m/s north, for some two seconds. */
+  const thrown = (set: Partial<Car> = {}) => { const car = fresh(); Object.assign(car, { y: 1, vz: -20, vy: 10, airborne: true }, set); return car; };
+  const heading = (car: Car) => Math.atan2(-car.vx, -car.vz);
+
+  it('turns its path and its nose together, the way it is steered', () => {
+    for (const turn of [1, -1]) {
+      const car = run(thrown(), { ...IDLE, turn }, 1);
+      expect(car.airborne).toBe(true);
+      expect(car.x * turn).toBeGreaterThan(4);
+      expect(heading(car) * turn).toBeLessThan(-0.5);
+      expect(Math.abs(heading(car) - car.yaw)).toBeLessThan(0.25);
+      expect(car.speed).toBeCloseTo(20, 1); // turning costs nothing
+    }
+    const fast = run(thrown({ vz: -90 }), { ...IDLE, turn: 1 }, 1);
+    expect(-heading(fast)).toBeLessThanOrEqual(AIR.side / 90 + 0.01); // and it does not twitch at speed
+  });
+
+  it('flies straight on when left alone, even if it took off spinning', () => {
+    const car = run(thrown({ spin: 1.5 }), IDLE, 1.2);
+    expect(car.airborne).toBe(true);
+    expect(Math.abs(car.x)).toBeLessThan(1e-6);
+    expect(car.speed).toBeCloseTo(20, 5);
+    expect(Math.abs(car.yaw)).toBeLessThan(0.1);
+    expect(Math.abs(car.spin)).toBeLessThan(0.3);
+  });
+
+  it('lands shorter on the brake and further on the gas', () => {
+    const land = (c: Controls) => { const car = thrown(); for (let i = 0; i < 400 && car.airborne; i++) car.step(0.01, c); expect(car.airborne).toBe(false); return -car.z; };
+    const alone = land(IDLE);
+    expect(land(BRAKE)).toBeLessThan(alone - 10);
+    expect(land(GAS)).toBeGreaterThan(alone + 3);
+    const braked = run(thrown({ vz: -3 }), { ...IDLE, handbrake: true }, 1);
+    expect(braked.speed).toBeLessThan(1e-6); // stops, and does not go backwards
+  });
+
+  it('levels out before it lands', () => {
+    const car = run(thrown({ pitch: 0.5, roll: -0.4 }), IDLE, 1.5);
+    expect(car.airborne).toBe(true);
+    expect(Math.abs(car.pitch)).toBeLessThan(0.05);
+    expect(Math.abs(car.roll)).toBeLessThan(0.05);
+  });
+
+  it('keeps going where a tram threw it, sideways', () => {
+    const car = run(thrown({ vz: 0, vx: 12, spin: 2 }), IDLE, 1);
+    expect(car.vx).toBeCloseTo(12, 5);
+    expect(car.vz).toBeCloseTo(0, 5);
+  });
+});
+
 describe('walls', () => {
   const inWall = (g: Ground, car: Car) => Math.max(0, ...HULL.at.map((f) => g.touch(car.x + car.dx * f, car.z + car.dz * f, HULL.r, 0.4, 2)?.depth ?? 0));
   const box = (walls: Walls, m: number[]) => walls.addShape('box', // a box with a floor and a roof, 10 x 4 x 10
@@ -131,6 +244,15 @@ describe('walls', () => {
       }
       expect(bumped).toBeGreaterThan(10);
     }
+  });
+
+  it('does not throw the van into the air at the foot of a slope', () => {
+    const walls = new Walls(), g: Ground = { height: (_, z) => z * 0.4, touch: (...a) => walls.touch(...a) }, car = new Car(g);
+    walls.add('bank', -20, -20, 20, -20, -20, -6.85); // so low that the bumper comes below its top only when well into it
+    car.place(0, 0, 0, 0);
+    let high = 0;
+    run(car, GAS, 8, () => { high = Math.max(high, car.y - car.z * 0.4); expect(car.z).toBeGreaterThan(-20); });
+    expect(high).toBeLessThan(0.6);
   });
 
   it('is stopped by the trunk of a tree', () => {
