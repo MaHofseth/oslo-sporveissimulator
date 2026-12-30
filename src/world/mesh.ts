@@ -8,7 +8,7 @@ import type { Nooks } from '../shade/nooks';
 export const TILE = 100, SHARP = 1024, COARSE = 1024, PLAIN = 128;
 
 /** Geometry is made in a worker, sent as plain arrays, and wrapped into meshes by World. */
-export type MaterialKey = 'facade' | 'prop' | 'rail' | 'light' | 'sign' | 'sea' | 'walk' | 'mark';
+export type MaterialKey = 'facade' | 'prop' | 'gravel' | 'rail' | 'light' | 'sign' | 'sea' | 'walk' | 'mark';
 export interface Part {
   pos: Float32Array; nor?: Int8Array; col?: Uint8Array; uv?: Float32Array; /** Four numbers for each corner, for street/look.ts. */ mark?: Float32Array; idx?: Uint16Array | Uint32Array;
   /** Drawn only within so many metres of its square of the map, and nothing to walk or drive into. */

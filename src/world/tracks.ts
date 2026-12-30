@@ -8,6 +8,7 @@ import type { Platform } from './stops/layout';
 import { yard } from './areas/oslos/plan';
 import { inBox as sinsen } from './areas/sinsen/land';
 import { deckHeight } from './decks';
+import { PALETTES } from './palette';
 import { buried, roof, placeAt } from './land';
 import { Cutting } from './metro/cutting';
 import { Bank } from './metro/bank';
@@ -92,6 +93,8 @@ const SHADE = rgb('#6f6c67'), DECK = rgb('#77746f'), LAMP = rgb('#fff1cf'), BLAD
 const BALLAST = rgb('#7d756a'), SLEEPERS = rgb('#6a645b'), COVER = rgb('#bfae6c'), TILES = rgb('#cfcabd'), BAND = rgb('#2f5a8a');
 /** The top of the ballast under the metro's rails, just over the ground beside them (BED in tools/world.mjs), and the floor of its tunnels. */
 const BED = 0.015, FLOOR = -0.35;
+/** The ballast on a tram's deck, over the track's height, metres from one sleeper to the next as they are painted on the ground, and how many samples it goes on past the deck. */
+const GRAVEL = rgb(PALETTES.clear.ballast), TIMBER = rgb(PALETTES.clear.sleeper), STONES = 0.005, TIE = 0.66, APRON = 3;
 /** Earth heaped over a tube where the land lies lower, as far as HEAP metres in from a portal: it slopes down from 0.3 m over the lid, 1 in 1.5, at most 8 m out. */
 export const EARTH = rgb('#6f9350');
 /** The earth over a tube, which lies in the middle of the land: as that comes out with its grain (ground.ts). */
@@ -108,7 +111,7 @@ interface Sign { edge: number; s: number; dir: 1 | -1; v: number }
 const NYBRUA = [1724, 60, 1762, 98];
 /** On Geitabru over the railway the street lies beside the tracks on the same bridge: see areas/oslos/plan.ts. */
 const GEITABRU = [2155, 1580, 2205, 1645];
-export interface Surroundings { road(x: number, z: number): boolean; /** `least` leaves out lower ones. */ building(x: number, z: number, least?: number): boolean; height(x: number, z: number): number; /** The land as its triangles lie, where that differs from `height`: up to a metre on a steep bank. */ drawn?(x: number, z: number): number }
+export interface Surroundings { road(x: number, z: number): boolean; /** `least` leaves out lower ones. */ building(x: number, z: number, least?: number): boolean; height(x: number, z: number): number; /** The land as its triangles lie, where that differs from `height`: up to a metre on a steep bank. */ drawn?(x: number, z: number): number; /** Whether a point of a track lies in ballast painted on the ground, and not in a street or a lawn. */ stones?(x: number, z: number): boolean }
 
 /** Points all over the platforms as they get built, for the constructor below: x, z, the height of the rails, and 1 for the metro's underground. */
 export const platformPoints = (platforms: Platform[]): number[] => platforms.flatMap((p) => p.runs.flat().map((s) => ({ ...s, deep: p.deep ? 1 : 0 }))).flatMap((s) => {
@@ -376,12 +379,12 @@ export class Tracks {
   }
 
   build(key: string, x0: number, z0: number, near: Surroundings): {
-    rails?: Part; props?: Part; signs?: Part; lights?: Part; wires?: Part; signals: SignalPost[];
+    rails?: Part; props?: Part; /** Ballast and sleepers on its bridges. */ gravel?: Part; signs?: Part; lights?: Part; wires?: Part; signals: SignalPost[];
     points?: { open: Part; closed: Float32Array; switches: Switch[] };
     /** Lamps in its tunnels, as rows for src/shade/lamps.ts. */
     lamps: number[];
   } {
-    const rails = new Mesher(x0, z0), props = new Mesher(x0, z0), signs = new Mesher(x0, z0, true), lights = new Mesher(x0, z0), wire: number[] = [], lamps: number[] = [];
+    const rails = new Mesher(x0, z0), props = new Mesher(x0, z0), gravel = new Mesher(x0, z0), signs = new Mesher(x0, z0, true), lights = new Mesher(x0, z0), wire: number[] = [], lamps: number[] = [];
     const line = (a: Vec, b: Vec) => wire.push(a[0] - x0, a[1], a[2] - z0, b[0] - x0, b[1], b[2] - z0);
     const runs = this.runs.get(key) ?? [], roof = this.roofs(near.height);
     for (const whole of runs) for (const r of this.drawn(whole)) {
@@ -390,7 +393,7 @@ export class Tracks {
       if (e.third) this.bed(props, r); // the metro has a third rail and no wire, but where line 13 runs on its track, from Jar to Bekkestua, it has both
       if (!e.third || e.wire) for (let i = r.from; i < r.to; i += 4) { const a = this.at(r.edge, i), b = this.at(r.edge, Math.min(r.to, i + 4)); line(beside(a, 0, wireOver(a, this.rise(r.edge, i))), beside(b, 0, wireOver(b, this.rise(r.edge, Math.min(r.to, i + 4))))); }
       if (e.tunnel) { if (!sinsen(e.p[0], e.p[1]) && !lidded(e.p[0], e.p[1])) this.tunnel(props, lights, r, lamps, near, roof); } // those have a model of their own
-      else if (e.bridge && !this.borne(r.edge) && !overMouth(e.p[0], e.p[1])) this.bridge(props, r, near); // or on a road bridge: see decks.ts, or in the street over Akerselva at Bjørvika
+      else if (e.bridge && !this.borne(r.edge) && !overMouth(e.p[0], e.p[1])) this.bridge(props, gravel, r, near); // or on a road bridge: see decks.ts, or in the street over Akerselva at Bjørvika
     }
 
     /** Every post put up so far, the most important first. */
@@ -450,7 +453,7 @@ export class Tracks {
       line(beside(p, 0, 6), beside(p, 0, WIRE));
     }
 
-    return { rails: rails.part(), props: props.part(), signs: signs.part(), lights: lights.part(), signals, lamps, points: this.points(key, x0, z0),
+    return { rails: rails.part(), props: props.part(), gravel: gravel.part(), signs: signs.part(), lights: lights.part(), signals, lamps, points: this.points(key, x0, z0),
       wires: wire.length ? { pos: new Float32Array(wire), sphere: [250, 60, 250, 450] } : undefined };
   }
 
@@ -558,11 +561,15 @@ export class Tracks {
     return this.net.edges[self].tunnel && other.d - 1.6 < w + 0.4 ? { w: other.d / 2, end: false, air: true } : { w, end: true };
   }
 
-  private bridge(out: Mesher, r: Run, near: Surroundings): void {
-    const sections = this.sections(r, 2.5);
+  private bridge(out: Mesher, gravel: Mesher, r: Run, near: Surroundings): void {
+    const sections = this.sections(r, 2.5), e = this.net.edges[r.edge], n = e.y.length - 1;
+    // The ground's own ballast and sleepers are painted on it (ground.ts), and end where the deck begins: there they go on over it.
+    const at = (k: number): boolean => !e.third && !!near.stones?.(e.p[k * 2], e.p[k * 2 + 1]), stony = at(0) || at(n);
+    if (stony) this.ties(gravel, r);
+    for (const end of [0, n]) if (end ? r.to === n : r.from === 0) this.abutment(out, gravel, sections[end ? sections.length - 1 : 0], end ? 1 : -1, e.next?.[end ? 'b' : 'a']?.filter((l) => !this.net.edges[l.edge].bridge) ?? [], at(end));
     for (let k = 1; k < sections.length; k++) {
       const a = sections[k - 1], b = sections[k];
-      strip(out, a, b, [-1, 0.02], [1, 0.02], DECK);
+      strip(stony ? gravel : out, a, b, [-1, stony ? STONES : 0.02], [1, stony ? STONES : 0.02], stony ? GRAVEL : DECK);
       strip(out, a, b, [1, -0.9], [-1, -0.9], SHADE);
       for (const side of [-1, 1] as const) {
         const [from, to] = side > 0 ? [a, b] : [b, a];
@@ -580,6 +587,38 @@ export class Tracks {
         const { x, y, z, dx, dz } = b.p, ground = near.height(x, z);
         const clash = [...this.around(this.segments, x, z)].some((l) => { for (let i = 0; i < l.length; i += 2) { const e = this.net.edges[l[i]], q = l[i + 1]; if (e.y[q] < y - 3 && Math.hypot(e.p[q * 2] - x, e.p[q * 2 + 1] - z) < CLEAR + 1) return true; } return false; });
         if (y - ground > 2.5 && !clash && !near.road(x, z) && !yard(x, z)) out.box(x, ground - 1, z, dx, dz, 2.4, y - 0.9 - ground + 1, 0.9, CONCRETE);
+      }
+    }
+  }
+
+  /** Sleepers on a run whose ballast is not the ground's: as wide, as long and as far apart as those painted on it. */
+  private ties(out: Mesher, r: Run, lift: (i: number) => number = () => 0): void {
+    const step = this.step[r.edge];
+    for (let s = Math.ceil((r.from * step) / TIE) * TIE; s + 0.26 < r.to * step; s += TIE) {
+      const [a, b] = [s, s + 0.26].map((v): Pose => { const i = Math.min(r.to - 1, Math.floor(v / step)), t = v / step - i, p = this.at(r.edge, i), q = this.at(r.edge, i + 1), up = lift(i) + (lift(i + 1) - lift(i)) * t; return { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t + up, z: p.z + (q.z - p.z) * t, dx: p.dx + (q.dx - p.dx) * t, dz: p.dz + (q.dz - p.dz) * t }; });
+      out.quad(beside(a, -1.25, STONES + 0.022), beside(a, 1.25, STONES + 0.022), beside(b, 1.25, STONES + 0.022), beside(b, -1.25, STONES + 0.022), TIMBER);
+    }
+  }
+
+  /**
+   * The end of a deck, closed down to its underside. The land there lies up to 0.17 m under the rails, or it would be cut away with what lies under
+   * the deck (structures/west/land.ts), so where the track goes on in ballast that does too, down to the ground over APRON samples.
+   */
+  private abutment(out: Mesher, gravel: Mesher, c: Section, way: 1 | -1, on: readonly { edge: number }[], stony: boolean): void {
+    const top = stony ? STONES - 0.02 : 0.02, l = beside(c.p, -c.left.w, top), r = beside(c.p, c.right.w, top), down = (v: Vec): Vec => [v[0], v[1] - 0.92, v[2]];
+    if (way > 0) out.quad(down(r), down(l), l, r, CONCRETE); else out.quad(down(l), down(r), r, l, CONCRETE);
+    if (!stony) return;
+    for (const { edge } of on) {
+      const e = this.net.edges[edge], n = e.y.length - 1, first = Math.hypot(e.p[0] - c.p.x, e.p[1] - c.p.z) < Math.hypot(e.p[n * 2] - c.p.x, e.p[n * 2 + 1] - c.p.z), to = Math.min(n, APRON), run: Run = first ? { edge, from: 0, to } : { edge, from: n - to, to: n };
+      if (e.tunnel || e.third || !to) continue;
+      const lift = (i: number): number => (-0.06 * (first ? i : n - i)) / to, s = this.sections(run, 2.5);
+      for (const [k, v] of s.entries()) for (const side of [v.left, v.right]) if (side.end) side.w = Math.min(side.w, 2.5 - (0.8 * (first ? k : to - k)) / to); // as wide as the deck, and at last as what is painted on the ground
+      this.ties(gravel, run, lift);
+      for (let k = 1; k < s.length; k++) {
+        const a = s[k - 1], b = s[k], ya = STONES + lift(run.from + k - 1), yb = STONES + lift(run.from + k), q = (v: Section, side: 1 | -1, up: number): Vec => beside(v.p, side * (side > 0 ? v.right : v.left).w, up);
+        gravel.quad(q(a, -1, ya), q(a, 1, ya), q(b, 1, yb), q(b, -1, yb), GRAVEL);
+        if (a.right.end) gravel.quad(q(a, 1, ya), q(a, 1, ya - 0.3), q(b, 1, yb - 0.3), q(b, 1, yb), GRAVEL);
+        if (a.left.end) gravel.quad(q(b, -1, yb), q(b, -1, yb - 0.3), q(a, -1, ya - 0.3), q(a, -1, ya), GRAVEL);
       }
     }
   }

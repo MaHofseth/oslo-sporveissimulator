@@ -15,9 +15,10 @@ import { SURVEYS, type Survey } from './survey';
  */
 const LEVEL = 7.3, BLEND = 3;
 
-export const STREAM_CUT = new Cut({ name: 'Hoffselva at Hoff', kind: 'plain', line: STREAM.map(([x, z, y]) => [x, z, y - DEEP] as const), half: [BED, BED], covered: [], inner: 1, clear: 3, rail: 'none' });
-export const LANE_CUT = new Cut({ name: 'The lane under Lilleakerbanen', kind: 'path', line: LANE, half: [2.4, 2.4], covered: [], inner: 2, clear: 3.2, meets: true, none: [[-1, 21, 26.4]], rail: 'bars' });
-export const BRANCH_CUT = new Cut({ name: 'The lane north from under Lilleakerbanen', kind: 'path', line: BRANCH, half: [2.3, 2.3], covered: [], inner: 2, clear: 3.2, none: [[-1, 0, 4.6], [1, 0, 1.5]], rail: 'bars' });
+export const STREAM_CUT = new Cut({ name: 'Hoffselva at Hoff', kind: 'plain', line: STREAM.map(([x, z, y]) => [x, z, y - DEEP] as const), half: [BED, BED], covered: [], inner: 1, clear: 3, flush: [[-1, 92.3, 97.6], [-1, 138.2, 148.5], [1, 92.7, 98.4], [1, 139.1, 150.9]], rail: 'none' });
+/** Where the walls here are `flush` they end in the slab of the tram's own deck, which is drawn with the track and no part of decks.ts: a railing on them, or what the van bumps into, would stand across the rails. */
+export const LANE_CUT = new Cut({ name: 'The lane under Lilleakerbanen', kind: 'path', line: LANE, half: [2.4, 2.4], covered: [], inner: 2, clear: 3.2, meets: true, none: [[-1, 21, 26.4]], flush: [[-1, 23.9, 32.7], [1, 22.3, 32.7]], rail: 'bars' });
+export const BRANCH_CUT = new Cut({ name: 'The lane north from under Lilleakerbanen', kind: 'path', line: BRANCH, half: [2.3, 2.3], covered: [], inner: 2, clear: 3.2, none: [[-1, 0, 4.6], [1, 0, 1.5]], flush: [[-1, 0, 5.6], [1, 0, 5.6]], rail: 'bars' });
 export const TRACK_CUT = new Cut({ name: 'Lilleakerbanen under Ullernveien', kind: 'tram', line: ULLERN_TRACKS, half: [CUTTING, CUTTING], covered: [], inner: 4, clear: 5.5, meets: true, rail: 'bars' });
 export const PATH_CUT = new Cut({ name: 'Cycle path under Trondheimsveien', kind: 'path', line: SINSEN_PATH, half: [2.2, 2.2], covered: [SINSEN_COVERED], inner: 1.9, clear: 2.5, meets: true });
 /** Its floor lies a little under the rails, or it would hide the sleepers of the metro that shares them (tracks.ts). No railing where Jar bru goes over it. */
@@ -82,7 +83,25 @@ export const HOFF = new Surveyed(SURVEYS.hoff, [STREAM_CUT], (x, z, h, rail, at)
 });
 
 // ---------- Furulund ----------
-export const FURULUND = new Surveyed(SURVEYS.furulund, [LANE_CUT, BRANCH_CUT], (_x, _z, h, rail) => byRails(h, rail));
+/** The corners of the squares of land that a track on the ground, and the land up to `by` metres beside it, lies on. */
+function carrying({ rails, x0, z0 }: Survey, by = 1.9): Set<string> {
+  const out = new Set<string>(), at = (i: number): readonly [number, number] => [rails[i], rails[i + 1]], deck = new Set<string>();
+  for (let i = 0; i < rails.length; i += 4) if (rails[i + 3]) deck.add(`${at(i)}`);
+  for (let i = 0; i < rails.length; i += 4) for (let k = 0; k < rails.length; k += 4) {
+    const [x, z] = at(i), dx = rails[k] - x, dz = rails[k + 1] - z, l = Math.hypot(dx, dz); if (deck.has(`${at(i)}`) || l < 0.1 || l > 2.5) continue; // the next point of its track, a step of 2 m on
+    for (const o of [-by, 0, by]) { const p = Math.floor((x - (dz / l) * o - x0) / FINE_STEP), q = Math.floor((z + (dx / l) * o - z0) / FINE_STEP); for (const a of [p, p + 1]) for (const b of [q, q + 1]) out.add(`${x0 + a * FINE_STEP},${z0 + b * FINE_STEP}`); }
+  }
+  return out;
+}
+/**
+ * East of the lane a street runs 6 m lower close beside the line. Level with the rails as far out as elsewhere, the land would stand over it as
+ * a cliff, so it is so only where it carries them or lies by the bridge, and from there it falls to Kartverket's as a bank.
+ */
+const carried = carrying(SURVEYS.furulund), EAST = -4016, BY = 4.5, FALL = 0.7;
+export const FURULUND = new Surveyed(SURVEYS.furulund, [LANE_CUT, BRANCH_CUT], (x, z, h, rail) => {
+  if (x < EAST || !rail || rail.d < BY || h > rail.y - 1 || carried.has(`${x},${z}`)) return byRails(h, rail);
+  return Math.min(byRails(h, rail), Math.max(h, rail.y - 0.2 - (rail.d - BY + 1.5) * FALL));
+});
 
 // ---------- Ullernveien ----------
 const road = new Deck(ULLERNVEIEN), cycles = new Deck(ULLERN_CYCLES), tracks = near(ULLERN_TRACKS, 8);

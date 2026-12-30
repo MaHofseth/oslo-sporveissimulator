@@ -4,7 +4,7 @@
  * lies in. No graphics in here: look.ts draws them.
  */
 import { carried } from '../decks';
-import { sunk } from '../land';
+import { placeAt, sunk } from '../land';
 import { inBox } from '../areas/sinsen/land';
 import { KERB, type Laid, type Town } from '../sidewalks';
 import { bare } from '../sidewalks/places';
@@ -117,10 +117,12 @@ export function marks(key: string, t: Place): Mark[] {
   const walks = new Set<string>(), by = (x: number, z: number, d = 0, e = 0): string => `${Math.floor(x / 4) + d}_${Math.floor(z / 4) + e}`;
   for (const k of laid.kerbs) for (let i = 3; i < k.length; i += 3) { const l = Math.hypot(k[i] - k[i - 3], k[i + 1] - k[i - 2]), n = Math.max(1, Math.ceil(l / 2)); for (let j = 0; j <= n; j++) walks.add(by(k[i - 3] + ((k[i] - k[i - 3]) * j) / n, k[i - 2] + ((k[i + 1] - k[i - 2]) * j) / n)); }
   const walked = (x: number, z: number): boolean => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (walks.has(by(x, z, a, b))) return true; return false; };
+  /** Between the walls of a cutting there are none: they would lie across the wall, from its foot to its top. */
+  const dug = (x: number, z: number): boolean => { const s = placeAt(x, z); return !!s && [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([a, b]) => s.floor(x + a, z + b)); };
   const filled = (x: number, z: number): boolean => laid.seams.some(([a, b]) => Math.abs(a - x) < 1.7 && Math.abs(b - z) < 1.7); // asphalt goes on to the street beside
   for (const r of data.roads) if (r.t === 'r') for (const side of [-1, 1]) {
     const p = beside(r.p, side * (r.w / 2 + STONE - 0.05));
-    for (const q of pieces(p, (x, z) => mine(x, z) && !walked(x, z) && !on(x, z, 0.05) && on(x, z, -0.25) && !others(x, z) && !filled(x, z))) band(out, Kind.edge, straight(q, 0.02), -STONE - SOFT, STONE + SOFT, 0, STONE, side < 0);
+    for (const q of pieces(p, (x, z) => mine(x, z) && !walked(x, z) && !on(x, z, 0.05) && on(x, z, -0.25) && !others(x, z) && !filled(x, z) && !dug(x, z))) band(out, Kind.edge, straight(q, 0.02), -STONE - SOFT, STONE + SOFT, 0, STONE, side < 0);
   }
 
   // ---------- setts ----------

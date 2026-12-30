@@ -10,7 +10,7 @@ import { bilinear } from '../src/world/terrain';
 import { CUTS, FURULUND, HOFF, JAR, JAR_CUT, LANE_CUT, PATH_CUT, SINSENTERRASSEN, SITES, STREAM_CUT, TRACK_CUT, ULLERN } from '../src/world/structures/west/land';
 import { DEEP, JAR_COVERED, LIST, SINSEN_COVERED, STRUCTURES, ULLERN_CYCLES, ULLERNVEIEN } from '../src/world/structures/west/plan';
 import { cutting } from '../src/world/cuts/model';
-import { wireOver } from '../src/world/tracks';
+import { Tracks, wireOver } from '../src/world/tracks';
 
 const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../public/map/${name}.json`, import.meta.url), 'utf8'));
 const net = read('network') as NetworkData, size = net.chunkSize, chunks = new Map<string, ChunkData>(), maps = new Map<ChunkData, Float32Array>();
@@ -128,6 +128,24 @@ describe('the land', () => {
     for (const p of [ULLERNVEIEN, ULLERN_CYCLES]) { const d = deck(p.name)!; let was: number | undefined; for (let s = 0; s <= d.length; s += 0.5) { const q = d.at(s), y = deckHeight(q.x, q.z, q.y)!; expect(y, `${p.name} at ${s}`).toBeDefined(); if (was !== undefined) expect(Math.abs(y - was)).toBeLessThan(0.08); was = y; } }
     for (const cut of [LANE_CUT, TRACK_CUT]) { const d = cut.deck; let was: number | undefined; for (let s = 0; s <= d.length; s += 0.5) { const q = d.at(s), y = height(q.x, q.z); if (was !== undefined) expect(Math.abs(y - was), `${cut.plan.name} at ${q.x}, ${q.z}`).toBeLessThan(0.12); was = y; } }
   });
+  it('lets nothing stand on a cutting’s walls where the tram’s own deck crosses them', () => {
+    const cuts = CUTS.filter((c) => c.plan.kind === 'path' || c.plan.kind === 'plain'); let checked = 0;
+    for (const cut of cuts) {
+      const w = new Works(0, 0), g = cutting(w, new Mesher(0, 0), cut); while (!g.next().done);
+      const walls: number[][] = []; cut.walls({ add: (_o: unknown, ...v: number[]) => { walls.push(v); } } as never, null, (x, z, y) => surface(x, z, y));
+      const high: [number, number, number, string][] = [];
+      for (const [m, what] of [[w.steel, 'railing'], [w.stone, 'wall']] as const) for (let i = 0; i < m.pos.length; i += 3) high.push([m.pos[i], m.pos[i + 2], m.pos[i + 1], what]);
+      for (const [ax, az, bx, bz, , top] of walls) for (let t = 0; t <= 1; t += 0.1) high.push([ax + (bx - ax) * t, az + (bz - az) * t, top, 'bump']);
+      for (const e of net.edges) if (e.bridge && !e.third) for (const p of points(e)) for (const [x, z, y, what] of high) {
+        if (Math.hypot(x - p.x, z - p.z) > 1.7 || Math.abs(y - p.y) > 3) continue;
+        checked++; expect(y - p.y, `${what} of ${cut.plan.name} at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(0.02);
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+  });
+  it('falls from the line at Furulund to the street east of the lane, and does not stand over it level with the rails', () => {
+    for (const [x, z] of [[-4005, -385], [-4005, -380], [-4010, -380]]) { const y = Math.max(...near(x, z, 14).filter((p) => p.e.bridge).map((p) => p.y)); expect(y - FURULUND.surface(x, z, map(x, z)), `at ${x}, ${z}`).toBeGreaterThan(1.8); }
+  });
   it('has walls for the van and the walker where it drops', () => {
     const walls: number[][] = [], to = { add: (_o: unknown, ...w: number[]) => { walls.push(w); } };
     for (const c of CUTS) c.walls(to as never, null, (x, z, y) => surface(x, z, y));
@@ -150,6 +168,17 @@ describe('the buildings', () => {
     });
     expect(keys.size).toBeGreaterThan(20);
     expect(bad).toEqual([]);
+  });
+});
+
+describe('the tracks on the bridges', () => {
+  const tracks = new Tracks(net, []), build = (x: number, z: number, stones: boolean) => { const i = Math.floor(x / size), j = Math.floor(z / size); return tracks.build(`${i}_${j}`, i * size, j * size, { road: () => false, building: () => false, height, stones: () => stones }); };
+  it('lie in ballast where they come out of ballast, and in none in a street', () => {
+    expect(build(-4016, -388, false).gravel).toBeUndefined();
+    const { gravel, rails } = build(-4016, -388, true), x0 = Math.floor(-4016 / size) * size, z0 = Math.floor(-388 / size) * size; expect(gravel).toBeDefined(); expect(rails).toBeDefined();
+    // Under the rails all the way, and on over the ends of the deck.
+    for (const p of near(-4016, -388, 8)) { let d = Infinity; for (let i = 0; i < gravel!.pos.length; i += 3) { d = Math.min(d, Math.hypot(gravel!.pos[i] + x0 - p.x, gravel!.pos[i + 2] + z0 - p.z)); } expect(d, `at ${p.x}, ${p.z}`).toBeLessThan(1.6); }
+    for (let i = 0; i < gravel!.pos.length; i += 3) { const x = gravel!.pos[i] + x0, z = gravel!.pos[i + 2] + z0, y = near(x, z, 4).reduce((a, p) => Math.max(a, p.y), -Infinity); expect(gravel!.pos[i + 1], `at ${x}, ${z}`).toBeLessThan(y + 0.054); }
   });
 });
 

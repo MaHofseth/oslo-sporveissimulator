@@ -572,7 +572,7 @@ export class World {
     const pixel = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     pixel.needsUpdate = true;
     const ground = street(paved({ map: pixel, alphaTest: 0.5 })), m = this.materials;
-    for (const mat of [m.prop, m.rail, m.light, m.sea, m.sign, m.facade, m.walk, m.mark, ground]) {
+    for (const mat of [m.prop, m.gravel, m.rail, m.light, m.sea, m.sign, m.facade, m.walk, m.mark, ground]) {
       const o = new THREE.Mesh(geometry(part), mat);
       o.castShadow = mat === m.prop; o.receiveShadow = mat !== m.light;
       g.add(o);

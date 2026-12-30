@@ -59,7 +59,7 @@ let mouths: Mouth[] = [];
 let dug: Dug[] = [];
 /** Houses along line 13 in the west that are made here and not by an area. */
 let west: Standing[] = [];
-const painters = new Map<string, Painter>(), laid = new Map<string, Laid>(), indices = new Map<string, Index2d>(), banks = new Map<string, Row[]>();
+const painters = new Map<string, Painter>(), laid = new Map<string, Laid>(), indices = new Map<string, Index2d>(), banks = new Map<string, Row[]>(), stones = new Map<string, Set<string>>();
 /** What was missing round a chunk when the last three of those were made for it, where something was. */
 const gaps = new Map<string, string>();
 const post = self as unknown as { postMessage(m: Result, transfer: Transferable[]): void };
@@ -100,11 +100,17 @@ function walksOf(cell: Cell): Laid {
   return l;
 }
 
+/** The points of a chunk's tracks that lie in ballast, as x_z. */
+function stonesOf(cell: Cell): Set<string> {
+  let s = stones.get(cell.key);
+  if (!s) stones.set(cell.key, s = new Set((tracks.touching.get(cell.key) ?? []).filter((r) => !tracks.net.edges[r.edge].metro).flatMap((r) => split(r, tracks, (x, z) => local(x, z).street(x, z))).flatMap(({ kind, p }) => (kind === 'ballast' ? p.flatMap((x, i) => (i % 2 ? [] : [`${x}_${p[i + 1]}`])) : []))));
+  return s;
+}
 /** The high grass beside a chunk's open tracks, whose neighbours have been loaded. */
 function vergeOf(cell: Cell): Row[] {
   let v = banks.get(cell.key);
   if (!v) {
-    const beds = new Set((tracks.touching.get(cell.key) ?? []).filter((r) => !tracks.net.edges[r.edge].metro).flatMap((r) => split(r, tracks, (x, z) => local(x, z).street(x, z))).flatMap(({ kind, p }) => (kind === 'ballast' ? p.flatMap((x, i) => (i % 2 ? [] : [`${x}_${p[i + 1]}`])) : [])));
+    const beds = stonesOf(cell);
     banks.set(cell.key, v = verge(tracks, cell.key, cell.data, { stones: (x, z) => beds.has(`${x}_${z}`), height, street: (x, z) => local(x, z).road(x, z, 0.4), house: surroundings.building }));
   }
   return v;
@@ -112,7 +118,7 @@ function vergeOf(cell: Cell): Row[] {
 /** Loads a chunk and those it touches. What was made for it while more of them were missing is made anew. */
 async function around(key: string): Promise<Cell> {
   const cell = await terrain.around(key), had = gaps.get(key), lacks = terrain.lacks(key).join();
-  if (had !== undefined && had !== lacks) for (const map of [painters, laid, banks]) map.delete(key);
+  if (had !== undefined && had !== lacks) for (const map of [painters, laid, banks, stones]) map.delete(key);
   if (lacks) gaps.set(key, lacks); else gaps.delete(key);
   return cell;
 }
@@ -138,14 +144,14 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
   if (!data && cell.h.some((h) => h < 0.3)) sea.quad([x0, 0.3, z0 + size], [x0 + size, 0.3, z0 + size], [x0 + size, 0.3, z0], [x0, 0.3, z0], blue);
   for (const [ax, az, bx, bz, y] of water(x0, z0, size)) sea.quad([ax, y, bz], [bx, y, bz], [bx, y, az], [ax, y, az], blue);
   add('sea', sea.part());
-  const track = tracks.build(key, x0, z0, surroundings);
+  const track = tracks.build(key, x0, z0, { ...surroundings, stones: (x, z) => stonesOf(cell).has(`${x}_${z}`) });
   const portals = new Mesher(x0, z0), busy = scenery.town(cell), parks = (data?.areas ?? []).filter((a) => a.t !== 'p');
   for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) {
     portal(portals, m, { height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => surroundings.building(x, z) || tracks.distance(x, z) < 4 || built(x, z), town: (x, z) => busy(x, z) && !parks.some((a) => inside(x, z, a.p)) });
   }
   const front = portals.part();
   if (front) parts.push({ mat: 'prop', part: front, solid: 1 });
-  add('rail', track.rails); add('prop', track.props); add('sign', track.signs); add('light', track.lights);
+  add('rail', track.rails); add('prop', track.props); add('gravel', track.gravel); add('sign', track.signs); add('light', track.lights);
   const extra = scenery.extras(cell, indexOf(key), height);
   const shops: Parameters<typeof shopLight>[0][number][] = [], town = scenery.town(cell);
   const models = new Mesher(x0, z0, true), besides: ChunkData['buildings'] = [];

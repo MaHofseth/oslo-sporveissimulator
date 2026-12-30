@@ -27,6 +27,8 @@ export class Materials {
   readonly roofTint = { value: new THREE.Color(1, 1, 1) };
   /** Where the alpha of the vertex colour is 0 it lies in a tunnel, in the light of its lamps and not of the sky (`lamplit` in tracks.ts). */
   readonly prop = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 });
+  /** Ballast and sleepers on the trams' bridges, in the colours of clear weather. */
+  readonly gravel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   readonly rail = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.15 });
   readonly light = new THREE.MeshBasicMaterial({ vertexColors: true });
   readonly sea = new THREE.MeshStandardMaterial({ roughness: 0.16, side: THREE.DoubleSide });
@@ -94,6 +96,7 @@ export class Materials {
 
   setWeather(w: Weather): void {
     this.sea.color.set(PALETTES[w].water);
+    const stones = new THREE.Color(PALETTES[w].ballast), dry = new THREE.Color(PALETTES.clear.ballast); this.gravel.color.setRGB(stones.r / dry.r, stones.g / dry.g, stones.b / dry.b); // as wet or as white as what is painted on the ground beside it
     this.paving.setWeather(w); this.street.setWeather(w);
     // Roof colours are multiplied by this, so values above 1 lift dark roofs to snow white.
     if (w === 'snow') this.roofTint.value.setRGB(5.5, 6, 6.6); else this.roofTint.value.setRGB(1, 1, 1);
