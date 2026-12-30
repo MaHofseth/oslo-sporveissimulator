@@ -69,6 +69,7 @@ export class Riders {
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.max(21, plan.length / 2 + 4)); // round the middle: six cars are 109 m
     this.mesh.count = 0; this.mesh.visible = false; this.mesh.matrixAutoUpdate = false;
     crowds.add(this.mesh);
+    this.mesh.userData.aboard = true; // no tram runs over those it carries (world/fallen.ts)
     this.mesh.userData.fell = (n: number, dir: THREE.Vector3) => this.fell(n, dir);
     this.matrices = this.mesh.instanceMatrix.array as Float32Array;
   }

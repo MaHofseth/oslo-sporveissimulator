@@ -190,7 +190,7 @@ export class Damage {
       const seen: Ram[] = [at, ...meet(3.5).filter((w) => gives(w.owner))].filter((w, i, all) => all.findIndex((o) => Math.hypot(o.x - w.x, o.z - w.z) < 0.25 && o.nx * w.nx + o.nz * w.nz > 0.99) === i);
       made = seen.some((w) => this.open(w, fast, dx, dz, walls)) || (strong && this.open(at, fast, dx, dz, walls, undefined, undefined, 'wall')); // the back of a shed, or a wall that a room is behind already
       // Many a house is put together from blocks, with walls between them that no one sees. In there they are like those between two rooms.
-      if (!made && this.housed(at.x + at.nx * 0.6, at.z + at.nz * 0.6, at.y, walls, at) && this.bare(at)) made = inner = this.open(at, fast, dx, dz, walls, undefined, undefined, 'room');
+      if (!made && this.within(at.x + at.nx * 0.6, at.z + at.nz * 0.6, at.y, walls) && this.bare(at)) made = inner = this.open(at, fast, dx, dz, walls, undefined, undefined, 'room');
     }
     if (!made) { this.held = { x: at.x, z: at.z, until: now + 300 }; return 0; }
     const k = push === undefined ? HURT : HURT.boosted; return inner ? k.spares : k.keeps;
@@ -211,7 +211,7 @@ export class Damage {
     const from = (s: number, d: number) => [at.x + ux * s - nx * d, at.z + uz * s - nz * d] as const, reach = (s: number, d: number, sx: number, sz: number, most: number): number => { const [x, z] = from(s, d); return walls.clear(x, z, x + sx * most, z + sz * most, y0 + 2.2) * most; };
     const mid = y0 + 1.9, normal = new THREE.Vector3(nx, 0, nz), feel = within === 'room' ? undefined : measure(this.near(new THREE.Vector3(at.x, mid, at.z), 4), { frame: facing(new THREE.Vector3(at.x, mid, at.z), normal), ring: BODY, out: 0.9, inn: 1.9 });
     // Some houses are drawn a step in front of the walls one bumps into, or behind them, as under an arcade: the hole is in what is seen. So far out that is.
-    let off = 0; if (!within && !size && feel!.front < 0.45) { const wide = measure(this.near(new THREE.Vector3(at.x, mid, at.z), 6), { frame: facing(new THREE.Vector3(at.x, mid, at.z), normal), ring: BODY, out: 3, inn: 4 }); if (wide.front >= 0.6) off = wide.near; }
+    let off = 0; if (!within && !size && feel!.front < 0.45) { const wide = measure(this.near(new THREE.Vector3(at.x, mid, at.z), 8), { frame: facing(new THREE.Vector3(at.x, mid, at.z), normal), ring: BODY, out: 4, inn: 6.5 }); if (wide.front >= 0.6) off = wide.near; }
     // The last thing that is met there faces the other way: then it is out in the open behind that.
     const leaves = !!feel && feel.back > (within ? 0.3 : 0.45) && (feel.front < 0.3 || (feel.far < feel.near - 0.05 && feel.back > feel.front * 0.6)); if (within === 'wall' && feel!.front + feel!.back < 0.3) return false;
     const first = within === 'room' ? 0.5 : 1.4, behind = first + reach(0, first, -nx, -nz, HURT.deepest), joins = within === 'room' && this.inside(at.x - nx * 0.8, at.z - nz * 0.8), closed = !leaves && !joins && behind > (within === 'room' ? 1.2 : 3), solid = closed && (!!size || within === 'room' || housed(...from(0, first + 0.2))); // else a shed, or a wall between two yards
@@ -242,7 +242,7 @@ export class Damage {
     const w: Wound = { at: center, out, seed, points: 99, r: half, rays: [], hole, more, turn: 1, big: true, within: within === 'room', make: () => EMPTY };
     let face: Skin | undefined; this.add(w); if (within !== 'room') this.jobs.push((function* () { face = skin(meshes, hole, 2.5); yield true; })());
     this.grow(w, () => breach(hole.ring, within === 'room' ? 0.2 : 0.35, room, seed, 1, face), meshes);
-    walls.open({ x: mx, z: mz, ux: out.z, uz: -out.x, half: within ? Math.max(half, HALF + 0.4) : half, out: 2.6, inn: (back ? 3.2 : solid || behind > 3 ? 1.3 : behind + 0.3) + Math.max(0, off), low: y0 - 1, high: y0 + high, rooms: !!within, whose: gives });
+    walls.open({ x: mx, z: mz, ux: out.z, uz: -out.x, half: within ? Math.max(half, HALF + 0.4) : half, out: 2.6 + Math.max(0, -off), inn: (back ? 3.2 : solid || behind > 3 ? 1.3 : behind + 0.3) + Math.max(0, off), low: y0 - 1, high: y0 + high, rooms: !!within, whose: gives });
     if (room) {
       const c = (x: number, d: number) => [mx + ux * x - nx * d, mz + uz * x - nz * d] as const, low = y0 - 1, top = y0 + 6, l = depthOf(room, room.x0), r = depthOf(room, room.x1);
       for (const [a, b] of [[c(room.x0, 0.6), c(room.x0, l)], [c(room.x0, l), c(room.x1, r)], [c(room.x1, r), c(room.x1, 0.6)]]) walls.add(ROOM, a[0], a[1], b[0], b[1], low, top);
@@ -254,11 +254,10 @@ export class Damage {
     this.broke(center, out, k, within !== 'room');
     return true;
   }
-  /** Whether that is in a house, as one sees the backs of the walls round it from there. What has rooms of its own shows those. Right before a wall `of` the house one looks away from it. */
-  private housed(x: number, z: number, y: number, walls: Walls, of?: { nx: number; nz: number }): boolean {
-    let sum = of ? -1 : 0; for (let i = 0; i < 12; i++) { const a = (i + 0.3) * Math.PI / 6, dx = Math.cos(a), dz = Math.sin(a); if (of && dx * of.nx + dz * of.nz < 0) continue; const [w] = walls.meet(x, z, x + dx * 60, z + dz * 60, y + 2.2, ROOM).filter((o) => o.front !== undefined && gives(o.owner)); sum += !w ? 0 : w.front ? -1 : 1; }
-    return sum >= 0;
-  }
+  /** Whether that is in a house, as one sees the backs of the walls round it from there. What has rooms of its own shows those. */
+  private housed(x: number, z: number, y: number, walls: Walls): boolean { let sum = 0; for (let i = 0; i < 12; i++) { const a = (i + 0.3) * Math.PI / 6, [w] = walls.meet(x, z, x + Math.cos(a) * 60, z + Math.sin(a) * 60, y + 2.2, ROOM).filter((o) => o.front !== undefined && gives(o.owner)); sum += !w ? 0 : w.front ? -1 : 1; } return sum >= 0; }
+  /** The same where houses are put together from blocks: whoever is in one goes out through more walls than into them, whichever way. */
+  private within(x: number, z: number, y: number, walls: Walls): boolean { let yes = 0; for (let i = 0; i < 12; i++) { const a = (i + 0.3) * Math.PI / 6; yes += Math.sign(walls.meet(x, z, x + Math.cos(a) * 200, z + Math.sin(a) * 200, y + 2.2, ROOM).reduce((n, o) => n + (o.front === undefined || !gives(o.owner) ? 0 : o.front ? -1 : 1), 0)); } return yes > 2; }
   /** Whether nothing is drawn where that wall is. */
   private bare(at: Ram): boolean { const c = new THREE.Vector3(at.x, at.y + 1.9, at.z), m = measure(this.near(c, 4), { frame: facing(c, new THREE.Vector3(at.nx, 0, at.nz)), ring: BODY, out: 0.9, inn: 1.9 }); return m.front + m.back < 0.3; }
   /** Whether a place is in one of the rooms trams have broken into. */

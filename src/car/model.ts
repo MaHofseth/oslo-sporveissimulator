@@ -4,7 +4,10 @@ import { under } from '../shade/under';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Driving } from '../body/driving';
+import { AtWheel } from '../body/outside';
 import type { Arm } from '../body/seated';
+import { Driver } from '../vehicle/driver';
+import { ME } from '../vehicle/driver/cast';
 import { panes } from '../vehicle/panes';
 import { Shapes } from '../world/traffic/models';
 import { AXLES, bonnet, mirrored, side, WHEEL } from './body';
@@ -19,6 +22,8 @@ const SEAT = -0.41, EYE = new THREE.Vector3(SEAT, 1.5, -0.4);
 
 /** The steering wheel: its middle, how it leans, and how large it is. */
 const WHEEL_AT = { middle: new THREE.Vector3(SEAT, 0.985, -0.95), lean: -0.42, r: 0.185 };
+/** The one seen through the glass from outside (trim.ts, seats). */
+const SHOWN_WHEEL = { ...WHEEL_AT, middle: new THREE.Vector3(SEAT, 1.05, -0.95) };
 
 /** As much of the car as its looks depend on. */
 export type Posed = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ax' | 'ay' | 'rolled' | 'steer' | 'braking' | 'reversing'> & Partial<Pick<Car, 'heave'>>;
@@ -172,7 +177,7 @@ export class CarModel {
     camera.quaternion.multiply(turned.setFromEuler(bend.set(pitch - 0.09, yaw, 0, 'YXZ')));
   }
 
-  update(car: Posed, o: { inside: boolean; beacon: boolean; wet: boolean; panel: Panel }, dt: number): void {
+  update(car: Posed, o: { inside: boolean; /** The player is in the seat. */ manned?: boolean; beacon: boolean; wet: boolean; panel: Panel }, dt: number): void {
     this.group.position.set(car.x, car.y, car.z);
     this.group.rotation.set(car.pitch, car.yaw, -car.roll);
     // It leans on springs, a little too far at first.
@@ -201,8 +206,9 @@ export class CarModel {
     this.pool.visible = lit;
     this.pool.position.x = half ? 1.6 : -1.6;
 
-    if (!o.inside) return;
     this.rim.rotation.z = -car.steer * 9;
+    if (!o.inside) return this.show(!!o.manned, o.panel.kmh, dt);
+    this.sitter?.hide();
     if (!this.driver) this.inside.add((this.driver = new Driving(WHEEL_AT, SEAT)).group);
     this.driver.steer(this.rim.rotation.z);
     // Once across and back in 1.3 s, with a rest in between.
@@ -214,6 +220,15 @@ export class CarModel {
     if (this.clock - this.mapped > 0.03) { this.mapped = this.clock; this.map.needsUpdate = true; } // the map is not drawn more often either (minimap.ts)
   }
   private mapped = -1;
+  /** The player at the wheel as seen from outside, through the glass. */
+  private show(there: boolean, speed: number, dt: number): void {
+    if (!there) return this.sitter?.hide();
+    if (!this.sitter) { this.outside.add((this.sitter = new Driver()).group); this.sitter.relieve(ME); this.sitter.place(this.wheel.post, SEAT); }
+    this.wheel.steer(this.rim.rotation.z);
+    this.sitter.greeter.step(dt, undefined, 0, speed); this.sitter.update(dt, 0, false);
+  }
+  private sitter?: Driver;
+  private readonly wheel = new AtWheel(SHOWN_WHEEL);
 
   private dial({ kmh, gear, near, tram }: Panel, beacon: boolean): void {
     const c = this.cluster.getContext('2d')!, font = (w: number, s: number) => { c.font = `${w} ${s}px "Helvetica Neue", Arial, sans-serif`; };

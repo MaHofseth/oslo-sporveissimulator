@@ -1,36 +1,44 @@
 /**
- * The driver in another tram's cab: one draw call, and one more for the moment the headlights flash. What they are up to is
- * decided in driver/greet.ts, how they look in driver/cast.ts and figure.ts; here hands and head are put where they should be.
+ * The driver in a tram's cab, seen from outside: one draw call, and one more for the moment the headlights flash. The player's own
+ * figure (ME) has other places to be too: a van, or the desk at the back of an SL79. What they are up to is decided in driver/greet.ts, how they look in driver/cast.ts and figure.ts; here hands and head are put where they should be.
  */
 import * as THREE from 'three';
-import { CAST } from './driver/cast';
+import { stance, type Sits } from '../body/seated';
+import { trousers } from '../body/form';
+import { CAST, ME, person as somebody } from './driver/cast';
 import { BONE, EYES, FORE, GRIP, HAND, LOW, PLACE, POINT, POINT2, REST, REST2, SHOULDER, THUMB, UP, UPPER, bones, making } from './driver/figure';
 import { Greeter } from './driver/greet';
 import { nose } from './lights';
 import { EYE } from './sl18';
 import type { TramKind } from './kinds';
+import type { Pieces } from '../breath';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), smooth = THREE.MathUtils.smoothstep, lerp = THREE.MathUtils.lerp;
 /** Where a hand is and what it does: the wrist, where the fingers point, which way the palm faces, where the elbow goes, and how bent the two pairs of fingers and the thumb are. */
-interface Pose { wrist: THREE.Vector3; way: THREE.Vector3; palm: THREE.Vector3; elbow: THREE.Vector3; point: number; rest: number; thumb: number }
-const pose = (wrist: THREE.Vector3, way: THREE.Vector3, palm: THREE.Vector3, elbow: THREE.Vector3, point = 0, rest = 0, thumb = 0): Pose => ({ wrist, way, palm, elbow, point, rest, thumb });
+export interface Pose { wrist: THREE.Vector3; way: THREE.Vector3; palm: THREE.Vector3; elbow: THREE.Vector3; point: number; rest: number; thumb: number }
+export const pose = (wrist: THREE.Vector3, way: THREE.Vector3, palm: THREE.Vector3, elbow: THREE.Vector3, point = 0, rest = 0, thumb = 0): Pose => ({ wrist, way, palm, elbow, point, rest, thumb });
 /** At work: the left hand on the controller, the right one by the bell and the door buttons, or in the lap at a stop. */
 const LEVER = pose(GRIP.clone().add(V(0.005, 0.055, -0.095)), V(0, -0.28, 0.96), V(0, -0.96, -0.28), V(0.5, -1, -0.3), 0.75, 0.85, 0.5);
 const SHELF = pose(V(-0.34, 1.765, 0.47), V(0.12, -0.3, 0.95), V(0.2, -0.95, -0.3), V(-0.5, -1, -0.3), 0.3, 0.4, 0.2), LAP = pose(V(-0.15, 1.715, 0.22), V(0.45, -0.25, 0.85), V(0.1, -0.95, -0.2), V(-0.7, -0.7, -0.4), 0.25, 0.3, 0.1);
 
-/** The geometry of those seen so far. Somebody new is made a little at a time. */
+/** A place that is not the seat of a tram's cab. There the figure is a trunk with the legs of the player's body, and the hands are where it says, in the figure's own frame before it is moved. */
+export interface Post { /** The legs, in the cab's frame. */ sits: Sits; /** How far the trunk is moved, in the cab's frame. */ by: THREE.Vector3; /** Radians the trunk leans further ahead. */ lean: number; left: Pose; right: Pose }
+
+/** The geometry of those seen so far, and of trunks without legs (`~person`) for those with a Post. Somebody new is made a little at a time. */
 const made = new Map<number, THREE.BufferGeometry>();
-let work: { person: number; steps: Generator<void, THREE.BufferGeometry> } | undefined, worked = 0;
-function body(person: number): THREE.BufferGeometry | undefined {
-  const there = made.get(person), now = performance.now();
+let work: { key: number; steps: Generator<void, THREE.BufferGeometry> } | undefined, worked = 0;
+function body(key: number): THREE.BufferGeometry | undefined {
+  const there = made.get(key), now = performance.now();
   if (there || now - worked < 5) return there; // one step a frame, whoever asks
-  work ??= { person, steps: making(CAST[person]) };
+  work ??= { key, steps: key < 0 ? making(somebody(~key), false) : making(somebody(key)) };
   const { done, value } = work.steps.next();
   worked = performance.now();
   if (!done) return undefined;
-  made.set(work.person, value); work = undefined;
-  return made.get(person);
+  made.set(work.key, value); work = undefined;
+  return made.get(key);
 }
+/** The player, who may be looked at from outside at any moment: in a tram's seat, and at a post. */
+export function* meSoon(): Pieces<void> { for (const key of [ME, ~ME]) if (!made.has(key)) made.set(key, yield* making(somebody(ME), key === ME)); }
 /** Makes everybody at once, for a bench where nobody minds waiting. */
 export function hire(): void { CAST.forEach((_, i) => { while (!made.has(i)) { worked = 0; body(i); } }); }
 
@@ -56,6 +64,8 @@ export class Driver {
   private lap = 0;
   private joy = 0;
   private shown = false;
+  private post?: Post;
+  private legs?: THREE.Mesh;
 
   /** `of` is the tram with the headlights to flash, if it is not an SL18. */
   constructor(private readonly of?: Pick<TramKind, 'flash' | 'plan'>) {
@@ -72,18 +82,27 @@ export class Driver {
   }
 
   /** Somebody else takes over. */
-  relieve(person: number): void { if (person !== this.person) { this.person = person; this.greeter = new Greeter(CAST[person]); this.shown = false; } }
+  relieve(person: number): void { if (person !== this.person) { this.person = person; this.greeter = new Greeter(somebody(person)); this.shown = false; } }
+  /** From the seat of a tram's cab to a post, or back again; `aside` of the middle, as a car's seat is. */
+  place(post?: Post, aside = 0): void {
+    if (this.post === post) return;
+    this.post = post; this.shown = false; this.mesh.position.copy(PLACE);
+    if (this.legs) this.legs.visible = !!post;
+    if (!post) return;
+    this.mesh.position.add(post.by);
+    if (!this.legs) this.group.add((this.legs = new THREE.Mesh(trousers(stance(post.sits, aside)), material())));
+  }
   hide(): void { this.group.visible = false; }
 
   /** One frame, for a tram near enough. `notch` is how much power or braking is asked for, from 5 to -5. */
   update(dt: number, notch: number, standing: boolean): void {
     if (!this.shown) {
-      const g = body(this.person);
+      const g = body(this.post ? ~this.person : this.person);
       if (!g) { this.group.visible = false; return; }
       this.mesh.geometry = g; this.shown = true;
     }
     this.group.visible = true;
-    const { all, greeter: g } = this, { act, t } = g, who = CAST[this.person], on = act ? smooth(t, 0, 0.45) * (1 - smooth(t, g.long - 0.5, g.long)) : 0;
+    const { all, greeter: g, post } = this, { act, t } = g, who = somebody(this.person), on = act ? smooth(t, 0, 0.45) * (1 - smooth(t, g.long - 0.5, g.long)) : 0;
     this.clock += dt;
     const { clock } = this, quick = Math.min(1, dt * (act ? 7 : 4.5));
     // Head and trunk: the eyes go first, the head follows, and the shoulders a little.
@@ -98,9 +117,9 @@ export class Driver {
     this.joy += ((act === 'shake' ? -0.35 : smile) * Math.max(on, act && t >= 0 ? 0.3 : 0) - this.joy) * Math.min(1, dt * 6);
     const chest = all[BONE.chest], head = all[BONE.head], shoulders = this.yaw * 0.28, breath = Math.sin(clock * 1.5);
     chest.position.set(0, 1.6 + who.tall * 0.6 + breath * 0.0015, 0.01);
-    chest.rotation.set(0.12 + lean - nod * 0.12 + breath * 0.004, -shoulders, Math.sin(clock * 0.43) * 0.012 - this.yaw * 0.03);
+    chest.rotation.set(0.12 + lean + (post?.lean ?? 0) - nod * 0.12 + breath * 0.004, -shoulders, Math.sin(clock * 0.43) * 0.012 - this.yaw * 0.03);
     head.position.y = 0.5 + who.tall * 0.4;
-    head.rotation.set(-0.12 - this.pitch * 0.8 + nod + Math.sin(clock * 0.9) * 0.01, -(this.yaw - shoulders) * 0.86 + turn, Math.sin(clock * 0.31) * 0.02 + (act === 'brows' ? 0.12 * on : 0), 'YXZ');
+    head.rotation.set(-0.12 - (post?.lean ?? 0) * 0.85 - this.pitch * 0.8 + nod + Math.sin(clock * 0.9) * 0.01, -(this.yaw - shoulders) * 0.86 + turn, Math.sin(clock * 0.31) * 0.02 + (act === 'brows' ? 0.12 * on : 0), 'YXZ');
     // The face.
     if ((this.blink -= dt) <= 0) this.blink = 1.5 + Math.random() * 4.5;
     const lid = Math.max(this.blink < 0.14 ? Math.sin((this.blink / 0.14) * Math.PI) : 0, this.joy > 0 ? this.joy * 0.16 : 0, -this.pitch * 0.3) - Math.max(0, brows) * 0.16;
@@ -112,8 +131,9 @@ export class Driver {
     all[BONE.lever].rotation.x = this.lever;
     this.lap += ((standing && act === undefined ? 1 : 0) - this.lap) * Math.min(1, dt * 2);
     this.root.updateMatrixWorld(true);
-    blend(R, SHELF, LAP, smooth(this.lap, 0, 1)); blend(L, LEVER, LEVER, 0);
-    L.wrist.y -= Math.abs(this.lever) * 0.02; L.wrist.z += Math.sin(this.lever) * 0.12; R.wrist.y += breath * 0.001;
+    if (post) { blend(R, post.right, post.right, 0); blend(L, post.left, post.left, 0); }
+    else { blend(R, SHELF, LAP, smooth(this.lap, 0, 1)); blend(L, LEVER, LEVER, 0); }
+    if (!post) L.wrist.y -= Math.abs(this.lever) * 0.02; L.wrist.z += Math.sin(this.lever) * (post ? 0.06 : 0.12); R.wrist.y += breath * 0.001;
     if (act && g.greeting && on > 0) { this.wave(act, on, t); blend(g.hand > 0 ? R : L, g.hand > 0 ? R : L, W, on); }
     this.arm(0, R); this.arm(1, L);
     for (const b of this.root.children) if ((b as THREE.Bone).isBone) b.updateMatrixWorld();
@@ -142,7 +162,7 @@ export class Driver {
   /** Shoulder, elbow, wrist and fingers, for a hand that is to be at a place. */
   private arm(i: 0 | 1, p: Pose): void {
     const s = i ? 1 : -1, A = BONE.arm[i], { all } = this, chest = all[BONE.chest];
-    S.set(s * SHOULDER.x * (1 + (CAST[this.person].wide - 1) * 0.5), SHOULDER.y - 1.6, SHOULDER.z - 0.01);
+    S.set(s * SHOULDER.x * (1 + (somebody(this.person).wide - 1) * 0.5), SHOULDER.y - 1.6, SHOULDER.z - 0.01);
     const lift = smooth(p.wrist.y, 1.85, 2.2); S.y += lift * 0.018; // the shoulder goes up with the hand
     S.applyMatrix4(chest.matrixWorld);
     T.copy(p.wrist).sub(S);

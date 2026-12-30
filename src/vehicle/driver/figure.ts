@@ -58,8 +58,8 @@ function meet(f: (p: THREE.Vector3) => number, from: THREE.Vector3, dir: THREE.V
   for (let i = 0, t = far; i < 24; i++) { const d = f(out.copy(from).addScaledVector(dir, t)); if (Math.abs(d) < 2e-4) return; t -= d * 0.92; }
 }
 
-/** Everything of one person, some 9 000 triangles, in steps of a few milliseconds: they are made while their tram is still far off. */
-export function* making(who: Person): Generator<void, THREE.BufferGeometry> {
+/** Everything of one person, some 9 000 triangles, in steps of a few milliseconds: they are made while their tram is still far off. Not `whole` is without legs, controller and desk. */
+export function* making(who: Person, whole = true): Generator<void, THREE.BufferGeometry> {
   const parts: THREE.BufferGeometry[] = [], r = random(Math.round(who.tall * 1000) + who.age * 977 + 13), { woman = false } = who, broad = who.wide, old = smooth(who.age, 40, 65);
   const on = (bone: number): (() => Weight) => () => [bone, bone, 0];
   const skin = hue(who.skin), warm = skin.clone().multiply(new THREE.Color(1.06, 0.8, 0.78)), hairC = hue(who.hair);
@@ -168,19 +168,21 @@ export function* making(who: Person): Generator<void, THREE.BufferGeometry> {
 
   yield;
   // ---- Legs, the controller and the faces of the desk, which hardly move ----
-  for (const s of [-1, 1]) {
+  if (whole) for (const s of [-1, 1]) {
     tube(8, 10, (u, o) => { o.x = 0; o.y = 0; o.z = 0; o.a = lerp(0.088, 0.062, u) * lerp(1, broad, 0.7); o.b = o.a * 0.92; }, hue(TROUSERS), on(0));
     const thigh = parts.at(-1)!, p = thigh.attributes.position, n = thigh.attributes.normal, w = 11;
     for (let i = 0; i < p.count; i++) { const u = Math.floor(i / w) / 8, b = ((i % w) / 10) * TURN; p.setXYZ(i, s * lerp(0.075, 0.1, u) + p.getX(i), 1.575 + p.getZ(i) * -1, u * 0.44); n.setXYZ(i, Math.sin(b), -Math.cos(b), 0.1); }
     tube(6, 10, (u, o) => { o.x = s * 0.1; o.y = lerp(1.63, 1.03, u); o.z = lerp(0.435, 0.42, u); o.a = o.b = lerp(0.066, 0.045, u) * (u ? 1 : 0.6); }, hue(TROUSERS, 0.9), on(0));
     solid(new THREE.BoxGeometry(0.09, 0.07, 0.26), hue(BLACK), 0, new THREE.Matrix4().makeTranslation(s * 0.1, 0.995, 0.47));
   }
-  solid(new THREE.CylinderGeometry(0.0095, 0.0095, 0.1, 8), hue('#aab0b0'), BONE.lever, new THREE.Matrix4().makeTranslation(HINGE.x, HINGE.y + 0.06, HINGE.z));
-  solid(new THREE.SphereGeometry(0.024, 10, 8), hue(BLACK), BONE.lever, new THREE.Matrix4().makeTranslation(HINGE.x, HINGE.y + 0.125, HINGE.z));
-  const frame = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(PLACE).invert(), plate = (m: THREE.Matrix4, w: number, h: number, hex: string) => solid(new THREE.PlaneGeometry(w, h), hue(hex), 0, frame.clone().multiply(m));
-  for (const n of ['centre', 'left', 'right', 'shelf', 'radio', 'desk'] as const) plate(FACES[n].m, FACES[n].w * 0.94, FACES[n].h * 0.94, '#24282b');
-  const lift = new THREE.Matrix4().makeTranslation(0, 0, 0.004);
-  for (const [k, hex] of [['hmi', '#3f6f93'], ['dial', '#5b6a72'], ['mirror', '#8798a0'], ['times', '#7fa0b4'], ['tetra', '#4b7a5e']] as const) plate(SCREENS[k].m.clone().multiply(lift), SCREENS[k].w, SCREENS[k].h, hex);
+  if (whole) {
+    solid(new THREE.CylinderGeometry(0.0095, 0.0095, 0.1, 8), hue('#aab0b0'), BONE.lever, new THREE.Matrix4().makeTranslation(HINGE.x, HINGE.y + 0.06, HINGE.z));
+    solid(new THREE.SphereGeometry(0.024, 10, 8), hue(BLACK), BONE.lever, new THREE.Matrix4().makeTranslation(HINGE.x, HINGE.y + 0.125, HINGE.z));
+    const frame = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(PLACE).invert(), plate = (m: THREE.Matrix4, w: number, h: number, hex: string) => solid(new THREE.PlaneGeometry(w, h), hue(hex), 0, frame.clone().multiply(m));
+    for (const n of ['centre', 'left', 'right', 'shelf', 'radio', 'desk'] as const) plate(FACES[n].m, FACES[n].w * 0.94, FACES[n].h * 0.94, '#24282b');
+    const lift = new THREE.Matrix4().makeTranslation(0, 0, 0.004);
+    for (const [k, hex] of [['hmi', '#3f6f93'], ['dial', '#5b6a72'], ['mirror', '#8798a0'], ['times', '#7fa0b4'], ['tetra', '#4b7a5e']] as const) plate(SCREENS[k].m.clone().multiply(lift), SCREENS[k].w, SCREENS[k].h, hex);
+  }
 
   yield;
   // ---- The head. y = 0 is the chin ----

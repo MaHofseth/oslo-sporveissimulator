@@ -10,7 +10,7 @@ const key = (i: number, j: number) => i * 65536 + j;
 interface Line { ax: number; az: number; bx: number; bz: number; low: number; high: number; /** Which side of a to b its front is on, if it is known: 1 for (dz, -dx). */ front?: 1 | -1 }
 interface Wall extends Line { owner: unknown; /** Counts questions, as one wall lies in several cells. */ seen: number }
 /** A hole broken in the walls: a box seen from above, with its middle, the way along the wall, half its width, how far it goes to either side of the wall, and from what height to what height it is open. */
-export interface Gap { x: number; z: number; ux: number; uz: number; half: number; out: number; inn: number; low: number; high: number; /** Goes through those of the rooms behind other gaps, too, as they are now. */ rooms?: boolean; /** Whose walls it opens, or else all. */ whose?: (owner: unknown) => boolean }
+export interface Gap { x: number; z: number; ux: number; uz: number; half: number; out: number; inn: number; low: number; high: number; /** Goes through those of the rooms behind other gaps, too, as they are now. */ rooms?: boolean; /** Whose walls it opens, or else all. */ whose?: (owner: unknown) => boolean; /** Leaves alone those that reach higher than this. */ most?: number }
 
 export class Walls {
   private readonly cells = new Map<number, Wall[]>();
@@ -181,7 +181,7 @@ const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
 export const ROOM = 'broken room';
 /** What is left of a wall outside a gap, or nothing if they do not meet. */
 function beyond(w: Line, g: Gap): Line[] | undefined {
-  if (w.low > g.high || w.high < g.low) return undefined;
+  if (w.low > g.high || w.high < g.low || w.high > (g.most ?? Infinity)) return undefined;
   const u = (x: number, z: number) => (x - g.x) * g.ux + (z - g.z) * g.uz, n = (x: number, z: number) => (x - g.x) * -g.uz + (z - g.z) * g.ux, a = [u(w.ax, w.az), n(w.ax, w.az)], b = [u(w.bx, w.bz), n(w.bx, w.bz)];
   let from = 0, to = 1;
   for (const [k, low, high] of [[0, -g.half, g.half], [1, -g.inn, g.out]] as const) {

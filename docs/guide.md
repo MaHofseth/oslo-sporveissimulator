@@ -31,7 +31,7 @@ There are two ways of looking. In first person the mouse looks around and a clic
 
 When you give power or brake, your left hand takes hold of the controller and moves it. It stays there while the tram rolls, and goes back to your thigh a few seconds after you have stopped, or when the autopilot drives. In the older trams and the MX3000 the controller stands low: look down to the left to see it.
 
-Look down and you see yourself in the driver's uniform: sitting at the desk, or stooped over it at the back of an SL79, with both hands on the wheel of the van, and on foot with a step for each one you hear. Nobody else sees you: you are not in the mirrors.
+Look down and you see yourself in the driver's uniform: sitting at the desk, or stooped over it at the back of an SL79, with both hands on the wheel of the van, and on foot with a step for each one you hear. From the outside cameras you see yourself in the driver's seat, by day and by night, with a hand on the controller that moves as you drive, at the back too, and at the wheel of the van. The seat is empty when you have left it. You are not in the mirrors.
 
 Click a button, a switch or the screen, and your right hand goes there and presses it, with a tick that is a little different each time. The button works at once; the hand is only what you see. It also does so with something in it: with the muzzle of the gun, which does not go off, with the water gun, the foot of the beer glass, or the middle finger. In the middle of a wave it presses first and then waves on.
 

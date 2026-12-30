@@ -112,7 +112,7 @@ export class Stones {
   private flowers = true;
 
   constructor(readonly list: Float32Array) {
-    this.count = list.length / WIDE; this.full = new Float32Array(this.count * 16); this.tint = new Float32Array(this.count * 3);
+    this.group.userData.holds = true; this.count = list.length / WIDE; this.full = new Float32Array(this.count * 16); this.tint = new Float32Array(this.count * 3);
   }
   /** Sorts the stones into patches and makes the meshes, a little at a time. */
   *make(): Generator<void> {

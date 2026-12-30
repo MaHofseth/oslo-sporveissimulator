@@ -129,7 +129,7 @@ export class Sculptures {
   private readonly still = new Map<string, { mesh: THREE.Mesh; far: boolean }>();
   private readonly batches: THREE.BatchedMesh[] = [];
   private readonly last = new THREE.Vector2(1e6, 1e6);
-  constructor(private readonly all: readonly Put[], private readonly bronze: THREE.Material, private readonly stone: THREE.Material, private readonly mixed: THREE.Material) {}
+  constructor(private readonly all: readonly Put[], private readonly bronze: THREE.Material, private readonly stone: THREE.Material, private readonly mixed: THREE.Material) { this.group.userData.holds = true; }
   get count(): number { return this.all.length; }
   *make(): Generator<void> {
     const granite = (kind: string): boolean => /sitting|leaning|carrying|heap|kneeling|lizard/.test(kind), up = new THREE.Vector3(0, 1, 0), groups = new Map<string, Put[]>();

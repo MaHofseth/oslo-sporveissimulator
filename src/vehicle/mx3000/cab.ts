@@ -90,7 +90,7 @@ export function cabShell(p: DeskPlan): Mesher {
   for (const e of [1, -1]) to.add(new THREE.BoxGeometry(PICTURE.w + 0.02, PICTURE.h + 0.02, 0.008), C.bezel, MONITORS.clone().multiply(at(0, e * PICTURE.apart, 0)));
   // The seat: grey cloth, a high back and a headrest, on a column.
   const pad = (w: number, h: number, d: number, r: number, x: number, y: number, z: number, hex: string, rx = 0) => to.add(new RoundedBoxGeometry(w, h, d, 2, r), hex, at(x, y, z, rx));
-  pad(0.5, 0.1, 0.48, 0.04, 0, 1.5, 0.2, c.cushion); pad(0.5, 0.68, 0.12, 0.05, 0, 1.9, 0.5, c.cushion, 0.12); pad(0.52, 0.7, 0.05, 0.03, 0, 1.9, 0.56, c.seat, 0.12); pad(0.3, 0.2, 0.1, 0.04, 0, 2.36, 0.58, c.cushion, 0.1);
+  pad(0.5, 0.1, 0.48, 0.04, 0, 1.5, 0.2, c.cushion); pad(0.5, 0.68, 0.12, 0.05, 0, 1.9, 0.39, c.cushion, 0.12); pad(0.52, 0.7, 0.05, 0.03, 0, 1.9, 0.45, c.seat, 0.12); pad(0.3, 0.2, 0.1, 0.04, 0, 2.36, 0.47, c.cushion, 0.1);
   for (const x of [-0.27, 0.27]) pad(0.05, 0.14, 0.42, 0.02, x, 1.52, 0.22, c.seat);
   to.add(new THREE.CylinderGeometry(0.07, 0.11, 1.45 - F, 10), C.rubber, at(0, (1.45 + F) / 2, 0.22)).add(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 12), C.rubber, at(0, F + 0.015, 0.22));
   // Nothing square may stick out through the sides where the body narrows towards the front.

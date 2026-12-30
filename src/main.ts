@@ -61,6 +61,7 @@ import { spotOf, toTrack } from './sim/travel';
 import type { Mode } from './sim/types';
 import { Travel, type Spot } from './travel';
 import { Vehicle } from './vehicle';
+import { meSoon } from './vehicle/driver';
 import { touching } from './vehicle/dents';
 import { inSwing, looksAt } from './vehicle/gate';
 import { aimedAt, doorFor, pushesOf, type Aim, type Push } from './vehicle/pushes';
@@ -100,6 +101,7 @@ import { Caption } from './replay/caption';
 import { atShop, Show } from './replay/show';
 import { approach, CORNER } from './replay/storgata';
 import { Knock, What } from './world/knock';
+import { Finder } from './world/knock/find';
 import { fallen } from './shade/posts';
 import { strike } from './world/struck';
 import { compiled } from './dress';
@@ -229,7 +231,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     say: (line, meaning) => { void sound.say(lineFile(line)); hud.notice({ text: `“${meaning}”`, tone: 'info', must: true }); },
     sound: (what) => sound[what](),
   });
-  await calmly(fleshSoon()); await breathe();
+  await calmly(fleshSoon()); await calmly(meSoon()); await breathe();
   const hands = new Hands({
     notice: (n) => hud.notice(n), sound: (what) => sound[what](), fire: () => fire(), launch: (muzzle, vent) => launch(muzzle, vent),
     changed: (id) => hud.holds(id && thing(id)),
@@ -317,13 +319,13 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const s = show!; if (!s.step(dt)) { filmed(); return draw(dt); } s.film(camera); s.damage.light = damage.light; s.damage.update(camera.position, dt * s.pace);
     const at = s.pose(8), away = Math.hypot(at.x - camera.position.x, at.z - camera.position.z);
     sound.passes([], true); sound.rocket(Infinity); sound.update(s.tram, 0, weather === 'rain', false, !s.railed, 0, false, { ear: { place: 'out', away, side: 0 }, town: 1, snow: weather === 'snow' });
-    world.update(camera.position, dt); if (s.cut) areas.update(camera.position); fallout.update(camera.position, dt); sky.update(camera.position, at, dt, 0, 0); renderer.render(scene, camera);
+    world.update(camera.position, dt); areas.update(camera.position); fallout.update(camera.position, dt); sky.update(camera.position, at, dt, 0, 0); renderer.render(scene, camera);
   }
   /** It is over, or has been skipped: the game goes on where it was. */
   function filmed(): void { if (!undo) return; undo(); undo = undefined; caption.show(false); jolt = 0; }
   const floor = (damage.under = new Beneath((x, z, y) => (around ? around.ground.height(x, z, y) : street(world, x, z)))), walking = { walker: { r: 0.4 }, front: { r: 1.1 }, back: { r: 1.1 } };
   /** Trees, poles, fences and what stands at stops, which a fast tram knocks over. */
-  const knock = new Knock({ squares: function* (x, z, r) { yield* world.squares(x, z, r); yield* stops.squares(x, z, r); }, square: (key) => world.square(key) ?? stops.square(key), dim: (t, off) => lights.dim(t.x, t.z, 1.2 + Math.hypot(t.ex, t.ez), off), signal: (x, z, off) => world.douse(x, z, off), posts: { near: function* (x, z, r) { for (const p of lights.posts(x, z, r)) yield { ...p, shape: fallen(p.high), turn: Math.atan2(-p.dz, p.dx) }; }, out: (x, z, off) => lights.out(x, z, off), material: world.stuff } }, (x, z, y) => floor.ground(x, z, y), damage.bits);
+  const knock = new Knock({ finder: new Finder([areas.group, square.group, landmarks.group, depots.group], (x, z, y) => floor.ground(x, z, y)), squares: function* (x, z, r) { yield* world.squares(x, z, r); yield* stops.squares(x, z, r); }, square: (key) => world.square(key) ?? stops.square(key), dim: (t, off) => lights.dim(t.x, t.z, 1.2 + Math.hypot(t.ex, t.ez), off), signal: (x, z, off) => world.douse(x, z, off), posts: { near: function* (x, z, r) { for (const p of lights.posts(x, z, r)) yield { ...p, shape: fallen(p.high), turn: Math.atan2(-p.dz, p.dx) }; }, out: (x, z, off) => lights.out(x, z, off), material: world.stuff } }, (x, z, y) => floor.ground(x, z, y), damage.bits);
   scene.add(knock.group); knock.walls = () => around?.ground.walls;
   knock.shapes = (m) => damage.shapes(m);
   knock.onKnock = (t, at, hard, lands) => {
@@ -1786,7 +1788,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** The van itself, its instruments, and the panels about it. */
   function drawCar(dt: number, still: boolean): void {
     const v = van!, { car } = v, near = v.near(), { line } = company!.trip, away = awayFrom(walker ?? car);
-    v.model.update(car, { inside: CAMERAS[cam] === 'cab' && !walker, beacon: v.beacon, wet: weather !== 'clear', panel: { kmh: Math.round(car.kmh), gear: car.reversing ? 'R' : car.speed < 0.2 ? 'P' : 'D', near: near.name, tram: `Line ${line}, ${Math.round(away / 10) * 10} m` } }, still ? 0 : dt);
+    v.model.update(car, { inside: CAMERAS[cam] === 'cab' && !walker, manned: !walker, beacon: v.beacon, wet: weather !== 'clear', panel: { kmh: Math.round(car.kmh), gear: car.reversing ? 'R' : car.speed < 0.2 ? 'P' : 'D', near: near.name, tram: `Line ${line}, ${Math.round(away / 10) * 10} m` } }, still ? 0 : dt);
     drawAbout(car, car.kmh);
     beaconButton.setAttribute('aria-pressed', String(v.beacon));
   }
@@ -1840,6 +1842,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (!driving && CAMERAS[cam] === 'cab') vehicle.setAhead(service.loose ? undefined : aheadOf(service, auto, paused));
     vehicle.auto = auto;
     vehicle.update(tram, service.limit, !driving && CAMERAS[cam] === 'cab' && (running || service.finished), dt);
+    if (driving || walker || passage || CAMERAS[cam] === 'cab') vehicle.vacate(); else vehicle.man(tram, still ? 0 : dt); // the player in their seat, seen from outside
     if (van) van.model.group.visible = driving;
     if (driving) drawCar(dt, still);
     else if (walker) drawAbout(walker, 0);

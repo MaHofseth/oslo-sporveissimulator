@@ -122,7 +122,7 @@ export class Fallen {
 /** Everybody on foot or at a table, but nobody on board. */
 function each(tell: (mesh: THREE.InstancedMesh, copy: number, x: number, y: number, z: number, tall: number) => void): void {
   for (const mesh of [...crowds, ...sitting]) {
-    if (!mesh.count || !mesh.userData.fell || (mesh.material === wardrobe().aboard && !sitting.has(mesh)) || !shown(mesh)) continue;
+    if (!mesh.count || !mesh.userData.fell || mesh.userData.aboard || !shown(mesh)) continue;
     const a = mesh.instanceMatrix.array, e = mesh.matrixWorld.elements;
     for (let copy = 0; copy < mesh.count; copy++) { const i = copy * 16, tall = Math.hypot(a[i + 4], a[i + 5], a[i + 6]); if (tall > 0.3) tell(mesh, copy, a[i + 12] + e[12], a[i + 13] + e[13], a[i + 14] + e[14], tall); }
   }

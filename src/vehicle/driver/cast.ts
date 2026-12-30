@@ -1,4 +1,5 @@
 /** Those who drive the other trams: who looks how, and how they greet. No graphics here. */
+import { SKIN } from '../../hands/hand';
 import type { Manner } from './greet';
 
 export interface Person extends Manner {
@@ -30,6 +31,12 @@ export const CAST: readonly Person[] = [
   { skin: '#8a573a', hair: '#1a1412', woman: true, style: 'bun', hat: 'scarf', hatColour: '#5a2f3a', glasses: true, tall: -0.03, wide: 1, age: 47, wear: 'shirt', habit: 'fingers', near: true },
   { skin: '#e5ae90', hair: '#5d5a57', woman: true, style: 'tail', hat: 'cap', tall: 0, wide: 1.03, age: 51, wear: 'open', habit: 'eager', near: true },
 ];
+
+/** The player, in the colours of their own hands and sleeves (hands/hand.ts). Not one of the cast, so never on duty in another tram. */
+const PLAYER: Person = { skin: SKIN, hair: '#3b2a1f', style: 'short', tall: 0.01, wide: 1, age: 35, wear: 'open', habit: 'raise', near: true };
+/** The player's number, and whoever has a number. */
+export const ME = CAST.length;
+export const person = (n: number): Person => CAST[n] ?? PLAYER;
 
 /** Who has the shift with this name. Always the same one, but for those already out at that moment. */
 export function onDuty(shift: string, taken: (person: number) => boolean): number {

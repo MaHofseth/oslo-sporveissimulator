@@ -21,6 +21,8 @@ const LAG = 0.55, TWIST = 0.4, SEEN = -0.3;
 const SHUFFLE = 0.26;
 /** Metres: whoever has gone further since the last picture was put there. */
 const JUMP = 3, CLIMB = 0.62, BACK = 0.44;
+/** Metres from a foot's place back to the heel, and on to the toe. */
+const HEEL = 0.2, TOE = 0.07;
 
 export interface Foot { /** From the middle, in the world. */ x: number; z: number; yaw: number; lift: number; /** Radians: toes down when less than 0. */ pitch: number; /** Where it was when it was lifted. */ from: { x: number; z: number; yaw: number } }
 const foot = (): Foot => ({ x: 0, z: 0, yaw: 0, lift: 0, pitch: 0, from: { x: 0, z: 0, yaw: 0 } });
@@ -85,7 +87,7 @@ export class Afoot {
   private form?: Form; private readonly arms: THREE.Mesh[] = [];
   private readonly rest = arm(); private readonly to = arm();
   private readonly legs: Stance['legs'] = [leg(), leg()];
-  private drawn = '';
+  private drawn = ''; private readonly high = [0, 0]; private readonly short = [0, 0];
   constructor(private readonly material: THREE.Material = veiled(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }))) { this.group.visible = false; this.group.rotation.order = 'YXZ'; }
 
   /** Made when somebody first gets up. */
@@ -123,11 +125,16 @@ export class Afoot {
     const c = Math.cos(steps.yaw), s = Math.sin(steps.yaw), ahead = steps.feet.map((f) => -f.x * s - f.z * c);
     arms.forEach((m, right) => { m.rotation.x = Math.max(-0.7, Math.min(0.9, ahead[1 - right] * 1.15 * (1 + 0.35 * smooth((w.speed - 2.2) / 3)))); });
     if (group.visible) {
-      const high = steps.feet.map((f) => { const h = w.under(w.x + f.x, w.z + f.z); return h !== undefined && Math.abs(h - w.y) < CLIMB ? h : w.y; });
-      const key = steps.feet.map((f, i) => [f.x, f.z, f.yaw - steps.yaw, f.lift, f.pitch, high[i] - group.position.y].map((n) => n.toFixed(4)).join()).join();
+      // On stairs a heel rests on the step it reaches back over, and the toes stop at the step ahead. Down to a lower one takes a moment, but not after a leap.
+      steps.feet.forEach((f, i) => {
+        const fs = Math.sin(f.yaw), fc = Math.cos(f.yaw), floor = (back: number) => { const h = w.under(w.x + f.x + fs * back, w.z + f.z + fc * back); return h !== undefined && Math.abs(h - w.y) < CLIMB ? h : undefined; };
+        const to = Math.max(floor(0) ?? floor(HEEL) ?? w.y, floor(HEEL) ?? -Infinity), far = to - this.high[i]; this.short[i] = (floor(-TOE) ?? to) > to + 0.05 ? TOE : 0; this.high[i] = dt > 0 && far < 0 && far > -CLIMB ? this.high[i] + far * Math.min(1, dt * 25) : to;
+      });
+      const { high, short } = this;
+      const key = steps.feet.map((f, i) => [f.x, f.z, f.yaw - steps.yaw, f.lift, f.pitch, high[i] - group.position.y, short[i]].map((n) => n.toFixed(4)).join()).join();
       if (key !== this.drawn) {
         this.drawn = key;
-        legs.forEach((l, i) => { const f = steps.feet[i]; this.lay(l, i, f.x * c - f.z * s, high[i] + f.lift - group.position.y, f.x * s + f.z * c, f.yaw - steps.yaw, f.pitch, 0); });
+        legs.forEach((l, i) => { const f = steps.feet[i]; const x = f.x + Math.sin(f.yaw) * short[i], z = f.z + Math.cos(f.yaw) * short[i]; this.lay(l, i, x * c - z * s, high[i] + f.lift - group.position.y, x * s + z * c, f.yaw - steps.yaw, f.pitch, 0); });
         this.form.walk(legs);
       }
     }

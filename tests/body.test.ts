@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Afoot, STRIDE, Steps, type Walks } from '../src/body/afoot';
 import { Driving } from '../src/body/driving';
-import { Form, SHOE, SHOULDER } from '../src/body/form';
+import { Form, type Leg, SHOE, SHOULDER } from '../src/body/form';
 import { type Arm, CAB_SHOULDER, lapped, Seated, SITS, stance } from '../src/body/seated';
 import { Hands, type HandsHost } from '../src/hands';
 import { LeverHand } from '../src/vehicle/cab/hand';
@@ -137,6 +137,21 @@ describe('the body on foot', () => {
   it('turns with the eyes, a little behind them, and never so far that it would be seen from the side', () => {
     const w = walks(), s = new Steps(); s.go(0.016, w); w.yaw = 1.5; s.go(0.016, w); expect(1.5 - s.yaw).toBeGreaterThan(0.3); expect(1.5 - s.yaw).toBeLessThan(0.56);
     walk(w, 2, 0, (dt) => s.go(dt, w)); expect(s.yaw).toBeCloseTo(1.5, 2); for (const f of s.feet) expect(Math.abs(f.yaw - 1.5)).toBeLessThan(0.45);
+  });
+  it('has no shoe down in a step, up or down the stairs, once it stands', () => {
+    const stair = (_: number, z: number) => Math.max(0, Math.min(15, Math.floor(-z / 0.3))) * 0.17; let stood = 0;
+    for (const way of [1, -1]) {
+      const from = way > 0 ? 0.5 : -5, w = walks({ under: stair, z: from, yaw: way > 0 ? 0 : Math.PI }), b = new Afoot(), dt = 1 / 60, still = [0, 0], was = [NaN, NaN]; w.y = stair(0, from);
+      for (let i = 0; i < 260; i++) {
+        w.speed = 1.3; w.pace = { x: 0, z: -1.3 * way }; w.z -= way * 1.3 * dt; w.walked += 1.3 * dt; w.y += (stair(0, w.z) - w.y) * Math.min(1, dt * 14); b.update(dt, w, w.y + 1.65);
+        b.steps.feet.forEach((f, k) => {
+          const at = w.z + f.z; still[k] = Math.abs(at - was[k]) < 1e-6 ? still[k] + 1 : 0; was[k] = at; if (still[k] < 10 || Math.abs(f.pitch) > 0.02) return;
+          const l = (b as unknown as { legs: Leg[] }).legs[k]; stood++;
+          for (const u of [0, 0.12, 0.24]) { const p = l.heel.clone().addScaledVector(l.along, u).applyMatrix4(b.group.matrixWorld); expect(p.y - stair(0, p.z), `${way} foot ${k} at ${p.z.toFixed(2)}, ${u}`).toBeGreaterThan(-0.03); }
+        });
+      }
+    }
+    expect(stood).toBeGreaterThan(60);
   });
   it('has its soles on the ground, on stairs too, and is all below the eyes', () => {
     const stair = (_: number, z: number) => Math.max(0, Math.floor(-z / 0.3)) * 0.16, w = walks({ under: stair }), b = new Afoot(), v = V();

@@ -11,13 +11,14 @@ import type { TramView } from './traffic/drivers';
 import type { Bits } from './damage/bits';
 import { Flight, formOf, type Round } from './knock/flight';
 import { keeps, long, needs, sized, WEIGHTS, What, type Weight } from './knock/table';
+import { named, type Finder, type Piece, type Place } from './knock/find';
 import { ROW, type Row, type Square, type Wood } from './knock/things';
 
 export { What } from './knock/table';
 
 /** So many lie about at once, and so many fly. After that the oldest sink into the ground, and what is hit only breaks into pieces. */
 export const MANY = { all: 60, flying: 16 } as const;
-const CELL = 8, WIDE = 1.33, AIR = 0.12, SINKS = 1.2, SEEN = 500; // metres: of the squares things are looked up in, half a tram and some air beside it; seconds; metres
+const CELL = 8, WIDE = 1.33, AIR = 0.12, SINKS = 1.2, SEEN = 500, WORK = 1.5; // metres: of the squares things are looked up in, half a tram and some air beside it; seconds; metres; milliseconds in a picture for finding things
 const DOWN = 1e4; // metres under the town, for trees that are gone
 const HEIGHTS: Record<string, number> = { leaf: 8.28, spruce: 9.6, small: 4.9, wild: 8 };
 
@@ -29,7 +30,7 @@ export interface Thing {
   readonly x: number; readonly y: number; readonly z: number; readonly high: number; readonly ex: number; readonly ez: number;
   readonly id: string; down: boolean;
 }
-interface Own extends Thing { square?: Square; wood?: Wood; row?: Row; /** Which tree of the wood, or where in the notes. */ at: number }
+interface Own extends Thing { square?: Square; wood?: Wood; row?: Row; /** What it is drawn as in a place modelled by hand. */ pieces?: readonly Piece[]; /** Which tree of the wood, or where in the notes. */ at: number }
 /** Everything of one wood or one set of notes, by the squares it stands in. */
 interface List { all: Own[]; cells: Map<number, Own[]> }
 interface Gone { thing: Own; /** Puts it back. */ back: () => void }
@@ -37,6 +38,7 @@ interface Loose { flight: Flight; thing: Own; scale: THREE.Vector3; born: number
 /** The town as this sees it. */
 export interface Town {
   squares(x: number, z: number, r: number): Iterable<Square>; square(key: string): Square | undefined;
+  /** What stands in the places modelled by hand. */ finder?: Finder;
   /** Lamp posts, which only stand there after dark. */ posts?: { near(x: number, z: number, r: number): Iterable<{ x: number; y: number; z: number; high: number; shape: THREE.BufferGeometry; turn: number }>; out(x: number, z: number, off: boolean): void; material: THREE.Material };
   /** The signal whose post stands there goes dark, or all are lit again. */ signal?(x: number, z: number, off: boolean): void;
   /** The light of a lamp or a shelter at a stop. */ dim?(t: Thing, off: boolean): void;
@@ -46,7 +48,6 @@ export interface Town {
 const stands = (owner: unknown): boolean => typeof owner === 'string' && owner.startsWith(KERBS) && owner !== KERBS;
 const cell = (x: number, z: number): number => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL);
 const listed = (all: Own[]): List => { const cells = new Map<number, Own[]>(); for (const t of all) { const n = Math.ceil(Math.hypot(t.ex, t.ez) / CELL), done = new Set<number>(); for (let k = -n; k <= n; k++) { const c = cell(t.x + (n && (t.ex * k) / n), t.z + (n && (t.ez * k) / n)); if (done.has(c)) continue; done.add(c); const l = cells.get(c); if (l) l.push(t); else cells.set(c, [t]); } } return { all, cells }; };
-const named = (what: What, x: number, z: number): string => `${what} ${Math.round(x * 10)} ${Math.round(z * 10)}`;
 /** How far a place is from a thing, and which way out. */
 function from(t: Thing, x: number, z: number): { d: number; nx: number; nz: number } {
   const l2 = t.ex * t.ex + t.ez * t.ez, f = l2 ? Math.max(-1, Math.min(1, ((x - t.x) * t.ex + (z - t.z) * t.ez) / l2)) : 0, ox = x - t.x - t.ex * f, oz = z - t.z - t.ez * f, d = Math.hypot(ox, oz);
@@ -76,7 +77,7 @@ export class Knock {
   private turn = 0; private tick = 0; private asked = 0;
 
   constructor(private readonly town: Town, private readonly ground: Round['ground'], private readonly bits?: Bits) {
-    this.group.name = 'knocked';
+    this.group.name = 'knocked'; if (town.finder) town.finder.onFound = () => { this.looked.x = Infinity; };
     const stump = new THREE.CylinderGeometry(0.17, 0.25, 0.42, 7).translate(0, 0.16, 0), foot = new THREE.CylinderGeometry(0.75, 1, 0.34, 6).translate(0, 0.17, 0), rough = (color: THREE.Color, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness });
     const make = (g: THREE.BufferGeometry, m: THREE.Material): THREE.InstancedMesh => { const o = new THREE.InstancedMesh(g, m, MANY.all * 2); o.count = 0; o.frustumCulled = false; o.castShadow = o.receiveShadow = true; this.group.add(o); return o; };
     this.stumps = make(stump, rough(BARK.clone().lerp(WOOD, 0.35))); this.feet = make(foot, rough(STEEL, 0.05));
@@ -90,7 +91,7 @@ export class Knock {
   /** All stands again. */
   clear(): void {
     if (this.opened) this.walls()?.mend(); this.opened = false;
-    for (const { back } of this.gone.values()) back(); this.gone.clear();
+    for (const { back } of this.gone.values()) back(); this.gone.clear(); this.unblank();
     for (const l of this.loose.splice(0)) this.scrap(l);
     for (const m of this.trees.values()) m.count = 0; this.stumps.count = this.feet.count = 0; this.near = []; this.looked.x = Infinity;
     for (const o of this.ends.values()) { o.removeFromParent(); o.geometry.dispose(); } this.ends.clear();
@@ -111,6 +112,8 @@ export class Knock {
     for (let i = 0; i + ROW <= r.length; i += ROW) { const what = r[i] as What; all.push({ what, weight: long(WEIGHTS[what], 2 * Math.hypot(r[i + 5], r[i + 6])), x: r[i + 1], y: r[i + 2], z: r[i + 3], high: r[i + 4], ex: r[i + 5], ez: r[i + 6], id: named(what, r[i + 1], r[i + 3]), down: false, square, row, at: i }); }
     this.lists.set(row, (l = listed(all))); return l;
   }
+  private listOfPlace(p: Place): List { let l = this.lists.get(p); if (!l) this.lists.set(p, (l = listed(p.found))); return l; }
+  private squareOf(key: string): Square | undefined { return this.town.square(key) ?? this.town.finder?.square(key); }
   private lamps(x: number, z: number, r: number): Own[] {
     const { posts } = this.town; if (!posts || !this.dark) return []; const out: Own[] = [];
     for (const p of posts.near(x, z, r)) { const id = named(What.lamp, p.x, p.z); if (!this.gone.has(id)) out.push({ what: What.lamp, weight: WEIGHTS[What.lamp], x: p.x, y: p.y, z: p.z, high: p.high, ex: 0, ez: 0, id, down: false, at: 0 }); }
@@ -123,13 +126,14 @@ export class Knock {
       for (const w of s.woods) { const b = w.mesh.boundingSphere; if (!b || Math.hypot(b.center.x + s.x - x, b.center.z + s.z - z) < b.radius + R) near.push(this.listOf(w, s)); }
       for (const r of s.rows) near.push(this.listOfRow(r, s));
     }
+    const { finder } = this.town; if (finder) { finder.look(x, z); for (const p of finder.squares(x, z, R)) near.push(this.listOfPlace(p)); }
     const lit = this.lamps(x, z, R); if (lit.length) near.push(listed(lit)); this.near = near;
   }
   /** What stands within `r` metres of a place. */
   *around(x: number, z: number, r: number): Iterable<Thing> {
     this.gather(x, z); const seen = new Set<Own>();
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) for (const l of this.near) for (const t of l.cells.get(i * 65536 + j) ?? []) {
-      if (t.down || t.square && this.town.square(t.square.key) !== t.square || seen.has(t)) continue; if (t.ex || t.ez) seen.add(t);
+      if (t.down || t.square && this.squareOf(t.square.key) !== t.square || seen.has(t)) continue; if (t.ex || t.ez) seen.add(t);
       if (from(t, x, z).d < r + t.weight.r) yield t;
     }
   }
@@ -148,7 +152,7 @@ export class Knock {
 
   /** A tram or a van of so many kilos goes through what is in its way in the next `dt` seconds, if it is fast enough. Says how fast it goes on. */
   plough({ body, dx, dz, v }: TramView, dt: number, mass: number, half = WIDE): number {
-    const speed = Math.abs(v); if (speed < 1 || !body.length) return v; const way = Math.sign(v), n = body.length, end = way > 0 ? body[0] : body[n - 1], ahead = speed * dt + 0.25 + (n > 2 ? 1.2 : 0); let left = v; // its body ends 1.2 m before it does (viewOf in trams.ts)
+    const speed = Math.abs(v); if (speed < 1 || !body.length) return v; const way = Math.sign(v), n = body.length, end = way > 0 ? body[0] : body[n - 1], ahead = speed * dt + 0.25 + Math.min(0.5, speed * 0.04) + (n > 2 ? 1.2 : 0); let left = v; // its body ends 1.2 m before it does (viewOf in trams.ts)
     const mid = body[n >> 1]; this.gather(mid.x, mid.z, ++this.asked % 90 ? 25 : 0); // and now and then for squares that have only come since
     const back = way > 0 ? 1 : n - 2, on = n > 1 ? unit(end.x - body[back].x, end.z - body[back].z) : { x: dx * way, z: dz * way }, nose = { x: end.x + on.x * ahead, y: end.y, z: end.z + on.z * ahead };
     const list = way > 0 ? [nose, ...body] : [...body, nose];
@@ -213,12 +217,13 @@ export class Knock {
       mesh.getMatrixAt(t.at, M); const scale = new THREE.Vector3(); M.decompose(P, Q, scale); const color = new THREE.Color(1, 1, 1); if (mesh.instanceColor) mesh.getColorAt(t.at, color);
       return { flight: new Flight(formOf(at, scale, 0.18), { x: t.x, y: P.y, z: t.z }, Q, 0.12), thing: t, scale, born: ++this.turn, sinks: 0, tree: { kind, color, wood: t.wood } };
     }
-    const posts = this.town.posts, parts: { g: THREE.BufferGeometry; m: THREE.Material | THREE.Material[] }[] = []; let turn = 0;
-    if (t.row) { const { rows, shapes } = t.row; shapes.forEach((s, i) => { if (!s) return; const k = t.at + 7 + i * 4, g = part(s.geometry, rows[k], rows[k + 1], rows[k + 2], rows[k + 3], t.square!, t); if (g && t.what === What.hedge) g.setIndex([...g.index!.array, ...ENDS.flatMap((e) => FAN.map((i) => e[i])), ...UNDER]); if (g) parts.push({ g, m: s.mesh.material }); }); }
+    const posts = this.town.posts, parts: { g: THREE.BufferGeometry; m: THREE.Material | THREE.Material[]; one?: THREE.InstancedMesh }[] = []; let turn = 0;
+    if (t.pieces) parts.push(...pieces(t.pieces, t));
+    else if (t.row) { const { rows, shapes } = t.row; shapes.forEach((s, i) => { if (!s) return; const k = t.at + 7 + i * 4, g = part(s.geometry, rows[k], rows[k + 1], rows[k + 2], rows[k + 3], t.square!, t); if (g && t.what === What.hedge) g.setIndex([...g.index!.array, ...ENDS.flatMap((e) => FAN.map((i) => e[i])), ...UNDER]); if (g) parts.push({ g, m: s.mesh.material }); }); }
     else if (posts) for (const p of posts.near(t.x, t.z, 0.1)) { parts.push({ g: p.shape, m: posts.material }); turn = p.turn; break; }
     if (!parts.length) return undefined;
-    const o = new THREE.Group(); for (const { g, m } of parts) { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; x.matrixAutoUpdate = false; x.frustumCulled = false; o.add(x); }
-    o.matrixAutoUpdate = false; this.group.add(o); const at = parts.length > 1 ? Float32Array.from(parts.flatMap(({ g }) => [...g.attributes.position.array])) : (parts[0].g.attributes.position.array as Float32Array);
+    const o = new THREE.Group(); for (const { g, m, one } of parts) { const x = one ?? new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; x.matrixAutoUpdate = false; x.frustumCulled = false; o.add(x); }
+    o.matrixAutoUpdate = false; this.group.add(o); const at = parts.length > 1 || parts[0].one ? Float32Array.from(parts.flatMap(({ g, one }) => (one ? corners(one) : [...g.attributes.position.array]))) : (parts[0].g.attributes.position.array as Float32Array);
     return { flight: new Flight(formOf(at), t, Q.setFromAxisAngle(UP, turn), t.weight.metal ? 0.32 : 0.1), thing: t, scale: new THREE.Vector3(1, 1, 1), born: ++this.turn, sinks: 0, mesh: o };
   }
 
@@ -232,6 +237,13 @@ export class Knock {
       };
       out(mesh, t.at); if (far && t.at < tall) out(far, first + t.at);
       const walls = this.walls(); if (walls) { walls.lose(mesh, t.x, t.z); backs.push(() => walls.remove(mesh)); } // they are taken in again the next time somebody looks
+    } else if (t.pieces) {
+      for (const p of t.pieces) {
+        if (!('copy' in p)) { for (const g of new Set([p.geometry, ...this.shapes(p.mesh)])) backs.push(shut(g, p.corners)); continue; }
+        for (const m of p.mesh.parent?.children ?? []) if (m instanceof THREE.InstancedMesh) { let l = this.spots.get(m); if (!l) this.spots.set(m, (l = { list: [], version: -1 })); l.list.push({ x: p.x, z: p.z }); this.blank(m, p.x, p.z); l.version = m.instanceMatrix.version; }
+      }
+      const l = Math.hypot(t.ex, t.ez), by = t.weight.r + 0.6; this.walls()?.open({ x: t.x, z: t.z, ux: l ? t.ex / l : 1, uz: l ? t.ez / l : 0, half: l + (l ? 0.1 : by), out: by, inn: by, low: t.y + 0.3, high: t.y + t.high + 1, most: t.y + (t.what === What.tree ? 6 : t.high + 0.6), whose: (o) => typeof o !== 'string' && !(o instanceof THREE.InstancedMesh) }); this.opened = true;
+      if (t.what === What.lamp || t.what === What.mast) { this.town.dim?.(t, true); backs.push(() => this.town.dim?.(t, false)); }
     } else if (t.row) {
       const { rows, shapes } = t.row;
       shapes.forEach((s, i) => { if (s) for (const g of new Set([s.geometry, ...this.shapes(s.mesh)])) backs.push(collapse(g, rows[t.at + 7 + i * 4], rows[t.at + 8 + i * 4])); });
@@ -242,12 +254,22 @@ export class Knock {
     } else { this.town.posts?.out(t.x, t.z, true); backs.push(() => this.town.posts?.out(t.x, t.z, false)); }
     this.gone.set(t.id, { thing: t, back: () => { for (const b of backs) b(); } });
   }
+  /** Copies that are gone from instanced meshes, by where they stood: a mesh may be filled anew at any time, and then they are taken out again. */
+  private readonly spots = new Map<THREE.InstancedMesh, { list: { x: number; z: number }[]; version: number }>();
+  private readonly blanks: { mesh: THREE.InstancedMesh; at: number; was: Float32Array }[] = [];
+  private blank(mesh: THREE.InstancedMesh, x: number, z: number): void {
+    const m = mesh.instanceMatrix, a = m.array as Float32Array;
+    for (let i = 0; i < mesh.count; i++) { const k = i * 16; if (Math.abs(a[k + 12] - x) > 0.01 || Math.abs(a[k + 14] - z) > 0.01 || !a.subarray(k, k + 12).some((v) => v)) continue; this.blanks.push({ mesh, at: k, was: a.slice(k, k + 16) }); a.fill(0, k, k + 12); m.needsUpdate = true; }
+  }
+  private unblank(): void {
+    for (const { mesh: { instanceMatrix: m }, at, was } of this.blanks.splice(0)) if (m.array[at + 12] === was[12] && m.array[at + 14] === was[14]) { m.array.set(was, at); m.needsUpdate = true; } this.spots.clear();
+  }
   /** Squares that have been away come back whole: what had fallen there is taken out once more. */
   private again(): void {
     for (const { thing } of [...this.gone.values()]) {
-      if (!thing.square) continue; const now = this.town.square(thing.square.key); if (!now || now === thing.square) continue;
-      for (const l of [...now.woods.map((w) => this.listOf(w, now)), ...now.rows.map((r) => this.listOfRow(r, now))]) for (const t of l.cells.get(cell(thing.x, thing.z)) ?? []) if (t.id === thing.id && !t.down) this.hide(t);
-      if (this.gone.get(thing.id)!.thing === thing) this.gone.delete(thing.id); // it no longer stands there
+      if (!thing.square) continue; const now = this.squareOf(thing.square.key); if (!now || now === thing.square) continue;
+      for (const l of 'found' in now ? [this.listOfPlace(now as Place)] : [...now.woods.map((w) => this.listOf(w, now)), ...now.rows.map((r) => this.listOfRow(r, now))]) for (const t of l.cells.get(cell(thing.x, thing.z)) ?? []) if (t.id === thing.id && !t.down) { if (t.pieces) this.gone.get(t.id)!.back(); this.hide(t); }
+      if (this.gone.get(thing.id)!.thing === thing) { if (thing.pieces) thing.square = now; else this.gone.delete(thing.id); } // it no longer stands there; what an area draws is only read anew, and is still to be put back
       return; // one for each picture
     }
   }
@@ -256,7 +278,7 @@ export class Knock {
 
   /** Call every frame, with the trams that are near. */
   update(eye: THREE.Vector3, dt: number, trams: () => readonly TramView[]): void {
-    if (this.gone.size && ++this.tick % 6 === 0) this.again();
+    this.town.finder?.work(WORK); for (const [mesh, l] of this.spots) if (mesh.instanceMatrix.version !== l.version) { for (const { x, z } of l.list) this.blank(mesh, x, z); l.version = mesh.instanceMatrix.version; } if (this.gone.size && ++this.tick % 6 === 0) this.again();
     if (!this.loose.length) return; const walls = this.walls(), round: Round = { ground: this.ground, trams: dt ? trams() : [], wall: walls && ((x, z, r, low, high) => walls.touch(x, z, r, low, high, (o: unknown) => o instanceof THREE.InstancedMesh || typeof o === 'string')) };
     let moved = false;
     for (const l of [...this.loose]) {
@@ -277,7 +299,7 @@ export class Knock {
       m.setMatrixAt(m.count, l.flight.place(M, l.scale)); m.setColorAt(m.count, color); m.count++; m.instanceMatrix.needsUpdate = m.instanceColor!.needsUpdate = true;
     }
   }
-  private scrap(l: Loose): void { if (l.mesh) { l.mesh.removeFromParent(); if (l.thing.row) for (const c of l.mesh.children) (c as THREE.Mesh).geometry.dispose(); } this.fresh = true; }
+  private scrap(l: Loose): void { if (l.mesh) { l.mesh.removeFromParent(); if (l.thing.row || l.thing.pieces) for (const c of l.mesh.children) { if (c instanceof THREE.InstancedMesh) c.dispose(); else (c as THREE.Mesh).geometry.dispose(); } } this.fresh = true; }
 }
 
 /** The corners round either end of a piece of hedge, as gardens.ts draws them, and triangles between those, seen from both sides; and those of its underside. */
@@ -303,3 +325,27 @@ function part(g: THREE.BufferGeometry, v0: number, v1: number, i0: number, i1: n
   const p = out.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + square.x - foot.x, p.getY(i) + (square.y ?? 0) - foot.y, p.getZ(i) + square.z - foot.z);
   out.setIndex(new THREE.BufferAttribute(Uint16Array.from(g.index!.array.subarray(i0, i1), (i) => i - v0), 1)); return out;
 }
+/** The same for corners here and there in a mesh. */
+function shut(g: THREE.BufferGeometry, corners: Uint32Array): () => void {
+  const a = g.attributes.position as THREE.BufferAttribute, n = corners.length, [x, y, z] = [a.getX(corners[0]), a.getY(corners[0]), a.getZ(corners[0])], was = new Float32Array(n * 3), first = corners[0] * 3, tell = () => { a.addUpdateRange(first, corners[n - 1] * 3 + 3 - first); a.needsUpdate = true; };
+  corners.forEach((v, i) => { was[i * 3] = a.getX(v); was[i * 3 + 1] = a.getY(v); was[i * 3 + 2] = a.getZ(v); a.setXYZ(v, x, y, z); }); tell();
+  return () => { corners.forEach((v, i) => a.setXYZ(v, was[i * 3], was[i * 3 + 1], was[i * 3 + 2])); tell(); };
+}
+/** The pieces of a thing as shapes of their own with its foot at 0, one for each mesh. A copy in an instanced mesh stays one, as its colour may be its own. */
+function pieces(list: readonly Piece[], foot: Thing): { g: THREE.BufferGeometry; m: THREE.Material | THREE.Material[]; one?: THREE.InstancedMesh }[] {
+  const by = new Map<THREE.Mesh, Exclude<Piece, { copy: number }>[]>(), out: { g: THREE.BufferGeometry; m: THREE.Material | THREE.Material[]; one?: THREE.InstancedMesh }[] = [];
+  for (const p of list) {
+    if (!('copy' in p)) { const l = by.get(p.mesh); if (l) l.push(p); else by.set(p.mesh, [p]); continue; }
+    const one = new THREE.InstancedMesh(p.mesh.geometry, p.mesh.material, 1); p.mesh.getMatrixAt(copyOf(p), M); M.premultiply(p.mesh.matrixWorld); M.elements[12] -= foot.x; M.elements[13] -= foot.y; M.elements[14] -= foot.z; one.setMatrixAt(0, M); if (p.mesh.instanceColor) { const c = new THREE.Color(); p.mesh.getColorAt(copyOf(p), c); one.setColorAt(0, c); } out.push({ g: one.geometry, m: one.material, one });
+  }
+  for (const [mesh, l] of by) {
+    const g = new THREE.BufferGeometry(), corners = l.flatMap((p) => [...p.corners]), at = new Map(corners.map((v, i) => [v, i]));
+    for (const [name, a] of Object.entries(l[0].geometry.attributes) as [string, THREE.BufferAttribute][]) { const n = a.itemSize, to = a.array.slice(0, corners.length * n), b = new THREE.BufferAttribute(to, n, a.normalized); corners.forEach((v, i) => { for (let k = 0; k < n; k++) b.setComponent(i, k, a.getComponent(v, k)); }); g.setAttribute(name, b); }
+    g.setIndex(l.flatMap((p) => Array.from(p.triangles, (v) => at.get(v)!))); M.copy(mesh.matrixWorld); M.elements[12] -= foot.x; M.elements[13] -= foot.y; M.elements[14] -= foot.z; out.push({ g: g.applyMatrix4(M), m: mesh.material });
+  }
+  return out;
+}
+/** Its number in the mesh now. */
+function copyOf({ mesh, copy, x, z }: Extract<Piece, { copy: number }>): number { const a = mesh.instanceMatrix.array, is = (i: number): boolean => Math.abs(a[i * 16 + 12] - x) < 0.01 && Math.abs(a[i * 16 + 14] - z) < 0.01; if (copy < mesh.count && is(copy)) return copy; for (let i = 0; i < mesh.count; i++) if (is(i)) return i; return copy; }
+/** Where the corners of the only copy in an instanced mesh are. */
+function corners(one: THREE.InstancedMesh): number[] { one.getMatrixAt(0, M); const p = one.geometry.attributes.position, out: number[] = []; for (let i = 0; i < p.count; i++) { P.fromBufferAttribute(p, i).applyMatrix4(M); out.push(P.x, P.y, P.z); } return out; }

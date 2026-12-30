@@ -169,7 +169,7 @@ export function cabShell(): Mesher {
   // Seat.
   const pad = (w: number, h: number, d: number, r: number, x: number, y: number, zz: number, rx = 0) => trim.add(new RoundedBoxGeometry(w, h, d, 2, r), C.leather, at(x, y, zz, rx));
   pad(0.5, 0.12, 0.5, 0.045, 0.02, 1.44, 0.16); pad(0.13, 0.1, 0.46, 0.04, -0.2, 1.48, 0.16); pad(0.13, 0.1, 0.46, 0.04, 0.24, 1.48, 0.16);
-  pad(0.48, 0.62, 0.12, 0.05, 0.02, 1.78, 0.47, 0.12); pad(0.27, 0.19, 0.1, 0.04, 0.02, 2.2, 0.54, 0.1); pad(0.07, 0.05, 0.32, 0.02, 0.31, 1.68, 0.22);
+  pad(0.48, 0.62, 0.12, 0.05, 0.02, 1.78, 0.36, 0.12); pad(0.27, 0.19, 0.1, 0.04, 0.02, 2.2, 0.43, 0.1); pad(0.07, 0.05, 0.32, 0.02, 0.31, 1.68, 0.22);
   trim.add(new THREE.CylinderGeometry(0.16, 0.2, 0.42, 14), C.rubber, at(0.02, 1.17, 0.2));
   return trim.fine(0.4, 0.06).shade(light);
 }

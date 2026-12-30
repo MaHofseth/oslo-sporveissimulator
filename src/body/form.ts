@@ -62,7 +62,7 @@ const among = (list: readonly number[], s: number): number => { const f = s * (l
 
 export class Form extends Skin {
   /** Where the legs begin among the corners. */
-  private legsFrom = 0;
+  legsFrom = 0;
   /** The middle of the shoulders, the way up from the hips, and ahead; and how much of the outline there is below the shoulders. */
   private readonly top = V(); private readonly rise = V(); private readonly ahead = V(); private long = 1;
   readonly geometry: THREE.BufferGeometry;
@@ -159,6 +159,12 @@ export class Form extends Skin {
       this.join(12, 2, 0, true, S);
     });
   }
+}
+/** Only the legs and shoes, for somebody whose trunk is another one (vehicle/driver.ts). */
+export function trousers(stance: Stance): THREE.BufferGeometry {
+  const { geometry: g, legsFrom } = new Form(stance), all = g.index!.array, kept: number[] = [];
+  for (let i = 0; i < all.length; i += 3) if (all[i] >= legsFrom) kept.push(all[i], all[i + 1], all[i + 2]);
+  return g.setIndex(kept);
 }
 const P = V(), OVER = V(), ROUND = V(), A = V(), B = V(), C = V(), C2 = V(), K = V(), BEND = V(), S = V(), AXIS = V(1, 0, 0);
 

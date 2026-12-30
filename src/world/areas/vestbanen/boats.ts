@@ -70,7 +70,7 @@ export class Boats {
       const far = SMALL[kind](true).shape.geometry(), mesh = new THREE.InstancedMesh(near, this.wood, list.length);
       list.forEach((b, i) => { mesh.setColorAt(i, DYES[b.dye ?? 0]); this.tie(b, all); });
       mesh.receiveShadow = true; mesh.name = kind; // their shadows would fall on water
-      this.small.push({ mesh, berths: list, roll: model.roll, near, far }); this.group.add(mesh); this.rock(this.small[this.small.length - 1]); mesh.computeBoundingSphere();
+      this.group.userData.holds = true; this.small.push({ mesh, berths: list, roll: model.roll, near, far }); this.group.add(mesh); this.rock(this.small[this.small.length - 1]); mesh.computeBoundingSphere();
       yield;
     }
     const ropes = new THREE.LineSegments(all.geometry(), this.rope); this.ropes.push(ropes); this.group.add(ropes);

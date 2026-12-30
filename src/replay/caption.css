@@ -7,6 +7,6 @@
   p { font-size: 17px; line-height: 1.3; }
   small { font-size: 13px; color: var(--dim); }
   button { flex: none; margin-bottom: 16px; min-height: 40px; background: var(--field); }
-  @media (max-width: 720px) { background: linear-gradient(#0b0f12 0 5dvh, transparent 0 calc(100% - 148px), #0b0f12 0); div { height: auto; } p { font-size: 15px; } }
+  @media (max-width: 720px) { background: linear-gradient(#0b0f12 0 5dvh, transparent 0 calc(100% - 164px), #0b0f12 0); div { height: auto; } p { font-size: 15px; } }
 }
 .replaying #hud { visibility: hidden; }

@@ -9,6 +9,7 @@ import type { RailView } from './sim/types';
 import { festive, type Livery } from './livery';
 import { numberOf } from './oldlines';
 import type { Service } from './sim/service';
+import { REAR } from './body/outside';
 import { type Arm, placed } from './body/seated';
 import type { Touch } from './hands/press';
 import type { Tram } from './sim/tram';
@@ -22,6 +23,7 @@ import { BENT, Dents, type More } from './vehicle/dents';
 import type { Dent } from './world/damage/cut';
 import { CabDoor } from './vehicle/door';
 import { Driver } from './vehicle/driver';
+import { ME } from './vehicle/driver/cast';
 import { Lights } from './vehicle/lights';
 import { Mirrors } from './vehicle/mirrors';
 import { RoomMirror } from './vehicle/roommirror';
@@ -298,9 +300,15 @@ export class Vehicle {
   /** Another tram's, seated: only when somebody is near enough to see them. */
   seat(service: Service, near: boolean): void { if (near) this.riders.sit(service); else this.people?.hide(); }
 
-  /** Whoever drives another tram, in its front cab. The player's own has none but the player. */
+  /** Whoever drives it, as seen from outside: in another tram somebody of the cast (world/trams.ts), in the player's own the player (`man`). */
   get pilot(): Driver { if (!this.atDesk) this.cab.add((this.atDesk = new Driver(this.kind.flash && this.kind)).group); return this.atDesk; }
-  /** Too far off for the driver to be seen. */
+  /** The player drives it, and is looked at from outside: in the seat, or at the desk at the back. */
+  man(tram: Tram, dt: number): void {
+    const { pilot } = this; pilot.relieve(ME);
+    pilot.place(this.rear ? REAR : undefined);
+    pilot.greeter.step(dt, undefined, tram.doorsOpen ? this.side : 0, tram.v); pilot.update(dt, tram.notch, tram.v === 0);
+  }
+  /** Nobody is to be seen there: too far off, or it is the player who looks out from the seat or has left it. */
   vacate(): void { this.atDesk?.hide(); }
 
   /**
