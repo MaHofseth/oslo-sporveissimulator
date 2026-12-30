@@ -22,11 +22,15 @@ export class RideView {
   private readonly grip = new Grip();
   private readonly seat = seat();
   private off = 0; private still = 1; private up = 0; private time = 0;
+  /** From behind: how far the camera is late round a bend, radians, where the rider looked last, and how high the ride is taken to be. */
+  private late = 0; private gaze = 0; private high = 0;
   /** How far the camera stays behind, and when the player last turned it by hand. */
   dist = 4.4; turned = -Infinity;
   /** Where the eyes were before getting on. */
   private readonly from = new THREE.Vector3(); private started = -1;
   constructor() { this.group.add(this.grip.group, ...Object.values(this.herds).map((h) => h.mesh)); this.group.visible = false; }
+  /** How high the ride is for a camera behind it: a little late. */
+  get height(): number { return this.high; }
   hide(): void { this.group.visible = false; this.started = -1; }
 
   update(dt: number, ride: Ride, { eyes, busy, waves, color, city }: Seen): void {
@@ -36,7 +40,8 @@ export class RideView {
     this.still += ((ride.speed < 0.5 && !ride.pedalling ? 1 : 0) - this.still) * (1 - Math.exp(-dt * 9));
     // Set down by the mesh's own place, and not by its copy's: the numbers in a shader are too coarse 10 km from the middle of the map.
     const tip = Math.max(0, this.still - 0.2) * 0.05 * (make === 'bike' ? 1 : 0.5);
-    TURN.set(ride.pitch, ride.yaw + ride.tail * 0.8, -ride.lean + tip, 'YXZ');
+    const rock = make === 'bike' && ride.pedalling ? Math.sin(ride.crank) * 0.09 * Math.max(0, ride.work - 0.5) : 0; // thrown from side to side in a sprint
+    TURN.set(ride.pitch, ride.yaw, -ride.lean + tip + rock, 'YXZ');
     for (const h of Object.values(herds)) { h.begin(); h.mesh.position.set(ride.x, ride.y, ride.z); }
     AT.makeRotationFromEuler(TURN);
     POSE[0] = ride.steer; POSE[1] = (ride.rolled / (make === 'bike' ? 0.34 : 0.12)) % (Math.PI * 2); POSE[2] = ride.crank % (Math.PI * 2); POSE[3] = city ? 1 : 0;
@@ -52,24 +57,27 @@ export class RideView {
   private look(dt: number, w: Walker, ride: Ride, eyes: boolean): void {
     const first = this.started >= 0 && this.started < 0.8, gone = performance.now() - this.turned;
     if (!first && (gone < 2200 || ride.speed < 1)) return;
-    const k = 1 - Math.exp(-dt * (first ? 9 : 2.2)), way = ride.v < -0.5 && !eyes ? 0 : wrap(ride.yaw - w.yaw);
+    const k = 1 - Math.exp(-dt * (first ? 9 : 2.2)), way = ride.v < -0.5 && !eyes ? 0 : wrap(ride.gaze - w.yaw);
     w.yaw += way * k; w.pitch += ((eyes ? GAZE : -0.04) - w.pitch) * k;
   }
 
   camera(dt: number, camera: THREE.PerspectiveCamera, w: Walker, ride: Ride, eyes: boolean, clear: (ax: number, az: number, bx: number, bz: number, y: number) => number): void {
-    if (this.started < 0) { this.started = 0; this.from.copy(camera.position); if (this.from.distanceTo(V.set(ride.x, ride.y + WALK.eye, ride.z)) > 4) this.started = STEP_ON; }
+    const fresh = this.started < 0;
+    if (fresh) { this.started = 0; this.from.copy(camera.position); if (this.from.distanceTo(V.set(ride.x, ride.y + WALK.eye, ride.z)) > 4) this.started = STEP_ON; }
     this.started += dt;
     this.look(dt, w, ride, eyes);
+    this.late = fresh ? 0 : Math.max(-0.6, Math.min(0.6, (this.late - wrap(ride.gaze - this.gaze)) * Math.exp(-dt * 4.5))); this.gaze = ride.gaze;
+    this.high = fresh || Math.abs(ride.y - this.high) > 2 ? ride.y : this.high + (ride.y - this.high) * (1 - Math.exp(-dt * 11)); // kerbs and hops shake the ride, not the view
     const { y, z } = EYES[ride.make], s = Math.sin(ride.yaw), c = Math.cos(ride.yaw), out = Math.sin(ride.lean) * y * 0.75, bob = ride.pedalling ? Math.sin(ride.crank * 2) * 0.006 : 0;
     // Round the bar rather than the neck: looking back, one sees over the shoulder.
     V.set(ride.x + s * z + c * out, ride.y + y + ride.jolt * 0.55 + bob - (1 - Math.cos(ride.lean)) * y * 0.5 - Math.sin(ride.pitch) * z, ride.z + c * z - s * out);
     if (eyes) {
       const t = ease(Math.min(1, this.started / STEP_ON));
       camera.position.lerpVectors(this.from, V, t);
-      camera.rotation.set(w.pitch + ride.pitch * 0.6, w.yaw, -ride.lean * 0.42 * t * Math.cos(w.yaw - ride.yaw), 'YXZ');
+      camera.rotation.set(w.pitch + ride.pitch * 0.6, w.yaw, -ride.lean * 0.34 * t * Math.cos(w.yaw - ride.yaw), 'YXZ');
     } else {
-      const up = 0.24 - w.pitch, far = Math.cos(up) * this.dist, a = w.yaw;
-      V.set(ride.x, ride.y + 1.25, ride.z);
+      const up = 0.24 - w.pitch, far = Math.cos(up) * this.dist, a = w.yaw + this.late;
+      V.set(ride.x, this.high + 1.25, ride.z);
       const way = Math.max(0.2, clear(V.x, V.z, V.x + Math.sin(a) * far, V.z + Math.cos(a) * far, V.y + 0.5) * 0.94 - 0.03);
       camera.position.set(V.x + Math.sin(a) * far * way, V.y + 0.15 + Math.sin(up) * this.dist * way, V.z + Math.cos(a) * far * way);
       camera.lookAt(V);

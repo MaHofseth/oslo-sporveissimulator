@@ -1,6 +1,6 @@
 /**
- * How a bicycle and an electric scooter go. Made for fun: they lean and turn at a touch, keep steady when it goes fast, and never throw
- * anybody off by themselves. No graphics here, and nothing of the city but what `Ground` and `Rails` answer.
+ * How a bicycle and an electric scooter go. Made for fun: they get going at once, lean and turn at a touch, slide on the rear wheel when
+ * asked to, hop off crests and kerbs, and never throw anybody off by themselves. No graphics here, and nothing of the city but what `Ground` and `Rails` answer.
  */
 import { atOnce, type Pieces } from '../breath';
 import type { Contact, Ground } from '../car/physics';
@@ -12,20 +12,25 @@ interface Build {
   /** From the middle to the wheels, metres ahead. */ front: number; rear: number;
   /** m/s: by itself, with Shift, and pushed backwards with a foot. */ top: number; fast: number; back: number;
   /** Seconds to lean into a bend, at rest and for each m/s. */ calm: number; calmer: number;
+  /** Its share of `BEND` and of `SKID`. */ bend: number; skid: number;
 }
 export const MAKES: Record<Make, Build> = {
-  scooter: { front: 0.5, rear: -0.45, top: 20 / 3.6, fast: 36 / 3.6, back: 1.1, calm: 0.09, calmer: 0.016 },
-  bike: { front: 0.58, rear: -0.5, top: 25 / 3.6, fast: 36 / 3.6, back: 1.1, calm: 0.12, calmer: 0.018 },
+  scooter: { front: 0.5, rear: -0.45, top: 20 / 3.6, fast: 36 / 3.6, back: 1.1, calm: 0.06, calmer: 0.008, bend: 0.8, skid: 0.75 },
+  bike: { front: 0.58, rear: -0.5, top: 25 / 3.6, fast: 42 / 3.6, back: 1.1, calm: 0.06, calmer: 0.006, bend: 1, skid: 1 },
 };
-/** The scooter's motor, m/s2. What legs give, W for each kg, alone and with Shift, and how hard they can push at most. */
-const MOTOR = { pull: 2.7, kick: 4.6 }, LEGS = { watt: 3.0, hard: 9.2, push: 1.9, shove: 3.4 };
-/** Rolling and wind, for the bicycle: both chosen so that the legs keep it at its top speed. */
-const ROLL = 0.06, WIND = 0.0077;
+/** The scooter's motor, m/s2. What legs give from a standstill, alone and with Shift: far more than real ones, and less and less towards the top speed. */
+const MOTOR = { pull: 2.7, kick: 4.6 }, LEGS = { push: 3.4, shove: 5.2, fade: 1.6 };
+/** For the bicycle: rolling and wind, and what more slows it when nobody pedals. That is less down a slope, and nothing from `STEEP` (m/s2) on: there it runs. */
+const ROLL = 0.06, WIND = 0.0077, IDLE = 0.5, STEEP = 0.4;
 /** What tyres hold, m/s2: into a bend, and when braking. */
-const BEND: Record<Weather, number> = { clear: 4.8, rain: 3.5, snow: 2.4 }, BRAKE: Record<Weather, number> = { clear: 6, rain: 4.2, snow: 2.7 };
-/** How far the tail gets out, at most, radians. */
-const SKID: Record<Weather, number> = { clear: 0.1, rain: 0.26, snow: 0.36 };
-const G = 9.81, RADIUS = 1.2, SPIN = 2.5; // metres of the tightest bend, and the quickest turn, rad/s
+const BEND: Record<Weather, number> = { clear: 7.6, rain: 5.4, snow: 3.6 }, BRAKE: Record<Weather, number> = { clear: 6, rain: 4.2, snow: 2.7 };
+/** How far the tail gets out by itself, at most, radians. */
+const SLIP: Record<Weather, number> = { clear: 0.04, rain: 0.16, snow: 0.24 };
+/** And on purpose, with the rear brake in a turn: how far, from which speed until which, m/s, and what it costs in m/s2, less if one pedals on. */
+export const SKID = { out: { clear: 0.75, rain: 0.85, snow: 0.95 } as Record<Weather, number>, from: 2.5, until: 1.2, drag: { clear: 4.2, rain: 3.2, snow: 2.3 } as Record<Weather, number>, on: 0.55, swing: 8, gather: 9 };
+/** It falls faster than things do, so that a hop is short. */
+const FALL = 15;
+const G = 9.81, RADIUS = 1.2, SPIN = 3; // metres of the tightest bend, and the quickest turn, rad/s
 /** Round each wheel and the rider, for bumping into things. Lower ones than `KNEE` are ridden over, a step of at most `TALL` is climbed. */
 export const BODY = { r: 0.3, knee: 0.42, high: 1.75 };
 export const TALL = 0.4;
@@ -35,7 +40,6 @@ export interface Wants { /** -1 brake, 1 go. */ go: number; /** -1 left, 1 right
 export const COAST: Readonly<Wants> = { go: 0, turn: 0, brake: false, boost: false };
 /** Where the rails are: `cross` says how squarely a wheel goes over one between two places, 0 along it to 1 square across, or nothing. */
 export interface Tracks { cross(ax: number, az: number, bx: number, bz: number): number | undefined }
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const toward = (dt: number, quick: number) => 1 - Math.exp(-dt * quick);
 
 export class Ride {
@@ -51,7 +55,7 @@ export class Ride {
   pedalling = false; braking = false; airborne = false;
   /** 0 to 1: how much the tyres slide, and how much a rail has shaken the bar. */
   slide = 0; wobble = 0;
-  /** The rear wheel steps out by so much, radians. */
+  /** The rear wheel is out by so much, radians, positive with the nose to the right of the way it goes. */
   tail = 0;
   /** What kerbs and cobbles do to whoever sits on it, metres up. */
   jolt = 0;
@@ -63,7 +67,9 @@ export class Ride {
   onBump: (speed: number) => void = () => {};
   onKerb: (height: number) => void = () => {};
   onRail: (how: number) => void = () => {};
-  private rate = 0; private way = 0; private vy = 0; private shake = 0; private hop = 0; private rest = 0;
+  /** Sliding on purpose, to the right (1) or the left (-1). */
+  private side = 0;
+  private rate = 0; private way = 0; private vy = 0; /** Upwards off a kerb, m/s, once it is up there. */ private pop = 0; private shake = 0; private hop = 0; private rest = 0;
   private front = 0; private rear = 0;
 
   constructor(readonly make: Make, private readonly ground: Ground, private readonly rails: Tracks | undefined = undefined, public weather: Weather = 'clear') {}
@@ -72,11 +78,14 @@ export class Ride {
   get dz(): number { return -Math.cos(this.yaw); }
   get vx(): number { return -Math.sin(this.way) * this.v; }
   get vz(): number { return -Math.cos(this.way) * this.v; }
+  /** Where a rider looks: halfway between the nose and the way it goes. */
+  get gaze(): number { return this.yaw + this.tail * 0.5; }
+  get skidding(): boolean { return !!this.side; }
   get speed(): number { return Math.abs(this.v); }
   get kmh(): number { return this.speed * 3.6; }
 
   place(x: number, y: number, z: number, yaw: number): void {
-    Object.assign(this, { x, z, yaw, way: yaw, v: 0, steer: 0, lean: 0, rate: 0, vy: 0, shake: 0, hop: 0, jolt: 0, wobble: 0, slide: 0, tail: 0, airborne: false, braking: false, work: 0 });
+    Object.assign(this, { x, z, yaw, way: yaw, v: 0, steer: 0, lean: 0, rate: 0, vy: 0, pop: 0, shake: 0, hop: 0, jolt: 0, wobble: 0, slide: 0, tail: 0, side: 0, airborne: false, braking: false, work: 0 });
     this.front = this.rear = this.y = y;
     const { front: a, rear: b } = MAKES[this.make];
     this.front = this.height(x + this.dx * a, z + this.dz * a, y) ?? y; this.rear = this.height(x + this.dx * b, z + this.dz * b, y) ?? y;
@@ -106,49 +115,54 @@ export class Ride {
       // ---- ahead ----
       const hill = G * Math.sin(this.pitch), stop = c.brake || (c.go < 0 && this.v > 0.05);
       let pull = 0, hold = bike ? ROLL + WIND * fast * fast : 0.3 + 0.012 * fast * fast;
-      if (stop) { hold += BRAKE[weather] * (c.brake ? 1.2 : 1); this.braking = fast > 0.2; }
+      const skid = this.skid(c);
+      if (stop) { hold += skid ? SKID.drag[weather] * (c.go > 0 ? SKID.on : 1) : BRAKE[weather] * (c.brake ? 1.2 : 1); this.braking = fast > 0.2; }
       else if (c.go > 0 || c.boost) {
-        if (bike) { // legs: as strong at any speed, and no use at all once the pedals go round too fast
-          const top = c.boost ? make.fast * 1.08 : make.top * 1.12;
-          pull = fast < top ? Math.min(c.boost ? LEGS.shove : LEGS.push, (c.boost ? LEGS.hard : LEGS.watt) / Math.max(0.5, fast)) : 0;
+        if (bike) { // legs: strongest from a standstill, and no use at all once the pedals go round too fast. Wind and tyres are in it, slopes are not
+          const top = c.boost ? make.fast : make.top;
+          pull = fast < top ? (c.boost ? LEGS.shove : LEGS.push) * (1 - (fast / top) ** LEGS.fade) + hold : 0;
           this.pedalling = pull > 0; work = pull ? (c.boost ? 1 : 0.5) : 0;
         } else { const top = c.boost ? make.fast : make.top; pull = Math.max(0, Math.min(c.boost ? MOTOR.kick : MOTOR.pull, (top - this.v) * 4 + (fast < top ? hill + hold : 0))); work = Math.min(1, pull / MOTOR.kick + fast / 22); }
       } else if (c.go < 0) { this.rest += dt; if (this.rest > 0.3) { pull = this.v > -make.back ? -2.2 - Math.max(0, -hill) : 0; /* a foot pushes as hard as the slope needs: it has to come away from a wall below one */ hold = this.v > -make.back ? 0 : 3; } }
       else if (this.v < 0.5) hold += 4; // a foot down, also on hills
+      else if (bike) hold += IDLE * Math.max(0, Math.min(1, 1 + hill / STEEP));
       if (c.go >= 0 || this.v > 0.05) this.rest = 0;
       if (!bike && this.v > (c.boost ? make.fast : make.top)) hold += Math.min(2.2, (this.v - (c.boost ? make.fast : make.top)) * 1.5); // the motor brakes: it is not allowed to go faster
       const next = this.v + (pull - hill) * dt;
       this.v = Math.abs(next) <= hold * dt ? 0 : next - Math.sign(next) * hold * dt;
 
       // ---- round bends: as tight as the tyres can hold, and the faster it goes, the longer it takes to lean over ----
-      const want = Math.max(-1, Math.min(1, c.turn)), most = Math.min(SPIN, fast / RADIUS, BEND[weather] / Math.max(0.5, fast));
-      this.rate += (want * most - this.rate) * toward(dt, 1 / (make.calm + make.calmer * fast));
+      const want = Math.max(-1, Math.min(1, c.turn)), bend = BEND[weather] * make.bend, most = Math.min(SPIN, fast / RADIUS, (bend * (skid ? 0.85 : 1)) / Math.max(0.5, fast)), goal = want * most;
+      this.rate += (goal - this.rate) * toward(dt, (goal * this.rate <= 0 ? 1.5 : 1) / (make.calm + make.calmer * fast)); // out of a bend, or over to the other side, quicker still
       this.rate = Math.max(-fast / RADIUS, Math.min(fast / RADIUS, this.rate));
       const bar = want * Math.max(0.6 / (1 + fast * 0.8), 0.05) * Math.min(1, 0.4 + fast), swing = Math.sin(this.rolled * 2.6 + this.shake) * this.wobble;
-      this.steer += ((fast > 1 ? Math.atan((this.rate * 1.05) / fast) * 1.25 : bar) + swing * 0.2 - this.steer) * toward(dt, 16);
+      this.steer += ((fast > 1 ? Math.atan((this.rate * 1.05) / fast) * 1.25 - this.tail * 0.7 : bar) + swing * 0.2 - this.steer) * toward(dt, 20); // in a slide it points the way it goes
       this.shake += dt * 15;
 
-      // ---- slippery: hard on the brake or into a bend the tail steps out, and comes back by itself ----
-      const hard = Math.abs(this.rate * fast) / BEND[weather], out = fast < 1.5 ? 0 : Math.max(0, (hard - 0.8) * 3 * (weather === 'clear' ? 0.25 : 1), c.brake ? Math.min(1, fast / 5) : c.go < 0 && weather !== 'clear' ? 0.35 : 0);
-      this.slide += (Math.min(1, out) - this.slide) * toward(dt, out > this.slide ? 5 : 9);
-      const aside = Math.abs(this.rate) > 0.15 ? Math.sign(this.rate) : Math.sin(this.shake * 0.21) > 0 ? 1 : -1;
-      this.tail += (aside * this.slide * SKID[weather] - this.tail) * toward(dt, 7);
+      this.way += (-this.rate * Math.sign(this.v || 1) + swing * 0.5 * Math.min(1, fast / 3)) * dt;
 
-      this.yaw += (-this.rate * Math.sign(this.v || 1) + swing * 0.5 * Math.min(1, fast / 3)) * dt;
-      this.way += wrap(this.yaw - this.way) * toward(dt, 30 - 24 * this.slide * (weather === 'clear' ? 0.4 : 1));
+      // ---- on purpose the tail swings right out, and then the way it goes comes round to the nose. When it is only slippery it steps out a little, and the nose comes back ----
+      const hard = Math.abs(this.rate * fast) / bend, out = fast < 1.5 ? 0 : Math.max(0, (hard - 0.8) * 3 * (weather === 'clear' ? 0.25 : 1), c.brake ? Math.min(1, fast / 5) : c.go < 0 && weather !== 'clear' ? 0.35 : 0);
+      const loose = skid ? 1 : Math.min(1, out);
+      this.slide += (loose - this.slide) * toward(dt, skid ? 12 : loose > this.slide ? 5 : 9);
+      const aside = Math.abs(this.rate) > 0.15 ? Math.sign(this.rate) : Math.sin(this.shake * 0.21) > 0 ? 1 : -1, slip = aside * this.slide * SLIP[weather];
+      if (skid) this.tail += (skid * SKID.out[weather] * make.skid - this.tail) * toward(dt, SKID.swing);
+      else if (Math.abs(this.tail) > SLIP[weather] + 0.02) { const back = (this.tail - slip) * toward(dt, SKID.gather); this.tail -= back; this.way -= back; } // the nose stays where it is
+      else this.tail += (slip - this.tail) * toward(dt, 7);
+      this.yaw = this.way - this.tail;
+      this.lean += (Math.atan(((this.rate + goal) * 0.5 * this.v) / G) * 1.05 - swayed(this.wobble, this.shake) - this.lean) * toward(dt, 20); // the body goes first
     }
     if (this.rough && !this.airborne && fast > 0.5) this.hop += (Math.sin(this.rolled * 21) + Math.sin(this.rolled * 34)) * this.rough * Math.min(1, fast / 4) * (bike ? 2.4 : 5) * dt;
     this.work += (work - this.work) * toward(dt, 8);
     this.wobble *= Math.exp(-dt * 1.9);
-    this.lean += (Math.atan((this.rate * this.v) / G) * 1.05 - swayed(this.wobble, this.shake) - this.lean) * toward(dt, 13);
     if (this.pedalling) this.crank += Math.max(3.4, (fast / (2.5 + fast * 0.42)) * Math.PI * 2 * (c.boost ? 1.12 : 1)) * dt;
 
     // ---- there ----
     const { x, z, yaw } = this, fx = x + this.dx * make.front, fz = z + this.dz * make.front;
     this.x += this.vx * dt; this.z += this.vz * dt; this.rolled += this.v * dt;
-    if (!this.walls() || !this.wheels()) { // wedged in, at the shore, or where the city has not been loaded
+    if (!this.walls() || !this.wheels(Math.hypot(this.x - x, this.z - z) * Math.sign(this.v))) { // wedged in, at the shore, or where the city has not been loaded
       const hit = this.speed;
-      this.x = x; this.z = z; this.yaw = this.way = yaw; this.v = 0; this.rate = 0; this.wheels();
+      this.x = x; this.z = z; this.yaw = this.way = yaw; this.v = this.rate = this.tail = this.side = 0; this.wheels(0);
       if (hit > 1) this.bumped(hit);
       else if (c.go < 0 || c.turn) this.ashore(dt);
     }
@@ -159,6 +173,12 @@ export class Ride {
       if (how > 0.12) { this.wobble = Math.max(this.wobble, Math.min(1, how)); this.v *= 1 - 0.18 * how; this.onRail(how); }
     }
     this.fall(dt);
+  }
+
+  /** The rear wheel locked in a turn: it lasts for as long as the brake is held. 1 to the right, -1 to the left, or 0. */
+  private skid(c: Readonly<Wants>): number {
+    const pulls = c.brake && this.v > (this.side ? SKID.until : SKID.from), turn = Math.abs(c.turn) > 0.2 ? Math.sign(c.turn) : this.side;
+    return this.side = pulls ? turn : 0;
   }
 
   /** Along the water's edge either wheel may be held by the fjord, whichever way it turns: a foot pushes the whole of it up the shore. */
@@ -172,13 +192,14 @@ export class Ride {
     this.front = at(a); this.rear = at(b); this.y = (this.front + this.rear) / 2;
   }
 
-  /** Both wheels on the ground. False where there is none. */
-  private wheels(): boolean {
-    const { front: a, rear: b } = MAKES[this.make], { dx, dz } = this;
+  /** Both wheels on the ground, `gone` metres further ahead. False where there is none. */
+  private wheels(gone = 0): boolean {
+    const { front: a, rear: b } = MAKES[this.make], { dx, dz } = this, along = ((this.front - this.rear) / (a - b)) * gone;
     const f = this.height(this.x + dx * a, this.z + dz * a, this.front), r = this.height(this.x + dx * b, this.z + dz * b, this.rear);
     if (f === undefined || r === undefined || (!this.airborne && (f - this.front > TALL || r - this.rear > TALL))) return false;
-    for (const rise of [f - this.front, r - this.rear]) if (Math.abs(rise) > 0.022 && !this.airborne) { // more than any slope in so short a step
-      this.hop += Math.max(-0.5, Math.min(0.5, rise * 5)); this.v *= 1 - Math.min(0.25, Math.max(0, rise) * 0.9);
+    for (const rise of [f - this.front, r - this.rear]) if (Math.abs(rise - along) > 0.022 && !this.airborne) { // more than the slope it is on
+      this.hop += Math.max(-0.7, Math.min(0.7, rise * 7)); this.v *= 1 - Math.min(0.12, Math.max(0, rise) * 0.35);
+      if (rise > 0.03) this.pop = Math.min(1.45, rise * this.speed);
       if (Math.abs(rise) > 0.035) this.onKerb(Math.abs(rise));
     }
     this.front = f; this.rear = r;
@@ -186,19 +207,22 @@ export class Ride {
   }
 
   private fall(dt: number): void {
-    const { front: a, rear: b } = MAKES[this.make], road = (this.front + this.rear) / 2, before = this.y;
-    this.vy -= G * dt;
+    const { front: a, rear: b } = MAKES[this.make], road = (this.front + this.rear) / 2, before = this.y, climb = (this.v * (this.front - this.rear)) / (a - b);
+    this.vy -= FALL * dt;
     this.y += this.vy * dt;
-    if (this.y <= road + 0.004) {
-      if (this.vy < -2.6 && this.airborne) { this.hop += this.vy * 0.16; this.onKerb(Math.min(0.4, -this.vy * 0.05)); }
-      this.y = Math.min(road, Math.max(this.y, before + (road - before) * toward(dt, 34))); // the tyres and knees take the edge off it
-      this.vy = Math.max(-12, Math.min(1.6, ((this.y - before) / dt) * 0.8));
+    if (this.y <= road + 0.002) {
+      const down = climb - this.vy; // how hard it comes down on the slope that is there
+      if (this.airborne && down > 1) { this.hop -= Math.min(1.5, down * 0.4); this.onKerb(Math.min(0.4, down * 0.05)); }
+      const along = before + climb * dt;
+      this.y = Math.min(road, Math.max(this.y, along + (road - along) * toward(dt, 34))); // up and down with the slope at once, and the tyres and knees take the edge off a kerb
+      this.vy = Math.max(-12, Math.min(3.6, climb)); // so it leaves a crest the way it came up
+      if (this.pop && road - this.y < 0.01) { this.vy = Math.max(this.vy, this.pop); this.pop = 0; }
       this.airborne = false;
     } else if (this.y > road + 0.07) this.airborne = true;
     if (this.airborne && Math.abs(this.front - this.y) > 0.3) { this.front = this.rear = Math.max(road, this.y - 0.3); } // the next ground is looked for from here
-    this.pitch += (Math.atan2(this.front - this.rear, a - b) - this.pitch) * toward(dt, this.airborne ? 2 : 18);
+    this.pitch += (Math.atan2(this.front - this.rear, a - b) - this.pitch) * toward(dt, this.airborne ? 3 : 24);
     // Knees and elbows are a spring.
-    this.hop += (-this.jolt * 260 - this.hop * 17) * dt; this.jolt = Math.max(-0.07, Math.min(0.07, this.jolt + this.hop * dt));
+    this.hop += (-this.jolt * 420 - this.hop * 24) * dt; this.jolt = Math.max(-0.07, Math.min(0.07, this.jolt + this.hop * dt));
   }
 
   /** Out of whatever is in the way. False if there is no way out. */

@@ -241,7 +241,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
         point(); cam = CAMERAS[cam] === 'free' ? cam : 1; hud.ride(on ? rides!.thing!.kind : undefined);
         if (!on || taught === rides!.thing!.kind) return;
         taught = rides!.thing!.kind;
-        hud.notice({ text: matchMedia('(pointer: coarse)').matches ? 'The arrows steer. Get off wherever you like, and it stays where you leave it' : `W to ${taught === 'bike' ? 'pedal' : 'go'}, A and D to steer, S or Space to brake, Shift for speed, B for the bell, E to get off`, tone: 'info' });
+        hud.notice({ text: matchMedia('(pointer: coarse)').matches ? 'The arrows steer. Get off wherever you like, and it stays where you leave it' : `W to ${taught === 'bike' ? 'pedal' : 'go'}, A and D to steer, S to brake, Space in a turn to slide, Shift for speed, B for the bell, E to get off`, tone: 'info' });
         if (visit.sale.hand.length || visit.sale.bought.length || visit.flowers.at === 'hand') hud.notice({ text: 'What you carry comes along in your bag', tone: 'info' });
       },
     });
@@ -1263,7 +1263,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (walker && ride) {
       const eyes = ownEyes();
       rideView.camera(paused || travel.open ? 0 : dt, camera, walker, ride, eyes, (ax, az, bx, bz, y) => Math.min(surroundings().ground.walls.clear(ax, az, bx, bz, y), past(besides, ax, az, bx, bz)));
-      if (!eyes) { target.set(ride.x, ride.y + 1.25, ride.z); camera.position.y = clearOf(0.4, target.y, target); camera.lookAt(target); }
+      if (!eyes) { target.set(ride.x, rideView.height + 1.25, ride.z); camera.position.y = clearOf(0.4, target.y, target); camera.lookAt(target); }
       camera.updateMatrixWorld();
       return;
     }
@@ -1302,7 +1302,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     // The view stretches in a boost, and eases back.
     const riding = mode !== 'free' && ridden(), push = riding ? (kicked && riding.v > 4 ? 0.5 : 0) : mode === 'free' || walker ? 0 : driving ? (clamping() ? (van!.car.speed > 1 ? -0.5 : 0) : Number(kicked)) : tram.superbrake ? (tram.v > 1 ? -0.5 : 0) : Number(tram.boost);
     rush += (push - rush) * Math.min(1, dt * 5);
-    trail.haste += ((driving && !walker && mode !== 'free' ? Math.min(1, van!.car.speed / 65) : 0) - trail.haste) * Math.min(1, dt * 3);
+    trail.haste += ((driving && !walker && mode !== 'free' ? Math.min(1, van!.car.speed / 65) : riding ? Math.max(0, Math.min(1, (riding.speed - 5) / 7)) : 0) - trail.haste) * Math.min(1, dt * 3);
     const seated = passage && mode !== 'free' ? passage.course.at(passage.t).hold : 0; // the view from the seat is wider
     const fov = (riding && ownEyes() ? RIDE_FOV : FOV[mode] + (FOV.cab - FOV.orbit) * seated) + widen + (Math.abs(rush) > 0.01 ? rush * 16 : 0) + (trail.haste > 0.01 ? trail.haste * 9 : 0);
     const near = riding ? 0.07 : inTram() && mode !== 'free' ? 0.09 : 0.15; // the walls in the saloon are close

@@ -118,11 +118,11 @@ export class Rider {
     if (!ride) return;
     this.since += dt;
     if (c.go > 0 || c.boost) this.stopping = false;
-    const yaw = ride.yaw;
+    const { gaze } = ride;
     ride.rough = Math.max(town.rails.away(ride.x, ride.z) < 1.5 ? 0.7 : 0, town.rough?.(ride.x, ride.z) ?? 0);
     this.mind(ride, dt);
     ride.step(dt, this.stopping ? { go: 0, turn: c.turn, brake: true, boost: false } : c);
-    w.yaw += wrap(ride.yaw - yaw); // the eyes go along round bends
+    w.yaw += wrap(ride.gaze - gaze); // the eyes go along round bends, and only half as far as the nose in a slide
     if (this.since > 1) for (let i = 0; i < 3; i++) { const met = town.drivers.meet(ride, at(ride.make), BODY.r); if (!met || this.touched(met, w)) break; }
     if (this.ride) this.trams(ride, w, trams);
     if (!this.ride) return;
