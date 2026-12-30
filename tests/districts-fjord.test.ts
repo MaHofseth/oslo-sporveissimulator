@@ -21,5 +21,6 @@ const ALL: Known[] = [
   { site: at('dronningen'), tall: 23, laser: [[4, 4, 11], [-18, 2, 10.3], [-9, 3, 19.2], [6, -11, 3.2], [21, 4, 7.4]] },
   { site: at('dyna-fyr'), tall: 15, laser: [[-1, 0, 10.5], [5, 0, 7.6], [-1, 3, 8.8]] },
   { site: at('sjomannskirken'), tall: 13, laser: [[6, 0, 11.4], [9, -4, 8], [9, 6, 6.6], [-8, 3, 11], [-3, 3, 8.9], [-6, -4, 5], [-13, -5, 4]] },
+  { site: at('villa-paus'), tall: 13.7, laser: [[0, -4, 13], [0, 3, 12.4], [-4, 3, 11.4], [7, 3, 11.6], [0, -9, 9.9], [0, 9, 9.8], [-7, -6, 11.6]] },
 ];
 checkPlaces('fjord', SITES, MODELS, OWN, ALL);

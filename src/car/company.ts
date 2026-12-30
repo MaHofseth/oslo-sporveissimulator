@@ -23,15 +23,15 @@ export class Company {
 
   /**
    * `runs` tells the lines that trams are out on from those that are closed. An MX3000 as `type` runs on the metro's lines, those with as many
-   * cars as it has. The first one stands at `site`, if any of them calls there.
+   * cars as it has. The first one stands at `site`, if any of them calls there, or is a `tram` that is out on its line already.
    */
-  constructor(private readonly network: Network, at: { x: number; z: number }, private readonly weather: Weather, private readonly random: () => number = Math.random, runs: (line: string) => boolean = () => true, private readonly type?: Drive, site?: StopSite) {
+  constructor(private readonly network: Network, at: { x: number; z: number }, private readonly weather: Weather, private readonly random: () => number = Math.random, runs: (line: string) => boolean = () => true, private readonly type?: Drive, site?: StopSite, tram?: Service) {
     const { data } = network, train = !!type && isMX(type);
     // If only the metro timetable loaded, any tram line can supply the van's companion.
     const trams = data.lines.filter((l) => isMetroLine(data, l) === train && (!train || metroDrive(data, l.id) === type)), scheduled = trams.filter((l) => runs(l.id));
     this.courses = (scheduled.length ? scheduled : trams).flatMap((l) => l.dirs.map((d, dir) => ({ line: l.id, dir: dir as 0 | 1, at: course(data, d.path) })));
     if (!this.courses.length) throw new Error('No tram routes for the van');
-    this.service = (site && this.wait(site)) ?? this.send(at);
+    this.service = tram ?? (site && this.wait(site)) ?? this.send(at);
   }
 
   get trip(): Trip & { to: string } {

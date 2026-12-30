@@ -221,6 +221,7 @@ export class Desk implements Controls {
     const lamp = s.light && !asleep ? 1.5 : 1;
     for (const m of asleep ? [this.materials.knobs, this.materials.faces] : [this.materials.knobs, this.materials.faces, sl18().material.trim, this.hand.material!]) // which is the walls of the cab in use
       m.color.setRGB(lamp, lamp * (s.light ? 0.97 : 1), lamp * (s.light ? 0.91 : 1));
+    if (this.plan.bright) for (const m of [this.materials.knobs, this.materials.faces]) m.color.multiplyScalar(this.plan.bright);
     // A bulb behind each scale: in daylight they are as bright as the day, at night as the dimmer has it.
     const bright = [1, 0.75, 0.5, 0.3][s.dim]; this.materials.live.color.setScalar(day * (1 - dark.value) + 0.62 * bright * dark.value); this.materials.slow.color.setScalar(bright * (1 - 0.5 * dark.value));
 

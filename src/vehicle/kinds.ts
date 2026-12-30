@@ -35,6 +35,7 @@ import * as sl79 from './sl79/model';
 import { SL79 as SL79_PLAN } from './sl79/plan';
 import { DESK as SL79_DESK } from './sl79/desk';
 import { ROOM as SL79_ROOM } from './sl79/mirror';
+import { Sl79Desk } from './sl79/controls';
 import { RearDesk, SHUNT_DESK, SHUNT_DESK_FIRST } from './sl79/rear';
 import { MX3000, MX6, SL79, SL95 } from '../sim/drives';
 import * as mx3000 from './mx3000/model';
@@ -120,7 +121,7 @@ export const KINDS: Record<Kind, TramKind> = {
   },
   sl79: {
     kind: 'sl79', plan: SL79_PLAN, drive: SL79, numbers: [101, 40], model: sl79.build, soon: sl79.soon, lamps: sl79.LAMPS, flash: sl79.flash, glow: { front: [0.625, 1.1], rear: [0.8, 1.1] }, folds: folded, light: sl79.LIGHT, christmas: sl79Dress, arm: armOver(0, SL79_PLAN.sections[0].centre, 4.1), ink: AMBER,
-    view: { x: 1.42, y: 2.3, d: 0.45, down: 0.1, out: 0.05, angle: 42, sections: SL79_PLAN.sections }, desk: (mirror) => new Desk(SL79_DESK, mirror), room: SL79_ROOM, inside: (sections) => new Cosy(SL79_INSIDE, sections, sl79.build().parts),
+    view: { x: 1.42, y: 2.3, d: 0.45, down: 0.1, out: 0.05, angle: 42, sections: SL79_PLAN.sections }, desk: (mirror) => new Sl79Desk(SL79_DESK, mirror), room: SL79_ROOM, inside: (sections) => new Cosy(SL79_INSIDE, sections, sl79.build().parts),
     shunt: (mirror) => new RearDesk(SHUNT_DESK, mirror),
   },
   // Oslo's metro train, one unit of three cars, here on the trams' tracks; numbered as its front car, 31xx.
@@ -130,7 +131,7 @@ export const KINDS: Record<Kind, TramKind> = {
   },
 };
 /** The SL79 as the first 25 of them were when new. To everybody else it is like any other. */
-const SL79_FIRST: TramKind = { ...KINDS.sl79, model: sl79.buildFirst, soon: sl79.firstSoon, inside: (sections) => new Cosy(SL79_FIRST_INSIDE, sections, sl79.buildFirst().parts), lamps: sl79.FIRST_LAMPS, flash: sl79.firstFlash, glow: { front: [0.6, 1.12], rear: [0.71, 1.12] }, ink: BLIND, numbers: [101, 25], christmas: undefined, desk: (mirror) => new Desk({ ...SL79_DESK, arms: '#2b2f33' }, mirror), shunt: (mirror) => new RearDesk(SHUNT_DESK_FIRST, mirror) };
+const SL79_FIRST: TramKind = { ...KINDS.sl79, model: sl79.buildFirst, soon: sl79.firstSoon, inside: (sections) => new Cosy(SL79_FIRST_INSIDE, sections, sl79.buildFirst().parts), lamps: sl79.FIRST_LAMPS, flash: sl79.firstFlash, glow: { front: [0.6, 1.12], rear: [0.71, 1.12] }, ink: BLIND, numbers: [101, 25], christmas: undefined, desk: (mirror) => new Sl79Desk({ ...SL79_DESK, arms: '#2b2f33' }, mirror), shunt: (mirror) => new RearDesk(SHUNT_DESK_FIRST, mirror) };
 /** Two MX3000 units coupled, six cars, as most of the metro's lines run them. Numbered as the first unit's front car. */
 export const MX6_KIND: TramKind = {
   ...KINDS.mx3000, plan: MX6_PLAN, drive: MX6, model: mx3000.build6, soon: mx3000.soon6, lamps: mx3000.LAMPS6,

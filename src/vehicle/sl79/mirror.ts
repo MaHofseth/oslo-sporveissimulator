@@ -11,7 +11,7 @@ import { FLOOR, SL79 } from './plan';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), BLACK = '#141617', METAL = '#c3c7c6';
 /** The middle of the glass and the underside of the lip its foot is on, metres to the right of the tram's middle, up, and back from the nose. The driver's eyes are 2.2 m up. */
-const [EX, ED] = SL79.eye, HANGS = V(-0.03 - EX, 2.65, 0.4 - ED), LIP = 2.838;
+const [EX, ED] = SL79.eye, HANGS = V(-0.03 - EX, 2.6, 0.4 - ED), LIP = 2.838;
 /** Turned so that whoever sits at the desk has this in the middle of it: the heads right of the aisle, a little way in, as the wall behind the seat hides much of the left side. */
 const SHOWS = V(0.4 - EX, FLOOR + 1.2, 6 - ED), n = V(0, 2.2).sub(HANGS).normalize().add(SHOWS.sub(HANGS).normalize()).normalize();
 export const ROOM: RoomPlan = { m: at(HANGS.x, HANGS.y, HANGS.z, -Math.asin(n.y), Math.atan2(n.x, n.z)), w: 0.33, h: 0.17, r: 0.032, bulge: 0.4 };

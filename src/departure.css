@@ -25,11 +25,16 @@
   .front { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom; pointer-events: none; visibility: hidden; &.on { visibility: visible; } .live & { opacity: 0; transition: opacity .2s; } .live.swift & { transition: none; } } /* a model that is there at once needs no fading */
   .still { position: absolute; inset: 0; width: 100%; height: 100%; }
   .top header { position: relative; display: flex; align-items: baseline; justify-content: flex-end; padding: 14px var(--pad) 0; font-weight: 500; pointer-events: none; }
+  /* The camera has been lifted, and ground has come behind the words (Showroom.behind, which tells how far down and out they go): the page's own colour comes down behind them, and further on the left, where the headline is. */
+  .top::before, .top::after { --fade: var(--air) var(--to), color-mix(in srgb, var(--air) 70%, transparent) calc(var(--to) + 22px), color-mix(in srgb, var(--air) 22%, transparent) calc(var(--to) + 50px), transparent calc(var(--to) + 80px);
+    content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; background: linear-gradient(var(--fade)); }
+  .top::before { --to: calc(var(--picks, 0px) + 2px); } .top::after { --to: calc(var(--words, 0px) + 4px); mask: linear-gradient(to right, #000 var(--wide, 0px), transparent calc(var(--wide, 0px) + 160px)); }
+  .top[data-shade='light']::before, .top[data-shade='light']::after { opacity: .7; } .top[data-shade='deep']::before, .top[data-shade='deep']::after { opacity: .97; }
   .tools { display: flex; flex-wrap: wrap; gap: 4px 24px; > * { pointer-events: auto; min-height: 28px; &:hover { background: none; text-decoration: underline; text-underline-offset: 4px; } } }
-  .airs { position: absolute; z-index: 2; right: var(--pad); top: 48px; display: flex; gap: 18px; font-weight: 500; }
+  .airs { position: absolute; right: var(--pad); top: 48px; display: flex; gap: 18px; font-weight: 500; }
   .air { position: relative; button { display: flex; align-items: center; justify-content: flex-start; gap: 5px; min-width: 28px; height: 34px; white-space: nowrap; &:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; svg { stroke-width: 2.6; } } &:disabled { opacity: .5; text-decoration: none; cursor: not-allowed; } } } /* the others open under the one chosen, over the stage: nothing moves */
   .air .more { width: 12px; height: 12px; stroke-width: 2.2; } .now[aria-expanded='true'] .more { rotate: 180deg; }
-  .others { position: absolute; top: 100%; left: 0; display: grid; } /* each begins right under the one chosen */
+  .others { position: absolute; z-index: 2; top: 100%; left: 0; display: grid; } /* each begins right under the one chosen */
   :is(.air, .seg) svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .moon, &[data-time='night'] .sun { display: none; }
   &[data-time='night'] .moon { display: inline; }
@@ -156,5 +161,5 @@
     .how { position: static; padding: 12px var(--pad) 0; } .where { height: auto; &.mapped { height: 420px; } } .mapped .how { position: absolute; padding: 4px 12px; } .go { font-size: 15px; }
   }
   @media (hover: none) and (pointer: coarse) { .fly { display: none; } }
-  @media (prefers-reduced-motion: reduce) { .still, .front, .go > svg { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { .still, .front, .go > svg, .top::before, .top::after { transition: none !important; } }
 }

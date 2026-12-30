@@ -3,7 +3,6 @@ import { DOOR_MODES, DoorHandles, DoorSwitch, LINGER, PRESS, SL79_DOORS, switchF
 import { SL79, SL95 } from '../src/sim/drives';
 import { Service } from '../src/sim/service';
 import { TRAM } from '../src/sim/tram';
-import { WAYS } from '../src/vehicle/old/desk';
 import { Cabin } from '../src/vehicle/riders/plan';
 import { DESK } from '../src/vehicle/sl79/desk';
 import { SL79 as SL79_PLAN } from '../src/vehicle/sl79/plan';
@@ -12,19 +11,20 @@ import { hasMap, loadMap } from './sim-shared';
 const DOORS = [0, 1, 2, 3];
 
 describe('the door switch of the SL79', () => {
-  it('has three positions, up, middle and down, on the stick right of the speedometer, and the SL18 has none', () => {
+  it('has three positions, forward, middle and back, on the handle right of the speedometer, and the SL18 has none', () => {
     expect(DOOR_MODES).toEqual(['off', 'asked', 'all']);
     expect(SL79_DOORS).toBe(SL79_PLAN.doors.length);
     expect(switchFor(SL79)?.mode).toBe('asked'); // where it stands in service
     expect(switchFor(TRAM)).toBeUndefined();
     expect(switchFor(SL95)).toBeInstanceOf(DoorHandles); // two handles of its own: tests/sl95doors.test.ts
     const stick = DESK.sticks.find((s) => s.keeps === 'doors')!;
-    expect([stick.u, stick.v, stick.ways]).toEqual([0.664, 0.55, WAYS.doors]);
+    // 22 mm left of the middle of the blank plate and 67.5 down the panel from it, as measured in the photograph (desk.ts).
+    const { w, h } = DESK.faces.main; expect([stick.face, stick.u * w * 1000 - 443, stick.v * h * 1000 - 35].map((v) => (typeof v === 'number' ? +v.toFixed(3) : v))).toEqual(['main', -22, 67.5]);
     expect(stick.ways.map((w) => w.action)).toEqual(DOOR_MODES.map((m) => `doors:mode:${m}`));
-    expect(stick.ways.map((w) => w.label.split(':')[0])).toEqual(['Dørvelger opp', 'Dørvelger midt', 'Dørvelger ned']);
-    // The points are still set from the cab, by two buttons marked as not on the real tram, and by the arrow keys.
+    expect(stick.ways.map((w) => w.label.split(':')[0])).toEqual(['Dørhendel frem', 'Dørhendel midt', 'Dørhendel bak']);
+    // The points are set from the cab by the buttons 11 and 18 of the drivers' manual, and by the arrow keys.
     const points = DESK.items.filter((k) => k.action === 'ArrowLeft' || k.action === 'ArrowRight');
-    expect(points.map((k) => [k.face, k.label.endsWith('Not on the real tram')])).toEqual([['extra', true], ['extra', true]]);
+    expect(points.map((k) => [k.face, k.label.split(':')[0]])).toEqual([['main', '11 Vekselomlegger'], ['main', '18 Vekselomlegger']]);
   });
 
   it('opens nothing when up, only the doors somebody asks for in the middle, and every door when down', () => {

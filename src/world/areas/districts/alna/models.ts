@@ -3,9 +3,10 @@ import { ellingsrud, forum, furuset, haugerud, nasr } from './churches';
 import { chapels } from './gravlund';
 import { gurdwara, trosterud } from './houses';
 import { ostreaker } from './ostreaker';
+import { alfaset, crematorium } from './alfaset';
 
 /** What stands at each of SITES (plan.ts), by its id. */
 export const MODELS: Models = {
   'haugerud-kirke': haugerud, 'ellingsrud-kirke': ellingsrud, 'furuset-kirke': furuset, 'baitun-nasr': nasr, 'furuset-forum': forum, trosterudvillaen: trosterud, gurdwara,
-  'ostre-aker-kirke': ostreaker, 'ostre-gravlund': chapels,
+  'ostre-aker-kirke': ostreaker, 'ostre-gravlund': chapels, 'alfaset-krematorium': crematorium, 'alfaset-kapell': alfaset,
 };

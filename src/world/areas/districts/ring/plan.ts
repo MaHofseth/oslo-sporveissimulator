@@ -27,6 +27,7 @@ export const SITES: readonly Site[] = [
   { id: 'sagene-folkebad', x: 1751.03, z: -1434.73, ux: 0.7040, uz: -0.7102, ground: 51.8, in: [1751.0, -1434.7] }, // way 113509471
   { id: 'trikkestallen', x: 2233.98, z: -1571.47, ux: 0.3837, uz: -0.9235, ground: 66.4, in: [2234.0, -1571.5] }, // way 72563094
   { id: 'bjolsenhallen', x: 1911.08, z: -2753.42, ux: 0.1042, uz: -0.9946, ground: 92.2, in: [1911.1, -2753.4] }, // way 67522794
+  { id: 'kanonhallen', x: 3624.38, z: -1446.61, ux: 0.4901, uz: -0.8717, ground: 111.9, in: [3624.4,-1446.6] }, // way 64605833
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

@@ -99,6 +99,8 @@ export interface DeskPlan {
   dusk?: number;
   /** The share of the sun that gets in to the desk, where not as much as into an older tram's cab (body.ts). */
   indoors?: number;
+  /** How much lighter the desk and what stands round it are than their colours say, for a cab that would else be too dark to see in. */
+  bright?: number;
   /** Light and shade baked into the finer parts, where not as in the trams. */
   shade?: (p: THREE.Vector3, n: THREE.Vector3) => number;
   /** A screen of its own in place of the SIS's: when it has to be drawn again, how, and what pointing at it says. */

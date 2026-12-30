@@ -117,8 +117,12 @@ export class Surroundings {
     this.film.visible = l.wet > 0; this.snow.visible = this.flakes.visible = weather === 'snow'; this.rain.visible = weather === 'rain';
     this.snow.material.color.set(l.snow); this.rain.material.opacity = time === 'day' ? 0.42 : 0.26; this.flakes.material.opacity = time === 'night' ? 0.6 : 0.95;
   }
-  /** What lies on the bare ground makes way as other ground spreads over it, which has its own snow and mirrors by itself. */
-  under(share: number): void { this.film.material.opacity = this.snow.material.opacity = 1 - share; }
+  /** What lies on the bare ground makes way as other ground spreads over it, which has its own snow and mirrors by itself. `steep`, from 0 to 1, is how much from above it is seen: then the film covers what it mirrors, but for the deepest water, and snow and what falls reach further out, as more of the ground is in the picture. Call it after `fit`. */
+  under(share: number, steep = 0): void {
+    this.snow.scale.multiplyScalar(1 + 2.5 * steep); this.air.scale.set(1 + 1.2 * steep, 1, 1 + 0.5 * steep); this.snow.material.opacity = 1 - share; this.film.material.opacity = (1 - share) * (1 + 2 * steep);
+  }
+  /** How far to each side, and ahead and behind, the snow on the bare ground reaches. */
+  get field(): [x: number, z: number] { const { x, z } = this.snow.scale; return [x * 0.44, z * 0.44]; }
   /** Whether something is falling, so that every picture is another. */
   get falls(): boolean { return this.weather !== 'clear' && this.air.visible; }
   get wet(): boolean { return this.light.wet > 0; }

@@ -12,6 +12,8 @@ export class Shots {
   readonly marks = new Marks();
   /** What the last one met, nearest first. */
   met: Struck[] = [];
+  /** All that has been met, once the marks are made: for what breaks (damage.ts). */
+  onMet: (met: Struck[], dir: THREE.Vector3) => void = () => {};
 
   /** `not` gives what is no surface: the player's own hands, water and rain, and people. */
   constructor(private readonly scene: THREE.Scene, private readonly traffic: Pick<Traffic, 'group' | 'marked' | 'car'>, private readonly not: () => (THREE.Object3D | undefined)[]) { scene.add(this.marks.mesh); }
@@ -29,6 +31,7 @@ export class Shots {
       const it = traffic.car(hit); car = it?.car;
       if (!isWater(hit)) marks.add(hit, it?.holder ?? on(hit, scene));
     }
+    this.onMet(this.met, dir);
     const end = this.met.at(-1);
     return end && (end.stuff !== 'glass' || end.last) ? { far: end.far, car } : {};
   }

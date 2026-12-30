@@ -9,11 +9,16 @@ const key = (i: number, j: number) => i * 65536 + j;
 
 interface Line { ax: number; az: number; bx: number; bz: number; low: number; high: number }
 interface Wall extends Line { owner: unknown; /** Counts questions, as one wall lies in several cells. */ seen: number }
+/** A hole broken in the walls: a box seen from above, with its middle, the way along the wall, half its width, how far it goes to either side of the wall, and from what height to what height it is open. */
+export interface Gap { x: number; z: number; ux: number; uz: number; half: number; out: number; inn: number; low: number; high: number }
 
 export class Walls {
   private readonly cells = new Map<number, Wall[]>();
   private readonly owned = new Map<unknown, number[]>();
   private turn = 0;
+  private readonly gaps: Gap[] = [];
+  /** The walls that a gap goes through as they were, and what is left of each. */
+  private readonly broken: { wall: Wall; left: Wall[] }[] = [];
 
   has(owner: unknown): boolean { return this.owned.has(owner); }
   owners(): Iterable<unknown> { return this.owned.keys(); }
@@ -59,14 +64,43 @@ export class Walls {
     const used = this.owned.get(owner);
     if (!used) return;
     this.owned.delete(owner);
+    for (let i = this.broken.length - 1; i >= 0; i--) if (this.broken[i].wall.owner === owner) this.broken.splice(i, 1);
     for (const k of new Set(used)) {
-      const left = this.cells.get(k)!.filter((w) => w.owner !== owner);
+      const left = (this.cells.get(k) ?? []).filter((w) => w.owner !== owner);
       if (left.length) this.cells.set(k, left); else this.cells.delete(k);
     }
   }
 
+  /** Opens a gap in all walls there are and all that come, but for those of the rooms behind the gaps. */
+  open(gap: Gap): void {
+    this.gaps.push(gap);
+    const far = gap.half + gap.out + gap.inn, hit = [...this.around(gap.x - far, gap.z - far, gap.x + far, gap.z + far)];
+    for (const w of hit) { const left = w.owner === ROOM ? undefined : beyond(w, gap); if (left) { this.drop(w); this.leave(w, left); } }
+  }
+  /** Shuts all gaps again. */
+  mend(): void {
+    this.gaps.length = 0;
+    this.remove(ROOM);
+    for (const { wall, left } of this.broken.splice(0).reverse()) { for (const w of left) this.drop(w); if (this.owned.has(wall.owner)) this.lay(wall); }
+  }
+  private leave(wall: Wall, left: readonly Line[]): void { const now = left.map((l) => ({ ...l, owner: wall.owner, seen: 0 })); this.broken.push({ wall, left: now }); for (const w of now) this.lay(w); }
+  private drop(wall: Wall): void {
+    const r = CELL + 1;
+    for (let i = Math.floor((Math.min(wall.ax, wall.bx) - r) / CELL); i <= Math.floor((Math.max(wall.ax, wall.bx) + r) / CELL); i++) for (let j = Math.floor((Math.min(wall.az, wall.bz) - r) / CELL); j <= Math.floor((Math.max(wall.az, wall.bz) + r) / CELL); j++) {
+      const l = this.cells.get(key(i, j)), k = l?.indexOf(wall) ?? -1; if (k >= 0) l!.splice(k, 1);
+    }
+  }
+
   private put(owner: unknown, w: Line): void {
-    const wall: Wall = { ...w, owner, seen: 0 }, length = Math.hypot(w.bx - w.ax, w.bz - w.az);
+    const wall: Wall = { ...w, owner, seen: 0 };
+    let left: Line[] | undefined;
+    if (owner !== ROOM) for (const g of this.gaps) left = left ? left.flatMap((l) => beyond(l, g) ?? [l]) : beyond(wall, g);
+    if (!left) return this.lay(wall);
+    if (!this.owned.has(owner)) this.owned.set(owner, []);
+    this.leave(wall, left);
+  }
+  private lay(wall: Wall): void {
+    const w = wall, length = Math.hypot(w.bx - w.ax, w.bz - w.az);
     // Walk along it in short steps, with the cells either side of a corner included.
     const steps = Math.ceil(length / (CELL / 2)) || 1, done = new Set<number>();
     for (let s = 0; s <= steps; s++) {
@@ -107,6 +141,18 @@ export class Walls {
     return best;
   }
 
+  /** The walls on the way from a to b at height y, nearest first: how far that is, 0 to 1, and which way each of them faces, towards a. */
+  meet(ax: number, az: number, bx: number, bz: number, y: number): { t: number; nx: number; nz: number }[] {
+    const out: { t: number; nx: number; nz: number }[] = [], dx = bx - ax, dz = bz - az;
+    for (const w of this.around(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) {
+      if (w.low > y || w.high < y) continue;
+      const ux = w.bx - w.ax, uz = w.bz - w.az, det = dx * uz - dz * ux, l = Math.hypot(ux, uz); if (Math.abs(det) < 1e-9) continue;
+      const ox = w.ax - ax, oz = w.az - az, t = (ox * uz - oz * ux) / det, s = (ox * dz - oz * dx) / det, k = det > 0 ? -1 / l : 1 / l;
+      if (t >= 0 && t <= 1 && s >= 0 && s <= 1) out.push({ t, nx: uz * k, nz: -ux * k });
+    }
+    return out.sort((p, q) => p.t - q.t);
+  }
+
   /** How much of the way from a to b is clear, 0 to 1, for something at height y. */
   clear(ax: number, az: number, bx: number, bz: number, y: number): number {
     let best = 1;
@@ -122,3 +168,23 @@ export class Walls {
   }
 }
 const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+
+/** Owns the walls of the rooms behind the gaps, which no gap opens. */
+export const ROOM = 'broken room';
+/** What is left of a wall outside a gap, or nothing if they do not meet. */
+function beyond(w: Line, g: Gap): Line[] | undefined {
+  if (w.low > g.high || w.high < g.low) return undefined;
+  const u = (x: number, z: number) => (x - g.x) * g.ux + (z - g.z) * g.uz, n = (x: number, z: number) => (x - g.x) * -g.uz + (z - g.z) * g.ux, a = [u(w.ax, w.az), n(w.ax, w.az)], b = [u(w.bx, w.bz), n(w.bx, w.bz)];
+  let from = 0, to = 1;
+  for (const [k, low, high] of [[0, -g.half, g.half], [1, -g.inn, g.out]] as const) {
+    const d = b[k] - a[k]; if (Math.abs(d) < 1e-9) { if (a[k] < low || a[k] > high) return undefined; continue; }
+    const p = (low - a[k]) / d, q = (high - a[k]) / d; from = Math.max(from, Math.min(p, q)); to = Math.min(to, Math.max(p, q));
+  }
+  if (to - from < 1e-6 && !(w.ax === w.bx && w.az === w.bz)) return undefined;
+  const at = (f: number) => [w.ax + (w.bx - w.ax) * f, w.az + (w.bz - w.az) * f], part = (f: number, t: number, low: number, high: number): Line => { const [ax, az] = at(f), [bx, bz] = at(t); return { ax, az, bx, bz, low, high }; }, l = Math.hypot(w.bx - w.ax, w.bz - w.az), out: Line[] = [];
+  if (from * l > 0.02) out.push(part(0, from, w.low, w.high));
+  if ((1 - to) * l > 0.02) out.push(part(to, 1, w.low, w.high));
+  if (w.low < g.low - 0.05) out.push(part(from, to, w.low, g.low));
+  if (w.high > g.high + 0.05) out.push(part(from, to, g.high, w.high));
+  return out;
+}

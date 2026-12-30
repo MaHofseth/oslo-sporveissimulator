@@ -45,6 +45,16 @@ describe('coming in to the first stop', () => {
     expect(service.atStop).toBe(true);
     expect(drive(service, () => service.finished)).toEqual([]);
   });
+  it.each([0, 0.5, 2, 3.2])('can be skipped after %s s, and it is as if it had come all the way', (after) => {
+    const make = () => { const s = new Service(toyNetwork(), { kind: 'line', line: '1', dir: 1, from: 2 }, 'clear', () => 0.5), asked: string[] = []; s.onStopRequest = () => asked.push(s.current!.site.name); return { s, asked }; };
+    const whole = make(), cut = make(); play(whole.s);
+    const arrival = new Arrival(cut.s); for (let t = 0; t < after; t += 1 / 60) arrival.step(1 / 60);
+    arrival.skip();
+    expect(arrival.done).toBe(true); expect(cut.s.path.elsewhere).toBeUndefined(); expect(cut.asked).toEqual(whole.asked);
+    for (const k of ['s', 'v', 'a', 'notch', 'doors', 'doorsOpen'] as const) expect(cut.s.tram[k], k).toEqual(whole.s.tram[k]);
+    expect(cut.s).toMatchObject({ time: 0, score: 0, results: [], atStop: true });
+    expect(drive(cut.s, () => cut.s.finished)).toEqual([]);
+  });
 });
 
 describe.skipIf(!hasMap)('coming in to a stop in Oslo', () => {

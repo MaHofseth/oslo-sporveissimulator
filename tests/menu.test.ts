@@ -10,7 +10,7 @@ import { festive, nameOf, typeOf, vehicleOf, VEHICLES } from '../src/livery';
 import { farther, lifted, lowest } from '../src/camera/outside';
 import { Flight, rolled, Turntable } from '../src/camera/showroom';
 import { FLY } from '../src/camera/wings';
-import { orbit } from '../src/showroom';
+import { orbit, TILT } from '../src/showroom';
 import { MX3000, MX6, SL79, SL95 } from '../src/sim/drives';
 import { TRAM } from '../src/sim/tram';
 import { Network } from '../src/sim/network';
@@ -365,9 +365,10 @@ describe('the vehicle chosen first', () => {
 
 describe('the showroom', () => {
   it('fills the stage with every vehicle as it is first seen, and cuts nothing off however it is turned', () => {
-    const all = [['sl18', { long: 34.2, wide: 2.65, high: 4 }], ['sl79', { long: 22.2, wide: 2.65, high: 5.2 }], ['mx3000', { long: MX6.length, wide: 2.65, high: 4 }]] as const, tilt = 0.05, first = 0.88;
-    for (const [id, size] of all) for (const [w, h] of [[1200, 450], [340, 300], [800, 170]]) for (let turn = 0; turn < 6.28; turn += 0.37) {
-      const yaw = first + turn, { focus, off, x, y, ...air } = orbit(id, size, yaw, first, w, h), camera = new THREE.PerspectiveCamera((Math.atan(450 / focus) * 360) / Math.PI, 1, 0.1, 1000), at = new THREE.Vector3();
+    const all = [['sl18', { long: 34.2, wide: 2.65, high: 4 }], ['sl79', { long: 22.2, wide: 2.65, high: 5.2 }], ['mx3000', { long: MX6.length, wide: 2.65, high: 4 }]] as const, first = 0.88;
+    expect(TILT[0]).toBe(0.05);
+    for (const tilt of [TILT[0], 0.12, 0.3, 0.6, 0.9, TILT[1]]) for (const [id, size] of all) for (const [w, h] of [[1200, 450], [340, 300], [800, 170]]) for (let turn = 0; turn < 6.28; turn += 0.37) {
+      const yaw = first + turn, { focus, off, x, y, ...air } = orbit(id, size, yaw, first, w, h, tilt), camera = new THREE.PerspectiveCamera((Math.atan(450 / focus) * 360) / Math.PI, 1, 0.1, 1000), at = new THREE.Vector3();
       camera.position.set(Math.sin(yaw) * Math.cos(tilt) * off, size.high / 2 + Math.sin(tilt) * off, -Math.cos(yaw) * Math.cos(tilt) * off);
       camera.lookAt(0, size.high / 2, 0); camera.updateMatrixWorld();
       let wide = 0, high = 0;
@@ -375,9 +376,10 @@ describe('the showroom', () => {
         at.set(a * size.wide, b * size.high, c * size.long).project(camera);
         wide = Math.max(wide, Math.abs(at.x * 450 - x) * 2); high = Math.max(high, Math.abs(-at.y * 450 - y) * 2);
       }
-      const what = `${id}, ${size.long} m at ${yaw.toFixed(1)} in ${w} by ${h}`; expect(Math.max(wide / w, high / h), what).toBeLessThan(1.001);
-      expect(Math.max(air.w / w, air.h / h), what).toBeCloseTo(1, 6); // with the air round it for the shadow and the pantograph
-      if (!turn) expect(wide / air.w, what).toBeGreaterThan(0.9);
+      const what = `${id}, ${size.long} m at ${yaw.toFixed(1)}, ${tilt} up, in ${w} by ${h}`; expect(Math.max(wide / w, high / h), what).toBeLessThan(1.001);
+      if (tilt === TILT[0]) expect(Math.max(air.w / w, air.h / h), what).toBeCloseTo(1, 6); // with the air round it for the shadow and the pantograph
+      else { expect(Math.max(air.w / w, air.h / h), what).toBeLessThan(1.001); expect(Math.min(camera.position.y, off), what).toBeGreaterThan(2); }
+      if (!turn && tilt === TILT[0]) expect(wide / air.w, what).toBeGreaterThan(0.9);
     }
   });
 });

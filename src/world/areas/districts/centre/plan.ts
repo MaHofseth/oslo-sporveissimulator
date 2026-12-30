@@ -25,6 +25,12 @@ export const SITES: readonly Site[] = [
   { id: 'torggata-bad', x: 1256.26, z: 278.49, ux: 0.7373, uz: 0.6756, ground: 11.3, in: [1256.3, 278.5] }, // way 112233108
   { id: 'briskeby-brannstasjon', x: -630.46, z: -452.74, ux: 0.6586, uz: 0.7525, ground: 46.5, in: [-630.5, -452.7] }, // way 129272040
   { id: 'jodisk-museum', x: 1532.51, z: 240.76, ux: 0.6394, uz: 0.7689, ground: 9.1, in: [1532.5, 240.8] }, // way 112401084
+  { id: 'brannvakten', x: 1044.60, z: 716.81, ux: 0.4219, uz: -0.9066, ground: 10.4, in: [1044.6,716.8] }, // way 1040907120
+  { id: 'margaretakyrkan', x: 1069.01, z: 175.36, ux: 0.9999, uz: 0.0165, ground: 30.2, in: [1069.0,175.4] }, // way 112222283
+  { id: 'var-frelser-ortodokse', x: 1017.38, z: -270.11, ux: 0.9780, uz: -0.2087, ground: 39.7, in: [1017.4, -270.1] }, // way 112408776
+  { id: 'vega-scene', x: 1367.87, z: -63.40, ux: 0.6697, uz: -0.7426, ground: 12.4, in: [1367.9,-63.4] }, // way 547297401
+  { id: 'blitzhuset', x: 529.30, z: -2.00, ux: 0.6138, uz: 0.7895, ground: 16.8, in: [529.3,-2.0] }, // way 112150247
+  { id: 'tyske-kirke', x: -447.33, z: -459.16, ux: 0.7362, uz: 0.6768, ground: 46.4, in: [-447.3,-459.2] }, // way 129367169
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

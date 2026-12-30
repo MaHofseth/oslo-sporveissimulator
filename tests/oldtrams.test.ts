@@ -150,7 +150,8 @@ describe('the types of tram', () => {
   it.each(each(OWN))('%s can do in its cab whatever the SL18 can', (_, k) => {
     const desk = DESKS[k.kind], has = new Set([...desk.items.flatMap((c) => [c.action, c.low?.action]), ...desk.sticks.flatMap((c) => c.ways.map((w) => w.action)), ...(desk.zones ?? []).map((z) => z.action), 'notch', 'Space', 'KeyX']);
     // The real SL95 has one button that sets the points the other way, and a door handle for each side.
-    const real: Record<string, string> = k.kind === 'sl95' ? { ArrowLeft: 'points', ArrowRight: 'points', 'doors:left': 'doors:left:asked', 'doors:right': 'doors:right:asked', 'doors:open': 'doors:right:all', 'doors:close': 'doors:right:off' } : {};
+    const real: Record<string, string> = k.kind === 'sl95' ? { ArrowLeft: 'points', ArrowRight: 'points', 'doors:left': 'doors:left:asked', 'doors:right': 'doors:right:asked', 'doors:open': 'doors:right:all', 'doors:close': 'doors:right:off' }
+      : k.kind === 'sl79' ? { 'cab:hazard': 'cab:turn:left' } : {}; // both of the SL79's buttons for the indicators together: tests/sl79desk.test.ts
     // Doors have a button to open and one to close. Faults, screens and the passengers' emergency handles are only the newer one's.
     const own = /^cab:(frontLeft|frontRight|override|side|heater|bypass|tcu|aps|hvac|traction|brake|stop|dsd|view|call|tetra|times|pedal|turn)$/;
     const missing = [...CONTROLS, ...ZONES].map((c) => c.action).filter((a) => !own.test(a) && a !== 'KeyD' && !has.has(real[a] ?? a) && !(a === 'doors:left' && k.plan.oneWay));

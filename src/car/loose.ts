@@ -115,6 +115,8 @@ export class Loose {
   wet = 0;
   /** Ran into something, at so many m/s. */
   onBump: (speed: number) => void = () => {};
+  /** Goes into a wall at so many m/s: the speed it goes on with if that gives way. */
+  breaks?: (at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number) => number | undefined;
   private bogies: Bogie[];
   /** The nose, the hinges and the tail, and the last of them; the section each bogie carries; and the bogie under each section, or -1 where it hangs. */
   private readonly joints: readonly number[]; private readonly tail: number;
@@ -223,7 +225,7 @@ export class Loose {
 
   /** Moves the driven end, and lets the rest follow. If that would put any of it in a wall, it goes less wildly, or not at all. */
   private drive(ds: number, dt: number, swing: number): void {
-    const was = this.bogies, { x, z, v, helm: { bend, tail } } = this, end = ds < 0 ? this.tail : 0;
+    const was = this.bogies, { x, z, v, helm: { bend, tail } } = this, end = ds < 0 ? this.tail : 0; let asked = !this.breaks;
     for (const [turn, slip] of [[bend, tail], [bend, 0], [0, 0], [-bend, 0], [1 / this.tight, 0], [-1 / this.tight, 0]]) {
       this.bogies = was.map((b) => ({ ...b })); this.v = v;
       this.pull(ds, dt, turn, slip, slip && swing);
@@ -234,11 +236,23 @@ export class Loose {
         this.y = this.y.map((y, i) => y + clamp((this.ground.height(this.x[i], this.z[i], y) ?? y) - y, most));
         return;
       }
+      const left = asked ? undefined : this.smash(x, z, dt); asked = true;
+      if (left !== undefined) { this.bogies = was; this.x = x; this.z = z; this.v = v < 0 ? -left : left; return; }
       this.helm.held(dt);
     }
     this.bogies = was; this.x = x; this.z = z;
     this.v = v * -0.25;
     this.bump(Math.abs(v));
+  }
+  /** Whatever of it is on its way into a wall may break that. */
+  private smash(wasX: readonly number[], wasZ: readonly number[], dt: number): number | undefined {
+    for (const e of this.edges) {
+      if (!this.jammed(e, wasX, wasZ)) continue;
+      const { i, next, f, r } = e, on = (a: readonly number[]) => a[i] + (a[next] - a[i]) * f, x = on(this.x), y = on(this.y), z = on(this.z), hit = this.ground.touch(x, z, r, y + 0.6, y + 3.2); if (!hit) continue;
+      const left = this.breaks!({ x: x - hit.nx * (r - hit.depth), y, z: z - hit.nz * (r - hit.depth), nx: hit.nx, nz: hit.nz }, -((x - on(wasX)) * hit.nx + (z - on(wasZ)) * hit.nz) / dt);
+      if (left !== undefined) return left;
+    }
+    return undefined;
   }
   /** A blow is heard once, unless a harder one follows. */
   private bump(hard: number): void {
@@ -344,8 +358,9 @@ export class Loose {
     for (const at of [reach, reach, 0]) {
       const hx = -Math.sin(b.yaw) * way, hz = -Math.cos(b.yaw) * way, hit = this.wall(b.x + hx * at, b.z + hz * at, i, ds);
       if (!hit) continue;
+      const into = -(hx * hit.nx + hz * hit.nz), left = into > 0 && at ? this.breaks?.({ x: b.x + hx * at - hit.nx * NOSE, y: this.y[this.under[i]], z: b.z + hz * at - hit.nz * NOSE, nx: hit.nx, nz: hit.nz }, Math.abs(this.v) * into) : undefined;
+      if (left !== undefined) { this.v = left * way; continue; } // it gives way
       b.x += hit.nx * hit.depth; b.z += hit.nz * hit.depth;
-      const into = -(hx * hit.nx + hz * hit.nz);
       if (into <= 0 || !at) continue;
       const hard = Math.abs(this.v) * into;
       this.bump(hard);

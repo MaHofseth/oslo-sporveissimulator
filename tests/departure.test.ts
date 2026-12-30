@@ -11,8 +11,10 @@ import { board, lineOf, metroLines, modeOf, onMetro, restore, startIndex, take, 
 import { withMetro } from '../src/sim/metrolines';
 import { VEHICLES } from '../src/livery';
 import { carsFor } from '../src/sim/cars';
-import { SIDE, orbit, seenBox } from '../src/showroom';
+import { SIDE, orbit, seenBox, TILT } from '../src/showroom';
 import { KINDS } from '../src/vehicle/kinds';
+import { palette } from '../src/outing';
+import { lightOf } from '../src/studio';
 import { known, reword, say, speak } from '../src/words';
 
 const net = withMetro(JSON.parse(readFileSync('public/map/network.json', 'utf8')) as NetworkData), from = bases(net), lines = [...tramLines(net), ...metroLines(net)];
@@ -83,6 +85,31 @@ it('a vehicle turned all the way round stays on its stage and as large as it was
       last = now;
     }
   }
+});
+
+describe('a vehicle seen from higher up', () => {
+  const sizes: [string, number, number, number][] = [['sl18', 34.17, 2.65, 4], ['sl95', 33.12, 2.65, 5.2], ['sl79', 22.18, 2.65, 5.2], ['mx3000', 54.34, 2.65, 4], ['mx3000', 109, 2.65, 4], ['car', 5.14, 2.1, 2.12]], stages = [[650, 440], [1100, 240], [1240, 330], [1700, 560], [390, 210]], round = Array.from({ length: 121 }, (_, i) => (i * Math.PI) / 60);
+  /** Its edges on the stage, from the middle of that. The van is the one that turns: the camera stands still. */
+  const seen = (id: string, size: { long: number; wide: number; high: number }, turned: number, tilt: number, w: number, h: number) => {
+    const first = id === 'car' ? 0.8 : 0.88, { focus, off, x, y } = orbit(id, size, id === 'car' ? first : first + turned, first, w, h, tilt), [left, right, top, low] = seenBox(size, first + turned, tilt)(off).map((v) => v * focus);
+    return [left - x, right - x, top - y, low - y];
+  };
+  it('goes from the kerb to well over the roof, and never under the ground', () => {
+    expect(TILT[0]).toBeGreaterThan(0); expect(TILT[1]).toBeGreaterThan(Math.PI / 3); expect(TILT[1]).toBeLessThan(1.25);
+  });
+  it('is all on its stage at every height, however it is turned, and never jumps on the way up or round', () => {
+    for (const [w, h] of stages) for (const [id, long, wide, high] of sizes) {
+      const size = { long, wide, high }; let below: number[][] | undefined;
+      for (let i = 0; i <= 42; i++) {
+        const tilt = TILT[0] + ((TILT[1] - TILT[0]) * i) / 42, now = round.map((turned) => seen(id, size, turned, tilt, w, h)), what = `${id}, ${long} m on ${w} by ${h}, ${tilt.toFixed(2)} up`;
+        const spare = id === 'car' && tilt < TILT[0] + 0.2 ? 1.15 : 1; // at the kerb the van's side is a little wider than its first view, as in the test above
+        for (const [left, right, top, low] of now) { expect(Math.max(-left, right), what).toBeLessThanOrEqual((w / 2) * spare + 0.01); expect(Math.max(-top, low), what).toBeLessThanOrEqual((h / 2) * (id === 'car' ? spare : 1) + 0.01); }
+        for (let k = 0; k < 4; k++) for (let j = 1; j < now.length; j++) expect(Math.abs(now[j][k] - now[j - 1][k]), `${what}, turned`).toBeLessThan(w * 0.06); // 3 degrees
+        if (below) for (let k = 0; k < 4; k++) for (let j = 0; j < now.length; j++) expect(Math.abs(now[j][k] - below[j][k]), `${what}, lifted`).toBeLessThan(w * 0.06); // a drag of 3 pixels
+        below = now;
+      }
+    }
+  });
 });
 
 describe('the lines', () => {
@@ -206,4 +233,12 @@ it('has Norwegian for the words of the menu, with the names kept', () => {
     expect(cars).toBe(3); expect(reword(note!)).toMatch(/^Tre vogner/);
   } finally { speak('en'); }
   expect(say('Go')).toBe('Go');
+});
+
+it('the shade that comes under the words as the camera is lifted makes them readable on snow and on everything else, at every hour', () => {
+  const css = readFileSync('src/departure.css', 'utf8'), deep = +/\[data-shade='deep'\]::after \{ opacity: ([.\d]+); \}/.exec(css)![1];
+  const over = (a: string, b: string, share: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * share + parseInt(b.slice(i, i + 2), 16) * (1 - share)).toString(16).padStart(2, '0')).join('')}`;
+  const light = +/\[data-shade='light'\]::after \{ opacity: ([.\d]+); \}/.exec(css)![1]; // over the thin white marks on a road, too
+  for (const [time] of TIMES) for (const weather of ['clear', 'rain'] as const) { const ground = lit(PLAIN, time, weather); for (const [name, c] of Object.entries(palette(time, weather, ground, lightOf(time, weather).snow))) if (name !== 'cap') expect(contrast(over(ground, c, light), '#ffffff'), `${name}, ${time} ${weather}`).toBeGreaterThanOrEqual(name === 'line' || name === 'rail' || name === 'post' ? 3 : 4.5); }
+  for (const [time] of TIMES) expect(contrast(over(lit(PLAIN, time, 'snow'), lightOf(time, 'snow').snow, deep), '#ffffff'), time).toBeGreaterThanOrEqual(4.5);
 });

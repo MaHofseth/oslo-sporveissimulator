@@ -24,6 +24,7 @@ export const SITES: readonly Site[] = [
   { id: 'dronningen', x: -1668.82, z: 1136.6, ux: 0.3461, uz: -0.9382, ground: 2.3, in: [-1668.8, 1136.6] }, // way 71461235
   { id: 'dyna-fyr', x: -2213.58, z: 2632.68, ux: 0.1737, uz: -0.9848, ground: 0, in: [-2213.6, 2632.7] }, // way 464115007
   { id: 'sjomannskirken', x: -1968.11, z: 1972.19, ux: 0.7953, uz: -0.6062, ground: 8.4, in: [-1968.1, 1972.2] }, // way 154551161
+  { id: 'villa-paus', x: -1872.91, z: 1433.22, ux: 0.7066, uz: -0.7077, ground: 10.7, in: [-1872.9,1433.2] }, // way 1031550762
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-2004, 921]];

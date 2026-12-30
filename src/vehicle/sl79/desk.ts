@@ -1,89 +1,168 @@
 /**
- * The cab of the SL79, after photographs of number 112, which stands in a tram museum. One sloping black desk: four red lamps,
- * a knob and two instruments on the left, square buttons in colours round a grey stick, two big switches on metal plates
- * on the right, and a padded bar along the front edge. The controller, a short lever with a black ball, stands on a low shelf under
- * the window to the left, with an armrest beside it. What each single button did is mostly guessed.
+ * The driver's desk of the SL79, after number 112, one of the first 25 (SL 79/I). Where everything is has been measured in a
+ * photograph of its cab, taken from the front door in 2025, and what each button and lamp does is from the drivers' manual
+ * (Førerhåndbok SL 79, chapter 6), which gives them the numbers used here. The later trams, 126 to 140, had another desk.
+ * One sloping black panel ahead with everything used on the move; to the left a console with the controller; and over the driver
+ * the control panel and the panel of faults, whose exact places no photograph shows.
+ *
+ * What the real tram has not got (autopilot, boost, sound, pause and the like) is on a small box to the right of the desk.
+ * The signs are in print.ts, the shapes in cab.ts, and what the switches do in controls.ts and sim/doors.ts.
  */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import type { CabControl, Colour } from '../cab/layout';
 import { at } from '../mesh';
-import { WAYS, lamp, plate, put, turn, type DeskPlan, type Partition } from '../old/desk';
-import { mirror } from './mirror';
+import { plate, put, spot, type DeskPlan, type Item, type Partition, type Plate, type Stick } from '../old/desk';
+import { BAR, body, BRAKE, BULB, FOOT, furnish, SELECTOR, shapes, STANDS, TOP } from './cab';
 import { BESIDE, MIRROR, NOSE, SCREEN } from './nose';
+import { SIS } from './sis';
 import { CEILING, DOORS, FLOOR, SL79 } from './plan';
 import { SHADE, cabSide } from './screen';
+import { air, cap, print, speed, volts } from './print';
 
-const door = DOORS[0], BLACK = '#141617', METAL = '#c3c7c6', GREY = '#8b9598', SMALL = { w: 0.026, h: 0.022 };
-/** Top of the shelf, and how far it reaches: from the side wall, and forward and back of the driver. */
-const SHELF = 1.6;
+const door = DOORS[0];
 /** Behind the driver a wall from floor to ceiling, without a window or a door. The saloon is seen past it, by the steps, where one gets out (screen.ts). */
 export const PARTITION: Partition = { sill: 1.9, top: 2.82, panes: [], hex: SHADE.wall };
+
+/** The panel is measured in millimetres from the middle of its blank plate, to the right and towards the driver: this is where it begins, and its size. */
+const FROM = [-443, -35] as const, SIZE = [644, 172] as const;
+/** The panels over the driver: three rows of buttons, this many across and this far apart. */
+const PITCH = [0.0345, 0.049] as const, OVER = 8;
+const faces = {
+  main: plate(0.0185, 1.601, -0.667, 0.7, 0, SIZE[0] / 1000, SIZE[1] / 1000, [0, 0, 1288, 344]),
+  /** The block with the controller, and the console behind it. */
+  shelf: { ...plate(-0.42, TOP, -0.5425, Math.PI / 2, 0, 0.22, 0.315, [0, 350, 330, 472]), framed: false },
+  console: { ...plate(-0.42, TOP - 0.004, -0.11, Math.PI / 2, 0, 0.22, 0.52, [336, 350, 220, 520]), framed: false },
+  over: plate(0.03, 2.925, -0.47, -0.95, 0, 0.286, 0.156, [562, 350, 572, 312]),
+  faults: plate(-0.33, 2.925, -0.42, -0.95, 0.42, 0.25, 0.156, [562, 668, 500, 312]),
+  /** On the front above the windscreen. */
+  sign: { ...plate(0.12, 2.915, -0.72, -0.295, 0, 0.27, 0.07, [562, 986, 540, 140]), framed: false },
+  extra: plate(0.52, 1.468, -0.5, 1.0, -0.95, 0.176, 0.092, [1070, 668, 264, 138]),
+} satisfies Record<string, Plate>;
+
+/** What a control that the game has no use for did on the real tram ends like this. */
+const IDLE = ' Nothing in the game';
+const on = (x: number, y: number): [u: number, v: number] => [(x - FROM[0]) / SIZE[0], (y - FROM[1]) / SIZE[1]];
+/** The buttons are all alike, lying or standing, 28 by 18 millimetres. */
+const LONG = 0.028, SHORT = 0.0182;
+const lying = (id: string, x: number, y: number, colour: Colour, action: string, label: string, more: Partial<Item> = {}): Item => { const [u, v] = on(x, y); return { id, face: 'main', u, v, kind: 'button', colour, action, label, w: LONG, h: SHORT, edge: 0, out: 0.012, ...more }; };
+const standing = (id: string, x: number, y: number, colour: Colour, action: string, label: string, more: Partial<Item> = {}): Item => lying(id, x, y, colour, action, label, { w: SHORT, h: LONG, ...more });
+const told = { kind: 'lamp' } as const, held = { hold: true } as const;
+const knob = (id: string, x: number, y: number, w: number, label: string): Item => { const [u, v] = on(x, y); return { id, face: 'main', u, v, kind: 'switch', action: `cab:${id}`, label, w }; };
+const above = (n: number, id: string, colour: Colour, action: string, label: string, more: Partial<Item> = {}): Item => {
+  const column = Math.floor((n - 1) / 3), row = (n - 1) % 3, { w, h } = faces.over;
+  return { id, face: 'over', u: 0.5 + ((column - (OVER - 1) / 2) * PITCH[0]) / w, v: 0.5 + ((row - 1) * PITCH[1]) / h, kind: 'button', colour, action, label, w: 0.022, h: 0.034, out: 0.007, ...more };
+};
+const own = (id: string, u: number, v: number, colour: Colour, name: string) => put('extra', id, u, v, colour, { name, w: 0.019, h: 0.019 });
+
+/** 25, the door handle: forward, in the middle and back. */
+const HANDLE: Stick['ways'] = [
+  { action: 'doors:mode:off', label: 'Dørhendel frem: the doors are shut, and none opens (I)' },
+  { action: 'doors:mode:asked', label: 'Dørhendel midt: the doors are released, and passengers open the ones they want at the stop (I, K)' },
+  { action: 'doors:mode:all', label: 'Dørhendel bak: released with the pram function, so all doors open and stay open (K)' },
+];
+const zone = (action: string, label: string, m: THREE.Matrix4, half: readonly [number, number, number], hold = false): CabControl & { m: THREE.Matrix4; half: THREE.Vector3 } => ({ action, label, ...(hold && { hold }), m, half: new THREE.Vector3(...half) });
+const main = (x: number, y: number, out: number) => spot(faces.main, ...on(x, y), out);
+
+/** On the left pillar: the SIS, and over it the radio in its holder. */
+const PILLAR = at(-0.445, 1.752, -0.56, 0, 0.66).multiply(at(0, 0, 0, -0.1)), RADIO = PILLAR.clone().multiply(at(0.002, 0.095, 0.002));
+
 export const DESK: DeskPlan = {
   nose: NOSE, eye: SL79.eye, floor: FLOOR, ledge: 1.5, ceiling: CEILING, back: 2.13, right: 0.14, partition: PARTITION, beside: cabSide,
   panes: [{ s: [-SCREEN.s, SCREEN.s], y: SCREEN.y }, { s: [-BESIDE.s[1], -BESIDE.s[0]], y: BESIDE.y }, { s: [NOSE.round(door.d - door.leaf), NOSE.round(door.d + door.leaf)], y: [0.95, 2.74], open: true }],
   // Two, hinged under the middle and the right edge of the glass; they sweep to the left, side by side.
   wipers: [{ s: 0, y: 1.5, near: 0.32, far: 0.96 }, { s: 0.78, y: 1.5, near: 0.32, far: 0.96 }], swing: [-1.36, 0.06], mirrors: MIRROR,
-  faces: {
-    main: plate(0.02, 1.665, -0.64, 0.95, 0, 0.7, 0.235, [0, 0, 1024, 344]),
-    shelf: plate(-0.585, SHELF, -0.16, Math.PI / 2, 0, 0.3, 0.72, [0, 350, 160, 384]),
-    /** A little box screwed on to the shelf, for what the real tram never had. */
-    extra: plate(-0.56, SHELF + 0.045, -0.02, 1.15, 0.8, 0.2, 0.062, [170, 350, 700, 217]),
-  },
-  // Places as measured on the photograph, in shares of the panel.
+  faces,
   items: [
-    lamp('main', 'stop', 0.083, 0.165, 'red', 0.026, 0.018), lamp('main', 'brake', 0.143, 0.165, 'red', 0.026, 0.018), lamp('main', 'doorsLit', 0.203, 0.165, 'red', 0.026, 0.018), lamp('main', 'tcu', 0.263, 0.165, 'red', 0.026, 0.018),
-    turn('main', 'dim', 0.085, 0.44, 0),
-    put('main', 'fan', 0.065, 0.86, 'blue', SMALL), put('main', 'defrost', 0.125, 0.86, 'blue', SMALL), put('main', 'test', 0.187, 0.86, 'white', SMALL), put('main', 'shutdown', 0.25, 0.86, 'red', SMALL), put('main', 'light', 0.332, 0.86, 'blue'),
-    put('main', 'hazard', 0.509, 0.155, 'maroon'), put('main', 'flash', 0.559, 0.215, 'black'), put('main', 'saloon', 0.609, 0.155, 'white'),
-    put('main', 'camera', 0.503, 0.332, 'white'), put('main', 'bell', 0.606, 0.332, 'yellow'), lamp('main', 'pointsLit', 0.503, 0.505, 'yellow', 0.026, 0.026), put('main', 'bellFast', 0.606, 0.505, 'black'),
-    put('main', 'doorsClose', 0.503, 0.68, 'red'), put('main', 'doorsOpen', 0.59, 0.68, 'green'), lamp('main', 'traction', 0.425, 0.86, 'green', 0.026, 0.026), put('main', 'power', 0.484, 0.86, 'red'), put('main', 'doorsRight', 0.584, 0.86, 'yellow'),
-    put('main', 'turnLeft', 0.735, 0.55, 'black'), put('main', 'turnRight', 0.784, 0.55, 'black'), put('main', 'sand', 0.655, 0.83, 'black'), put('main', 'radio', 0.705, 0.83, 'white'), put('main', 'horn', 0.755, 0.83, 'white'),
-    put('main', 'wiper', 0.831, 0.19, 'blue'), put('main', 'washer', 0.879, 0.19, 'blue'), put('main', 'pa', 0.928, 0.19, 'white'), put('main', 'blind', 0.974, 0.19, 'white'),
-    turn('main', 'lights', 0.854, 0.64, 0.05), turn('main', 'key', 0.94, 0.64, 0.058),
-    put('extra', 'pointsLeft', 0.1, 0.42, 'yellow'), put('extra', 'pointsRight', 0.3, 0.42, 'yellow'), put('extra', 'auto', 0.5, 0.42, 'blue'), put('extra', 'sound', 0.7, 0.42, 'white'), put('extra', 'boost', 0.9, 0.42, 'orange'),
+    // Along the top four lamps, the last of them a button, and below them the knob and the two instruments.
+    lying('dead', -395, -4, 'maroon', 'cab:dead', '1 Strømløs vogn: lit while there is no power from the wire', told),
+    lying('converter', -356, -4, 'maroon', 'cab:converter', '2 Omformer ute: lit while the converter stands still, which feeds lamps, fans and battery', told),
+    lying('breaker', -317, -4, 'maroon', 'cab:breaker', '3 Automatbryter ute: lit while the main breaker is out', told),
+    lying('power', -278, -4, 'maroon', 'cab:power', '4 Senke strømavtaker: takes the pantograph down, or up again'),
+    knob('roofFan', -372, 39, 0, '5 Takvifte: turns up the fan in the roof'),
+    // Along the bottom.
+    lying('door5', -395, 108, 'black', 'cab:door5', '8 Dør 5: opened the door on the left at the back, for stops on that side.' + IDLE),
+    lying('light', -356, 108, 'blue', 'cab:light', '9 Førerplassbelysning: cab light'),
+    lying('foldLeft', -316, 108, 'white', 'cab:fold:left', '10 Venstre speil ut: compressed air holds the left mirror out; without it a spring folds it in'),
+    lying('pointsLeft', -277, 108, 'orange', 'ArrowLeft', '11 Vekselomlegger: sets the points ahead to the left (←)'),
+    lying('turnLeft', -228, 109, 'blue', 'cab:turn:left', '12 Retningslys venstre: indicators left. Together with 13 they are the hazard lights'),
+    lying('turnRight', -181, 109, 'blue', 'cab:turn:right', '13 Retningslys høyre: indicators right. Together with 12 they are the hazard lights'),
+    // The two columns beside the speedometer.
+    lying('warn', -132, -5, 'maroon', 'cab:warn', '14 Feilvarsel: flashes when something is wrong. Press it to show that you have seen it'),
+    lying('tcu', -132, 23.6, 'white', 'cab:tcu', '15 Glir / slurer: flashes when the wheels slide or spin', told),
+    lying('spare16', -132, 52.5, 'yellow', 'cab:spare16', '16 Ikke i bruk: not in use', told),
+    lying('release', -132, 81.4, 'red', 'release', '17 Holdebrems: lit while the holding brake is on. Hold it down to let the tram roll', held),
+    lying('pointsRight', -132, 109.6, 'orange', 'ArrowRight', '18 Vekselomlegger: sets the points ahead to the right (→)'),
+    lying('stop', -68, -5, 'yellow', 'cab:stop', '19 Avstigningssignal: somebody wants to get off', told),
+    lying('pram', -68, 23.6, 'yellow', 'cab:pram', '20 Barnevognsignal: somebody with a pram wants off', told),
+    lying('shut', -68, 52.5, 'maroon', 'doors:close', '21 Tvangslukker: closes every door'),
+    lying('ready', -68, 81.4, 'green', 'cab:ready', '22 Klarsignal: lit when every door is shut and the tram can go', held),
+    lying('released', -68, 109.6, 'yellow', 'cab:released', '23 Dører frigitt: lit while the doors are released', told),
+    standing('senior', -101, 6, 'white', 'cab:senior', '37 Eldrefunksjon dør 4: kept the rear door open longer for old people.' + IDLE),
+    // By the door handle: the radio and the speakers.
+    standing('spare26', 13, 61.5, 'black', 'cab:spare26', '26 Ikke i bruk: not in use'),
+    standing('radio', 42, 61.5, 'white', 'cab:radio', '27 Radio ut på nettet: talk to the control centre', held),
+    standing('spare28', -18, 104.8, 'black', 'cab:spare28', '28 Ikke i bruk: not in use'),
+    standing('pa', 11, 104.8, 'white', 'announce', '29 Innvendig høyttaler: announces the next stop'),
+    standing('outside', 40, 104.8, 'white', 'announce:out', '30 Utvendig høyttaler: tells those outside which line this is and where it goes'),
+    // To the right the lights and the front door, and below them two big switches.
+    standing('steps', 86, 2, 'blue', 'cab:steps', '31 Vekslelys: light over the counter. It comes on by itself with the front door'),
+    standing('flash', 115, 2, 'blue', 'cab:flash', '32 Fjernlys: lit with the high beam. Hold it down to flash the headlights', held),
+    standing('door1', 155.5, 2, 'yellow', 'doors:right', '33 Dør 1: opened the front door. Here it releases the doors, and 21 shuts them'),
+    standing('force', 184.4, 2, 'red', 'doors:open', '34 Tvangsåpne dørene 1-4: opens the doors'),
+    knob('lights', 101, 74.5, 0.048, '35 Frontlys: headlights off, low or high beam'),
+    knob('wiper', 165, 76.7, 0.056, '36 Viskere: wipers off, interval, slow, fast'),
+    // The control panel over the driver.
+    above(1, 'armUp', 'white', 'cab:armUp', '1 Heve strømavtaker: raised the pantograph. Here button 4 on the desk does both'),
+    above(2, 'armDown', 'yellow', 'cab:armDown', '2 Senke strømavtaker: lit while the pantograph is up. Here button 4 on the desk does both'),
+    above(3, 'wire', 'white', 'cab:wire', '3 Linjespenning: lit while there is power in the wire', told),
+    above(4, 'breakerIn', 'white', 'cab:breakerIn', '4 Automat inn: the main breaker in. It goes in by itself here'),
+    above(5, 'breakerOut', 'yellow', 'cab:breakerOut', '5 Automat ut: the main breaker out. Lit while it is in'),
+    above(6, 'spare6', 'white', 'cab:spare6', '6 Ikke merket: no sign on it'),
+    above(7, 'converterIn', 'white', 'cab:converterIn', '7 Omformer inn: started the converter. It starts by itself here'),
+    above(8, 'converterOut', 'yellow', 'cab:converterOut', '8 Omformer ut: stopped the converter. Lit while it runs'),
+    above(9, 'halfFan', 'white', 'cab:halfFan', '9 Vifte 1/2: ran the fans in the saloon at half speed'),
+    above(10, 'fan', 'blue', 'cab:fan', '10 Varme kne og fot: heats the cab. Lit while it is off'),
+    above(11, 'warmth', 'blue', 'cab:warmth', '11 Kupévarme: heats the saloon. Lit while it is off'),
+    above(12, 'halfLight', 'white', 'cab:halfLight', '12 Kupélys 1/2: put out every other lamp in the saloon. Here button 15 turns the light down'),
+    above(13, 'warmSteps', 'blue', 'cab:warmSteps', '13 Varme sandrør og stigtrinn: keeps snow and ice off the steps and the pipes for the sand'),
+    above(14, 'defrost', 'blue', 'cab:defrost', '14 Varme ruter og speil: heats the windscreen and the mirrors'),
+    above(15, 'saloon', 'blue', 'cab:saloon', '15 Kupélys: light in the saloon'),
+    above(16, 'spare16b', 'white', 'cab:spare16b', '16 Ikke i bruk: not in use'), above(17, 'spare17', 'white', 'cab:spare17', '17 Ikke i bruk: not in use'),
+    above(18, 'rearDesk', 'white', 'cab:rearDesk', '18 Åpne R-pult: opened the desk at the back. Not in use'),
+    above(19, 'spare19', 'white', 'cab:spare19', '19 Ikke i bruk: not in use'), above(20, 'cutOut', 'white', 'cab:cutOut', '20 Frakopling: not in use'),
+    above(21, 'guard', 'white', 'cab:guard', '21 Heve redningsskjerm: raised the tray in front of the wheels after it had dropped.' + IDLE),
+    above(22, 'doorSignal', 'yellow', 'cab:doorSignal', '22 Dørsignal utkoplet: let the tram run without the ready signal. Sealed'),
+    above(23, 'recorder', 'white', 'cab:recorder', '23 Fartskriver utkoplet: cut out the speed recorder. Sealed'),
+    above(24, 'foldRight', 'white', 'cab:fold:right', '24 Høyre speil: folds the right mirror in, or out again'),
+    // Not on the real tram.
+    own('auto', 0.13, 0.25, 'blue', 'AUTO'), own('boost', 0.38, 0.25, 'orange', 'BOOST'), own('shutdown', 0.63, 0.25, 'black', 'PAUSE'), own('camera', 0.88, 0.25, 'black', 'KAMERA'),
+    own('sound', 0.13, 0.72, 'white', 'LYD'), own('test', 0.38, 0.72, 'white', 'TEST'), own('dim', 0.63, 0.72, 'black', 'DIMMER'), own('bellFast', 0.88, 0.72, 'yellow', 'KLOKKE'),
   ],
-  gauges: [{ show: 'pull', look: 'dial', face: 'main', u: 0.222, v: 0.48, w: 0.074, h: 0.074 }, { show: 'speed', look: 'dial', face: 'main', u: 0.382, v: 0.395, w: 0.12, h: 0.12 }],
-  // The grey stick is the door switch: up the doors are off, in the middle passengers open them, down all open.
-  sticks: [{ id: 'doors', face: 'main', u: 0.664, v: 0.55, tall: 0.085, boot: '#8f8f86', ways: WAYS.doors, keeps: 'doors' }],
-  pivot: new THREE.Vector3(-0.5, SHELF + 0.008, -0.4), neutral: { face: 'shelf', u: 0.92, v: 0.167 }, stop: { face: 'shelf', u: 0.9, v: 0.045, r: 0.018 },
-  added: { m: at(-0.5, 1.93, -0.66, 0, 0.66).multiply(at(0, 0, 0, -0.12)), w: 0.22, h: 0.1375 },
-  stands: [[0.3, SHELF - 0.07 - FLOOR, 0.62, GREY, -0.6, (SHELF - 0.07 + FLOOR) / 2, -0.12], [0.72, 0.12, 0.1, BLACK, 0.02, 1.56, -0.74]],
-  print(on, c, word) {
-    { // the blank plate beside the buttons, and a lock
-      const [x, y, px] = on('main', 0.728, 0.21); c.strokeStyle = '#0b0c0d'; c.lineWidth = 2; c.strokeRect(x - 0.055 * px, y - 0.026 * px, 0.11 * px, 0.052 * px); c.strokeStyle = 'rgb(255 255 255 / .14)'; c.strokeRect(x - 0.055 * px + 2, y - 0.026 * px + 2, 0.11 * px, 0.052 * px);
-      const [lx, ly] = on('main', 0.905, 0.41); c.fillStyle = METAL; c.beginPath(); c.ellipse(lx, ly, 0.013 * px, 0.008 * px, 0, 0, 7); c.fill();
-    }
-    { // two round holes, a row of small knobs, and the marks along the slot
-      for (const [u, v] of [[0.3, 0.3], [0.62, 0.3]]) { const [x, y, px] = on('shelf', u, v); c.fillStyle = '#08090a'; c.beginPath(); c.arc(x, y, 0.028 * px, 0, 7); c.fill(); }
-      const [x, y, px] = on('shelf', 0.783, 0.167); c.fillStyle = '#060707'; c.fillRect(x - 0.006 * px, y - 0.075 * px, 0.012 * px, 0.15 * px);
-      for (const [t, d] of [['+', -0.07], ['0', 0], ['–', 0.07]] as const) word(t, x + 0.032 * px, y + d * px, 0.02 * px);
-    }
-  },
-  furnish(to, p) {
-    mirror(to);
-    const round = (w: number, h: number, d: number, hex: string, m: THREE.Matrix4, r = 0.012) => to.add(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)), hex, m), main = p.faces.main.m;
-    // Under the shelf a cupboard of grey metal, with two locks; on the shelf small knobs, and over it a sheet of paper on the wall.
-    to.box(0.004, SHELF - 0.2 - FLOOR, 0.004, BLACK, -0.449, (SHELF - 0.2 + FLOOR) / 2, -0.12);
-    for (const z of [-0.36, -0.2]) to.add(new THREE.CylinderGeometry(0.012, 0.012, 0.008, 14), BLACK, at(-0.447, 1.46, z, 0, 0, Math.PI / 2)).add(new THREE.CylinderGeometry(0.007, 0.007, 0.01, 10), METAL, at(-0.446, 1.46, z, 0, 0, Math.PI / 2));
-    for (const [i, hex] of ['#c5291f', METAL, '#c5291f', METAL, METAL].entries()) to.add(new THREE.CylinderGeometry(0.006, 0.007, 0.016, 10), hex, at(-0.66 + (i % 2) * 0.03, SHELF + 0.008, 0.08 + i * 0.026));
-    to.add(new THREE.BoxGeometry(0.002, 0.12, 0.1), '#f0f0ea', at(-0.765, 1.665, -0.2)); for (let i = 0; i < 5; i++) to.add(new THREE.BoxGeometry(0.0015, 0.003, 0.07 - (i % 2) * 0.02), '#8d9294', at(-0.763, 1.7 - i * 0.015, -0.2));
-    // The armrest, on a hinge at the seat's side.
-    round(0.085, 0.05, 0.36, BLACK, at(-0.375, 1.66, 0.12), 0.022); to.rod([-0.375, 1.64, 0.2], [-0.25, 1.42, 0.28], 0.014, BLACK, 8);
-    // The desk: its sides, the padded bar along the front edge, the sloping underside, two legs, and the plate for the feet.
-    for (const s of [-1, 1]) round(0.018, 0.275, 0.1, '#191b1c', main.clone().multiply(at(s * 0.366, 0, -0.045)), 0.006);
-    round(0.74, 0.03, 0.09, '#191b1c', main.clone().multiply(at(0, 0.13, -0.03)), 0.012);
-    to.add(new THREE.CapsuleGeometry(0.02, 0.5, 5, 12).rotateZ(Math.PI / 2), '#26282a', main.clone().multiply(at(-0.03, -0.152, 0.006)));
-    for (const x of [-0.26, 0.26]) to.rod([x, 1.53, -0.6], [x * 1.05, FLOOR, -0.66], 0.026, GREY, 8);
-    to.add(new THREE.BoxGeometry(0.6, 0.02, 0.3), '#a9afaf', at(0.04, FLOOR + 0.13, -0.6, 0.62)); for (let i = 0; i < 6; i++) for (let j = 0; j < 12; j++) to.add(new THREE.BoxGeometry(0.02, 0.004, 0.005), '#c9cecd', at(0.04 - 0.27 + j * 0.049, FLOOR + 0.13 + (2.5 - i) * -0.026 + 0.012, -0.6 + (i - 2.5) * 0.04, 0.62, (i + j) % 2 ? 0.7 : -0.7));
-    // To the right a low black box with bolts, where the ticket machine stood.
-    round(0.13, 1.42 - FLOOR, 0.42, '#1a1c1d', at(0.49, (1.42 + FLOOR) / 2, -0.4), 0.012); round(0.11, 0.07, 0.2, '#232628', at(0.49, 1.45, -0.42), 0.01); for (const z of [-0.56, -0.24]) to.add(new THREE.CylinderGeometry(0.009, 0.009, 0.006, 6), METAL, at(0.49, 1.424, z));
-    // On the pillar to the left: the radio above the small screen, its handset, and a microphone on a bent stalk.
-    const post = p.added!.m; // this desk has one
-    round(0.17, 0.06, 0.035, BLACK, post.clone().multiply(at(0.01, 0.125, -0.012)), 0.008); to.add(new THREE.BoxGeometry(0.07, 0.036, 0.002), '#b9c4dc', post.clone().multiply(at(-0.03, 0.125, 0.0065)));
-    for (let i = 0; i < 12; i++) to.add(new THREE.BoxGeometry(0.009, 0.007, 0.003), '#4d5357', post.clone().multiply(at(0.03 + (i % 4) * 0.0135, 0.142 - Math.floor(i / 4) * 0.0135, 0.0065)));
-    round(0.045, 0.17, 0.035, '#1b1d1e', post.clone().multiply(at(0.16, 0.2, -0.05, 0, 0, 0.1)), 0.014); to.rod([-0.6, 1.5, -0.78], [-0.56, 2.3, -0.8], 0.016, BLACK, 8).rod([-0.57, 1.9, -0.78], [-0.52, 1.92, -0.69], 0.012, BLACK, 6);
-    to.rod([-0.36, 1.6, -0.78], [-0.36, 2.02, -0.8], 0.006, BLACK, 6).rod([-0.36, 2.02, -0.8], [-0.33, 2.08, -0.76], 0.006, BLACK, 6).add(new THREE.SphereGeometry(0.014, 10, 8), BLACK, at(-0.325, 2.085, -0.755));
-  },
-  colours: { panel: '#2a2f32', plastic: '#303437', lining: '#d8d8cf', low: '#34393c', ceiling: '#e9e7de', frame: '#dfe3e4', seat: '#9d1f2c', cushion: '#6e6763', stripe: '#b3202f', knob: '#0e0f10', floor: '#3c3f3c', ink: '#d9dcda' },
-  button: [0.027, 0.027], rocks: false, scale: 100,
+  gauges: [
+    { show: 'volt', look: 'dial', face: 'main', ...at2(-303, 51), w: 0.06, h: 0.06, draw: volts }, { show: 'speed', look: 'dial', face: 'main', ...at2(-214.5, 32.5), w: 0.082, h: 0.082, draw: speed },
+    { show: 'press', look: 'dial', face: 'console', u: 0.24, v: 0.795, w: 0.07, h: 0.07, round: true, draw: air },
+  ],
+  sticks: [{ id: 'doors', face: 'main', ...at2(-22, 67.5), tall: 0.1, boot: '#a39f90', ways: HANDLE, keeps: 'doors' }],
+  // The controller: a short steel lever with a black ball, in a silver dome.
+  pivot: new THREE.Vector3(BULB.x, TOP - 0.02, BULB.z), knob: { r: 0.0245, reach: 0.105 }, neutral: { face: 'shelf', u: 0.93, v: (BULB.z + 0.7) / 0.315 }, stop: { face: 'shelf', u: 0.309, v: 0.476, r: 0.015 },
+  screen: SIS,
+  added: { m: PILLAR, w: 0.15, h: 0.094, case: [0.03, 0.026] },
+  zones: [
+    zone('KeyR', 'Retningsvelger: 0, I, F ahead, B back. Here it changes ends (R)', at(SELECTOR.x + 0.015, TOP + 0.045, SELECTOR.z - 0.028), [0.032, 0.036, 0.045]),
+    zone('cab:lock', 'Kontrollerlås: the key is turned across, so the controller is open', at(-0.35, TOP + 0.012, -0.625), [0.015, 0.012, 0.015]),
+    zone('horn', 'Togfløyte: horn, sounds while held (H)', main(120, BAR.y, 0.012), [0.035, 0.02, 0.02], true),
+    zone('cab:dead man', "Dødmannsknapp: the dead man's button at the end of the hand rail, held down for you", main(-78, BAR.y, 0.012), [0.022, 0.02, 0.02]),
+    zone('cab:mic', '38 Mikrofon for radio: where the driver speaks to the control centre', main(-106, -25, 0.004), [0.009, 0.006, 0.004]),
+    zone('cab:handheld', 'Håndholdt radio: the radio in its holder, for the control centre. 27 on the desk is its talk button', RADIO, [0.09, 0.03, 0.01]),
+    zone('cab:washer', '36 Spylere: washes the windscreen', main(165, 113, 0.006), [0.03, 0.0065, 0.006], true),
+    zone('Space', 'Sikkerhetsbrems: pull it back for the emergency brake (Space)', at(BRAKE.x, BRAKE.y, BRAKE.z), [0.024, 0.024, 0.024]),
+    zone('cab:blind', 'Solskjerm: sun blind down or up', at(-0.3, 2.83, -0.8), [0.16, 0.022, 0.04]),
+    zone('cab:faults', 'Feilmeldingspanel: a lamp for each fault, dark while all is well', faces.faults.m, [0.12, 0.074, 0.006]),
+    ...FOOT.map(({ action, label, hold, x, z, w }) => zone(action, label, at(x, FLOOR + 0.06, z), [w / 2, 0.035, 0.06], hold)),
+  ],
+  stands: STANDS, body, furnish, print, cap, shapes,
+  page: { size: [1344, 1632], caps: { y: 1140, size: 64 } },
+  colours: { panel: '#20262b', plastic: '#17191b', lining: '#4a5156', low: '#7c878d', ceiling: '#dcdcd4', frame: '#6f777c', seat: '#9d1f2c', cushion: '#6e6763', stripe: '#b3202f', knob: '#0e0f10', floor: '#5b5850', ink: '#d9dcda' },
+  bright: 2.2, arms: '#dfe3e4', button: [LONG, SHORT], rocks: false, scale: 80,
 };
+function at2(x: number, y: number): { u: number; v: number } { const [u, v] = on(x, y); return { u, v }; }

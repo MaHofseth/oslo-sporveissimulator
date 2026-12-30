@@ -1,0 +1,83 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { Loose } from '../src/car/loose';
+import { IDLE, type Ground } from '../src/car/physics';
+import { Walls } from '../src/car/walls';
+import { Damage, HURT, MOST } from '../src/world/damage';
+import { dent, measure, pierce, type Hole } from '../src/world/damage/cut';
+import { gate, round } from '../src/world/damage/shell';
+import { strike } from '../src/world/struck';
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const box = (w: number, h: number, d: number, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ roughness: 0.9 })); o.position.set(x, y, z); o.updateMatrixWorld(true); return o; };
+const area = (g: THREE.BufferGeometry) => { let s = 0; const p = g.attributes.position, i = g.index!, t = new THREE.Triangle(); for (let k = 0; k < i.count; k += 3) { t.setFromAttributeAndIndices(p as THREE.BufferAttribute, i.getX(k), i.getX(k + 1), i.getX(k + 2)); s += t.getArea(); } return s; };
+const inRing = (ring: Hole['ring']) => ring.reduce((s, [x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; return s + (x * v - y * u) / 2; }, 0);
+/** A house 20 m wide, 12 m high and 16 m deep, whose front stands at z = 0 and faces +z, with the tram coming from there. */
+const street = () => { const town = new THREE.Group(), house = box(20, 12, 16, 0, 6, -8), walls = new Walls(), scene = new THREE.Scene(); town.add(house); scene.add(town); const g = house.geometry; walls.addShape(house, g.attributes.position.array, g.index!.array, house.matrixWorld.elements); const damage = new Damage([town], () => 0); scene.add(damage.group); return { scene, house, walls, damage }; };
+const shoot = (s: ReturnType<typeof street>, x: number, y: number) => { const met = strike(s.scene, V(x, y, 10), V(0, 0, -1), 60); s.damage.shot(met); return met; };
+
+describe('cutting', () => {
+  it('takes exactly the hole out of a wall, whatever its shape, and keeps the picture on what is left', () => {
+    for (const ring of [round(0.8, 0.3), round(0.3, 0.9), gate(2, -1.8, 2.4, 0.5)]) {
+      const wall = box(10, 8, 1, 0, 0, -0.5), before = area(wall.geometry), g = pierce(wall.geometry, wall.matrixWorld, { frame: new THREE.Matrix4(), ring, out: 0.2, inn: 0.5 })!;
+      expect(before - area(g)).toBeCloseTo(inRing(ring), 3);
+      const p = g.attributes.position, uv = g.attributes.uv; for (let i = 24; i < p.count; i++) { expect(p.getZ(i)).toBeCloseTo(0.5, 5); expect(uv.getX(i)).toBeCloseTo(p.getX(i) / 10 + 0.5, 5); expect(uv.getY(i)).toBeCloseTo(p.getY(i) / 8 + 0.5, 5); }
+    }
+  });
+  it('leaves meshes alone that it does not reach', () => {
+    const wall = box(10, 8, 1, 30, 0, -0.5); expect(pierce(wall.geometry, wall.matrixWorld, { frame: new THREE.Matrix4(), ring: round(1, 0.1), out: 0.2, inn: 0.5 })).toBeUndefined();
+    expect(measure([wall], { frame: new THREE.Matrix4(), ring: round(1, 0.1), out: 0.2, inn: 0.5 }).front).toBe(0);
+  });
+  it('presses a dent in, no deeper than asked and only there', () => {
+    const wall = box(6, 3, 0.1, 0, 0, 0), g = dent(wall.geometry, wall.matrixWorld, { at: V(0, 0, 0.05), way: V(0, 0, -1), r: 0.8, deep: 0.3, seed: 0.4 })!, p = g.attributes.position; let most = 0;
+    for (let i = 0; i < p.count; i++) { const from = p.getZ(i) > -0.049 || i >= 24 ? 0.05 : p.getZ(i), off = Math.abs(from - p.getZ(i)); if (Math.hypot(p.getX(i), p.getY(i)) > 0.81) expect(Math.min(Math.abs(p.getZ(i) - 0.05), Math.abs(p.getZ(i) + 0.05), Math.abs(p.getZ(i)))).toBeLessThan(0.051); most = Math.max(most, off); }
+    expect(most).toBeGreaterThan(0.2); expect(most).toBeLessThan(0.55);
+  });
+});
+
+describe('a house that is shot at', () => {
+  it('gets a crater, then a larger one, then a hole into a dark room, and is whole again afterwards', () => {
+    const s = street(), whole = s.house.geometry, sizes: number[] = [];
+    for (let i = 0; i < 6; i++) { shoot(s, i < 4 ? 0 : s.damage.widest + 0.1, 4); sizes.push(area(whole) - area(s.house.geometry)); expect(s.damage.count).toBe(1); }
+    for (let i = 1; i < 6; i++) expect(sizes[i]).toBeGreaterThan(sizes[i - 1]);
+    const met = strike(s.scene, V(0, 4, 10), V(0, 0, -1), 60); expect(met.at(-1)!.on).not.toBe(s.house); expect(met.at(-1)!.far).toBeCloseTo(12.4, 1); /* the back of the room */ shoot(s, 0, 4); expect(area(whole) - area(s.house.geometry)).toBeCloseTo(sizes[5], 6);
+    s.damage.clear(); expect(s.house.geometry).toBe(whole); expect(s.damage.group.children.length).toBe(0);
+  });
+  it('has no more holes than their number, and those that are mended leave a whole wall', () => {
+    const s = street(), whole = area(s.house.geometry); for (let i = 0; i < MOST + 6; i++) shoot(s, -9 + (i % 13) * 1.5, 2 + Math.floor(i / 13) * 3);
+    expect(s.damage.count).toBe(MOST); expect(s.damage.group.children.length).toBe(MOST); expect(strike(s.scene, V(-9, 2, 10), V(0, 0, -1), 60).at(-1)!.far).toBeCloseTo(10, 4);
+    s.damage.clear(); expect(area(s.house.geometry)).toBeCloseTo(whole, 6);
+  });
+  it('is broken once more when its street comes back', () => {
+    const s = street(); shoot(s, 0, 4); const now = area(s.house.geometry); s.house.geometry = new THREE.BoxGeometry(20, 12, 16); s.damage.update(V(0, 2, 10), 1); expect(area(s.house.geometry)).toBeCloseTo(now, 6);
+  });
+  it('keeps the room behind a hole inside the house, close to its corner and at the narrow side of a pillar', () => {
+    const s = street(); for (let i = 0; i < 12; i++) shoot(s, 9.2, 4); expect(s.damage.count).toBe(1);
+    const all = new THREE.Box3().setFromObject(s.damage.group); expect(all.max.x).toBeLessThan(10.01); expect(all.max.z).toBeLessThan(0.36);
+    const t = street(), pillar = box(1, 6, 0.4, 0, 3, 0.2); t.house.parent!.add(pillar); for (let i = 0; i < 12; i++) t.damage.shot(strike(t.scene, V(8, 3, 0.2), V(-1, 0, 0), 60)); expect(t.damage.count).toBe(0);
+  });
+  it('a pole takes no hole', () => { const s = street(); s.house.parent!.add(box(0.2, 5, 0.2, 0, 2.5, 4)); shoot(s, 0, 2); expect(s.damage.count).toBe(0); });
+});
+
+describe('a tram that runs into a house', () => {
+  const drive = (v: number, turn = 0) => {
+    const s = street(), ground: Ground = { height: () => 0, touch: (...a) => s.walls.touch(...a) }, dx = Math.sin(turn), dz = -Math.cos(turn), l = new Loose(ground, (back) => ({ x: -dx * (8 + back), y: 0, z: -dz * (8 + back), dx, dz }), v); let bumps = 0;
+    l.landed(); l.onBump = () => bumps++; l.breaks = (w, speed) => { const p = l.pose(0); return s.damage.ram(w, speed, p.dx, p.dz, s.walls) ? l.v * HURT.keeps : undefined; };
+    const go = (gas: number, seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) l.step(1 / 60, { ...IDLE, gas }); }; return { ...s, l, go, bumps: () => bumps };
+  };
+  it('goes in when it is fast, stops in the room, and can back out again', () => {
+    for (const [v, turn] of [[12, 0], [25, 0], [14, 0.6], [14, -0.6]]) {
+      const d = drive(v, turn); d.go(0.6, 2.5); const nose = d.l.pose(0).z;
+      expect(d.damage.count, `${v} ${turn}`).toBeGreaterThan(0); expect(nose, `${v} ${turn}`).toBeLessThan(-1.5); expect(nose, `${v} ${turn}`).toBeGreaterThan(-15.7);
+      d.go(-1, 6); expect(d.l.pose(0).z, `${v} ${turn}`).toBeGreaterThan(5);
+    }
+  });
+  it('is stopped by the wall when it is slow, as before', () => { const d = drive(3); d.go(0, 4); expect(d.damage.count).toBe(0); expect(d.l.pose(0).z).toBeGreaterThan(-0.1); });
+  it('leaves the walls as they were when all is mended', () => {
+    const d = drive(15); d.go(0.5, 2); expect(d.walls.clear(0, 5, 0, -5, 2)).toBe(1); expect(d.walls.clear(9, 5, 9, -5, 2)).toBeCloseTo(0.5, 6);
+    d.damage.clear(); expect(d.walls.clear(0, 5, 0, -5, 2)).toBeCloseTo(0.5, 6); expect(d.walls.touch(0, 0.5, 1, 0, 3)!.depth).toBeCloseTo(0.5, 6);
+  });
+  it('a wall that comes later has the gap, too', () => {
+    const d = drive(15); d.go(0.5, 2); d.walls.remove(d.house); const g = d.house.geometry; d.walls.addShape(d.house, g.attributes.position.array, g.index!.array, d.house.matrixWorld.elements); expect(d.walls.clear(0, 5, 0, -5, 2)).toBe(1); d.damage.clear(); expect(d.walls.clear(9, 5, 9, -5, 2)).toBeCloseTo(0.5, 6);
+  });
+});

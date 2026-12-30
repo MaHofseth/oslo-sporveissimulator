@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, lit, PLAIN } from '../src/departure';
-import { along, CLEAR, palette, passed, ROAD, SPAN, type Ride } from '../src/outing';
+import { along, CLEAR, clearOf, palette, passed, ROAD, SPAN, type Ride } from '../src/outing';
 import { lightOf } from '../src/studio';
 import { TIMES, WEATHER } from '../src/choice';
 
@@ -23,6 +23,18 @@ describe('the landscape of free roam on the start menu', () => {
       expect(Math.abs(z)).toBeLessThanOrEqual(SPAN / 2);
       if (kind === 'spruce' || kind === 'birch' || kind === 'cabin') expect(Math.abs(x)).toBeGreaterThanOrEqual(CLEAR[ride]);
       if (ride === 'van' && (kind === 'tuft' || kind === 'post')) expect(x < ROAD[0] || x > ROAD[1], `${kind} at ${x}`).toBe(true);
+    }
+  });
+  it('hides the trees between the vehicle and the eye, and shows them again to an eye that sees over them', () => {
+    const eye = (tilt: number, off = 60) => ({ x: 0.77 * Math.cos(tilt) * off, y: 2 + Math.sin(tilt) * off, z: -0.64 * Math.cos(tilt) * off });
+    expect(clearOf(14, -8, 6, eye(0.05), 34)).toBeLessThan(0.01); expect(clearOf(14, -8, 6, eye(0.25), 34)).toBeLessThan(0.01);
+    expect(clearOf(14, -8, 6, eye(1.1), 34)).toBe(1);
+    for (const tilt of [0.05, 0.5, 1.1]) expect(clearOf(-14, 8, 6, eye(tilt), 34)).toBe(1); // behind the vehicle
+    expect(clearOf(40, -33, 6, eye(0.05), 34)).toBe(0); // right before the eye
+    // Whatever stands is under the line from the eye to every place along the track that the vehicle is on.
+    for (let tilt = 0.05; tilt <= 1.1; tilt += 0.05) for (let x = 11; x < 60; x += 3) for (let z = -60; z < 60; z += 4) {
+      const e = eye(tilt), share = x / e.x; if (share >= 0.98) continue;
+      const shown = 6 * clearOf(x, z, 6, e, 34); if (Math.abs(e.z + (z - e.z) / (1 - share)) < 17) expect(shown, `${x}, ${z} at ${tilt}`).toBeLessThanOrEqual(share * e.y + 1e-6);
     }
   });
   it('has masts for the trams alone, and posts along the road alone', () => {

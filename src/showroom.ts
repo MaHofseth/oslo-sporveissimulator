@@ -29,6 +29,10 @@ import type { Weather } from './sim/tram';
 const FLOOR = '#111b21', CARD = '#1d2b33', FOV = 26;
 /** Seen from the side, low and close, as from the kerb. How far off the camera is depends on the vehicle only, so that the view is the same in every window but for its scale, and a picture of it (src/pictures/front) can stand in until the model is there. `high` leaves room for the pantograph of the older trams, which is near the front. */
 const KERB = { yaw: 0.88, van: 0.8, tilt: 0.05, high: 5.2 };
+/** From how low to how high the camera can be lifted, as angles over the ground: from the kerb to where one looks down on the roof. */
+export const TILT = [KERB.tilt, 1.1] as const;
+/** As far off as the camera goes to have room for all of it, in metres: the hills stand further out. From there on it takes in more instead. */
+const AWAY = 110;
 /** The air round it, in widths of the vehicle: for its shadow, and for a pantograph further back. */
 const ROOM = { side: 0.035, under: 0.075, over: 0.012, sl18: 0.075 };
 const OLD: string[] = ['sl79', 'sl95'];
@@ -55,16 +59,33 @@ export function seenBox({ long, wide, high }: Size, yaw: number, tilt: number): 
  * How the camera goes round a vehicle: how far off it is, its focal length in pixels, how far the middle of the picture then
  * lies from what it points at, and how large the picture is on a stage of `sw` by `sh`. `first` is the angle it is seen from before it is
  * turned. Turned by hand it stays as large as it was: the camera comes no nearer to the nose than then, and is further off where the side
- * would not fit in. All of it is always on the stage.
+ * would not fit in. Seen from higher up (`tilt`) it takes more of the height, and gets smaller where the stage has not got that: as small as `first`
+ * needs, and smaller only where its length would not fit in. The van turns before a camera that stands still, which has room for it whichever way it stands.
+ * All of it is always on the stage.
  */
-export function orbit(id: string, size: Size, yaw: number, first: number, sw: number, sh: number): { focus: number; off: number; x: number; y: number; w: number; h: number } {
+export function orbit(id: string, size: Size, yaw: number, first: number, sw: number, sh: number, tilt: number = KERB.tilt): { focus: number; off: number; x: number; y: number; w: number; h: number } {
   const { long, wide: broad } = size, across = (a: number) => long * Math.abs(Math.sin(a)) + broad * Math.abs(Math.cos(a)), far = long * 0.62 + (id === 'car' ? 5 : 10);
   const away = (a: number) => { const nose = far + (long / 2) * (Math.abs(Math.cos(a)) - Math.cos(first)), side = (far * across(a)) / across(first); return (nose + side + Math.hypot(nose - side, 3)) / 2; };
-  const room = (a: number) => { const [left, right, top, low] = seenBox(size, a, KERB.tilt)(away(a)), wide = right - left; return [left - ROOM.side * wide, right + ROOM.side * wide, top - (id === 'sl18' ? ROOM.sl18 : ROOM.over) * wide, low + ROOM.under * wide]; };
-  const [a0, a1, b0, b1] = room(first), focus = Math.min(sw / (a1 - a0), sh / (b1 - b0)), off = away(yaw), [left, right, top, low] = seenBox(size, yaw, KERB.tilt)(off);
-  const x0 = (left + right - a1 + a0) / 2, x1 = x0 + a1 - a0, y0 = Math.min(top, low + ROOM.under * ((a1 - a0) / (1 + 2 * ROOM.side)) - b1 + b0), y1 = y0 + b1 - b0; // what is on the roof never out of it
-  return { focus, off, x: ((x0 + x1) / 2) * focus, y: ((y0 + y1) / 2) * focus, w: (x1 - x0) * focus, h: (y1 - y0) * focus };
+  const [l0, r0, t0, b0] = seenBox(size, first, KERB.tilt)(away(first)), one = r0 - l0, side = 2 * ROOM.side * one, over = (t: number) => Math.max(ROOM.over, id === 'sl18' ? (ROOM.sl18 * reach(t)) / reach(KERB.tilt) : 0) * one, under = ROOM.under * one, W = one + side, H = b0 - t0 + over(KERB.tilt) + under, focus = Math.min(sw / W, sh / H);
+  const up = THREE.MathUtils.smoothstep(tilt, KERB.tilt, KERB.tilt + 0.2), turns = id === 'car' && up > 0 ? TURNS : [];
+  const box = (a: number, t: number, off: number) => {
+    const own = seenBox(size, a, t)(off); if (!turns.length || t === KERB.tilt) return own;
+    const all = turns.map((b) => seenBox(size, b, t)(off)); return own.map((v, i) => v + (Math[i % 2 ? 'max' : 'min'](...all.map((o) => o[i])) - v) * up);
+  };
+  /** How many times too wide and too high it is, with the air round it, which gets smaller as it does, for so much room. What there is of that at the kerb, a little of the air, only goes as the camera is lifted. */
+  const much = (a: number, off: number, w: number, h: number) => {
+    const of = (t: number, d: number) => { const [left, right, top, low] = box(a, t, d), k = away(a) / d; return [(right - left + side * k) / w, (low - top + (over(t) + under) * k) / h]; }, then = of(KERB.tilt, away(a));
+    return of(tilt, off).map((v, i) => v / (1 + Math.max(0, then[i] - 1) * (1 - up)));
+  };
+  const fit = (grown: number) => Math.max(1, ...[yaw, first].flatMap((a) => much(a, Math.max(away(a), Math.min(AWAY, away(a) * grown)), sw / focus, sh / focus))), grown = fit(1), zoom = focus / fit(grown);
+  const off = Math.max(away(yaw), Math.min(AWAY, away(yaw) * grown)), [left, right, top, low] = box(yaw, tilt, off), [wide, high] = much(yaw, off, W, H).map((v, i) => Math.max(1, v) * [W, H][i]);
+  const y0 = Math.min(top, low + (under * away(yaw)) / off - high); // what is on the roof never out of it
+  return { focus: zoom, off, x: ((left + right) / 2) * zoom, y: (y0 + high / 2) * zoom, w: wide * zoom, h: high * zoom };
 }
+/** How far a pantograph in the middle reaches over the far edge of the roof: less and less as one looks down on it. */
+const reach = (tilt: number) => Math.max(0, Math.cos(tilt) - 0.8 * Math.sin(tilt));
+/** Every way the van can stand. */
+const TURNS = Array.from({ length: 36 }, (_, i) => (i * Math.PI) / 18);
 
 interface Exhibit { group: THREE.Object3D; size: Size; /** Its headlamps: how far to each side, and how high; and from what height up snow lies on it. */ lamps: readonly [number, number]; lenses?: Lens[]; roof: number; headlights?(on: boolean): void; /** As if it had driven so many metres, at this share of its speed. */ drive?(gone: number, pace: number): void; tick(dt: number, shown: Choosable, sign?: [string, string]): void }
 
@@ -90,6 +111,8 @@ export class Showroom {
   private readonly pending: { id: Choosable; to?: HTMLCanvasElement; done?: () => void }[] = [];
   /** How far it has been turned by hand. */
   private turned = 0;
+  /** How high the camera is, as an angle, and where it would be at the kerb: the land is laid out for that, and is only looked at from higher up. */
+  private tilt: number = TILT[0]; private readonly kerb = { eye: new THREE.Vector3(), horizon: 0, focus: 1 };
   /** Only the van turns itself, before a camera that stands still. A tram is too long for that: its nose would come into the camera. */
   private readonly table = new Turntable();
   private ready = false;
@@ -118,9 +141,10 @@ export class Showroom {
       const was = grip(); down.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const now = grip(), dx = now.x - was.x, dy = now.y - was.y, { flight } = this;
       if (down.size > 1) return; // the whole vehicle is always seen
-      if (flight) flight.swing(dx, dy);
-      else if (this.shown === 'car') this.table.push(dx * 0.008);
+      if (flight) return flight.swing(dx, dy);
+      if (this.shown === 'car') this.table.push(dx * 0.008);
       else this.turned += dx * 0.008; // the model follows the hand: the camera goes round the other way
+      if (e.pointerType !== 'touch' || stage.dataset.scrolls === undefined) this.tilt = THREE.MathUtils.clamp(this.tilt + dy * 0.008, ...TILT); // and over it; but a finger moves the page where that scrolls
     });
     for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) stage.addEventListener(end, (e) => { down.delete(e.pointerId); if (!down.size) this.table.release(this.still()); });
     stage.addEventListener('wheel', (e) => {
@@ -153,7 +177,7 @@ export class Showroom {
     const same = id !== 'car' && this.shown !== 'car' && drawnAs(id, cars) === drawnAs(this.shown, this.cars);
     this.cars = cars; this.shown = id;
     if (this.flight && same) return; // another paint, seen from the same place
-    this.table.stop(); this.turned = 0; this.land();
+    this.table.stop(); this.turned = 0; this.tilt = TILT[0]; this.land();
     this.prepare(id, cars).catch(failed); // its picture stands in until the model is there
   }
   /** What the last picture was of, and of which the shadows are. */
@@ -173,7 +197,7 @@ export class Showroom {
   again(): void { this.drawn = this.cast = ''; }
   private now(): string {
     const { left, top, width, height } = this.stage.getBoundingClientRect(), { domElement: c } = this.renderer;
-    return [this.shown, this.cars, this.turned, this.ground, this.sign, this.mood, left, top, width, height, c.width, c.height].join();
+    return [this.shown, this.cars, this.turned, this.tilt, this.ground, this.sign, this.mood, left, top, width, height, c.width, c.height].join();
   }
   private mood = ''; private hour: [Time, Weather] = ['day', 'clear'];
   /** The time of day and the weather. */
@@ -244,16 +268,18 @@ export class Showroom {
   }
   /** Points the camera so that the box fills so much of the page, given in pixels of a picture `full` across and high. */
   private aim(size: Size, yaw: number, from: number, full: [number, number], at: { x: number; y: number; w: number; h: number }): void {
-    const { camera } = this, { tilt } = KERB, { focus, off, x, y } = this.stand(size, yaw, from, at);
+    const { camera, tilt, kerb } = this, id = vehicleOf(this.shown).id, low = orbit(id, size, yaw, from, at.w, at.h), over = (to: THREE.Vector3, t: number, d: number) => to.set(Math.sin(yaw) * Math.cos(t) * d, size.high / 2 + Math.sin(t) * d, -Math.cos(yaw) * Math.cos(t) * d);
+    over(kerb.eye, KERB.tilt, low.off); kerb.focus = low.focus; kerb.horizon = at.y + (at.h - low.h) / 2 - low.y - low.focus * Math.tan(KERB.tilt);
+    const { focus, off, x, y } = this.stand(size, yaw, from, at);
     camera.fov = (Math.atan(full[1] / 2 / focus) * 360) / Math.PI;
-    this.lens(full, at, x, y, 1, Math.max(400, off + size.long));
-    camera.position.set(Math.sin(yaw) * Math.cos(tilt) * off, size.high / 2 + Math.sin(tilt) * off, -Math.cos(yaw) * Math.cos(tilt) * off);
+    this.lens(full, at, x, y, 1, Math.max(400, off + size.long, off * Math.cos(tilt) + 330)); // the hills and the sun are still in it
+    over(camera.position, tilt, off);
     camera.lookAt(0, size.high / 2, 0);
     if (this.free) this.flight = new Flight(camera.position.clone(), new THREE.Vector3(x, -y, -focus).normalize().applyQuaternion(camera.quaternion)); // the free camera takes off with the same picture, looking at the middle of the stage
   }
   /** As large as the stage has room for, in the middle of its lower edge. Moves `at` to where that is. */
   private stand(size: Size, yaw: number, first: number, at: { x: number; y: number; w: number; h: number }): { focus: number; off: number; x: number; y: number } {
-    const { w, h, ...aim } = orbit(vehicleOf(this.shown).id, size, yaw, first, at.w, at.h);
+    const { w, h, ...aim } = orbit(vehicleOf(this.shown).id, size, yaw, first, at.w, at.h, this.tilt);
     at.y += (at.h - h) / 2; this.spot = [at.x - w / 2, at.y - h / 2, w, h];
     return aim;
   }
@@ -327,16 +353,34 @@ export class Showroom {
     around.group.visible = around.halos.visible = false; // the pictures for the cards have none of it
   }
 
-  /** The land round it, for free roam. The sun comes up between the words at the top of the page, wherever the vehicle is seen from: behind them they could not be read. */
+  /** The land round it, for free roam. The sun comes up between the words at the top of the page, wherever the vehicle is seen from: behind them it would be in their way. */
   private outside(dt: number, turned: number): void {
-    const { outing, camera, around } = this, { height } = this.stage.getBoundingClientRect(), { left, width } = (this.stage.parentElement ?? this.stage).getBoundingClientRect(), dot = (2 * Math.tan((camera.fov * Math.PI) / 360)) / innerHeight; // the angle of a pixel
-    outing.tick(dt, this.still()); outing.lay(this.shown === 'car' ? 'van' : this.shown === 'mx3000' ? 'metro' : 'tram'); outing.paint(...this.hour, this.ground, around.light.snow); around.under(outing.share);
-    camera.updateMatrixWorld(); sunny.set(((left + width * 0.77) / innerWidth) * 2 - 1, 0, 0.5).unproject(camera).sub(camera.position);
-    // From the horizon up to the lowest of the words, where there is less room than the hills would have. The horizon is as high as the eye.
-    const words = this.stage.parentElement?.querySelector('.say')?.getBoundingClientRect().bottom ?? 0, horizon = (1 - level.set(sunny.x, 0, sunny.z).normalize().multiplyScalar(1e3).add(camera.position).project(camera).y) * (innerHeight / 2);
-    const hill = Math.max(3, Math.min(height * 0.17, horizon - words - 4)), sun = Math.min(32, height * 0.12);
+    const { outing, camera, around, kerb } = this, { height } = this.stage.getBoundingClientRect(), top = this.stage.parentElement ?? this.stage, { left, width } = top.getBoundingClientRect(), dot = 1 / kerb.focus; // the angle of a pixel
+    outing.tick(dt, this.still()); outing.lay(this.shown === 'car' ? 'van' : this.shown === 'mx3000' ? 'metro' : 'tram'); outing.paint(...this.hour, this.ground, around.light.snow);
+    // Seen from above, wet ground mirrors hardly anything.
+    const steep = THREE.MathUtils.smoothstep(this.tilt, 0.2, 0.9); around.under(outing.share, steep); outing.dull(steep);
+    camera.updateMatrixWorld(); const level = camera.getWorldDirection(ahead).setY(0).normalize().multiplyScalar(1e3).add(camera.position).project(camera).y; // the horizon is as high as the eye
+    sunny.set(((left + width * 0.77) / innerWidth) * 2 - 1, level, 0.5).unproject(camera).sub(camera.position);
+    // From the horizon, as it is from the kerb, up to the lowest of the words, where there is less room than the hills would have.
+    const words = top.querySelector('.say')?.getBoundingClientRect().bottom ?? 0, hill = Math.max(3, Math.min(height * 0.17, kerb.horizon - words - 4)), sun = Math.min(32, height * 0.12), up = outing.group.up;
+    const horizon = (1 - level) * (innerHeight / 2), picks = top.querySelector('.airs')?.getBoundingClientRect().bottom ?? 0, risen = THREE.MathUtils.smoothstep(kerb.horizon - horizon, 0, 20); // as the camera is lifted the sun goes up the page, and fades before it comes behind the words there
+    const glare = 1 - risen * (1 - THREE.MathUtils.smoothstep(horizon - hill * 0.75 - sun * 1.95 - picks, 0, 30));
     outing.group.rotation.y = turned; // the van takes its road along when it is turned
-    outing.place(hill * dot, Math.atan2(-sunny.x, sunny.z) + turned, Math.atan((hill * 0.75 + sun * 0.95) * dot), sun * dot, sunny.copy(camera.position).applyAxisAngle(outing.group.up, -turned));
+    outing.place(hill * dot, Math.atan2(-sunny.x, sunny.z) + turned, Math.atan((hill * 0.75 + sun * 0.95) * dot), sun * dot, eye.copy(kerb.eye).applyAxisAngle(up, -turned), sunny.copy(camera.position).applyAxisAngle(up, -turned), this.exhibit(this.shown).size.long, glare);
+    this.behind(top, words, horizon - hill);
+  }
+  /** With the camera up, the ground comes behind the words at the top of the page, which are white: the page's own colour, which is the sky's, then comes down behind them and fades out (departure.css), denser where the ground is too light for them. `land` is how high up the page the hills reach. */
+  private behind(top: HTMLElement, words: number, land: number): void {
+    const { light } = this.around, white = this.hour[1] === 'snow', [x, z] = this.around.field; let high = Infinity;
+    if (this.tilt > TILT[0] && !this.flight) {
+      if (this.outing.on) high = land;
+      else if (white) for (let a = 0; a < 6.28; a += 0.4) high = Math.min(high, (1 - ahead.set(x * Math.cos(a), 0, z * Math.sin(a)).project(this.camera).y) * (innerHeight / 2)); // the snow that lies round it
+    }
+    const { r, g, b } = ink.set(light.snow), pale = white && 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) < 5, shade = high > words + 12 ? '' : pale ? 'deep' : 'light';
+    if ((top.dataset.shade ?? '') !== shade) if (shade) top.dataset.shade = shade; else delete top.dataset.shade;
+    if (!shade) return;
+    const { left, top: up } = top.getBoundingClientRect(), side = top.querySelector('.airs')?.getBoundingClientRect(), px = (v = 0) => `${Math.round(v)}px`;
+    for (const [name, v] of [['--air', this.ground], ['--words', px(words - up)], ['--wide', px((top.querySelector('.say')?.getBoundingClientRect().right ?? left) - left)], ['--picks', px((side?.bottom ?? up) - up)]]) if (top.style.getPropertyValue(name) !== v) top.style.setProperty(name, v);
   }
 
   /** In a corner of the window, and from there onto the card. What is drawn next covers it before anybody has seen it. */
@@ -381,7 +425,7 @@ export class Showroom {
     to.classList.add('in');
   }
 }
-const tint = new THREE.Color(), sunny = new THREE.Vector3(), level = new THREE.Vector3();
+const tint = new THREE.Color(), sunny = new THREE.Vector3(), ahead = new THREE.Vector3(), eye = new THREE.Vector3(), ink = new THREE.Color();
 /** A name for each that is got ready by itself. */
 const called = (id: Choosable, cars: Cars): string => (id === 'mx3000' ? id + cars : id);
 /** On this floor `FloorShade` draws all the shade, not the patches it has in town; and its windows throw shade too, or the shadow is full of holes. */

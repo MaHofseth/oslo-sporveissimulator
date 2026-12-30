@@ -49,6 +49,8 @@ export class Arrival {
     this.service.path.elsewhere = undefined;
     this.service.tram.park(this.stop);
   }
+  /** It stands there at once, as if it had come all the way. */
+  skip(): void { this.t = Infinity; this.step(0); }
 
   private place(): void {
     const { tram } = this.service, braking = this.t - this.cruise, v = Math.max(0, this.v - BRAKE * Math.max(0, braking));
