@@ -1,4 +1,4 @@
-// What every test file starts with. The tests read squares of the map with JSON.parse, and get their heights as numbers, as the game does (src/world/heights.ts).
+// What every test file starts with. The tests read squares of the map with JSON.parse, and get their heights and outlines as numbers, as the game does (src/world/heights.ts).
 // With MAP_DIR set, the tests read the map from there instead of public/map: a helper can build and test a map of their own
 // (npm run map:build -- --out <dir>) while others use public/map. Unset, this does nothing.
 import fs from 'node:fs';

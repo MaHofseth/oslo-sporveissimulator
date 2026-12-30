@@ -120,7 +120,7 @@ export interface DepotData {
 /** public/map/chunks/{i}_{j}.json covers x in [i, i+1) * chunkSize, z in [j, j+1) * chunkSize. */
 export type Pylon = [x: number, z: number, y: number, h: number, form: number, kv: number, of: number, way: number];
 export interface ChunkData {
-  /** Heights in cm on a (n+1) x (n+1) grid covering the chunk edge to edge, row by row (z outer, x inner). In the file they are packed as text: see src/world/heights.ts. */
+  /** Heights in cm on a (n+1) x (n+1) grid covering the chunk edge to edge, row by row (z outer, x inner). In the file they are packed as text, and so are the `p` and the holes `o` of areas, streams, buildings, roads and hedges: see src/world/heights.ts. */
   terrain: { n: number; h: number[] };
   /** Whole buildings, in the chunk of their first point. k: 0 home, 1 office/public, 2 shed. */
   buildings: {

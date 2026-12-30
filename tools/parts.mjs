@@ -5,6 +5,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { inside } from './osm.mjs';
 import { COARSE, EDGE, N, SQUARE, picture } from './greenery.mjs';
 import { measure, plainRings, plainYards, spotOf } from './city.mjs';
+import { readSquare } from './squares.mjs';
 
 const FILE = 'data/raw/city/parts.json', SIZE = 500;
 /** Houses smaller than `LEAST` stay whole, those over `LARGE` may have many parts; no part is smaller than `PART` m² or narrower than `THIN` metres; and a step is at least `STEP` metres high. */
@@ -110,7 +111,7 @@ export function partsOf() {
 }
 async function measureAll(map, keep, only) {
   const todo = new Map(), pics = new Map(), out = only ? JSON.parse(readFileSync(FILE, 'utf8')) : {}; let n = 0, houses = 0, count = 0;
-  for (const f of readdirSync(`${map}/chunks`)) { const c = JSON.parse(readFileSync(`${map}/chunks/${f}`, 'utf8')), [i, j] = f.replace('.json', '').split('_').map((v) => v * SIZE); const yards = plainYards(c, i, j); plainRings(c, i, j).forEach((p, n) => { p.yards = yards.get(n) ?? []; if (Math.abs(areaOf(p)) < LEAST || (only && !p.yards.length && Math.abs(areaOf(p)) < LARGE)) return; const k = `${Math.floor(p[0][0] / SQUARE)}_${Math.floor(p[0][1] / SQUARE)}`; if (!todo.has(k)) todo.set(k, []); todo.get(k).push(p); }); }
+  for (const f of readdirSync(`${map}/chunks`)) { const c = readSquare(`${map}/chunks/${f}`), [i, j] = f.replace('.json', '').split('_').map((v) => v * SIZE); const yards = plainYards(c, i, j); plainRings(c, i, j).forEach((p, n) => { p.yards = yards.get(n) ?? []; if (Math.abs(areaOf(p)) < LEAST || (only && !p.yards.length && Math.abs(areaOf(p)) < LARGE)) return; const k = `${Math.floor(p[0][0] / SQUARE)}_${Math.floor(p[0][1] / SQUARE)}`; if (!todo.has(k)) todo.set(k, []); todo.get(k).push(p); }); }
   const get = async (k) => { if (!pics.has(k)) { const [i, j] = k.split('_').map(Number); let v; try { v = existsSync(`${keep}/${k}-dom.tif`) ? { dom: await picture('dom', i, j, keep), dtm: await picture('dtm', i, j, keep) } : undefined; } catch { v = undefined; } pics.set(k, v); if (pics.size > 24) pics.delete(pics.keys().next().value); } return pics.get(k); };
   for (const k of [...todo.keys()].sort((a, b) => { const [i, j] = a.split('_').map(Number), [x, y] = b.split('_').map(Number); return i - x || j - y; })) {
     for (const p of todo.get(k)) {

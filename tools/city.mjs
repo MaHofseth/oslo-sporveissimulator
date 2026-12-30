@@ -13,6 +13,7 @@ import { COARSE, EDGE, N, SQUARE, picture } from './greenery.mjs';
 import { KNOWN } from './liabakken.mjs';
 import { area as areaOf, geometry, inside } from './osm.mjs';
 import { partsOf } from './parts.mjs';
+import { readSquare } from './squares.mjs';
 
 /** Parts of the city filled all over, by outline (corners in map metres): each of the chunks it touches is filled whole (not yet, if it says `later`), or with `gaps` only those that the lines have in part already; `wide`: the map is fetched in boxes of WIDE by WIDE tiles, as there is little in each. For more of the town add a row, fetch, build, measure and build again. `yards`: with the asphalt round its halls, its car parks and its railways, too. */
 export const CITY = [
@@ -306,7 +307,7 @@ export function measure(p, dom, dtm) {
 }
 async function measureAll([map, keep, ...had]) {
   mkdirSync(keep, { recursive: true }); const known = read(`${RAW}/houses.json`, {}), at = new Map(), todo = new Map(), pics = new Map(), H = SQUARE;
-  const every = readdirSync(`${map}/chunks`).flatMap((f) => { const c = read(`${map}/chunks/${f}`), [i, j] = f.replace('.json', '').split('_').map((v) => v * SIZE); return [...(c.plain ? rings(c, i, j) : []), ...c.buildings.map(ringed)]; });
+  const every = readdirSync(`${map}/chunks`).flatMap((f) => { const c = readSquare(`${map}/chunks/${f}`), [i, j] = f.replace('.json', '').split('_').map((v) => v * SIZE); return [...(c.plain ? rings(c, i, j) : []), ...c.buildings.map(ringed)]; });
   for (const p of every) { const s = spotOf(p[0]); at.set(s, (at.get(s) ?? 0) + 1); } const twin = (p) => at.get(spotOf(p[0])) > 1, there = (p) => (known[`#${spotOf(p[0])}`] ?? []).some((q) => Math.abs(q[0] - ringArea(p)) < 1);
   for (const p of every) { if (twin(p) ? !there(p) : !(spotOf(p[0]) in known)) for (const [x, z] of p) { const k = `${Math.floor(x / H)}_${Math.floor(z / H)}`; if (!todo.has(k)) todo.set(k, new Set()); todo.get(k).add(p); } }
   const list = [...todo.keys()].sort(), left = new Map(); for (const s of todo.values()) for (const p of s) left.set(p, (left.get(p) ?? 0) + 1); console.log(`${left.size} houses in ${list.length} squares`); let n = 0, bytes = 0;
