@@ -12,7 +12,7 @@ const G = 9.81, STEP = 0.25;
 /** Metres behind the nose: nose, hinges and tail of an SL18, and the middle of each bogie. */
 export const JOINTS = [0, ...SL18.pivots, SL18.length], AXLES = SL18.axles.map(([, d]) => d);
 export const LOOSE = {
-  accel: 8, power: 160, top: 150 / 3.6, reverse: 50 / 3.6, back: 0.7, brake: 15, /** Sideways in a bend, m/s2: about 2.4 g. */ side: 24, radius: 10, /** Most a hinge bends. */ hinge: 0.85,
+  accel: 8, power: 160, top: 150 / 3.6, reverse: 50 / 3.6, back: 0.7, brake: 15, /** Sideways in a bend, m/s2: about 2.4 g. */ side: 24, radius: 10, /** The tightest bend with wheels under the hinge: any tighter, and its two halves would be folded into each other. */ hinged: 13, /** Most a hinge bends. */ hinge: 0.85,
   /** How fast it answers the wheel, and its tail the handbrake, per second. How far the tail comes out in a drift, radians, and how much of that the driven end does. */
   quick: 15, sway: 8, tail: 0.6, nose: 0.35, /** Whether it drifts backwards, too. */ both: true,
 };
@@ -45,7 +45,7 @@ export class Helm {
   /** Out of a drift, until its tail has swung in behind it. */
   private swings = false;
   private lock = 0; private turning = 0; private sweep = 0; private pull = 0; private bite = 0;
-  constructor(private readonly f: Omit<typeof LOOSE, 'hinge'>) {}
+  constructor(private readonly f: Omit<typeof LOOSE, 'hinge' | 'hinged'>) {}
 
   /** The speed after `dt`. `slope` is how much it climbs. */
   step(v: number, dt: number, c: Readonly<Controls>, slope: number, weather: Weather): number {
@@ -110,7 +110,7 @@ interface Bogie { x: number; z: number; /** Of the section on it, forwards. */ y
 export class Loose {
   /** Forwards, m/s. */
   v: number;
-  readonly helm = new Helm(LOOSE);
+  readonly helm: Helm;
   /** Seconds in the water. */
   wet = 0;
   /** Ran into something, at so many m/s. */
@@ -120,6 +120,8 @@ export class Loose {
   private readonly joints: readonly number[]; private readonly tail: number;
   private readonly axles: readonly number[]; private readonly under: readonly number[]; private readonly over: readonly number[];
   private readonly length: number;
+  /** Whether the hinge rolls on wheels of its own, and the tightest bend, metres. */
+  private readonly rolls: boolean; private readonly tight: number;
   /** The hinges and ends, and all along between them. */
   private readonly edges: readonly Edge[];
   /** Along the section on each bogie, metres behind the middle of that. */
@@ -135,6 +137,7 @@ export class Loose {
 
   /** `from` is the tram on its rails, by metres behind the nose. */
   constructor(private readonly ground: Ground, from: (back: number) => Pose, v: number, public weather: Weather = 'clear', plan: Plan = SL18) {
+    this.rolls = !!plan.rollsAtHinge; this.tight = this.rolls ? LOOSE.hinged : LOOSE.radius; this.helm = new Helm({ ...LOOSE, radius: this.tight });
     this.length = plan.length; this.joints = [0, ...plan.pivots, plan.length]; this.tail = plan.pivots.length + 1;
     this.axles = plan.axles.map(([, d]) => d); this.under = plan.axles.map(([i]) => i); this.over = plan.sections.map((_, i) => this.under.indexOf(i));
     this.edges = [...this.joints.map((_, i) => this.corner(i)), ...plan.sections.flatMap((_, i) => { const [a, b] = [this.joints[i], this.joints[i + 1]]; return between(a, b, CLOSE).filter((d) => d > NOSE && d < plan.length - NOSE).map((d) => ({ i, next: i + 1, f: (d - a) / (b - a), r: 0.6, slack: 0.42 })); })];
@@ -221,7 +224,7 @@ export class Loose {
   /** Moves the driven end, and lets the rest follow. If that would put any of it in a wall, it goes less wildly, or not at all. */
   private drive(ds: number, dt: number, swing: number): void {
     const was = this.bogies, { x, z, v, helm: { bend, tail } } = this, end = ds < 0 ? this.tail : 0;
-    for (const [turn, slip] of [[bend, tail], [bend, 0], [0, 0], [-bend, 0], [1 / LOOSE.radius, 0], [-1 / LOOSE.radius, 0]]) {
+    for (const [turn, slip] of [[bend, tail], [bend, 0], [0, 0], [-bend, 0], [1 / this.tight, 0], [-1 / this.tight, 0]]) {
       this.bogies = was.map((b) => ({ ...b })); this.v = v;
       this.pull(ds, dt, turn, slip, slip && swing);
       const far = Math.max(...this.x.map((_, i) => Math.hypot(this.x[i] - x[i], this.z[i] - z[i]))), most = 0.03 + Math.abs(ds) * 2.5;
@@ -244,10 +247,15 @@ export class Loose {
   }
   /** `slip` is how far askew the far end slides, and `swing` how much the driven end turns in with it. */
   private pull(ds: number, dt: number, bend: number, slip: number, swing: number): void {
-    const way = ds < 0 ? -1 : 1, far = Math.abs(ds), lead = this.bogies[way > 0 ? 0 : this.bogies.length - 1], wide = Math.tan(slip * LOOSE.nose) * far;
-    lead.yaw += swing * way - bend * ds / 2;
-    lead.x += Math.cos(lead.yaw) * wide - Math.sin(lead.yaw) * ds; lead.z -= Math.sin(lead.yaw) * wide + Math.cos(lead.yaw) * ds;
+    const way = ds < 0 ? -1 : 1, far = Math.abs(ds), k = way > 0 ? 0 : this.bogies.length - 1, lead = this.bogies[k], wide = Math.tan(slip * LOOSE.nose) * far;
+    // The driven bogie is the one that turns into the bend. Wheels under the hinge only roll the way the section points, so the section turns about them, like a car about its rear wheels.
+    const to = this.rolls ? this.arm(k, -way) * way : 0, roll = ds * Math.sqrt(Math.max(0, 1 - (bend * to) ** 2));
+    lead.yaw += swing * way;
+    lead.x += Math.sin(lead.yaw) * to; lead.z += Math.cos(lead.yaw) * to;
     lead.yaw -= bend * ds / 2;
+    lead.x += Math.cos(lead.yaw) * wide - Math.sin(lead.yaw) * roll; lead.z -= Math.sin(lead.yaw) * wide + Math.cos(lead.yaw) * roll;
+    lead.yaw -= bend * ds / 2;
+    lead.x -= Math.sin(lead.yaw) * to; lead.z -= Math.cos(lead.yaw) * to;
     this.steerClear(lead, way, far, dt);
     this.follow(way, far, Math.tan(slip) * far);
     this.lie();

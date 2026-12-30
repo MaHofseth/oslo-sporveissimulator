@@ -6,7 +6,7 @@ import { Vehicle } from '../src/vehicle';
 import { Desk } from '../src/vehicle/old/controls';
 import { drawnAs, KINDS } from '../src/vehicle/kinds';
 import { widthAt } from '../src/vehicle/old/body';
-import { SHUNT_DESK, SHUNT_DESK_FIRST } from '../src/vehicle/sl79/rear';
+import { BOX, RearDesk, SHUNT_DESK, SHUNT_DESK_FIRST } from '../src/vehicle/sl79/rear';
 import { NOSE, ROWS } from '../src/vehicle/sl79/nose';
 import { CEILING, FLOOR, LENGTH, SECTIONS, sideAt } from '../src/vehicle/sl79/plan';
 import { SHUNTING, Tram } from '../src/sim/tram';
@@ -42,7 +42,7 @@ describe('the SL79 driven from the back', () => {
     v.lie.forEach((f, i) => { expect(f.x).toBeCloseTo(before[i].x, 6); expect(f.z).toBeCloseTo(before[i].z, 6); expect(Math.cos(f.yaw - before[i].yaw)).toBeCloseTo(1, 6); });
     look();
     const [x, d] = sl79.plan.shunt!;
-    expect(eye.x).toBeCloseTo(x, 5); expect(eye.z).toBeCloseTo(-(100 - d), 5); expect(ahead.z).toBeCloseTo(1, 5); // to the right of the middle, seen from the front, and facing back
+    expect(eye.x).toBeCloseTo(x, 5); expect(eye.z).toBeCloseTo(-(100 - d), 5); expect(ahead.z).toBeCloseTo(1, 5); // in the middle, facing back
     expect(d).toBeGreaterThan(SECTIONS[1].from); expect(LENGTH - d).toBeGreaterThan(0.9); expect(Math.abs(x)).toBeLessThan(sideAt(LENGTH - d) - 0.3);
     expect(v.beam).toBe(0); // there are no headlights at this end
     // And back to the front cab.
@@ -76,6 +76,35 @@ describe('the SL79 driven from the back', () => {
     expect(wrong).toEqual([]);
     const actions = new Set(desk.zones.map((z) => z.action).concat(desk.plan.items.map((c) => c.action)));
     for (const a of ['notch', 'Space', 'KeyX', 'KeyR', 'KeyB', 'horn', 'cab:hazard', 'cab:turn:left', 'cab:turn:right', 'doors:open', 'doors:close', 'doors:left']) expect(actions.has(a), a).toBe(true);
+  });
+
+  /** The desk's own shapes and the rear section, to look through from where the driver stands. */
+  const scene = (desk: RearDesk) => {
+    const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), own = desk as unknown as { parts: Parts; frames: THREE.Matrix4[] }, all = new THREE.Group(), box = new THREE.Mesh(own.parts.knobs.geometry, mat), room = new THREE.Mesh(sl79.model().parts[1].lit, mat);
+    room.rotation.y = Math.PI; room.position.set(SHUNT_DESK.eye[0], 0, sl79.plan.shunt![1] - SECTIONS[1].centre); all.add(box, room); all.updateMatrixWorld(true); const ray = new THREE.Raycaster();
+    /** What is nearer than a place, seen from the eye. The handle of a switch stands out by almost 4 cm. */
+    const before = (to: THREE.Vector3, eye = new THREE.Vector3(0, 2.2, 0)) => { box.geometry.computeBoundingSphere(); const far = to.distanceTo(eye); ray.set(eye, to.clone().sub(eye).normalize()); ray.far = far - 0.04; return ray.intersectObject(all, true).map((h) => (h.object === box ? 'box' : 'room')); };
+    return { before, places: own.frames.map((m) => new THREE.Vector3().setFromMatrixPosition(m.clone().invert())), knobs: own.parts.knobs.geometry };
+  };
+  const drive = (desk: RearDesk, seconds: number) => { const t = new Tram(flat, 'clear', sl79.drive); t.rear = true; for (let k = 0; k < seconds * 50; k++) desk.update(t, { limit: 0, doorSide: 1, line: '', text: '', fleet: '' } as never, false, 0.02); };
+  it('is shut under its lid until somebody drives from there, and flips up then: all of it is seen over the bench', () => {
+    const desk = new RearDesk(SHUNT_DESK, new THREE.MeshBasicMaterial()), { before, places } = scene(desk);
+    desk.rest(0.02); expect(desk.up).toBe(0); for (const p of places) expect(before(p), `${p.toArray()}`).toContain('box');
+    drive(desk, 0.5); expect(desk.up).toBeGreaterThan(0.2); expect(desk.up).toBeLessThan(0.8);
+    drive(desk, 1); expect(desk.up).toBe(1); for (const p of places) expect(before(p), `${p.toArray()}`).toEqual([]);
+    for (let k = 0; k < 20; k++) desk.rest(0.02); expect(desk.up).toBeLessThan(0.9); expect(desk.up).toBeGreaterThan(0.2); for (let k = 0; k < 60; k++) desk.rest(0.02); expect(desk.up).toBe(0); for (const p of places) expect(before(p)).toContain('box');
+  });
+  it('has a lid that never comes through the glass, the desk or the bench on its way', () => {
+    const desk = new RearDesk(SHUNT_DESK, new THREE.MeshBasicMaterial()), own = desk as unknown as { parts: { knobs: { parts: Map<string, { from: number; count: number }> } } }, { knobs } = scene(desk), a = knobs.attributes.position, v = new THREE.Vector3(), n = new THREE.Vector3(), { panel } = SHUNT_DESK.faces, into = panel.m.clone().invert();
+    for (let step = 0; step <= 30; step++) {
+      for (const id of ['lid', 'flap']) { const { from, count } = own.parts.knobs.parts.get(id)!; for (let i = from; i < from + count; i++) {
+        v.fromBufferAttribute(a, i); const e = v.z + SHUNT_DESK.eye[1], what = `${id} ${desk.up.toFixed(2)} at ${v.toArray().map((q) => q.toFixed(3))}`;
+        expect(e, `${what}: the glass`).toBeGreaterThan(NOSE.skin(v.x, v.y, 0).z + 0.012); if (e > BOX.front + 0.01) expect(v.y, `${what}: over the bench`).toBeGreaterThan(FLOOR + 0.75);
+        n.copy(v).applyMatrix4(into); if (Math.abs(n.x) < 0.3 && Math.abs(n.y) < panel.h / 2) expect(n.z, `${what}: the panels`).toBeGreaterThan(0.012);
+      } }
+      drive(desk, 0.04);
+    }
+    expect(desk.up).toBe(1);
   });
 
   it('has its desk inside the rear section, clear of its sides, its end, the floor and the ceiling', () => {

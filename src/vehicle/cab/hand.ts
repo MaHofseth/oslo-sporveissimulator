@@ -1,0 +1,94 @@
+/**
+ * The driver's left hand on the controller, and the arm it belongs to. It comes up when the player gives power or brakes, takes hold, and moves the
+ * controller, which waits for it. It stays while the tram rolls, and goes down again a while after it has stopped, or when the autopilot drives.
+ * Where it goes follows from the desk's own controller, so a desk that has it elsewhere needs nothing more. All in the cab's frame.
+ */
+import * as THREE from 'three';
+import { Holding } from '../../hands/hand';
+import { facing } from '../../hands/waves';
+import type { Tram } from '../../sim/tram';
+
+/** A controller: its hinge, with y along it and z back, how big its ball is and how far out, or that it is a `stick` with a grip to close the hand round. */
+export interface Lever { hinge: Readonly<THREE.Matrix4>; r: number; reach: number; stick?: boolean }
+
+type Three = readonly [number, number, number];
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** Fingers and thumb over a ball of 24 mm, found by closing them until they touched it; and round a grip of 16. */
+const BALL = { fingers: [[78, 50, 30, 2], [74, 52, 31, -1], [72, 50, 30, -2], [78, 60, 37, -4]], thumb: [[-0.035, -0.0244, -0.0506], [-0.042, -0.0434, -0.078], [-0.0245, -0.066, -0.0875]] } as const;
+const FIST = { fingers: [[66, 62, 37, 2], [72, 68, 46, 0], [66, 66, 40, -2], [50, 50, 34, -4]], thumb: [[-0.0294, -0.009, -0.0563], [-0.0443, -0.0044, -0.0865], [-0.0374, -0.0227, -0.1099]] } as const;
+/** Metres: the arm from the shoulder to the elbow and on to the wrist. The shoulder comes along when that is not enough. */
+export const UPPER = 0.31, FORE = 0.28;
+/** The rest of this file is worked out in a mirror, x to the left, as the hand is made as a right one. The shoulder, below the eyes at (0, 2.2, 0); the wrist when the hand is down, out of sight; and where the elbow tends to. */
+const SHOULDER = V(0.2, 1.95, 0.06), DOWN = V(0.2, 1.62, -0.06), OUT = V(0.75, -0.6, 0.25);
+/** Seconds to get there, and how long it stays when the tram stands still. */
+export const COMES = 0.26, STAYS = 5;
+const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+
+export class LeverHand {
+  material?: THREE.MeshStandardMaterial;
+  /** Made when it is first needed. */
+  private readonly mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>();
+  private holding?: Holding;
+  /** How far it has come, 0 to 1. */
+  private there = 0;
+  private was?: number;
+  private idle = Infinity;
+  private drawn = '';
+  readonly wrist = V(); readonly elbow = V(); readonly shoulder = V(); private readonly turn = new THREE.Quaternion();
+
+  constructor(private readonly lever: Lever) { this.mesh.visible = false; this.mesh.frustumCulled = false; }
+  /** What to draw it with, lit as all else in that cab. Gives what is to be hung in the cab. */
+  wear(m: THREE.MeshStandardMaterial): THREE.Object3D { this.mesh.material = this.material = m; return this.mesh; }
+
+  /** Every frame with the player at the desk. Says whether the controller may move: not until the hand that is on its way has got there. */
+  step(dt: number, tram: Pick<Tram, 'notch' | 'farebrems' | 'v'>, auto: boolean): boolean {
+    const now = tram.farebrems ? -6 : tram.notch, moved = this.was !== undefined && now !== this.was;
+    this.was = now; this.idle = auto ? Infinity : moved || Math.abs(tram.v) > 0.05 ? 0 : this.idle + dt;
+    const wanted = this.idle < STAYS;
+    this.there = Math.max(0, Math.min(1, this.there + (wanted ? dt / COMES : -dt / (COMES * 2))));
+    return !wanted || this.there > 0.9;
+  }
+  /** Nobody sits here. */
+  away(): void { this.there = 0; this.was = undefined; this.idle = Infinity; this.mesh.visible = false; }
+  /** Leaves it out of a picture, or puts it back. */
+  show(on: boolean): void { this.mesh.visible = on && this.there > 0; }
+  /** How far the hand has come to the controller, 0 to 1. */
+  get held(): number { return this.there; }
+
+  /** Puts the hand where the controller is, turned by `angle` about its hinge: back is more than 0. */
+  follow(angle: number): void {
+    const { there } = this; this.mesh.visible = there > 0; if (!there) return;
+    const key = `${there.toFixed(3)} ${angle.toFixed(4)}`; if (key === this.drawn) return; this.drawn = key;
+    this.place(angle);
+    if (!this.holding) { this.holding = new Holding(this.lever.stick ? FIST : BALL); this.mesh.geometry = this.holding.geometry; }
+    this.holding.shape(1 - smooth((there - 0.65) / 0.35), this.turn, this.wrist, this.elbow, this.shoulder);
+  }
+
+  /** Where the wrist, the elbow and the shoulder are. */
+  place(angle: number): void {
+    const { hinge, r, reach, stick } = this.lever, { wrist, elbow, shoulder, turn } = this, on = smooth(this.there);
+    // The way the controller stands, and what is ahead for it. The hand only goes half the way round with a ball, which turns in it.
+    const along = (a: number, y: number, z: number, out: THREE.Vector3) => mirror(out.set(0, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)).transformDirection(hinge));
+    const a = stick ? angle : angle * 0.5, up = along(a, 1, 0, UP), ahead = along(a, 0, -1, AHEAD), top = mirror(TOP.set(0, Math.cos(angle), Math.sin(angle)).multiplyScalar(stick ? reach * 0.72 : reach).applyMatrix4(hinge));
+    // The fingers go on from the forearm, more or less.
+    const line = LINE.subVectors(top, SHOULDER); line.addScaledVector(up, -line.dot(up)).normalize(); ahead.lerp(line, 0.5).normalize();
+    if (stick) turn.copy(facing(arr(ahead), arr(SIDE.crossVectors(ahead, up).negate()))); // the thumb is on top, and the palm to the side
+    else turn.copy(facing(arr(ahead.addScaledVector(up, 0.12)), arr(up.negate())));
+    const grip = stick ? GRIP.set(0.002, -0.0335, -0.08) : GRIP.set(-0.004, -0.0135 - r, -0.072);
+    wrist.copy(top).sub(grip.applyQuaternion(turn));
+    // It comes from below, over the top of the ball, and down on it.
+    if (on < 1) {
+      const clear = smooth(this.there * 1.6) * (1 - smooth((this.there - 0.55) / 0.45));
+      wrist.lerpVectors(DOWN, wrist, smooth(this.there / 0.8)).addScaledVector(LINE.set(0, 1, 0).applyQuaternion(turn), clear * 0.07);
+    }
+    shoulder.copy(SHOULDER);
+    const far = LINE.subVectors(wrist, shoulder), most = (UPPER + FORE) * 0.985, over = far.length() - most;
+    if (over > 0) shoulder.addScaledVector(far.normalize(), over);
+    far.subVectors(wrist, shoulder); const d = far.length(); far.divideScalar(d);
+    const by = (UPPER * UPPER - FORE * FORE + d * d) / (2 * d);
+    elbow.copy(OUT).addScaledVector(far, -OUT.dot(far)).normalize().multiplyScalar(Math.sqrt(Math.max(0, UPPER * UPPER - by * by))).addScaledVector(far, by).add(shoulder);
+  }
+}
+const mirror = (v: THREE.Vector3) => { v.x = -v.x; return v; };
+const arr = (v: THREE.Vector3): Three => [v.x, v.y, v.z];
+const UP = V(), AHEAD = V(), TOP = V(), LINE = V(), SIDE = V(), GRIP = V();

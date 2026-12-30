@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { Matrix4 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { lowest } from '../src/camera/outside';
 import { Tubes, type Shot, type Spot, type Way } from '../src/camera/tunnel';
 import type { Link, NetworkData } from '../src/map';
 import { metroDrive } from '../src/sim/cars';
@@ -96,8 +97,9 @@ function crosses(o: number[], d: number[], t: number[]): boolean {
 const drawn = new Drawn();
 
 /** The camera of main.ts in the open, behind a train with its front at s; `yaw` is how far round the player has turned it. */
-function orbit(way: Way, s: number, length: number, yaw = 0.3, pitch = 0.3, dist = 38): Shot {
-  const mid = way.pose(s - length / 2), a = Math.atan2(-mid.dx, -mid.dz) + yaw, r = Math.cos(pitch) * dist, look = { x: mid.x, y: mid.y + 1.8, z: mid.z };
+function orbit(way: Way, s: number, length: number, yaw = 0.3, asked = 0.3, dist = 38): Shot {
+  const mid = way.pose(s - length / 2), a = Math.atan2(-mid.dx, -mid.dz) + yaw, climb = (way.pose(s - length / 2 + 5).y - way.pose(s - length / 2 - 5).y) / 10;
+  const pitch = Math.max(asked, lowest(climb * (Math.sin(a) * mid.dx + Math.cos(a) * mid.dz))), r = Math.cos(pitch) * dist, look = { x: mid.x, y: mid.y + 1.8, z: mid.z };
   const eye = { x: look.x + Math.sin(a) * r, y: look.y + Math.sin(pitch) * dist, z: look.z + Math.cos(a) * r };
   if (hidden(look.x, look.y, look.z, eye.x, eye.y, eye.z, height)) { const b = way.pose(s - length - 9); return { eye: { x: b.x, y: b.y + 4.6, z: b.z }, look: { ...look, y: mid.y + 2.6 } }; }
   return { eye: { ...eye, y: lens(eye.x, eye.y, eye.z, height(eye.x, eye.z) ?? -1e3, 1) }, look };
@@ -158,7 +160,7 @@ describe('the camera behind the train', () => {
 
     it(`goes in and out at the portals without a jump, and stays out of the ground: ${name}`, () => {
       const { way, length } = make(), bad: string[] = [];
-      for (const [yaw, pitch] of [[0.3, 0.3], [0.3, 0.05], [3, 0.3]]) { // behind the train, and turned round to its front, from where it has farther to swing
+      for (const [yaw, pitch] of [[0.3, 0.3], [0.3, 0], [3, 0.3]]) { // 0: as low as it goes; behind the train, and turned round to its front, from where it has farther to swing
         const cam = new Tubes(net);
         let was: Shot | undefined, wasOpen: Shot | undefined, last = -9;
         for (const s0 of places(make(), 90, true)) for (const s of [s0, s0 + 0.5]) { // half a metre is a picture at 65 km/h

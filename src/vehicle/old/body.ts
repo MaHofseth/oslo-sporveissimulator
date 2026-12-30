@@ -209,8 +209,9 @@ export function bogie(to: Mesher, z: number, up: number, covers?: { half: number
 }
 
 /** A seat on a floor `y` high. `facing` is -1 towards the front, 1 towards the back. */
-export function seat(lit: Mesher, { x, z, facing }: Seat, y: number, cloth: string, shell: string, stripe: string): void {
+export function seat(lit: Mesher, { x, z, facing, low }: Seat, y: number, cloth: string, shell: string, stripe: string): void {
   const lean = -facing * 0.12, back = z - facing * 0.22; woven.add(cloth).add(stripe);
+  if (low) return void lit.box(0.44, 0.1, SEAT_DEPTH, cloth, x, y + 0.435, z).box(0.43, 0.27, 0.06, cloth, x, y + 0.6, z - facing * 0.185, lean).box(0.06, 0.274, 0.064, stripe, x, y + 0.6, z - facing * 0.185, lean).box(0.06, 0.104, SEAT_DEPTH + 0.004, stripe, x, y + 0.435, z).box(0.4, 0.38, 0.3, '#8b9093', x, y + 0.19, z - facing * 0.05);
   lit.box(0.44, 0.07, SEAT_DEPTH, cloth, x, y + 0.45, z).box(0.43, 0.6, 0.05, cloth, x, y + 0.78, back + facing * 0.012, lean).box(0.44, 0.62, 0.03, shell, x, y + 0.78, back - facing * 0.022, lean);
   lit.box(0.06, 0.604, 0.054, stripe, x + 0.06, y + 0.78, back + facing * 0.012, lean).box(0.06, 0.074, SEAT_DEPTH + 0.004, stripe, x + 0.06, y + 0.451, z);
   lit.box(0.36, 0.4, 0.28, '#8b9093', x, y + 0.2, z - facing * 0.04);
@@ -329,17 +330,17 @@ export function saloonOf(plan: Plan, i: number, { ceiling, wall, lamp, door, ent
     from: (i ? from : entry ?? plan.cab - 0.05) - centre, to: (cab ? to - plan.cab + 0.05 : i === plan.sections.length - 1 && entry ? to - entry : to) - centre, back: (z) => z + centre,
   };
 }
-/** A finished section. The windows of the cab, where `cab` says so by z, are clearer than the tinted ones of the saloon. `tint`: tinted panes inside, that let no daylight in. */
-export function* finish(p: Parts, cab: (z: number) => boolean = () => false, light: Light = depth, room?: Saloon, tint?: Mesher): Pieces<Built> {
+/** A finished section. The windows of the cab, where `cab` says so by z, are clearer than the tinted ones of the saloon. `tint`: panes inside, that let no daylight in, with so much (`much`) of the tint of a window. */
+export function* finish(p: Parts, cab: (z: number) => boolean = () => false, light: Light = depth, room?: Saloon, tint?: Mesher, much = 1): Pieces<Built> {
   yield; const lit = (room ? lightRoom(p.lit, room) : p.lit).build();
   yield; const own = room && roomParts(room, p.glass.corners, p.lit.corners);
   yield; const paint = p.paint.shade(light).build(), windows = p.glass.corners.length / 3;
-  yield; return { paint, lit, glass: clear((tint ? p.glass.and(tint) : p.glass).build(), cab, windows), signs: p.signs.triangles ? p.signs.build() : undefined, ...own };
+  yield; return { paint, lit, glass: clear((tint ? p.glass.and(tint) : p.glass).build(), cab, windows, much), signs: p.signs.triangles ? p.signs.build() : undefined, ...own };
 }
-/** Only the first `clearest` corners can be clearer. */
-export function clear(g: THREE.BufferGeometry, cab: (z: number) => boolean = () => false, clearest = Infinity): THREE.BufferGeometry {
+/** Only the first `clearest` corners can be clearer. The others have so much of the tint (`much`). */
+export function clear(g: THREE.BufferGeometry, cab: (z: number) => boolean = () => false, clearest = Infinity, much = 1): THREE.BufferGeometry {
   const { position, color } = g.attributes, rgba = new Float32Array(position.count * 4);
-  for (let i = 0; i < position.count; i++) rgba.set([color.getX(i), color.getY(i), color.getZ(i), i < clearest && cab(position.getZ(i)) ? 0.42 : 1], i * 4);
+  for (let i = 0; i < position.count; i++) rgba.set([color.getX(i), color.getY(i), color.getZ(i), i >= clearest ? much : cab(position.getZ(i)) ? 0.42 : 1], i * 4);
   g.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
   return panes(g);
 }

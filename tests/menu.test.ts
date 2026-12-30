@@ -7,7 +7,7 @@ import { bases } from '../src/car/bases';
 import type { NetworkData } from '../src/map';
 import { anyOf, along, board, drive, HOME, metroOf, bothOf, metroLineOf, metroLines, modeOf, nearest, onMetro, pickAny, pickStop, railOf, restore, roam, siteOf, startIndex, step, take, turn, type Start } from '../src/pick';
 import { festive, nameOf, typeOf, vehicleOf, VEHICLES } from '../src/livery';
-import { farther } from '../src/camera/outside';
+import { farther, lifted, lowest } from '../src/camera/outside';
 import { Flight, rolled, Turntable } from '../src/camera/showroom';
 import { FLY } from '../src/camera/wings';
 import { orbit } from '../src/showroom';
@@ -441,6 +441,18 @@ describe('the outside camera', () => {
       p.project(c); return ahead && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95;
     });
     for (const aspect of [16 / 9, 4 / 3, 4 / 5]) { expect(seen(38 * farther(MX6.length), aspect), `${aspect}`).toBe(true); expect(seen(38, aspect)).toBe(false); }
+  });
+
+  it('goes no lower than some 9 degrees down, and follows a hill', () => {
+    expect((lowest() * 180) / Math.PI).toBeCloseTo(9.2, 1);
+    expect(lowest(-0.05)).toBeLessThan(lowest()); expect(lowest(0.05)).toBeGreaterThan(lowest());
+    for (const slope of [-1, 1]) { expect(lowest(slope)).toBeGreaterThan(0.05); expect(lowest(slope)).toBeLessThan(0.3); }
+  });
+
+  it('is lifted off the rails, but can still be turned all the way down, and has no place where the mouse does nothing on the way', () => {
+    const low = lowest();
+    expect(lifted(0.3, low)).toBeCloseTo(0.55, 6); expect(lifted(low, low)).toBeCloseTo(low, 6); expect(lifted(1.2, low)).toBe(1.2);
+    for (let p = low; p < 0.29; p += 0.01) expect(lifted(p + 0.01, low)).toBeGreaterThan(lifted(p, low));
   });
 });
 

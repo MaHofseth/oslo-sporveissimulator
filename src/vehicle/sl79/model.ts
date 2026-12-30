@@ -13,14 +13,15 @@ import type { Lamps } from '../lights';
 import { Mesher, at } from '../mesh';
 import { SIGN } from '../signs';
 import { lampLit } from '../sl18';
-import { band, bellows, bogie, decal, dot, face, fillets, finish, saloonOf, model, parts, plaque, poles, seat, spun, stick, tipUp, wall, weathered, widthAt, type Inside, type Parts, type Skin } from '../old/body';
+import { band, bellows, bogie, clear, decal, dot, face, fillets, finish, saloonOf, model, parts, plaque, poles, seat, spun, stick, tipUp, wall, weathered, widthAt, type Inside, type Parts, type Skin } from '../old/body';
 import { emblem } from '../old/emblem';
-import { partition, shell } from '../old/shell';
+import { shell } from '../old/shell';
 import { buttons } from './buttons';
 import { LEAF, panel } from './door';
 import { GAP, guard } from './guard';
 import { BOGIES, CEILING, DOORS, FLOOR, HALF, HINGE, LENGTH, OUTER, SECTIONS, SL79, STEP, TAPER, TOP_STEP, TREADS, sideAt } from './plan';
-import { DESK, PARTITION } from './desk';
+import { DESK } from './desk';
+import { pane, saloonSide } from './screen';
 import { BAND, BESIDE, CAB, HEAD, HOPPER, MIRROR, NAVY, NOSE, PANE, RAIL, ROWS, SCREEN, SILL } from './nose';
 
 const LATE = {
@@ -179,9 +180,7 @@ function section(i: 0 | 1, C: Coat): Parts {
   for (const s of [1, -1]) p.lit.box(0.16, 0.03, long - 0.4, '#ffffff', s * 0.5, CEILING - 0.015, mid).rod([s * 0.3, 2.72, z(first + 0.5)], [s * 0.3, 2.72, z(last - 0.6)], 0.016, C.edge, 6);
   for (const s of SL79.seats) if (s.section === i) (s.tip ? tipUp : seat)(p.lit, s, FLOOR, C.cloth, C.shell, C.stripe);
   poles(p.lit, SL79, i, CEILING);
-  // The dark wall behind the driver.
-  if (!i) partition(p.lit, PARTITION, [-1.19, 0.15], [FLOOR, CEILING], z(2.156), 0.05);
-  if (!i) p.lit.box(0.05, 2.08, 0.05, C.low, 0.13, FLOOR + 1.04, z(2.15));
+  if (!i) saloonSide(p.lit, z); // the wall behind the driver
 
   // Underneath and on the roof: resistors in their grids, and cables over the joint.
   const under = [i ? from + 0.8 : 4.9, i ? 17.3 : to - 0.8] as const;
@@ -277,16 +276,19 @@ export const LIGHT = new THREE.Color('#ffdcb0').multiplyScalar(0.7);
 /** For the light in its saloon. The room begins behind the nose, as one gets on beside the driver. */
 export const ROOM: Inside = { ceiling: CEILING, wall: HALF - 0.04, lamp: 0.5, door: LEAF, entry: 0.35, light: LIGHT, stern: 0.02, steps: { out: TOP_STEP, low: STEP - 0.1 } };
 let warm: ReturnType<typeof lampLit> | undefined;
+/** How much of the tint of a window the screen beside the driver has. */
+const CLEAR = 0.3;
 const made = new Map<Coat, Model>();
 const paint = (C: Coat): Model => made.get(C) ?? atOnce(painting(C));
 function* painting(C: Coat): Pieces<Model> {
   const known = made.get(C);
   if (known) return known;
-  const front = yield* finish(section(0, C), (z) => z < CAB - SECTIONS[0].centre, weathered, saloonOf(SL79, 0, ROOM)); yield;
+  const screen = new Mesher(); pane(screen, (d) => d - SECTIONS[0].centre);
+  const front = yield* finish(section(0, C), (z) => z < CAB - SECTIONS[0].centre, weathered, saloonOf(SL79, 0, ROOM), screen, CLEAR); yield;
   const rear = yield* finish(section(1, C), undefined, weathered, saloonOf(SL79, 1, ROOM)); yield;
   const m = made.get(C) ?? model([front, rear], bellows(SL79, ROWS, CEILING, { fold: '#4a5054', groove: '#15181a', floor: C.floor }, 11),
     [panel(0, -1, C), panel(0, 1, C), panel(1, -1, C), panel(1, 1, C)], shell(DESK), weathered, DESK);
-  Object.assign(m.material, (warm ??= lampLit(LIGHT)));
+  m.tint ??= clear(screen.build(), undefined, 0, CLEAR); Object.assign(m.material, (warm ??= lampLit(LIGHT)));
   made.set(C, m); return m;
 }
 export const build = (): Model => paint(LATE);

@@ -8,7 +8,7 @@ import { uv, type Rect } from '../cab/layout';
 import type { GlassPlan } from '../cab/glass';
 import { Mesher, at, cell, loft } from '../mesh';
 import { SLIT } from './layout';
-import { LIVE, SLOW, lever, pageOf, rectOf, spot, type DeskPlan, type Item, type Pane, type Partition, type Plate } from './desk';
+import { LIVE, SLOW, ballOf, lever, pageOf, rectOf, spot, type DeskPlan, type Item, type Pane, type Partition, type Plate } from './desk';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), METAL = '#c3c7c6', BLACK = '#121415', RUBBER = '#17191a';
 export const within = (p: DeskPlan, s: number, y: number, inset = 0): THREE.Vector3 => { const v = p.nose.skin(s, y, -inset); v.x -= p.eye[0]; v.z -= p.eye[1]; return v; };
@@ -215,7 +215,7 @@ export function detail(p: DeskPlan) {
   if (p.bare) cases(knobs, p); // there is no shell round it
 
   // The controller: a short lever with a black ball, in its slot; or a joystick, a grip in a round boot with a red button on top.
-  const hinge = lever(p), { r: ball, reach } = p.knob ?? { r: 0.0245, reach: 0.146 };
+  const hinge = lever(p), { r: ball, reach } = ballOf(p);
   if (p.grip) {
     knobs.add(new THREE.CylinderGeometry(0.03, 0.036, 0.012, 20), BLACK, on(hinge, 0, 0.004, 0));
     part('lever', hinge, () => knobs.add(new THREE.LatheGeometry([[0.024, 0], [0.02, 0.012], [0.014, 0.02], [0.012, 0.03], [0.008, 0.036]].map(([x, y]) => new THREE.Vector2(x, y)), 12), RUBBER, hinge)

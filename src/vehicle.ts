@@ -33,6 +33,8 @@ export class Vehicle {
   readonly group = new THREE.Group();
   /** Cab frame: local -z is forward, origin at rail level under the driver. */
   readonly cab = new THREE.Group();
+  /** The autopilot drives it: the driver's hand is off the controller. */
+  auto = false;
   /** Which side the platform is on: 1 right, -1 left. */
   doorSide = 1;
   /** Driven from the small desk at the back (`plan.shunt`): laid on the track the other way round, with its nose last. As the tram says. */
@@ -54,7 +56,7 @@ export class Vehicle {
   private driver?: { controls: Controls; mirrors: Mirrors; lights: Lights; room?: RoomMirror };
   /** Counts the mirrors' pictures, which take turns. */
   private turn = 0;
-  /** The desk at the back (`plan.shunt`). It stands in its corner of the last section, and is there whenever the inside is shown. */
+  /** The desk at the back (`plan.shunt`). It stands at the end of the last section, and is there whenever the inside is shown. */
   private shunt?: Controls;
   private readonly trim: THREE.Mesh;
   /** The door to the front cab, once it has been opened, and how far open it is and is to be. */
@@ -176,15 +178,15 @@ export class Vehicle {
       if (p.mesh) p.mesh.visible = on;
     }
   }
-  /** How far open the door between the front cab and the saloon is, 0 to 1. */
-  get gate(): number { return this.ajar; }
+  /** How far open the door between the front cab and the saloon is, 0 to 1. Without one it is always open. */
+  get gate(): number { return this.kind.plan.gate ? this.ajar : 1; }
   /** Whether it is open, or about to be. */
-  get gateOpen(): boolean { return this.wish > 0; }
+  get gateOpen(): boolean { return !this.kind.plan.gate || this.wish > 0; }
   /** Opens or shuts it, or as far as one says; with `now` it is there at once. It stays so whoever comes and goes. */
   openGate(to: number, now = false): void { this.wish = to; if (now) this.ajar = to; this.hang(); }
   /** Whatever the leaf is part of: made when it first moves, and once more when there is more to see in here. */
   private hang(): void {
-    const { plan } = this.kind; if (!this.cabDoor && !this.wish) return;
+    const { plan } = this.kind; if (!plan.gate || (!this.cabDoor && !this.wish)) return;
     if (!this.cabDoor) this.group.add((this.cabDoor = new CabDoor(plan.gate, plan.sections[0].centre)).group);
     const door = this.cabDoor, x = plan.eye[0], z = plan.eye[1] - plan.sections[0].centre;
     door.take(this.trim, x, z); // first, as it hangs in the section while one drives from the back
@@ -198,7 +200,7 @@ export class Vehicle {
   /** The desk being driven from. */
   private get desk(): Controls | undefined { return this.rear ? this.shunt : this.driver?.controls; }
   /** The desk at the back, made when it is first seen. Its frame is that of `cab` when one drives from there. */
-  private corner(): Controls | undefined {
+  private atBack(): Controls | undefined {
     const { plan, shunt } = this.kind; if (this.shunt || !plan.shunt || !shunt) return this.shunt;
     const { group } = (this.shunt = shunt(new THREE.MeshBasicMaterial())), last = plan.sections.length - 1; // it has no mirrors to show
     group.position.set(plan.shunt[0], 0, plan.shunt[1] - plan.sections[last].centre); group.rotation.y = Math.PI;
@@ -281,7 +283,9 @@ export class Vehicle {
     if (!room.look(eyes)) return false;
     const shown = back?.visible; if (back && this.seated) back.visible = true;
     this.people?.whole(true);
+    controls.hand?.show(false); // an arm with nobody to it
     room.render(renderer, scene);
+    controls.hand?.show(true);
     if (back) back.visible = shown!;
     this.people?.whole(false);
     return true;
@@ -342,15 +346,15 @@ export class Vehicle {
       this.backView();
     }
     // At the back what the desk shows stays as it was when one leaves it; while the tram is driven from the front it is dead.
-    const shunt = this.furnished || (this.driver && rear) ? this.corner() : this.shunt;
-    if (shunt) { shunt.group.visible = this.furnished || (insideCab && rear); if (shunt.group.visible && !rear) shunt.rest?.(); }
+    const shunt = this.furnished || (this.driver && rear) ? this.atBack() : this.shunt;
+    if (shunt) { shunt.group.visible = this.furnished || (insideCab && rear); if (shunt.group.visible && !rear) shunt.rest?.(dt); }
     if (this.driver) {
       const { mirrors, lights } = this.driver, controls = this.desk!;
       mirrors.setDoors(this.doorGap > 0 ? this.doorSide : 0);
       if (controls.aim && controls.folded) mirrors.aim(controls.aim.out, controls.aim.down, controls.folded);
       this.driver.controls.group.visible = insideCab && !rear;
-      if (!insideCab) controls.tick(dt);
-      else controls.update(tram, { limit, doorSide: this.doorSide, points: this.points, trip: this.trip, ahead: controls.tells ? this.ahead : undefined, fleet: String(this.fleet), ...this.destination }, this.stopRequest, dt);
+      if (!insideCab) { controls.tick(dt); controls.hand?.away(); }
+      else controls.update(tram, { limit, doorSide: this.doorSide, points: this.points, trip: this.trip, ahead: controls.tells ? this.ahead : undefined, auto: this.auto, fleet: String(this.fleet), ...this.destination }, this.stopRequest, dt);
       // Seen from the nose, left and right are the other way round when it goes backwards, and the brake lights are then in front.
       const turning = rear && controls.turning !== 2 ? -controls.turning : controls.turning;
       lights.set(this.beam, !rear && (tram.notch < 0 || tram.emergency || tram.farebrems || tram.v === 0), turning, insideCab);

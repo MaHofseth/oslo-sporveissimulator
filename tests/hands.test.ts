@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Flesh } from '../src/hands/flesh';
 import { Moving } from '../src/hands/hand';
-import { AGAIN, Kit, PUFF, refuse, SIP, THINGS, WAVE, type ThingId } from '../src/hands/kit';
+import { AGAIN, Kit, PUFF, SIP, THINGS, WAVE, type ThingId } from '../src/hands/kit';
 import { meeting, type Town } from '../src/hands/meet';
 import { FALL, land, SPEED, Spray, type Landing } from '../src/hands/spray';
 import { ARM, BENDS, FINGERS, joints, Motion, SIZE, Waves, WAVES } from '../src/hands/waves';
@@ -12,7 +12,6 @@ import type { NetworkData } from '../src/map';
 import { about, close, crowds, kind, rude, step, uniforms, wet } from '../src/world/stops/manners';
 import { Traffic } from '../src/world/traffic';
 
-const street = { shop: false, tram: false };
 const pass = (kit: Kit, seconds: number, holding = false) => { for (let t = 0; t < seconds - 1e-9; t += 0.02) kit.step(0.02, holding); };
 
 describe('the wheel', () => {
@@ -27,17 +26,17 @@ describe('the wheel', () => {
   });
 });
 
-describe('what is refused where', () => {
-  const none = (where: Parameters<typeof refuse>[1]) => THINGS.filter((t) => refuse(t.id, where)).map((t) => t.id);
-  it('is nothing in the street', () => { expect(none(street)).toEqual([]); });
-  it('is guns, water and smoke in the shop', () => { expect(none({ shop: true, tram: false })).toEqual(['gun', 'water', 'cigarette']); });
-  it('is guns, smoke and beer in the tram', () => { expect(none({ shop: false, tram: true })).toEqual(['gun', 'cigarette', 'beer']); });
-  it('is everything with records under the arm', () => { expect(none({ shop: true, tram: false, full: true })).toHaveLength(6); });
+describe('where it can be had', () => {
+  const main = readFileSync('src/main.ts', 'utf8');
+  it('is everywhere: nothing asks where one is before it is taken, kept or used', () => {
+    for (const file of ['kit', 'index', 'wheel']) expect(readFileSync(`src/hands/${file}.ts`, 'utf8'), file).not.toMatch(/refuse|\bwhere\(/);
+    expect(main).not.toMatch(/Not in the (tram|shop)|No smoking|No drinking/);
+  });
+  it('lets a shot out of the tram one stands in, but not through it from outside', () => { expect(main).toContain('(walker || driving) && !inTram() ? [ours()] : []'); });
 });
 
 describe('at the controls', () => {
   const main = readFileSync('src/main.ts', 'utf8');
-  it('is refused nothing, unlike in the saloon and the shop', () => { for (const { id } of THINGS) expect(refuse(id, { shop: false, tram: false, full: false })).toBeUndefined(); for (const where of [{ shop: true, tram: false }, { shop: false, tram: true }]) expect(refuse('wave', where)).toBeUndefined(); });
   it('leaves power, brakes, steering, points, bell and the rest to the vehicle while the wheel is open', () => {
     for (const code of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyX', 'KeyB', 'KeyH', 'KeyZ', 'KeyO', 'KeyL', 'KeyT', 'KeyM', 'ShiftLeft', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) expect(pressed(code, true), code).toBeUndefined();
     for (const code of ['KeyV', 'KeyG', 'KeyP']) expect(pressed(code, true)).toBe('leave');

@@ -69,6 +69,17 @@ class Skin {
     }
     return this;
   }
+  /** The whole arm in its sleeve: from the wrist to the elbow, bent there, and on to the shoulder. `side` is square to both. */
+  arm(from: Readonly<THREE.Vector3>, elbow: Readonly<THREE.Vector3>, shoulder: Readonly<THREE.Vector3>, side: THREE.Vector3): this {
+    const long = A.subVectors(elbow, from).length(), upper = B.subVectors(shoulder, elbow).length(); A.divideScalar(long); B.divideScalar(upper);
+    const put = (o: Readonly<THREE.Vector3>, way: THREE.Vector3, l: number, r: number, color: string) => this.ring(o.x + way.x * l, o.y + way.y * l, o.z + way.z * l, r * 0.9, r, color);
+    for (const [l, r, color] of SLEEVE[0]) put(from, A, l, r, color);
+    this.join(28, 1, 0, false, side);
+    for (const [l, r, color] of SLEEVE[1]) if (l < long - 0.07) put(from, A, l, r, color);
+    for (const [l, r, color] of ELBOW) if (l <= 0) put(elbow, A, l, r, color); else put(elbow, B, l, r, color);
+    for (const [l, r, color] of SHOULDER) put(shoulder, B, l, r, color);
+    return this.join(28, 2, 0, false, side);
+  }
   /** The skin of a whole hand, put in place by `lay`. */
   piece(lay: (pos: Float32Array, nor: Float32Array, at: number) => void): this {
     const { pos, nor, col, index, n } = this;
@@ -87,6 +98,7 @@ class Skin {
   /** Makes it all again: the same tubes, in the same order, go where the first ones are. */
   again(): this { this.n = 0; this.fresh = false; return this; }
 }
+const A = new THREE.Vector3(), B = new THREE.Vector3();
 const gap = (r: Float64Array, a: number, b: number) => Math.sqrt(Math.hypot(r[a] - r[b], r[a + 1] - r[b + 1], r[a + 2] - r[b + 2]));
 let D0 = 0, D1 = 0, D2 = 0;
 const O = new THREE.Vector3(), T = new THREE.Vector3(), S = new THREE.Vector3(), U = new THREE.Vector3();
@@ -96,6 +108,10 @@ const SLEEVE: readonly (readonly (readonly [along: number, r: number, color: str
   [[0, 0.033, SHIRT], [0.016, 0.0335, SHIRT]],
   [[0.01, 0.035, FOLD], [0.0105, 0.039, CLOTH], [0.048, 0.04, CLOTH], [0.05, 0.0375, FOLD], [0.07, 0.041, CLOTH], [0.095, 0.0415, FOLD], [0.12, 0.0445, CLOTH], [0.16, 0.0455, FOLD], [0.23, 0.05, CLOTH]],
 ];
+
+/** The cloth round the elbow, metres before it and past it, and at the shoulder, which is round. */
+const ELBOW: typeof SLEEVE[number] = [[-0.045, 0.05, CLOTH], [-0.018, 0.0505, FOLD], [0.018, 0.053, CLOTH], [0.05, 0.0535, FOLD], [0.1, 0.057, CLOTH]];
+const SHOULDER: typeof SLEEVE[number] = [[-0.06, 0.063, CLOTH], [0, 0.064, CLOTH], [0.022, 0.0595, CLOTH], [0.041, 0.047, CLOTH], [0.053, 0.029, CLOTH], [0.058, 0.006, CLOTH]];
 
 /** Round the grip of a pistol that points ahead, with the forefinger on the guard. */
 export function pistolGrip(): THREE.BufferGeometry {
@@ -120,7 +136,7 @@ export interface Pose {
   /** From the forefinger to the little one. */
   fingers: readonly [Bend, Bend, Bend, Bend];
   /** The two joints of the thumb and its tip. */
-  thumb: readonly [x: number, y: number, z: number][];
+  thumb: readonly (readonly [x: number, y: number, z: number])[];
   /** Which way the arm goes from the wrist. */
   arm: readonly [x: number, y: number, z: number];
 }
@@ -151,6 +167,43 @@ export class Moving {
     return flesh(this.skin, BENT, THUMB, FLAT, REACH);
   }
 }
+/**
+ * The left hand of somebody who holds on to a thing, with the whole arm: the hand opens and closes, and the arm bends to where it is. Its corners are in
+ * the frame of what is round it, a cab, as that is where the light in there is worked out. It is worked out as a right hand, with x the other way round.
+ */
+export class Holding {
+  private readonly skin = new Skin();
+  private readonly bends: readonly number[]; private readonly thumb: readonly number[];
+  readonly geometry: THREE.BufferGeometry;
+  constructor({ fingers, thumb }: Pick<Pose, 'fingers' | 'thumb'>) {
+    this.bends = fingers.flatMap(([k, m, e, aside = 0]) => [k, m, e, aside]); this.thumb = thumb.flat();
+    this.lay(0, I.identity(), WAY.set(0, 0, 0), new THREE.Vector3(0.05, -0.05, 0.26), new THREE.Vector3(0, 0.1, 0.5));
+    this.geometry = this.skin.build(); this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4);
+    const i = this.geometry.index!; for (let k = 0; k < i.count; k += 3) { const a = i.getX(k); i.setX(k, i.getX(k + 1)); i.setX(k + 1, a); } // seen in a mirror, triangles go the other way round
+  }
+  /** `open` from 0 to 1; how the hand is turned and where its wrist is; the elbow and the shoulder. All as in the mirror. */
+  shape(open: number, turn: Readonly<THREE.Quaternion>, wrist: Readonly<THREE.Vector3>, elbow: Readonly<THREE.Vector3>, shoulder: Readonly<THREE.Vector3>): void {
+    this.skin.again(); this.lay(open, turn, wrist, elbow, shoulder);
+    const { position, normal } = this.geometry.attributes, p = position.array, n = normal.array;
+    for (let k = 0; k < p.length; k += 3) {
+      V.set(p[k], p[k + 1], p[k + 2]).applyQuaternion(turn).add(wrist); p[k] = -V.x; p[k + 1] = V.y; p[k + 2] = V.z;
+      V.set(n[k], n[k + 1], n[k + 2]).applyQuaternion(turn); n[k] = -V.x; n[k + 1] = V.y; n[k + 2] = V.z;
+    }
+    position.needsUpdate = normal.needsUpdate = true;
+  }
+  private lay(open: number, turn: Readonly<THREE.Quaternion>, wrist: Readonly<THREE.Vector3>, elbow: Readonly<THREE.Vector3>, shoulder: Readonly<THREE.Vector3>): void {
+    const back = J.copy(turn).invert(), to = K.subVectors(elbow, wrist).applyQuaternion(back), on = L.subVectors(shoulder, wrist).applyQuaternion(back);
+    for (let i = 0; i < 16; i++) BENT[i] = this.bends[i] + (LOOSE.bends[i] - this.bends[i]) * open;
+    for (let i = 0; i < 9; i++) THUMB[i] = this.thumb[i] + (LOOSE.thumb[i] - this.thumb[i]) * open;
+    FLAT.set(THUMB[3] - THUMB[0], THUMB[4] - THUMB[1], THUMB[5] - THUMB[2]).cross(V.set(THUMB[6] - THUMB[0], THUMB[7] - THUMB[1], THUMB[8] - THUMB[2])).normalize();
+    REACH.copy(to).normalize();
+    this.skin.piece((pos, nor, at) => Flesh.lay(pos, nor, at, BENT, THUMB, FLAT, REACH)).arm(WAY.copy(REACH).multiplyScalar(0.02), to, on, N.crossVectors(on, to).normalize());
+  }
+}
+/** A hand about to take hold, or that has just let go. */
+const LOOSE = { bends: [24, 26, 16, 4, 28, 28, 17, 1, 32, 30, 18, -2, 36, 32, 19, -5], thumb: [-0.045, -0.016, -0.042, -0.06, -0.028, -0.07, -0.062, -0.042, -0.097] };
+const J = new THREE.Quaternion(), K = new THREE.Vector3(), L = new THREE.Vector3(), N = new THREE.Vector3(), V = new THREE.Vector3();
+
 const BONES = new Float64Array(63), THUMB = new Float64Array(9), BENT = new Float64Array(16), FLAT = new THREE.Vector3(), REACH = new THREE.Vector3(), I = new THREE.Quaternion();
 
 const WAY = new THREE.Vector3();

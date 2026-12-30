@@ -59,8 +59,8 @@ export class Wheel {
   /** A vehicle goes on being driven meanwhile. */
   private driving = false;
 
-  /** `pick` gets what was chosen, or nothing for empty hands; `why` says why something cannot be had here. */
-  constructor(private readonly pick: (id?: ThingId) => void, private readonly why: (id: ThingId) => string | undefined) {
+  /** `pick` gets what was chosen, or nothing for empty hands. */
+  constructor(private readonly pick: (id?: ThingId) => void) {
     this.el.id = 'wheel'; this.el.hidden = true;
     this.el.tabIndex = -1; this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-modal', 'true'); this.el.setAttribute('aria-label', 'Inventory');
     this.el.innerHTML = `<div class="face"><svg viewBox="-102 -102 204 204" aria-hidden="true">${THINGS.map((_, i) => `<path d="${slice(i)}"/>`).join('')}</svg>${THINGS.map((t, i) => {
@@ -97,9 +97,8 @@ export class Wheel {
     this.since = performance.now(); this.holding = byKey;
     this.el.hidden = false;
     this.places.forEach((b, i) => {
-      const { id, name } = THINGS[i], no = this.why(id);
-      b.setAttribute('aria-pressed', String(id === held)); b.setAttribute('aria-label', no ? `${name}. ${no}` : name);
-      b.classList.toggle('no', !!no); this.slices[i].classList.toggle('held', id === held);
+      const { id } = THINGS[i];
+      b.setAttribute('aria-pressed', String(id === held)); this.slices[i].classList.toggle('held', id === held);
     });
     this.middle.classList.toggle('no', !held);
     this.mark();
@@ -129,7 +128,7 @@ export class Wheel {
   private mark(): void {
     const { at } = this, t = typeof at === 'number' ? THINGS[at] : undefined;
     this.slices.forEach((s, i) => s.classList.toggle('at', i === at)); this.places.forEach((b, i) => b.classList.toggle('at', i === at)); this.middle.classList.toggle('at', at === 'middle');
-    this.title.textContent = t ? this.why(t.id) ?? (t.id === this.held && t.id !== 'beer' ? 'Put it away' : t.name) : at === 'middle' ? (this.held ? 'Put everything away' : 'Nothing in your hands') : 'What do you want in your hand?';
+    this.title.textContent = t ? (t.id === this.held && t.id !== 'beer' ? 'Put it away' : t.name) : at === 'middle' ? (this.held ? 'Put everything away' : 'Nothing in your hands') : 'What do you want in your hand?';
   }
 
   /** Says whether the key was for the wheel. */

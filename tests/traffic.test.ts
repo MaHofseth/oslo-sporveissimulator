@@ -20,8 +20,9 @@ function trip(line: string, seconds: number, busy: boolean) {
   // The test city is flat and follows the tram up and down, as only the plan matters here.
   const traffic = new Traffic(net, { height: () => at().y, streets: (x, z) => streets.get(`${Math.floor(x / net.chunkSize)}_${Math.floor(z / net.chunkSize)}`) ?? [] });
   Object.assign(traffic.drivers, { random: dice(7) });
-  const seen = { riders: 0, stuck: 0, crash: 0, boom: 0, thud: 0, clatter: 0, most: 0, moving: 0, samples: 0 };
+  const seen = { riders: 0, stuck: 0, crash: 0, boom: 0, most: 0, moving: 0, samples: 0 };
   traffic.onSound = (what) => { seen[what]++; };
+  traffic.onImpact = ({ how }) => { if (how === 'hit') seen.crash++; };
   service.toggleDoors();
   for (let t = 0; t < seconds && !service.finished; t += 0.05) {
     autopilot(service);

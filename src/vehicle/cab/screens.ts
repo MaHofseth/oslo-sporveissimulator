@@ -16,6 +16,7 @@ export interface Trip { time: number; late: number; stops: { name: string; at: n
 export interface Shown {
   limit: number; doorSide: number; line: string; text: string; fleet: string;
   points?: { right: boolean; locked: boolean }; trip?: Trip; /** The next stop, on a line or not. */ ahead?: Ahead;
+  /** The autopilot drives, so the driver's hand is off the controller. */ auto?: boolean;
 }
 /** Set with the switches in the cab. */
 export interface Extras { stopView: boolean; high: boolean; indicator: number; blink: boolean; pantograph: boolean; talking: boolean }

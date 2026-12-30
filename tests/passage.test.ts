@@ -1,15 +1,19 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Aboard } from '../src/car/aboard';
-import { atRear, canWalkTo, getUp, SEAT, sitDown, type Passage, type Pose } from '../src/car/passage';
+import { atRear, canWalkTo, getUp, SEAT, sitDown, towards, type Passage, type Pose } from '../src/car/passage';
 import { WALK, Walker } from '../src/car/walker';
 import { CabDoor } from '../src/vehicle/door';
 import { awayFromLeaf, GATE_TIME, inSwing, looksAt, seenBy, turned, type Gate } from '../src/vehicle/gate';
 import { KINDS, MX6_KIND, drawnAs, type TramKind } from '../src/vehicle/kinds';
 import { lay, frames } from '../src/vehicle/plan';
 import type { Pose as At } from '../src/sim/types';
+import { CEILING, FLOOR, WALL } from '../src/vehicle/sl79/plan';
+import { SCREEN } from '../src/vehicle/sl79/screen';
 
 const ALL: [string, TramKind][] = [...Object.entries(KINDS), ['sl79 as new', drawnAs('original79')], ['mx3000, six cars', MX6_KIND]];
+/** All but the SL79 have a door to the cab. There one gets up through the gap beside the seat. */
+const DOORED = ALL.filter(([, k]) => k.plan.gate), OPEN = ALL.filter(([, k]) => !k.plan.gate);
 const TRACKS: Record<string, (back: number) => At> = {
   straight: (b) => ({ x: 5, y: 2, z: b, dx: 0, dz: -1 }),
   curve: (b) => { const a = b / 25; return { x: 25 * Math.cos(a), y: 2, z: 25 * Math.sin(a), dx: Math.sin(a), dz: -Math.cos(a) }; },
@@ -38,7 +42,7 @@ const place = ({ stands = 0, swings }: Gate, x: number, d: number): [number, num
 const STEP = 1 / 60;
 /** No jump, no rush, never beyond a wall, and well clear of the leaf. */
 function smooth(p: Passage, kind: TramKind, name: string) {
-  const { gate } = kind.plan, leaf = gate.leaf, wall = (gate.leaf.d[0] + gate.leaf.d[1]) / 2, slack = 0.16;
+  const gate = kind.plan.gate!, leaf = gate.leaf, wall = (gate.leaf.d[0] + gate.leaf.d[1]) / 2, slack = 0.16;
   let was = p.at(0), fast = 0, spin = 0, near = Infinity;
   for (let t = STEP; t <= p.seconds + STEP; t += STEP) {
     const q = p.at(t), high = q.base + q.up, [qx, qd] = seenBy(gate, 0, q.x, q.d);
@@ -63,13 +67,16 @@ describe('out of the cab and into it', () => {
         const p = getUp(plan, look, door), end = eyes(tram, p.at(p.seconds));
         same(eyes(tram, p.at(0)), driver(kind, pose, look), `${track}, seat`);
         same(end, { x: w.x, y: w.y + WALK.eye, z: w.z, yaw: w.yaw, pitch: w.pitch }, `${track}, saloon`);
-        expect(p.at(p.seconds).door).toBe(plan.booth ? door : 1); expect(p.at(0).door).toBe(door);
+        expect(p.at(p.seconds).door).toBe(plan.booth || plan.out ? door : 1); expect(p.at(0).door).toBe(door);
         expect(p.seconds).toBeGreaterThan(plan.booth ? 1.3 : 1.8); expect(p.seconds).toBeLessThan(plan.booth ? 1.8 : 3.1);
       }
     });
+  }
+  for (const [name, kind] of DOORED) {
+    const { plan } = kind, gate = plan.gate!;
     if (!plan.booth) {
     it(`${name}: and back again, from wherever one stands close by`, () => {
-      const { clear, way } = plan.gate; let tried = 0;
+      const { clear, way } = gate; let tried = 0;
       for (const [track, pose] of Object.entries(TRACKS)) for (const [dx, dd] of [[0, 0], [0.15, 0.3], [-0.2, 0.6], [0.1, 1]]) for (const turn of [0, 0.8, Math.PI, -2.5]) for (const door of [0, 1]) {
         const tram = new Aboard(plan), w = new Walker(nowhere), x = plan.up[0] + dx, d = plan.up[1] + dd; tram.stand(pose, 1, 0); if (!canWalkTo((a, b) => tram.free(a, b), { x, d }, door ? plan.up : clear)) continue;
         tram.enter(w, x, d, turn); w.pitch = 0.2; tried++;
@@ -84,11 +91,11 @@ describe('out of the cab and into it', () => {
     it(`${name}: goes through the door and not through the wall, without a jump`, () => { for (const look of LOOKS) for (const door of [0, 0.4, 1]) smooth(getUp(plan, look, door), kind, `${name} out, looking ${look.turn}, door ${door}`); });
     }
     it(`${name}: one can stand where one waits for the door, clear of it`, () => {
-      const tram = new Aboard(plan), { clear } = plan.gate; expect(tram.free(...clear)).toBe(true); expect(inSwing(plan.gate, ...clear, 0.1)).toBe(false);
+      const tram = new Aboard(plan), { clear } = gate; expect(tram.free(...clear)).toBe(true); expect(inSwing(gate, ...clear, 0.1)).toBe(false);
       expect(canWalkTo((a, b) => tram.free(a, b), { x: plan.up[0], d: plan.up[1] }, clear)).toBe(true);
     });
     it(`${name}: one who looks at the door sees it, shut or open, and not elsewhere`, () => {
-      const { gate, floor, up } = plan, mid = (gate.leaf.x[0] + gate.leaf.x[1]) / 2, y = floor(...up) + WALK.eye, slant = gate.stands ?? 0, [ex, ed] = place(gate, mid, gate.leaf.d[1] + 0.6), eye = { x: ex, y, d: ed };
+      const { floor, up } = plan, mid = (gate.leaf.x[0] + gate.leaf.x[1]) / 2, y = floor(...up) + WALK.eye, slant = gate.stands ?? 0, [ex, ed] = place(gate, mid, gate.leaf.d[1] + 0.6), eye = { x: ex, y, d: ed };
       expect(looksAt(gate, 0, eye, slant, -0.2)).toBe(true); expect(looksAt(gate, 0, eye, slant + Math.PI, -0.2)).toBe(false); expect(looksAt(gate, 1, eye, slant, -0.2)).toBe(false);
       // Open, its middle is where it has gone.
       const yaw = turned(gate, 1) + slant, h = gate.swings, r = mid - h.x, px = h.x + Math.cos(yaw) * r, pd = h.d - Math.sin(yaw) * r;
@@ -96,8 +103,8 @@ describe('out of the cab and into it', () => {
       expect(GATE_TIME).toBeLessThan(1);
     });
   }
-  for (const [name, kind] of ALL) it(`${name}: the open door is something one walks round, and it shuts nobody in`, () => {
-    const { plan } = kind, tram = new Aboard(plan), w = new Walker(nowhere), step = 0.04, end = Math.round(8 / step), key = (i: number, j: number) => i * 1000 + j; tram.stand(TRACKS.straight, 1, 0);
+  for (const [name, kind] of DOORED) it(`${name}: the open door is something one walks round, and it shuts nobody in`, () => {
+    const { plan } = kind, gate = plan.gate!, tram = new Aboard(plan), w = new Walker(nowhere), step = 0.04, end = Math.round(8 / step), key = (i: number, j: number) => i * 1000 + j; tram.stand(TRACKS.straight, 1, 0);
     const room = () => { const seen = new Set<number>(), todo: [number, number][] = [[Math.round(plan.up[0] / step), Math.round(plan.up[1] / step)]]; while (todo.length) { const [i, j] = todo.pop()!; if (j > end || seen.has(key(i, j)) || !tram.free(i * step, j * step)) continue; seen.add(key(i, j)); todo.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]); } return seen; };
     tram.leaf = 0; const shut = room(); tram.leaf = 1; const open = room(), lost: string[] = [], caught: string[] = [];
     expect(tram.free(...plan.up), 'where one ends').toBe(true); expect([...shut].filter((k) => !open.has(k)).length, 'takes some room').toBeGreaterThan(20);
@@ -106,7 +113,7 @@ describe('out of the cab and into it', () => {
       const barred = () => inSwing(plan.gate, tram.x, tram.back) || tram.cornered(); tram.leaf = 0; tram.enter(w, x, d, 0);
       if (!barred()) { lost.push(`${x.toFixed(2)} ${d.toFixed(2)}`); continue; }
       // The door waits while one steps back from it, as in main.ts. Where there is no room to, it opens against them, and then some way leads off, never through it.
-      const [cx, cd] = plan.gate.clear;
+      const [cx, cd] = gate.clear;
       for (let n = 0; n < 200 && barred(); n++) { const l = Math.hypot(cx - tram.x, cd - tram.back), go = Math.min(l, 0.028); if (l < 0.03 || tram.walk(w, ((cx - tram.x) / l) * go, ((cd - tram.back) / l) * go, () => false) < go * 0.2) break; }
       if (inSwing(plan.gate, x, d) === false) expect(tram.cornered(), `out of the corner from ${x.toFixed(2)} ${d.toFixed(2)}`).toBe(false);
       const { x: bx, back: bd } = tram; tram.leaf = 1;
@@ -116,11 +123,11 @@ describe('out of the cab and into it', () => {
     }
     expect(lost, 'cut off').toEqual([]); expect(caught, 'caught').toEqual([]);
     // Straight at it from in front of its flat side, one stops.
-    const { gate } = plan, { swings: h, leaf } = gate, long = Math.abs(h.x - leaf.x[0]) > Math.abs(h.x - leaf.x[1]) ? leaf.x[0] - h.x : leaf.x[1] - h.x, yaw = turned(gate, 1) + (gate.stands ?? 0), at = [h.x + Math.cos(yaw) * long * 0.6, h.d - Math.sin(yaw) * long * 0.6];
+    const { swings: h, leaf } = gate, long = Math.abs(h.x - leaf.x[0]) > Math.abs(h.x - leaf.x[1]) ? leaf.x[0] - h.x : leaf.x[1] - h.x, yaw = turned(gate, 1) + (gate.stands ?? 0), at = [h.x + Math.cos(yaw) * long * 0.6, h.d - Math.sin(yaw) * long * 0.6];
     for (const s of [1, -1]) { const nx = Math.sin(yaw) * s, nd = Math.cos(yaw) * s, x = at[0] + nx * 0.4, d = at[1] + nd * 0.4; if (!tram.free(x, d)) continue; tram.enter(w, x, d, 0); for (let n = 0; n < 40; n++) tram.walk(w, -nx * 0.03, -nd * 0.03, () => false); expect((tram.x - at[0]) * nx + (tram.back - at[1]) * nd, `side ${s}`).toBeGreaterThan(0.1); }
   });
   // The SL95 has room to stand in the cab: one gets up there, and goes through the door oneself.
-  const { plan: own } = KINDS.sl95, booth = own.booth!, ahead = Math.PI + 0.45; // the way out, as the shut door faces
+  const { plan: own } = KINDS.sl95, latch = own.gate!, booth = own.booth!, ahead = Math.PI + 0.45; // the way out, as the shut door faces
   const aboard = (leaf: number, x: number, d: number, turn = 0) => { const tram = new Aboard(own), w = new Walker(nowhere); tram.stand(TRACKS.straight, 1, 0); tram.leaf = leaf; tram.enter(w, x, d, turn); return { tram, w }; };
   /** Walks on with the face that way, for so many metres. */
   const go = ({ tram, w }: ReturnType<typeof aboard>, turn: number, metres = 1.5, by = 0.03) => { for (let k = 0; k < metres / by; k++) tram.walk(w, -Math.sin(turn) * by, -Math.cos(turn) * by, () => false); return tram; };
@@ -146,8 +153,8 @@ describe('out of the cab and into it', () => {
   });
   it('sl95: one gets up with the door before one\'s eyes, and it opens at once', () => {
     const { tram, w } = aboard(0, 0, 4); tram.rise(w); expect([tram.x, tram.back]).toEqual([...booth.stand]); expect(tram.inCab).toBe(true); expect(tram.atCab(w)).toBe(true);
-    expect(looksAt(own.gate, 0, { x: tram.x, y: own.floor(tram.x, tram.back) + WALK.eye, d: tram.back }, tram.turn(w), w.pitch)).toBe(true);
-    expect(inSwing(own.gate, ...booth.stand)).toBe(false); expect(tram.cornered()).toBe(false); expect(tram.refuge).toEqual(booth.stand);
+    expect(looksAt(latch, 0, { x: tram.x, y: own.floor(tram.x, tram.back) + WALK.eye, d: tram.back }, tram.turn(w), w.pitch)).toBe(true);
+    expect(inSwing(latch, ...booth.stand)).toBe(false); expect(tram.cornered()).toBe(false); expect(tram.refuge).toEqual(booth.stand);
     expect(w.y - tram.at(0, 3.26).y, 'a step over the way in').toBeCloseTo(0.82 - 0.63, 6);
   });
   it('sl95: shut, the door keeps one in the cab or out of it, whichever way and however fast one walks', () => {
@@ -169,19 +176,61 @@ describe('out of the cab and into it', () => {
   it('sl95: it never shuts on anybody: they step back to their own side of it', () => {
     let tried = 0;
     for (const [x, d] of reach(aboard(1, ...booth.stand).tram, ...booth.stand).filter(([, d]) => d < 3.4)) {
-      const { tram, w } = aboard(1, x, d), side = tram.inCab; if (!inSwing(own.gate, x, d)) continue; tried++;
-      for (let n = 0; n < 200 && inSwing(own.gate, tram.x, tram.back); n++) { const [cx, cd] = tram.refuge, l = Math.hypot(cx - tram.x, cd - tram.back), to = Math.min(l, 0.028); if (l < 0.03 || tram.walk(w, ((cx - tram.x) / l) * to, ((cd - tram.back) / l) * to, () => false) < to * 0.2) break; }
-      expect(inSwing(own.gate, tram.x, tram.back), `clear of it from ${x.toFixed(2)} ${d.toFixed(2)}, now ${tram.x.toFixed(2)} ${tram.back.toFixed(2)}`).toBe(false); expect(tram.inCab).toBe(side);
+      const { tram, w } = aboard(1, x, d), side = tram.inCab; if (!inSwing(latch, x, d)) continue; tried++;
+      for (let n = 0; n < 200 && inSwing(latch, tram.x, tram.back); n++) { const [cx, cd] = tram.refuge, l = Math.hypot(cx - tram.x, cd - tram.back), to = Math.min(l, 0.028); if (l < 0.03 || tram.walk(w, ((cx - tram.x) / l) * to, ((cd - tram.back) / l) * to, () => false) < to * 0.2) break; }
+      expect(inSwing(latch, tram.x, tram.back), `clear of it from ${x.toFixed(2)} ${d.toFixed(2)}, now ${tram.x.toFixed(2)} ${tram.back.toFixed(2)}`).toBe(false); expect(tram.inCab).toBe(side);
     }
     expect(tried).toBeGreaterThan(100);
   });
   it('sl95: the floor is that of the cab inside, that of the way in outside, and no step is higher than the real one', () => {
-    for (const [x, d] of reach(aboard(1, ...booth.stand).tram, ...booth.stand)) { const h = own.floor(x, d), past = seenBy(own.gate, 0, x, d)[1] - own.gate.swings.d; if (d < 2.9) expect(h).toBeCloseTo(past < -0.1 && booth.holds(x, d) ? 0.82 : past > 0.1 || !booth.holds(x, d) && past < -0.1 ? 0.63 : h, 6); expect(h).toBeGreaterThanOrEqual(0.4); expect(h).toBeLessThanOrEqual(0.82); }
+    for (const [x, d] of reach(aboard(1, ...booth.stand).tram, ...booth.stand)) { const h = own.floor(x, d), past = seenBy(latch, 0, x, d)[1] - latch.swings.d; if (d < 2.9) expect(h).toBeCloseTo(past < -0.1 && booth.holds(x, d) ? 0.82 : past > 0.1 || !booth.holds(x, d) && past < -0.1 ? 0.63 : h, 6); expect(h).toBeGreaterThanOrEqual(0.4); expect(h).toBeLessThanOrEqual(0.82); }
     // What is drawn there is as high.
     const { trim } = KINDS.sl95.model(), o = new THREE.Mesh(trim, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), ray = new THREE.Raycaster(new THREE.Vector3(booth.stand[0] - own.eye[0], 1.2, booth.stand[1] - own.eye[1]), new THREE.Vector3(0, -1, 0)); o.updateMatrixWorld(true);
     expect(1.2 - ray.intersectObject(o)[0].distance).toBeCloseTo(own.floor(...booth.stand), 3);
   });
-  it('sl95: no passenger is ever in the cab', () => { const { blocks } = own; for (let x = -1.2; x < 0.5; x += 0.02) for (let d = 1.4; d < 2.44; d += 0.02) if (booth.holds(x, d) && seenBy(own.gate, 0, x, d)[1] < own.gate.swings.d - 0.02) expect(blocks.some((b) => Math.abs(x - b.x) < b.wide / 2 + 0.2 && Math.abs(d - b.d) < b.long / 2 + 0.2), `${x.toFixed(2)} ${d.toFixed(2)}`).toBe(true); });
+  it('sl95: no passenger is ever in the cab', () => { const { blocks } = own; for (let x = -1.2; x < 0.5; x += 0.02) for (let d = 1.4; d < 2.44; d += 0.02) if (booth.holds(x, d) && seenBy(latch, 0, x, d)[1] < latch.swings.d - 0.02) expect(blocks.some((b) => Math.abs(x - b.x) < b.wide / 2 + 0.2 && Math.abs(d - b.d) < b.long / 2 + 0.2), `${x.toFixed(2)} ${d.toFixed(2)}`).toBe(true); });
+  it('only the SL79 has no door to the cab', () => expect(OPEN.map(([n]) => n)).toEqual(['sl79', 'sl79 as new']));
+  for (const [name, kind] of OPEN) {
+    const { plan } = kind, { up, out } = plan, [, gap, beside, past] = out!, cab = plan.blocks[0], front = SCREEN.d[0], tram = new Aboard(plan), free = (x: number, d: number) => tram.free(x, d);
+    /** Out by the gap in front of the screen, and nowhere else; no jump, no rush, and on the floor clear of all there is to walk into. */
+    const course = (p: Passage, what: string) => {
+      let was = p.at(0), fast = 0, spin = 0, gone = 0;
+      for (let t = STEP; t <= p.seconds + STEP; t += STEP) {
+        const q = p.at(t), high = q.base + q.up; fast = Math.max(fast, Math.hypot(q.x - was.x, q.d - was.d, high - was.base - was.up) / STEP); spin = Math.max(spin, Math.abs(q.turn - was.turn) / STEP, Math.abs(q.pitch - was.pitch) / STEP);
+        expect(high, what).toBeLessThan(CEILING - 0.35);
+        if ((q.x - WALL.end) * (was.x - WALL.end) <= 0 && q.x !== was.x && q.d < WALL.back + 0.2) { gone++; expect(q.d, `${what}: in front of the screen`).toBeLessThan(front - 0.15); expect(q.d, `${what}: and behind the desk`).toBeGreaterThan(plan.eye[1] - 0.4); }
+        if (q.x < WALL.end) expect(q.d < front - 0.15 || q.d > WALL.back + 0.15 || q.x < SCREEN.x - 0.2 && q.d < WALL.front - 0.3, `${what}: through the wall at ${q.x.toFixed(2)} ${q.d.toFixed(2)}`).toBe(true);
+        else if (Math.abs(q.x - was.x) < 1e-3 || q.x > cab.x + cab.wide / 2 + 0.2) expect(tram.free(q.x, q.d), `${what}: free at ${q.x.toFixed(2)} ${q.d.toFixed(2)}`).toBe(true);
+        was = q;
+      }
+      expect(gone, `${what}: through the gap once`).toBe(1); expect(fast, `${what}: metres a second`).toBeLessThan(2.6); expect(spin, `${what}: radians a second`).toBeLessThan(6);
+      expect(p.noises.every((n) => n.what !== 'open'), 'no door is heard').toBe(true); expect(p.noises.filter((n) => n.what === 'step').length).toBeGreaterThan(1);
+    };
+    it(`${name}: gets up through the gap beside the seat, whichever way one looked`, () => { for (const look of LOOKS) course(getUp(plan, look, 1), `out, looking ${look.turn}`); expect(gap[0]).toBe(WALL.end); expect(canWalkTo(free, { x: past[0], d: past[1] }, beside)).toBe(true); expect(canWalkTo(free, { x: up[0], d: up[1] }, past)).toBe(true); });
+    it(`${name}: and sits down again from the saloon, from the way in and from the steps`, () => {
+      let tried = 0;
+      for (const [track, pose] of Object.entries(TRACKS)) for (const [x, d] of [up, [0, 3], [-0.1, 3.3], [0, 4], past, [0.36, 1.9], beside, [0.36, 1.3], [0.6, 1.1], [0.75, 1.2]]) for (const turn of [0, 0.8, Math.PI, -2.5]) {
+        const w = new Walker(nowhere); tram.stand(pose, 1, 0); expect(tram.free(x, d), `${x} ${d}`).toBe(true); expect(canWalkTo(free, { x, d }, towards(plan, d, 1)), `straight on from ${x} ${d}`).toBe(true);
+        tram.enter(w, x, d, turn); w.pitch = 0.2; tried++; const p = sitDown(plan, { x, d, turn: tram.turn(w), pitch: w.pitch }, 1);
+        same(eyes(tram, p.at(0)), { x: w.x, y: w.y + WALK.eye, z: w.z, yaw: w.yaw, pitch: w.pitch }, `${track}, saloon`); same(eyes(tram, p.at(p.seconds)), driver(kind, pose, { turn: 0, pitch: -SEAT.down }), `${track}, seat`);
+        course(p, `${name} in from ${x} ${d} turned ${turn}`); expect(p.seconds).toBeLessThan(5.2); if (Math.cos(turn) > 0.3 && d < plan.cab + 1.3) expect(tram.atCab(w)).toBe(true);
+      }
+      expect(tried).toBe(120);
+    });
+    it(`${name}: has no door to open, to be shut in by or to wait for`, () => {
+      const w = new Walker(nowhere); tram.stand(TRACKS.straight, 1, 0); tram.leaf = 1; tram.enter(w, ...up, 0);
+      for (const open of [0, 1]) for (let turn = -3; turn <= 3; turn += 0.5) expect(looksAt(plan.gate, open, { x: up[0], y: 2.5, d: up[1] }, turn, 0)).toBe(false);
+      expect(inSwing(plan.gate, ...up)).toBe(false); expect(tram.cornered()).toBe(false); expect(tram.refuge).toEqual(up); expect(awayFromLeaf(plan.gate, 1, ...up)).toBe(Infinity);
+    });
+    it(`${name}: behind the driver is a wall all the way, and beside them it is open in front of the screen`, () => {
+      const { sections: [{ centre }], eye } = plan, m = kind.model(), section = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), ray = new THREE.Raycaster();
+      const add = (g: THREE.BufferGeometry, x = 0, z = 0) => { const o = new THREE.Mesh(g, mat); o.position.set(x, 0, z); section.add(o); }; add(m.trim, eye[0], eye[1] - centre); add(m.parts[0].lit); add(m.parts[0].glass); section.updateMatrixWorld(true);
+      const hits = (from: [number, number, number], way: [number, number, number], far: number) => { ray.set(new THREE.Vector3(from[0], from[1], from[2] - centre), new THREE.Vector3(...way)); ray.far = far; return ray.intersectObject(section, true).length > 0; };
+      for (let x = -1.1; x < WALL.end - 0.02; x += 0.06) for (let y = FLOOR + 0.05; y < CEILING - 0.05; y += 0.1) { expect(hits([x, y, WALL.front - 0.05], [0, 0, 1], 0.12), `from the cab ${x.toFixed(2)} ${y.toFixed(2)}`).toBe(true); expect(hits([x, y, WALL.back + 0.03], [0, 0, -1], 0.05), `from the saloon ${x.toFixed(2)} ${y.toFixed(2)}`).toBe(true); }
+      for (let d = plan.eye[1] - 0.3; d < front - 0.03; d += 0.05) for (let y = FLOOR + 0.05; y < CEILING - 0.3; y += 0.1) expect(hits([WALL.end - 0.12, y, d], [1, 0, 0], 0.3), `the gap at ${d.toFixed(2)} ${y.toFixed(2)}`).toBe(false);
+      for (let d = SCREEN.d[1] + 0.12; d < SCREEN.d[2] - 0.02; d += 0.05) expect(hits([WALL.end - 0.12, 2, d], [1, 0, 0], 0.3), 'the screen').toBe(true);
+    });
+  }
   it('turns away from the desk at the back of the SL79, and to it again', () => {
     for (const kind of [KINDS.sl79, drawnAs('original79')]) for (const pose of Object.values(TRACKS)) for (const look of LOOKS) {
       const { plan } = kind, tram = new Aboard(plan), w = new Walker(nowhere), [x, d] = plan.shunt!; tram.stand(pose, 1, 0); tram.rise(w, true);
@@ -192,8 +241,8 @@ describe('out of the cab and into it', () => {
       for (const p of [out, back]) { let was = p.at(0); for (let t = STEP; t < p.seconds; t += STEP) { const q = p.at(t); expect(Math.abs(q.turn - was.turn) / STEP).toBeLessThan(9); expect(Math.abs(q.base + q.up - was.base - was.up) / STEP).toBeLessThan(2); was = q; } }
     }
   });
-  for (const [name, kind] of ALL) it(`${name}: the door shuts off the doorway from both sides, and leaves it clear when it is open`, () => {
-    const { plan } = kind, { gate, eye, sections: [{ centre }] } = plan, model = kind.model(), door = new CabDoor(gate, centre), section = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  for (const [name, kind] of DOORED) it(`${name}: the door shuts off the doorway from both sides, and leaves it clear when it is open`, () => {
+    const { plan } = kind, gate = plan.gate!, { eye, sections: [{ centre }] } = plan, model = kind.model(), door = new CabDoor(gate, centre), section = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     const add = (g: THREE.BufferGeometry, x = 0, z = 0) => { const o = new THREE.Mesh(g, mat); o.position.set(x, 0, z); section.add(o); door.take(o, x, z); };
     add(model.trim, eye[0], eye[1] - centre); add(model.parts[0].lit); add(model.parts[0].glass);
     const { x: [x0, x1], y: [y0, y1], d: [d0, d1] } = gate.leaf, ray = new THREE.Raycaster(), floor = Math.max(plan.floor(...plan.up), name === 'sl18' ? 0.95 : name === 'sl95' ? 0.82 : 0);

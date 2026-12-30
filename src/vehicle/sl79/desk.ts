@@ -10,14 +10,15 @@ import { at } from '../mesh';
 import { WAYS, lamp, plate, put, turn, type DeskPlan, type Partition } from '../old/desk';
 import { BESIDE, MIRROR, NOSE, SCREEN } from './nose';
 import { CEILING, DOORS, FLOOR, SL79 } from './plan';
+import { SHADE, cabSide } from './screen';
 
 const door = DOORS[0], BLACK = '#141617', METAL = '#c3c7c6', GREY = '#8b9598', SMALL = { w: 0.026, h: 0.022 };
 /** Top of the shelf, and how far it reaches: from the side wall, and forward and back of the driver. */
 const SHELF = 1.6;
-/** Behind the driver a dark wall from floor to ceiling, without a window. The saloon is seen past it, by the steps. That there is a door in it is guessed. */
-export const PARTITION: Partition = { sill: 1.9, top: 2.82, panes: [], door: [-0.42, 0.1], hex: '#23282c' };
+/** Behind the driver a wall from floor to ceiling, without a window or a door. The saloon is seen past it, by the steps, where one gets out (screen.ts). */
+export const PARTITION: Partition = { sill: 1.9, top: 2.82, panes: [], hex: SHADE.wall };
 export const DESK: DeskPlan = {
-  nose: NOSE, eye: SL79.eye, floor: FLOOR, ledge: 1.5, ceiling: CEILING, back: 2.13, right: 0.14, partition: PARTITION,
+  nose: NOSE, eye: SL79.eye, floor: FLOOR, ledge: 1.5, ceiling: CEILING, back: 2.13, right: 0.14, partition: PARTITION, beside: cabSide,
   panes: [{ s: [-SCREEN.s, SCREEN.s], y: SCREEN.y }, { s: [-BESIDE.s[1], -BESIDE.s[0]], y: BESIDE.y }, { s: [NOSE.round(door.d - door.leaf), NOSE.round(door.d + door.leaf)], y: [0.95, 2.74], open: true }],
   // Two, hinged under the middle and the right edge of the glass; they sweep to the left, side by side.
   wipers: [{ s: 0, y: 1.5, near: 0.32, far: 0.96 }, { s: 0.78, y: 1.5, near: 0.32, far: 0.96 }], swing: [-1.36, 0.06], mirrors: MIRROR,

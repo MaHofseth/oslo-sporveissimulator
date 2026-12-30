@@ -7,6 +7,7 @@ import { Passing, type Passer } from './sound/passing';
 import { fading, RailSound, type Ear } from './sound/rail';
 import { Bed, Shelf, type Name } from './sound/shelf';
 import { HALL, room, TUBE } from './sound/space';
+import { CrashSound, type Impact } from './sound/crash';
 import { Speakers, spoken, type Message } from './sound/speaker';
 import type { Ground } from './sound/wheels';
 import { MetroSound } from './vehicle/mx3000/sound';
@@ -54,6 +55,8 @@ export class Sound {
   private metro!: MetroSound;
   /** The loudspeakers on board and on the platforms: one message at a time. */
   private speakers?: Speakers;
+  /** Cars and bicycles that are hit. */
+  private crashes!: CrashSound;
   private hooter!: GainNode;
   /** Its two tones, retuned for a train that has a horn of its own. */
   private hornTones: OscillatorNode[] = [];
@@ -125,6 +128,7 @@ export class Sound {
     this.talk = gain(this.out);
     this.speakers = new Speakers(ctx, this.out, this.echo, import.meta.env.BASE_URL);
     this.metro = new MetroSound(ctx, this.ridden.body, this.out, noise, import.meta.env.BASE_URL, this.shelf, this.ridden.knock, this.speakers.ceiling);
+    this.crashes = new CrashSound(ctx, this.out, (level) => this.crash(level), import.meta.env.BASE_URL);
     // Nothing is drawn in a hidden tab, so update() would never get to silence it.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.sleep(true); });
   }
@@ -351,10 +355,8 @@ export class Sound {
   }
   /** Sheet metal, and then what comes of it. `level` falls with distance. */
   crash(level: number): void { this.burst(5000, 400, 0.7 * level, 0.35); this.strike([310, 742, 1270], 0.25 * level, 0.4); }
-  /** A bicycle lands. */
-  clatter(level: number): void { this.crash(level * 0.6); }
-  /** Something heavy meets a tram, or the road. */
-  thud(level: number): void { this.burst(520, 45, 1.1 * level, 0.28); this.strike([74, 49], 0.5 * level, 0.22); }
+  /** A car or a bicycle is hit, lands or scrapes along. `inside`: heard from in the cab, the saloon or the van. */
+  impact(what: Impact, inside = false): void { if (this.ctx && !this.asleep) this.crashes.play(what, inside); }
   shot(): void { this.burst(7000, 130, 0.75, 0.32); this.strike([96, 61], 0.4, 0.16); }
   boom(level: number): void { this.burst(1400, 45, 1.3 * level, 1.5); this.strike([52, 41], 0.8 * level, 0.9); }
 

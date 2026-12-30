@@ -5,13 +5,14 @@ import { DOOR_MODES } from '../../sim/doors';
 import type { Tram } from '../../sim/tram';
 import { Glass } from '../cab/glass';
 import { uv, type CabControl } from '../cab/layout';
+import { LeverHand } from '../cab/hand';
 import { danger, shut, type Shown } from '../cab/screens';
 import type { Controls } from '../kinds';
 import { at } from '../mesh';
 import { canvasTexture } from '../signs';
 import { plainSky, sl18 } from '../sl18';
 import { CAB_SKY, CAB_SUN } from './body';
-import { LIVE, SLOW, lever, pageOf, spot, type DeskPlan, type Item, type Zone } from './desk';
+import { LIVE, SLOW, ballOf, lever, pageOf, spot, type DeskPlan, type Item, type Zone } from './desk';
 import { paintGauges, paintPage, paintRadio, radioKey } from './print';
 import { inCab, blindGeometry, blocked, capRect, detail, glassOf, printed } from './shell';
 
@@ -35,6 +36,7 @@ export class Desk implements Controls {
   private readonly frames: THREE.Matrix4[];
   private readonly zones: Zone[];
   private readonly lever: THREE.Matrix4;
+  readonly hand: LeverHand;
   /** What is held down, by its action; and the one under the pointer. Every action has one control here. */
   protected readonly down = new Set<string>();
   protected over?: string;
@@ -55,6 +57,7 @@ export class Desk implements Controls {
     this.frames = plan.items.map((k) => spot(plan.faces[k.face], k.u, k.v).invert());
     const { stop, neutral, added, knob } = plan, red = spot(plan.faces[stop.face], stop.u, stop.v);
     this.lever = lever(plan);
+    this.hand = new LeverHand({ hinge: this.lever, ...ballOf(plan), stick: plan.grip });
     this.zones = [
       { action: 'notch', label: 'Kjørehendel: drag forward for power, back to brake (W, S)', hold: true, m: this.lever.clone().multiply(at(0, knob ? knob.reach * 0.6 : 0.09, 0)), half: new THREE.Vector3(0.03, knob ? knob.reach * 0.6 : 0.085, 0.034) },
       { action: 'Space', label: 'Nødbrems (sopp): emergency brake (Space)', m: red.multiply(at(0, 0, 0.026)), half: new THREE.Vector3(stop.r + 0.004, stop.r + 0.004, 0.022) },
@@ -74,6 +77,7 @@ export class Desk implements Controls {
     add(knobs.geometry, this.materials.knobs); add(faces, this.materials.faces);
     add(caps.geometry, new THREE.MeshBasicMaterial({ map: this.page.texture, vertexColors: true, toneMapped: false, fog: false }));
     add(live, this.materials.live); add(slow, this.materials.slow); add(pictures.geometry, mirror);
+    this.group.add(this.hand.wear(inside(duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMap, envMapIntensity: 0.12 })))));
     this.cloth = add(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true, opacity: 0.7 }), 5);
     this.cloth.visible = false;
     this.group.add(this.glass.group);
@@ -183,7 +187,9 @@ export class Desk implements Controls {
     for (const { id, ways, keeps } of this.plan.sticks) if (keeps === 'doors') { // tilted forward for up, back for down
       if (this.ease(id, this.stands(id, tram), dt * 16)) knobs.place(id, move.makeRotationX(0.34 * this.at.get(id)!));
     } else if (this.ease(id, this.down.has(ways[0].action) ? -1 : this.down.has(ways[1].action) ? 1 : keeps ? s.turn : 0, dt * 16)) knobs.place(id, move.makeRotationZ(-0.34 * this.at.get(id)!));
-    if (this.ease('lever', (tram.farebrems ? 0.95 : tram.notch * -0.14) * (this.plan.grip ? 0.4 : this.plan.throw ?? 1), dt * 14)) knobs.place('lever', move.makeRotationX(this.at.get('lever')!)); // a joystick goes less far
+    if (asleep) this.hand.away();
+    if ((asleep || this.hand.step(dt, tram, !!shown.auto)) && this.ease('lever', (tram.farebrems ? 0.95 : tram.notch * -0.14) * (this.plan.grip ? 0.4 : this.plan.throw ?? 1), dt * 14)) knobs.place('lever', move.makeRotationX(this.at.get('lever')!)); // a joystick goes less far
+    if (!asleep) this.hand.follow(this.at.get('lever') ?? 0);
     if (this.ease('stopButton', tram.emergency ? 1 : 0, dt * 20)) knobs.place('stopButton', move.makeTranslation(0, 0, -0.012 * this.at.get('stopButton')!));
     this.shine(knobs, 'lever', this.over === 'notch' ? 1.8 : 1); this.shine(knobs, 'stopButton', this.over === 'Space' ? 1.35 : 1); this.shine(knobs, 'lamp', s.light ? 1.6 : 0.7);
     this.moves(tram, dt, asleep);
@@ -192,7 +198,7 @@ export class Desk implements Controls {
       if (this.cloth.visible) { this.cloth.geometry.dispose(); this.cloth.geometry = blindGeometry(this.plan, t); }
     }
     const lamp = s.light && !asleep ? 1.5 : 1;
-    for (const m of asleep ? [this.materials.knobs, this.materials.faces] : [this.materials.knobs, this.materials.faces, sl18().material.trim]) // which is the walls of the cab in use
+    for (const m of asleep ? [this.materials.knobs, this.materials.faces] : [this.materials.knobs, this.materials.faces, sl18().material.trim, this.hand.material!]) // which is the walls of the cab in use
       m.color.setRGB(lamp, lamp * (s.light ? 0.97 : 1), lamp * (s.light ? 0.91 : 1));
     // A bulb behind each scale: in daylight they are as bright as the day, at night as the dimmer has it.
     const bright = [1, 0.75, 0.5, 0.3][s.dim]; this.materials.live.color.setScalar(day * (1 - dark.value) + 0.62 * bright * dark.value); this.materials.slow.color.setScalar(bright * (1 - 0.5 * dark.value));

@@ -16,7 +16,7 @@ export interface Gate {
   /** Seconds from shut to open, where that is not `GATE_TIME`. */ takes?: number;
 }
 /** Seconds from shut to open. */
-export const GATE_TIME = 0.75, takes = (g: Gate): number => g.takes ?? GATE_TIME;
+export const GATE_TIME = 0.75, takes = (g?: Gate): number => g?.takes ?? GATE_TIME;
 
 const soft = (t: number): number => t * t * (3 - 2 * t);
 /** How far round its line the leaf has turned. */
@@ -27,13 +27,15 @@ export function seenBy(g: Gate, open: number, x: number, d: number, way = false)
   const yaw = turned(g, open) + (g.stands ?? 0), c = Math.cos(yaw), s = Math.sin(yaw), { x: hx, d: hd } = g.swings, ox = way ? x : x - hx, od = way ? d : d - hd;
   return [ox * c - od * s + (way ? 0 : hx), ox * s + od * c + (way ? 0 : hd)];
 }
-/** How far a place is from the leaf, seen from above. */
-export function awayFromLeaf(g: Gate, open: number, x: number, d: number): number {
+/** How far a place is from the leaf, seen from above: no end of it where a cab has no door (`Plan.out`). */
+export function awayFromLeaf(g: Gate | undefined, open: number, x: number, d: number): number {
+  if (!g) return Infinity;
   const [px, pd] = seenBy(g, open, x, d), { x: [x0, x1], d: [d0, d1] } = g.leaf;
   return Math.hypot(Math.max(x0 - px, 0, px - x1), Math.max(d0 - pd, 0, pd - d1));
 }
 /** Does somebody who looks this way see the leaf in the middle of the view, close by? The eyes are at x, y, d; `turn` 0 is towards the nose. */
-export function looksAt(g: Gate, open: number, eye: { x: number; y: number; d: number }, turn: number, pitch: number, far = 2.4): boolean {
+export function looksAt(g: Gate | undefined, open: number, eye: { x: number; y: number; d: number }, turn: number, pitch: number, far = 2.4): boolean {
+  if (!g) return false;
   const flat = Math.cos(pitch), [x, d] = seenBy(g, open, eye.x, eye.d), [vx, vd] = seenBy(g, open, -Math.sin(turn) * flat, -Math.cos(turn) * flat, true), { leaf } = g;
   let near = 0, end = far;
   for (const [from, way, [a, b]] of [[x, vx, leaf.x], [eye.y, Math.sin(pitch), leaf.y], [d, vd, leaf.d]] as const) {
@@ -44,7 +46,7 @@ export function looksAt(g: Gate, open: number, eye: { x: number; y: number; d: n
   return near <= end;
 }
 /** Is somebody who stands there in the way of it somewhere between shut and open? */
-export function inSwing(g: Gate, x: number, d: number, room = 0.22): boolean {
+export function inSwing(g: Gate | undefined, x: number, d: number, room = 0.22): boolean {
   for (let k = 0; k <= 24; k++) if (awayFromLeaf(g, k / 24, x, d) < room) return true;
   return false;
 }

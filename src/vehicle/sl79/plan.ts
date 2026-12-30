@@ -13,7 +13,7 @@
  *
  * It has one cab and doors on the right only, as it turned round in loops at the end of its lines.
  */
-import { CAB_OF, gateIn, rowsOf } from '../old/layout';
+import { CAB_OF, rowsOf } from '../old/layout';
 import type { DoorPlan, Plan, Seat } from '../plan';
 
 export const LENGTH = 22.18, HALF = 1.25, FLOOR = 0.88, CEILING = 2.98, STEP = 0.34;
@@ -34,10 +34,11 @@ export const DOORS: readonly DoorPlan[] = [
   { section: 1, d: 21, leaf: 0.35, side: 1, single: 1, fold: fold(0.7), skew: { x: sideAt(LENGTH - 21), yaw: -LEAN }, via: [[0.5, 20.9], [0.35, 20.45]] },
 ];
 /**
- * At the back, in the corner behind the single door, a small desk for shunting the tram back from there: where the driver's eye is
- * then, beside the last bench and looking out of the rear window. To the right of the middle as seen from the front, and back from the nose.
+ * At the back, under the rear window and behind the last bench, a black box with a small desk in it for shunting the tram back from
+ * there (rear.ts): where the driver's eye is then, in front of the middle seat of that bench and looking out over it. To the right of
+ * the middle as seen from the front, and back from the nose.
  */
-export const SHUNT = [0.65, 21.05] as const;
+export const SHUNT = [0, 21.17] as const;
 /** The middle of the step well at a door is this far out, and the three treads go down from here. The lowest is the deepest: the doors fold in over it. */
 export const TOP_STEP = 0.62, OUTER = 1.2, TREADS = [0, 0.265, 0.53, 1] as const;
 const rows = (section: number, x: number, ...at: number[]) => rowsOf(SECTIONS, section, [x * 0.5, x * 0.94], at.map((d) => [d, -1]));
@@ -48,8 +49,11 @@ const tips = (section: number, d: number): Seat[] => [-1.5, -0.5, 0.5, 1.5].map(
 /** The boards with the map: across the left side, how far back, and on which side of it the open floor is: 1 behind it. */
 export const BOARDS = [{ section: 0, d: 7.66, to: -1 }, { section: 1, d: 14.37, to: 1 }] as const;
 
+/** The wall behind the driver: its two faces, and where it ends beside the entrance. */
+export const WALL = { front: 2.11, back: 2.181, end: 0.14 } as const;
+
 export const SL79: Plan = {
-  length: LENGTH, half: HALF, pivots: [HINGE], axles: [[0, 3.4], [1, 18.8]],
+  length: LENGTH, half: HALF, pivots: [HINGE], axles: [[0, 3.4], [1, 18.8]], rollsAtHinge: true,
   // Both halves lean on the bogie under the joint.
   sections: [{ ...SECTIONS[0], rests: [BOGIES[0], HINGE], hangs: [false, false] }, { ...SECTIONS[1], rests: [HINGE, BOGIES[2]], hangs: [false, false] }],
   doors: DOORS,
@@ -58,19 +62,19 @@ export const SL79: Plan = {
     ...back(0, 8), ...[1, -1].flatMap((x) => rows(0, x, 9.4, 10.15)),
     ...back(1, 12.05), ...[1, -1].flatMap((x) => rows(1, x, 13.35, 14.03)), ...tips(1, 15.33),
     ...rows(1, -1, 16.75, 17.55, 18.35, 19.15, 19.95), ...rows(1, 1, 17, 17.73, 18.45, 19.18, 19.9),
-    ...rowsOf(SECTIONS, 1, [-0.7, -0.25, 0.2], [[21.66, -1]]),
+    ...rowsOf(SECTIONS, 1, [-0.58, 0, 0.58], [[21.59, -1]]).map((s) => ({ ...s, low: true as const })), // three seats of their own, clear of the last door's steps
   ],
-  stands: [[0.62, HINGE], [-0.62, HINGE], [-0.78, 20.6], [0.1, 20.85], [-0.7, 5.68]].map(([x, d]) => ({ x, d, yaw: d > 20.8 ? 0 : Math.sign(x) * (Math.PI / 2), hold: 0 })),
+  stands: [[0.62, HINGE], [-0.62, HINGE], [-0.78, 20.6], [-0.25, 20.7], [-0.7, 5.68]].map(([x, d]) => ({ x, d, yaw: d > 20.65 ? 0 : Math.sign(x) * (Math.PI / 2), hold: 0 })),
   poles: [[0.6, 5.86], [0.6, 7.64], [0.6, 14.26], [0.6, 16.04], [0.6, 20.5], [0.6, 1.82], [-0.4, 5.76], [-0.4, 7.66], [-0.4, 14.37], [-0.4, 16.3]].map(([x, d]) => ({ section: d > HINGE ? 1 : 0, x, d })),
   blocks: [
     { x: -0.53, d: 1.07, wide: 1.32, long: 2.15 },
     // The walls at either end of the steps, so that nobody walks over the edge.
     ...DOORS.slice(1).flatMap(({ d, leaf }) => [-1, 1].map((e) => ({ x: 0.92, d: d + e * (leaf + 0.11), wide: 0.6, long: 0.04 }))), { x: 0.92, d: 1.82, wide: 0.6, long: 0.04 },
     ...BOARDS.map(({ d }) => ({ x: -0.72, d, wide: 0.52, long: 0.12 })),
-    { x: 0.695, d: 21.8, wide: 0.5, long: 0.3 }, // the box of the desk at the back (rear.ts)
   ],
   first: 0.7, last: 21.45, up: [0, 2.65], cab: 2.15, eye: CAB_OF.sl79,
-  gate: gateIn([-0.42, 0.1], [FLOOR, CEILING], 2.13, 2.181, [[-0.32, 1.28, 2.34], [0, 1.5, 2.46], [-0.15, 2.15, 2.52]], [0.3, 2.56]), inside: 0.55, oneWay: true, shunt: SHUNT,
+  // No door to the cab: the driver gets up sideways, in front of the clear screen beside the seat (screen.ts), and walks back past the first door.
+  out: [[CAB_OF.sl79[0] + 0.17, CAB_OF.sl79[1] - 0.15, 2.36], [WALL.end, CAB_OF.sl79[1] - 0.13, 2.49], [0.355, CAB_OF.sl79[1] + 0.12], [0.355, 2.4]], inside: 0.55, oneWay: true, shunt: SHUNT,
   floor(x, back) {
     if (x <= TOP_STEP) return FLOOR;
     for (const { d, leaf } of DOORS) if (Math.abs(back - d) < leaf + 0.09) return FLOOR + (STEP - FLOOR) * Math.min(1, (x - TOP_STEP) / (OUTER - TOP_STEP));

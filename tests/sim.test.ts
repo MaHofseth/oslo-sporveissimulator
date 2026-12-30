@@ -417,6 +417,20 @@ describe('line', () => {
     expect(service.mode.kind).toBe('line');
     expect(service.changeEnds()).toBe(false);
   });
+  it('changes ends on a line if that may be left, and goes on as free roam', () => {
+    const service = shift(LINE), { path, tram } = service;
+    let left = 0;
+    service.onLeftLine = () => left++;
+    service.next = 2; tram.s = 400; tram.v = 3;
+    expect([service.changeEnds(true), service.mode.kind, left]).toEqual([false, 'line', 0]); // not on the move
+    tram.v = 0; service.toggleDoors();
+    const rear = path.pose(400 - TRAM.length);
+    expect([service.changeEnds(true), service.mode.kind, left, tram.doorsOpen]).toEqual([true, 'free', 1, false]);
+    const now = path.pose(tram.s);
+    expect(Math.hypot(now.x - rear.x, now.z - rear.z)).toBeLessThan(1e-6); expect(now.dx).toBeCloseTo(-rear.dx);
+    tram.setNotch(3); const from = tram.s; for (let i = 0; i < 200; i++) service.step(1 / 20);
+    expect(tram.s).toBeGreaterThan(from + 10); expect([service.finished, service.changeEnds()]).toEqual([false, false]); // it drives, and must stand to turn
+  });
   it('goes on as free roam when the tram runs off the line', () => {
     const service = shift(LINE), { path, tram } = service;
     let left = 0;

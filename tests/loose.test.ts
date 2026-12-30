@@ -71,6 +71,18 @@ describe('how the tram off its rails feels', () => {
       expect(Math.abs(facing(l) - facing(l, plan.length - 1)) * DEG).toBeLessThan(3);
     }
   });
+  it('is led by the bogie at the driven end on an SL79, and the wheels under its hinge roll after it', () => {
+    for (const weather of WEATHERS) for (const turn of [-1, 1]) for (const v of [5, 12, 25, -6]) {
+      const l = new Loose(flat(), north, v, weather, SL79), ahead = v > 0, [first, last] = [SL79.axles[0][1], SL79.axles[1][1]], hinge = SL79.pivots[0], name = `${weather} ${v} ${turn}`;
+      const at = [ahead ? first : last, hinge]; let was = at.map((d) => l.pose(d));
+      feel(l, SL79, { gas: ahead ? 0.3 : -1, turn }, 5, ({ t }) => {
+        // Sideways to the half that leads, positive into the turn.
+        const now = at.map((d) => l.pose(d)), { dx, dz } = l.pose(ahead ? hinge - 1 : hinge + 1), [lead, joint] = now.map((p, i) => (((p.z - was[i].z) * dx - (p.x - was[i].x) * dz) * turn) / Math.hypot(p.x - was[i].x, p.z - was[i].z)); was = now;
+        if (t > 0.3) { expect(lead, name).toBeGreaterThan(0.08); expect(Math.abs(joint), name).toBeLessThan(lead / 2); }
+        const a = l.pose(1), b = l.pose(SL79.length - 1); expect(Math.acos(Math.min(1, a.dx * b.dx + a.dz * b.dz)), name).toBeLessThan(LOOSE.hinge - 0.01); // never folded up as far as it goes
+      });
+    }
+  });
   it('swings away from a standstill too, and the handbrake alone still holds it', () => {
     const l = start(); feel(l, SL18, { gas: 1, turn: 1, handbrake: true }, 2); expect(l.v).toBeGreaterThan(8);
     const s = start(); feel(s, SL18, { handbrake: true, gas: 1 }, 2); expect(s.v).toBe(0);

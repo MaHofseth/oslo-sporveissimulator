@@ -25,7 +25,7 @@ function section(f: Fittings, i: number): Made {
   const m = new Mesher(true), screens = new Mesher(), { plan, colours: c, wall } = f, { centre, from, to } = plan.sections[i], z = (d: number) => d - centre;
   if (f.own) { f.own(m, screens, i, z); return { lit: lightRoom(m, saloonOf(plan, i, f.room)).build(), screens: screens.build(), tips: [] }; }
   woven.add(c.cloth).add(c.thread);
-  for (const s of plan.seats) if (s.section === i && !s.tip) { // a raised cushion, and a grip at the corner by the aisle
+  for (const s of plan.seats) if (s.section === i && !s.tip && !s.low) { // a raised cushion, and a grip at the corner by the aisle
     const { x, z: q, facing: g } = s, y = plan.floor(0, q + centre), lean = -g * 0.12, back = q - g * 0.22;
     m.box(0.4, 0.025, 0.36, c.cloth, x, y + 0.494, q + g * 0.01).box(0.035, 0.027, 0.36, c.thread, x - 0.07, y + 0.494, q + g * 0.01).box(0.39, 0.5, 0.02, c.cloth, x, y + 0.8, back + g * 0.04, lean).box(0.035, 0.5, 0.023, c.thread, x - 0.07, y + 0.8, back + g * 0.04, lean);
     if (Math.abs(x) < 0.7 && Math.abs(x) > 0.3) { const e = x - Math.sign(x) * 0.19, h = y + 1.14, b = back - g * 0.055; m.rod([e, h - 0.08, b], [e, h, b], 0.012, c.rail, 6).rod([e, h, b], [e + Math.sign(x) * 0.22, h, b], 0.012, c.rail, 6).rod([e + Math.sign(x) * 0.22, h - 0.08, b], [e + Math.sign(x) * 0.22, h, b], 0.012, c.rail, 6); }

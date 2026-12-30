@@ -11,6 +11,7 @@ import { Glass } from './cab/glass';
 import { CONTROLS, FACES, LIVE, PAGE, SLOW, spot, uv, type CabControl, type Control } from './cab/layout';
 import { LEVER, ZONES, blindGeometry, blocked, cabDetail, cabGlass } from './cab/model';
 import { PRINTED, capRect, paintPage } from './cab/print';
+import { LeverHand } from './cab/hand';
 import { danger, paintLive, paintSlow, shut, slowKey, type Extras, type Shown } from './cab/screens';
 
 export type { CabControl };
@@ -44,6 +45,8 @@ export class CabControls {
   private liveKey = '';
   private slowKey = '';
   readonly tells = true;
+  /** The controller's black grip is all but a ball. */
+  readonly hand = new LeverHand({ hinge: LEVER, r: 0.0235, reach: 0.138 });
 
   constructor(mirror: THREE.Material) {
     paintPage(this.page.c);
@@ -59,6 +62,7 @@ export class CabControls {
     add(caps.geometry, new THREE.MeshBasicMaterial({ map: this.page.texture, vertexColors: true, toneMapped: false, fog: false }));
     add(live, this.materials.live); add(slow, this.materials.slow); add(pictures, mirror);
     add(head, new THREE.MeshBasicMaterial({ map: this.live.texture, toneMapped: false, fog: false, transparent: true, depthWrite: false }), 4);
+    this.group.add(this.hand.wear(indoors(duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMap, envMapIntensity: 0.12 })), ...LET, cabGlass())));
     this.cloth = add(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true, opacity: 0.7 }), 5);
     this.cloth.visible = false;
     this.group.add(this.glass.group);
@@ -167,7 +171,8 @@ export class CabControls {
     if (this.ease('turn', s.turn, dt * 14)) knobs.place('turn', move.makeRotationY(this.at.get('turn')! * 0.42));
     if (this.ease('bell', this.down.has('bell:fast') ? 1 : held.has('bell') ? -1 : 0, dt * 18)) knobs.place('bell', move.makeRotationX(this.at.get('bell')! * 0.4));
     for (const id of ['turn', 'bell']) this.shine(knobs, id, this.over === id ? 2.4 : 1);
-    if (this.ease('lever', tram.farebrems ? 0.95 : tram.notch * -0.14, dt * 14)) knobs.place('lever', move.makeRotationX(this.at.get('lever')!));
+    if (this.hand.step(dt, tram, !!shown.auto) && this.ease('lever', tram.farebrems ? 0.95 : tram.notch * -0.14, dt * 14)) knobs.place('lever', move.makeRotationX(this.at.get('lever')!));
+    this.hand.follow(this.at.get('lever') ?? 0);
     if (this.ease('stop', tram.emergency ? 1 : 0, dt * 20)) knobs.place('stop', move.makeTranslation(0, 0, -0.013 * this.at.get('stop')!));
     ZONES.forEach((z, i) => { if (z.action === 'notch') this.shine(knobs, 'lever', this.over === `zone${i}` ? 1.8 : 1); if (z.action === 'Space') this.shine(knobs, 'stop', this.over === `zone${i}` ? 1.35 : 1); });
     this.shine(knobs, 'lamp', s.light ? 1.6 : 0.7);
@@ -177,7 +182,7 @@ export class CabControls {
     }
     // The ceiling light warms the whole cab; without it the light is what the weather gives.
     const lamp = s.light ? 1.5 : 1;
-    for (const m of [this.materials.knobs, this.materials.faces, sl18().material.trim]) m.color.setRGB(lamp, lamp * (s.light ? 0.97 : 1), lamp * (s.light ? 0.91 : 1));
+    for (const m of [this.materials.knobs, this.materials.faces, sl18().material.trim, this.hand.material!]) m.color.setRGB(lamp, lamp * (s.light ? 0.97 : 1), lamp * (s.light ? 0.91 : 1));
     const bright = [1, 0.75, 0.5, 0.3][s.dim]; this.materials.live.color.setScalar(bright * (1 - 0.25 * dark.value)); this.materials.slow.color.setScalar(bright * (1 - 0.5 * dark.value)); // no glare at night
 
     // Screens, only when something on them has changed.

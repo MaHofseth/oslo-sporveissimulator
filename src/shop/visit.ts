@@ -29,6 +29,8 @@ export class Visit {
   private readonly held: { mesh: THREE.Mesh; age: number }[] = [];
   private readonly bag = bag();
   private readonly bouquet: THREE.Mesh;
+  /** 0 to 1 as the records go over to the left arm, out of the way of the right hand. */
+  private aside = 0;
   /** 0 to 1 as the flowers come up into view. */
   private shown = 0;
   /** Seconds until they can be put back: a second click just after taking them is not meant for that. */
@@ -218,24 +220,26 @@ export class Visit {
   private hold(r: RecordInfo): void { const mesh = this.place.shop.sleeve(r.id); mesh.renderOrder = 2; this.held.push({ mesh, age: 0 }); this.hands.add(mesh); }
   private clear(): void { for (const { mesh } of this.held) this.hands.remove(mesh); this.held.length = 0; }
 
-  /** Puts the hands before the camera. The newest record is held up to be looked at, then joins the others under the arm. */
-  carry(dt: number, camera: THREE.Camera, w: Walker): void {
+  /** Puts the hands before the camera. The newest record is held up to be looked at, then joins the others under the arm: the right one, or the left while the right hand is `busy`. */
+  carry(dt: number, camera: THREE.Camera, w: Walker, busy = false): void {
     this.hands.visible = true;
     this.hands.position.copy(camera.position); this.hands.quaternion.copy(camera.quaternion);
     const sway = Math.sin(w.walked * 4.2) * 0.006, n = this.held.length;
+    this.aside += Math.max(-dt * 4, Math.min(dt * 4, (busy ? 1 : 0) - this.aside));
+    const over = this.aside * this.aside * (3 - 2 * this.aside), left = 1 - 2 * over, out = n ? over * 0.16 : 0; // flowers and bag make room
     this.held.forEach((h, i) => {
       h.age += dt;
       const t = Math.min(1, Math.max(0, (h.age - 1.3) / 0.5)), k = t * t * (3 - 2 * t), rise = Math.min(1, h.age / 0.25), back = n - 1 - i;
-      h.mesh.position.set(0.02 + 0.2 * k - back * 0.012 * k, -0.02 - 0.16 * k - (1 - rise) * 0.2 + sway + back * 0.012 * k, -0.46 + 0.04 * k - back * 0.008);
-      h.mesh.rotation.set(-0.1 - 0.12 * k, -0.1 - 0.35 * k, -0.07 * k + back * 0.03 * k);
+      h.mesh.position.set(0.02 + (0.2 * k - back * 0.012 * k) * left, -0.02 - 0.16 * k - (1 - rise) * 0.2 + sway + back * 0.012 * k, -0.46 + 0.04 * k - back * 0.008);
+      h.mesh.rotation.set(-0.1 - 0.12 * k, -0.1 - 0.35 * k * left, (-0.07 * k + back * 0.03 * k) * left);
       h.mesh.scale.setScalar(0.92 - 0.32 * k);
     });
     const flowers = this.bouquet.visible = this.flowers.at === 'hand';
     this.shown = flowers ? Math.min(1, this.shown + dt / 0.5) : 0;
     const up = this.shown * (2 - this.shown);
-    this.bouquet.position.set(-0.2, -0.36 - (1 - up) * 0.3 - sway, -0.5); this.bouquet.rotation.set(-0.12, 0.35, 0.16 + sway * 1.5); this.bouquet.scale.setScalar(0.8);
+    this.bouquet.position.set(-0.2 - out, -0.36 - (1 - up) * 0.3 - sway, -0.5); this.bouquet.rotation.set(-0.12, 0.35, 0.16 + sway * 1.5); this.bouquet.scale.setScalar(0.8);
     this.bag.visible = this.sale.bought.length > 0;
-    this.bag.position.set(flowers ? -0.4 : -0.27, (flowers ? -0.33 : -0.27) + sway, flowers ? -0.56 : -0.5);
+    this.bag.position.set((flowers ? -0.4 : -0.27) - out, (flowers ? -0.33 : -0.27) + sway, flowers ? -0.56 : -0.5);
   }
 }
 const at = new THREE.Vector3(), count = (n: number) => (n === 1 ? '1 record' : `${n} records`);

@@ -63,8 +63,8 @@ export class Aboard {
   private toLeaf(x: number, back: number): number { return this.leaf > 0 || this.plan.booth ? awayFromLeaf(this.plan.gate, this.leaf, x, back) : Infinity; }
   /** Would the door to the cab, once it is open, cut somebody here off from the way to the seat, and so from the rest of the saloon? */
   cornered(): boolean {
-    const { x, back, leaf, plan: { up: [ux, ud], gate: { clear: [, far] } } } = this, step = 0.04, seen = new Set<string>(), todo: [number, number][] = [[0, 0]];
-    if (back > far + 0.6 || this.inCab) return false;
+    const { x, back, leaf, plan: { up: [ux, ud], gate } } = this, step = 0.04, seen = new Set<string>(), todo: [number, number][] = [[0, 0]], far = gate?.clear[1];
+    if (far === undefined || back > far + 0.6 || this.inCab) return false;
     this.leaf = 1;
     let way = false;
     while (!way && todo.length) {
@@ -138,7 +138,7 @@ export class Aboard {
   /** Up from the driver's seat, through the door behind it, or to stand inside it where there is room; or with `rear` away from the desk at the back, into the saloon. */
   rise(w: Somebody, rear = false): void { const { shunt, booth, up } = this.plan; if (rear && shunt) this.enter(w, ...shunt, 0); else this.enter(w, ...(booth?.stand ?? up), Math.PI); }
   /** Where one steps back to when the door to the cab is about to move. */
-  get refuge(): readonly [x: number, back: number] { const { booth, gate } = this.plan; return this.inCab ? booth!.stand : gate.clear; }
+  get refuge(): readonly [x: number, back: number] { const { booth, gate, up } = this.plan; return this.inCab ? booth!.stand : gate?.clear ?? up; }
   /** In by a door, whether it is open or not. */
   climb(w: Somebody, { index, side }: Door): void { const { doors, first, last } = this.plan; this.enter(w, side * 0.7, Math.max(first + 0.1, Math.min(last - 0.1, middle(doors[index]))), (side * Math.PI) / 2); }
 

@@ -1,6 +1,7 @@
 /**
  * Up from the driver's seat, through the door behind it and into the saloon, or the other way: the course of the eyes, and of the door.
  * Where there is room to stand in the cab (`Plan.booth`) it is only up from the seat, or down into it, and the door is left alone.
+ * Where the driver's place has no door (`Plan.out`) it goes through the gap beside the seat.
  * Numbers only, in the frame of the tram (`x` to the right, `d` metres back from the nose), so it holds on slopes and in bends too.
  * Both ends are exactly the view from the seat and that of somebody who stands in the saloon; main.ts puts the camera there.
  */
@@ -67,21 +68,51 @@ function ontoSeat(plan: Plan, booth: Booth, from: View & { x: number; d: number;
   return new Passage([foot(plan, from.x, from.d, turn, from.pitch, 0, from.eye), step(booth.rise, turn * 0.25, -0.25, 0.7, t), seat(plan, { turn: 0, pitch: -SEAT.down }, t + 0.6)], undefined, door, [{ t: t * 0.4, what: 'step' }, { t: t + 0.3, what: 'seat' }]);
 }
 
+/**
+ * Out of a seat with no door behind it: up, sideways through the gap beside it, and back along the entrance to where `Aboard.rise` puts
+ * them. The gap is on the right, so they turn that way round, whichever way they looked.
+ */
+function offOpenSeat(plan: Plan, out: Out, from: View, door: number): Passage {
+  const [rise, gap, beside, past] = out, turn = (share: number) => from.turn + (-Math.PI - from.turn) * share, at = [0, 0.6, 1.05, 1.4, 2.15, 2.6];
+  return new Passage([
+    seat(plan, from, 0), step(rise, turn(0.24), -0.22, 0.75, at[1]), step(gap, turn(0.52), -0.28, 0.2, at[2]),
+    foot(plan, ...beside, turn(0.74), -0.2, at[3]), foot(plan, ...past, turn(0.98), -0.06, at[4]), foot(plan, ...plan.up, -Math.PI, 0, at[5]),
+  ], undefined, door, [{ t: 0.05, what: 'seat' }, ...at.slice(2).map((t) => ({ t: t - 0.05, what: 'step' as const }))]);
+}
+type Out = NonNullable<Plan['out']>;
+/** The places on the way back to such a seat, from here on. */
+const wayIn = ({ out, up }: Plan, d: number): (readonly [number, number])[] => { const [, , beside, past] = out!; return d > up[1] + 0.1 ? [up, past, beside] : d > past[1] + 0.05 ? [past, beside] : [beside]; };
+/** And back into it. */
+function ontoOpenSeat(plan: Plan, [rise, gap]: Out, from: View & { x: number; d: number; eye?: number }, door: number): Passage {
+  const keys: Key[] = [foot(plan, from.x, from.d, near(from.turn), from.pitch, 0, from.eye)], noises: { t: number; what: Noise }[] = [];
+  const walk = (to: Key, least: number) => { const was = keys[keys.length - 1], t = was.t + Math.max(least, Math.hypot(to.x - was.x, to.d - was.d) / PACE, Math.abs(to.turn - was.turn) / 3.2); for (let s = was.t + 0.25; s < t; s += 0.5) noises.push({ t: s, what: 'step' }); keys.push({ ...to, t }); };
+  for (const [x, d] of wayIn(plan, from.d)) walk(foot(plan, x, d, 0, -0.12, 0), 0.3);
+  // Sideways in, with the face a little to the desk's side of the way they go.
+  walk(step(gap, 0.3, -0.3, 0.2, 0), 0.4); walk(step(rise, 0.15, -0.25, 0.75, 0), 0.45); walk(seat(plan, { turn: 0, pitch: -SEAT.down }, 0), 0.6);
+  return new Passage(keys, undefined, door, [...noises, { t: keys[keys.length - 1].t - 0.3, what: 'seat' }]);
+}
+/** Where one goes first on the way to the driver's seat, and from where all of it is watched: in front of the door while that is shut. */
+export function towards(plan: Plan, d: number, door: number): readonly [x: number, d: number] {
+  return plan.out ? wayIn(plan, d)[0] : plan.gate && door < 1 ? plan.gate.clear : plan.up;
+}
+
 /** Out of the seat, from whichever way the driver looks, and round by the side they look to already. Ends in the saloon with the back to the cab, as `Aboard.rise` puts them. */
 export function getUp(plan: Plan, from: View, door: number): Passage {
   if (plan.booth) return offSeat(plan, plan.booth, from, door);
-  const [rise, stand, through] = plan.gate.way!, side = Math.abs(from.turn) > 0.6 ? Math.sign(from.turn) : stand[0] < plan.eye[0] ? 1 : -1, round = side * Math.PI, shut = door < 1, [ux, ud] = plan.up;
+  if (plan.out) return offOpenSeat(plan, plan.out, from, door);
+  const gate = plan.gate!, [rise, stand, through] = gate.way!, side = Math.abs(from.turn) > 0.6 ? Math.sign(from.turn) : stand[0] < plan.eye[0] ? 1 : -1, round = side * Math.PI, shut = door < 1, [ux, ud] = plan.up;
   // The door begins to move as the face comes round to it. It turns away from them, so they need not wait for all of it.
-  const opens = 0.95, go = shut ? opens + takes(plan.gate) * 0.62 : 1.2, last = go + 0.62;
+  const opens = 0.95, go = shut ? opens + takes(gate) * 0.62 : 1.2, last = go + 0.62;
   return new Passage([
     seat(plan, from, 0), step(rise, from.turn + (round - from.turn) * 0.3, -0.22, 0.75, 0.55), step(stand, round * 0.94, -0.32, 0.25, go),
     step(through, round, -0.2, 0, last), foot(plan, ux, ud, round, 0, last + 0.75),
-  ], shut ? { opens, takes: takes(plan.gate) } : undefined, door, [{ t: 0.05, what: 'seat' }, ...(shut ? [{ t: opens, what: 'open' as const }] : []), { t: go + 0.1, what: 'step' }, { t: last + 0.05, what: 'step' }, { t: last + 0.55, what: 'step' }]);
+  ], shut ? { opens, takes: takes(gate) } : undefined, door, [{ t: 0.05, what: 'seat' }, ...(shut ? [{ t: opens, what: 'open' as const }] : []), { t: go + 0.1, what: 'step' }, { t: last + 0.05, what: 'step' }, { t: last + 0.55, what: 'step' }]);
 }
 /** Back into it, from a place in the saloon. `eye` is how high the eyes are over the floor there. */
 export function sitDown(plan: Plan, from: View & { x: number; d: number; eye?: number }, door: number): Passage {
   if (plan.booth) return ontoSeat(plan, plan.booth, from, door);
-  const [rise, stand, through] = plan.gate.way!, { clear } = plan.gate, long = takes(plan.gate), shut = door < 1, keys: Key[] = [foot(plan, from.x, from.d, near(from.turn), from.pitch, 0, from.eye)], noises: { t: number; what: Noise }[] = [];
+  if (plan.out) return ontoOpenSeat(plan, plan.out, from, door);
+  const gate = plan.gate!, [rise, stand, through] = gate.way!, { clear } = gate, long = takes(gate), shut = door < 1, keys: Key[] = [foot(plan, from.x, from.d, near(from.turn), from.pitch, 0, from.eye)], noises: { t: number; what: Noise }[] = [];
   let t = 0, x = from.x, d = from.d, opens: number | undefined;
   const walk = (to: Key, least: number) => { const far = Math.hypot(to.x - x, to.d - d); t += Math.max(least, far / PACE, Math.abs(to.turn - keys[keys.length - 1].turn) / 3.2); keys.push({ ...to, t }); x = to.x; d = to.d; for (let s = t - far / PACE + 0.2; s < t; s += 0.5) noises.push({ t: Math.max(0.05, s), what: 'step' }); };
   if (shut) { // up to it, or back out of its way, and wait a moment while it opens

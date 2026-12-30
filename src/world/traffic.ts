@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { around } from '../lean';
 import { moving } from '../shade/lamps';
+import type { Impact } from '../sound/crash';
 import { underAll } from '../shade/under';
 import { streetHeight } from './decks';
 import { bottom, support } from './land';
@@ -32,7 +33,9 @@ const DRIVER = 4.5 / 7 / 7;
 export class Traffic {
   readonly group = new THREE.Group();
   /** How loud a crash or an explosion is where the camera is, 0 to 1. */
-  onSound: (what: 'crash' | 'boom' | 'thud' | 'clatter', level: number) => void = () => {};
+  onSound: (what: 'crash' | 'boom', level: number) => void = () => {};
+  /** A car, a scooter or a bicycle is hit, lands or scrapes along the road. */
+  onImpact: (what: Impact) => void = () => {};
   /** The player's tram has hit something. How much of it is felt on board, 0 to 1: next to nothing of a bicycle. */
   onBlow: (hard: number) => void = () => {};
   readonly drivers: Drivers;
@@ -78,15 +81,14 @@ export class Traffic {
     for (const m of [...Object.values(this.meshes).map((l) => l[0]), this.chutes, this.fx]) m.setColorAt(0, white); // makes room for colours before the first draw
     this.drivers.onCrash = (w) => {
       const { blow } = w, k = blow ? Math.min(1, blow.hard / 14) : 1, light = small(w.kind);
-      this.onSound('crash', this.level(w) * (0.35 + 0.65 * k)); this.sparks(w);
+      this.onImpact({ what: light ? 'bike' : 'car', how: 'hit', hard: blow?.hard ?? Math.hypot(w.vx, w.vz), level: this.level(w), big: w.kind === 'van', rider: light && this.drivers.riders.at(-1)?.age === 0 }); this.sparks(w);
       if (!blow) return;
-      if (!light) this.onSound('thud', this.level(w) * (0.4 + 0.6 * k));
       this.shatter(w, k * (light ? 0.35 : 1));
       if (blow.own) this.onBlow((0.25 + 0.75 * k) * (light ? 0.15 : 1));
     };
     this.drivers.onLand = (w, hard) => {
       const light = small(w.kind), k = Math.min(1, hard / 6) * (light ? 0.3 : 1);
-      if (light) this.onSound('clatter', this.level(w) * k); else this.onSound('thud', this.level(w) * k);
+      this.onImpact({ what: light ? 'bike' : 'car', how: 'land', hard, level: this.level(w), big: w.kind === 'van' });
       this.dust(w, k);
     };
     this.drivers.onExplode = (w) => { this.onSound('boom', this.level(w) * (small(w.kind) ? 0.6 : 1)); this.explode(w); };
@@ -116,7 +118,7 @@ export class Traffic {
     };
     for (const o of movers) { put(o, 0); if (moving.dark) { const dx = -Math.sin(o.yaw), dz = -Math.cos(o.yaw); if (small(o.kind)) moving.bike(o.x, o.y, o.z, dx, dz); else moving.car(o.x, o.y, o.z, dx, dz, o.kind === 'van' ? 5.2 : 4.2, 0.68); } }
     for (const o of parked) put(o, 0);
-    for (const o of wrecks) { put(o, SHAPES[o.kind].lift * (o.rests ? o.air ?? 0 : 1)); if (dt > 0 && o.body && o.body.slides > 2.5) this.scrape(o); }
+    for (const o of wrecks) { put(o, SHAPES[o.kind].lift * (o.rests ? o.air ?? 0 : 1)); if (dt > 0 && o.body && o.body.slides > 2.5) { this.scrape(o); this.onImpact({ what: small(o.kind) ? 'bike' : 'car', how: 'scrape', hard: o.body.slides, level: this.level(o), big: o.kind === 'van' }); } }
     for (const r of this.drivers.racks) if (!this.faint(r)) herds.rack.add(at.makeRotationY(Math.atan2(-r.dz, r.dx)).setPosition(r.x, r.y, r.z), NONE, WHITE);
     this.crowd();
     for (const h of Object.values(herds)) h.end();

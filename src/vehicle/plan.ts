@@ -39,7 +39,7 @@ export const DOORS = [
 ];
 
 /** The middle of a seat. `facing` is -1 for looking towards the front of the tram, 1 towards the rear. */
-export interface Seat { section: number; x: number; z: number; facing: -1 | 1; /** One that tips up against the side of the car. Whoever sits there looks across it, whatever `facing` says. */ tip?: true }
+export interface Seat { section: number; x: number; z: number; facing: -1 | 1; /** One that tips up against the side of the car. Whoever sits there looks across it, whatever `facing` says. */ tip?: true; /** Its back is low, as under a window. */ low?: true }
 /** The cushion's top above the floor, and half its width. */
 export const CUSHION = 0.485, SEAT_HALF = 0.225;
 const seat = (section: number, x: number, z: number, facing: number): Seat => ({ section, x, z, facing: facing as -1 | 1 });
@@ -108,12 +108,15 @@ export interface Plan {
   readonly sections: readonly Part[]; readonly pivots: readonly number[];
   /** The places that roll when it is off the rails: [section, distance]. */
   readonly axles: readonly (readonly [number, number])[];
+  /** There are wheels under its hinge as well. Those roll after the driven end, so the hinge is not thrown out sideways in a bend. */ readonly rollsAtHinge?: boolean;
   readonly doors: readonly DoorPlan[]; readonly seats: readonly Seat[]; readonly stands: readonly Stand[];
   readonly poles: readonly { section: number; x: number; d: number }[]; readonly blocks: readonly Block[];
   /** Where one can walk from and to, where one stands after getting up from the driver's seat, and the back of the cab. */
   readonly first: number; readonly last: number; readonly up: readonly [x: number, d: number]; readonly cab: number;
   /** The door between those two, in the wall behind the driver. */
-  readonly gate: Gate;
+  readonly gate?: Gate;
+  /** Where there is none and the driver's place is open at the side, the way out of it: up from the seat, through the gap, and two places to walk by on the floor. */
+  readonly out?: readonly [rise: Step, gap: Step, beside: readonly [x: number, d: number], past: readonly [x: number, d: number]];
   /** Room to stand on the driver's side of that door. */
   readonly booth?: Booth;
   /** The driver: how far back, and to the right of the middle. */

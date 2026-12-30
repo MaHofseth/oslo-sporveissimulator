@@ -2,7 +2,7 @@
 import type { Fittings } from '../old/saloon';
 import { bell } from './buttons';
 import { ROOM } from './model';
-import { BOARDS, CEILING, FLOOR, HALF, LENGTH, SL79 } from './plan';
+import { BOARDS, CEILING, FLOOR, HALF, SL79 } from './plan';
 
 /** The map on the board, in strokes: size, colour, and place from its middle. No real map, only what one looks like from some way off. */
 const LINES: readonly (readonly [w: number, h: number, hex: string, dx: number, up: number])[] = [
@@ -19,7 +19,7 @@ export const SL79_FIRST_INSIDE: Fittings = {
       m.box(0.08, 0.14, 0.9, '#9ea3a0', s * (HALF - 0.08), FLOOR + 0.12, z(d)).box(0.02, 0.03, 0.12, '#1b1e20', s * (HALF - 0.05), 2.53, z(d));
     }
     // A grip on each single seat, as the others have.
-    for (const s of SL79.seats) if (s.section === i && !s.tip && !SL79.seats.some((o) => o !== s && o.section === i && o.z === s.z && o.x * s.x > 0)) {
+    for (const s of SL79.seats) if (s.section === i && !s.tip && !s.low && !SL79.seats.some((o) => o !== s && o.section === i && o.z === s.z && o.x * s.x > 0)) {
       const [a, b] = [s.x + 0.17, s.x - 0.17], h = FLOOR + 1.14, q = s.z + 0.275; m.rod([a, h - 0.08, q], [a, h, q], 0.012, '#f2c21c', 6).rod([a, h, q], [b, h, q], 0.012, '#f2c21c', 6).rod([b, h - 0.08, q], [b, h, q], 0.012, '#f2c21c', 6);
     }
     // The board between the window and its pole: a map of the lines, notices, a rack for leaflets and a bin, all towards the open floor.
@@ -31,8 +31,7 @@ export const SL79_FIRST_INSIDE: Fittings = {
       on(0.46, 0.22, '#2f9a6a', 0, 1.02, 0.02); on(0.42, 0.05, '#1f7a52', 0, 1.1, 0.03);
       on(0.46, 0.46, '#e6d22e', 0, 0.64, 0.02); on(0.36, 0.09, '#8f8420', 0, 0.8, 0.026); on(0.025, 0.025, '#6b7173', 0.17, 0.62, 0.028);
     }
-    if (i) m.box(1.38, 0.03, 0.2, '#2c5fae', -0.26, FLOOR + 1.12, z(LENGTH - 0.3)); // along the last bench, up to the desk in the corner
-    else m.box(0.3, 0.22, 0.02, '#f3f4ef', -0.8, 1.72, z(2.19)).box(0.24, 0.06, 0.022, '#c8322b', -0.8, 1.77, z(2.19)).box(0.1, 0.42, 0.1, '#c8322b', 0.02, FLOOR + 0.35, z(2.25));
+    if (!i) m.box(0.3, 0.22, 0.02, '#f3f4ef', -0.8, 1.72, z(2.19)).box(0.24, 0.06, 0.022, '#c8322b', -0.8, 1.77, z(2.19)).box(0.1, 0.42, 0.1, '#c8322b', 0.02, FLOOR + 0.35, z(2.25));
   },
 };
 /** As it is now: with what tickets are held up to, on the poles by the open floor. */

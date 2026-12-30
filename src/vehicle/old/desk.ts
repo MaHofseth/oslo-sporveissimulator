@@ -153,4 +153,6 @@ export const pageOf = (p: DeskPlan): NonNullable<DeskPlan['page']> => p.page ?? 
 export const LIVE = [768, 384] as const, DIAL: Rect = [0, 0, 384, 384], DISPLAY: Rect = [0, 0, 384, 216], PULL: Rect = [390, 0, 186, 186], PRESS: Rect = [390, 192, 186, 186], VOLT: Rect = [582, 0, 186, 186];
 export const rectOf = (g: Gauge): Rect => (g.show === 'pull' ? PULL : g.show === 'press' ? PRESS : g.show === 'volt' ? VOLT : g.look === 'display' ? DISPLAY : DIAL);
 export const SLOW = [512, 320] as const;
+/** The ball on the controller: how big, and how far from the hinge. */
+export const ballOf = (p: Pick<DeskPlan, 'knob'>): { r: number; reach: number } => p.knob ?? { r: 0.0245, reach: 0.146 };
 export const lever = (p: DeskPlan): THREE.Matrix4 => at(p.pivot.x, p.pivot.y - 0.01, p.pivot.z, p.tilt?.[0] ?? 0, p.tilt?.[1] ?? 0);

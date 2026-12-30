@@ -4,7 +4,7 @@ import type { Notice } from '../sim/service';
 import type { Passing } from '../world/areas/karljohansgate/crowd';
 import { about, close, kind, rude, step as mind, wet } from '../world/stops/manners';
 import { hand, Moving, pistolGrip } from './hand';
-import { AGAIN, Kit, PUFF, refuse, SIP, thing, WAVE, type ThingId, type Where } from './kit';
+import { AGAIN, Kit, PUFF, SIP, thing, WAVE, type ThingId } from './kit';
 import { meeting, type Town } from './meet';
 import { Cigarette, Glass, Pistol, Soaker } from './props';
 import { Spray } from './spray';
@@ -23,7 +23,6 @@ export interface HandsHost {
   greet(kind: 'wave' | 'rude'): void;
   /** The name of the wave that was picked, to be shown for a moment. */
   named(name: string): void;
-  where(): Where;
   /** What the water can meet, apart from people. */
   town(): Omit<Town, 'people'>;
   /** Water lands on a car here. */
@@ -79,7 +78,7 @@ export class Hands {
   private readonly push = new THREE.Vector3();
 
   constructor(private readonly host: HandsHost) {
-    this.wheel = new Wheel((id) => this.take(id), (id) => refuse(id, host.where()));
+    this.wheel = new Wheel((id) => this.take(id));
     this.spray = new Spray((x, y, z, n) => {
       const { height, feet, roof } = host.town(), h = (ox: number, oz: number) => (roof ? y : height(x + ox, z + oz, feet.y) ?? y);
       n.set(h(-0.3, 0) - h(0.3, 0), 0.6, h(0, -0.3) - h(0, 0.3));
@@ -108,11 +107,7 @@ export class Hands {
   /** Takes something in the hand. The same once more puts it away, but for an empty glass, which is filled. */
   take(id?: ThingId): void {
     const { kit, host } = this, was = kit.held;
-    if (id) {
-      const no = refuse(id, host.where());
-      if (no) return host.notice({ text: no, tone: 'info' });
-      if (id === was && !(id === 'beer' && kit.beer < 0.01)) id = undefined;
-    }
+    if (id && id === was && !(id === 'beer' && kit.beer < 0.01)) id = undefined;
     if (!id && !was) return;
     kit.take(id); host.changed(id); this.lent = false;
     if (id !== 'wave') this.waves.chosen = undefined;
@@ -143,12 +138,13 @@ export class Hands {
 
   /** A wave at once, whatever is in the hand. */
   wave(): void {
-    const { host, kit } = this;
-    if (host.where().full) return host.notice({ text: refuse('wave', host.where())!, tone: 'info' });
+    const { kit } = this;
     if (this.waves.busy && this.waves.t < AGAIN) return;
     if (kit.held === 'wave') kit.since = 0; else this.lent = true;
     this.greet();
   }
+  /** The right hand has something to do, so whatever else is carried goes to the left. */
+  get busy(): boolean { return !!this.held || this.lent || this.raised > 0; }
   /** There is a hand up that can wave. */
   get waving(): boolean { return this.held === 'wave' || this.lent; }
   private greet(): void { const { feet } = this.host.town(); this.down = 0; this.waves.start(); kind(feet.x, feet.y, feet.z); this.host.greet('wave'); }
@@ -162,8 +158,7 @@ export class Hands {
 
   /** Every step of the game. `holding`: the mouse button or the key is down, and `waving`: the one for a quick wave is. */
   step(dt: number, holding: boolean, waving = false): void {
-    const { kit, host } = this, no = kit.held && refuse(kit.held, host.where());
-    if (no) { kit.take(); host.changed(); host.notice({ text: no, tone: 'info' }); }
+    const { kit, host } = this;
     const what = kit.step(dt, holding && !this.wheel.open && !this.lent);
     // Held down, it goes through all of them, and keeps the one at which it is let go.
     if (waving || (holding && kit.held === 'wave')) {

@@ -1,4 +1,4 @@
-/** What one can have in the right hand, on foot and at the controls: what each thing is for, where it stays away, and how it is used up. No graphics here. */
+/** What one can have in the right hand, on foot and at the controls: what each thing is for, and how it is used up. All of it can be had anywhere. No graphics here. */
 export type ThingId = 'wave' | 'finger' | 'gun' | 'water' | 'cigarette' | 'beer';
 export interface Thing { id: ThingId; name: string; /** On the button that uses it. */ use: string; hint: string; /** Needs crosshairs. */ aims: boolean }
 /** In the order they lie round the wheel, from the top and clockwise, and on the keys 1 to 6. */
@@ -11,16 +11,6 @@ export const THINGS: readonly Thing[] = [
   { id: 'beer', name: 'Beer', use: 'Take a sip', hint: 'Click or U to take a sip', aims: false },
 ];
 export const thing = (id: ThingId): Thing => THINGS.find((t) => t.id === id)!;
-
-export interface Where { shop: boolean; /** In the saloon. At the controls nothing is refused. */ tram: boolean; /** Records under the arm. */ full?: boolean }
-const NO: Record<'shop' | 'tram', Partial<Record<ThingId, string>>> = {
-  shop: { gun: 'Not in the shop', water: 'Not in here, please: the records would get wet', cigarette: 'No smoking in the shop' },
-  tram: { gun: 'Not in the tram', cigarette: 'No smoking on board', beer: 'No drinking on board' },
-};
-/** Why something has to stay away here, if it has to. */
-export function refuse(id: ThingId, { shop, tram, full }: Where): string | undefined {
-  return (shop && NO.shop[id]) || (tram && NO.tram[id]) || (full ? 'Your hands are full of records' : undefined);
-}
 
 const SHOT = 0.22; // seconds between shots
 /** Seconds of the finger, until another wave may take over from the last, of a puff and of a sip; during `at` of the last two there is smoke or beer going in. */

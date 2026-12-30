@@ -253,11 +253,12 @@ export class Service {
     if (now) this.setPoints(now.chosen + by);
   }
 
-  /** Drive from the other cab. Free mode only, as a line is driven one way. Closes the doors. */
-  changeEnds(): boolean {
-    const { tram } = this;
-    if (tram.v > 0 || this.mode.kind === 'line') return false;
+  /** Drive from the other cab. Closes the doors. A line is driven one way, so there it does nothing, unless the line may be left (`leave`): then it goes on in free mode. */
+  changeEnds(leave = false): boolean {
+    const { tram } = this, line = this.mode.kind === 'line';
+    if (tram.v > 0 || (line && !leave)) return false;
     if (tram.doorsOpen) this.toggleDoors();
+    if (line) this.leaveLine();
     this.halt = undefined;
     this.path.reverse(tram.s, tram.type.length);
     tram.setNotch(-5);
