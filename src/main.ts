@@ -397,9 +397,11 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const car = lot.on ?? van; if (car) for (const [key, k] of [[walking.front, 1], [walking.back, -1]] as const) { const f = car.hull.at.at(-1)! * k; by.push({ key, x: car.x + car.dx * f, y: car.y, z: car.z + car.dz * f, r: key.r }); }
     floor.look(eye, driving ? othersNear(eye) : [ours(), ...othersNear(eye)], by, dt);
   };
+  // Damage also reports walls broken by cars and rockets.
+  let tramBreaking = false;
   damage.onBreak = (at, _out, hard, glass) => {
     const level = 1 / (1 + at.distanceTo(camera.position) / 30);
-    sound.impact({ what: 'wall', how: 'hit', hard: 14 * hard, level, glass }, shutIn()); if (hard > 0.4) { sound.crash(0.6 * level); jolt = Math.max(jolt, 0.5 * hard); }
+    sound.impact({ what: 'wall', how: 'hit', hard: 14 * hard, level, glass }, shutIn()); if (hard > 0.4) { if (!tramBreaking) sound.crash(0.6 * level); jolt = Math.max(jolt, 0.5 * hard); }
   };
   /** Rockets from the bazooka. In the shop and in the passages below the streets nothing breaks. */
   const indoors = () => visit.inside || !!passage, rockets: Rockets = new Rockets({
@@ -732,10 +734,15 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const l = offRails(knock.solid(about.heavy), (back) => path.pose(tram.s - vehicle.behind(back)), home ? home.v : vehicle.turned ? -tram.v : tram.v, weather, vehicle.kind.plan);
     if (home) l.landed();
     tram.rear = false;
-    l.onBump = (speed) => { sound.crash(Math.min(0.9, speed / 14)); crunch(l, speed); };
+    l.onBump = (speed) => { sound.offHit('wall', speed, shutIn()); crunch(l, speed); };
     l.breaks = (wall, speed) => {
       const rail = about.ground.walls.touch(wall.x, wall.z, 0.7, wall.y, wall.y + 1.5, (o: unknown) => o !== RAILS); if (rail) { if (speed < FALL.rail && !tram.boost) return undefined; railing(l, { ...wall, nx: rail.nx, nz: rail.nz }, speed); return Math.max(Math.abs(l.v) * 0.9, 1); }
-      const way = l.v < 0 ? -1 : 1, p = l.pose(way > 0 ? 0 : tram.type.length), hard = tram.boost && way > 0 ? Math.abs(l.v) : undefined, left = damage.ram(wall, speed, p.dx * way, p.dz * way, about.ground.walls, hard); if (!left) return undefined; shopHit(wall); crunch(l, speed * 1.4, way > 0 ? 0 : tram.type.length); return Math.max(Math.abs(l.v) * left, hard === undefined ? 0 : HURT.boosted.least); };
+      const way = l.v < 0 ? -1 : 1, p = l.pose(way > 0 ? 0 : tram.type.length), hard = tram.boost && way > 0 ? Math.abs(l.v) : undefined;
+      tramBreaking = true;
+      const left = damage.ram(wall, speed, p.dx * way, p.dz * way, about.ground.walls, hard);
+      tramBreaking = false;
+      if (!left) return undefined;
+      sound.offHit('wall', speed, shutIn()); shopHit(wall); crunch(l, speed * 1.4, way > 0 ? 0 : tram.type.length); return Math.max(Math.abs(l.v) * left, hard === undefined ? 0 : HURT.boosted.least); };
     l.onRail = (at, speed) => railing(l, at, speed);
     l.onLand = (b) => touchesDown(b); breaking.length = 0; l.onFall = (f) => { dived = false; f.onBlow = (b) => lands(l, b); };
     service.derail(l);
@@ -758,7 +765,10 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** The railing of a bridge gives way to it. */
   function railing(l: OffRails, at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number): void {
     const p = l.pose(l.v < 0 ? service.tram.type.length : 0), into = Math.max(0.35, Math.abs(p.dx * at.nx + p.dz * at.nz)); surroundings();
-    damage.rail(at, speed, Math.min(6, 1.7 / into + 1), around!.ground.walls, (o) => o === RAILS); sound.crash(Math.min(0.8, 0.3 + speed / 20)); if (breaking.length < 5) breaking.push(() => crunch(l, Math.max(4, speed), l.v < 0 ? service.tram.type.length : 0)); jolt = Math.max(jolt, 0.4);
+    tramBreaking = true;
+    damage.rail(at, speed, Math.min(6, 1.7 / into + 1), around!.ground.walls, (o) => o === RAILS);
+    tramBreaking = false;
+    sound.offHit('railing', speed, shutIn()); if (breaking.length < 5) breaking.push(() => crunch(l, Math.max(4, speed), l.v < 0 ? service.tram.type.length : 0)); jolt = Math.max(jolt, 0.4);
   }
   /** What has gone over an edge meets the ground or the water (car/fall.ts): dents, glass, dust or spray, noise, and a shock for whoever is on board. */
   let hurtAt = 0;
@@ -1720,7 +1730,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   menu.onChoice = (mode) => { choice = mode; prepare(); };
   traffic.onSound = (what, level) => sound[what](level);
   traffic.onImpact = (what) => sound.impact(what, shutIn());
-  traffic.onBlow = (hard, at) => { if (!driving && (!walker || inTram())) blow.hit(hard); if (!driving && hard > 0.3) dented(at, hard * 0.6); };
+  traffic.onBlow = (hard, at, speed) => { if (!driving && loose() && speed) sound.offHit('vehicle', speed, shutIn(), 0.65); if (!driving && (!walker || inTram())) blow.hit(hard); if (!driving && hard > 0.3) dented(at, hard * 0.6); };
   menu.onVehicle = (id, cars) => { showroom.show(id, cars); void fitOut(id, cars).catch(failed); };
   // The picture behind the menu is only of use while the vehicle is on show; once it has left, the city takes shape out of sight.
   menu.onPage = (page, dark) => { if (page === 'drive') { canvas.style.visibility = 'hidden'; sky.setTime(dark); lamps(); } };
@@ -1856,6 +1866,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     let best = Infinity, at = mine[0], on = mine[0];
     for (const p of mine) for (const q of theirs) { const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < best) { best = d; at = q; on = p; } }
     const hit = { x: (at.x + on.x) / 2, y: at.y, z: (at.z + on.z) / 2, vx: dx * v, vz: dz * v };
+    if (loose()) sound.offHit('vehicle', Math.abs(v), shutIn());
     fleet.remove(met); dented(hit, 1);
     traffic.disaster(trams.blowUp(met, hit), hit);
     hud.notice({ text: `Line ${met.trip.line} is gone! Everybody got out by parachute`, tone: 'good' });

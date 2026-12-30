@@ -9,7 +9,7 @@ import { fading, RailSound, type Ear } from './sound/rail';
 import { Bed, Shelf, type Name } from './sound/shelf';
 import { HALL, room, TUBE } from './sound/space';
 import { CrashSound, type Impact } from './sound/crash';
-import { OffSound, type Floor, type Landing, type Leaving } from './sound/offrails';
+import { OffSound, type Floor, type Landing, type Leaving, type Obstacle } from './sound/offrails';
 import { shout } from './sound/shout';
 import { RocketSound } from './sound/rocket';
 import { Speakers, spoken, type Message } from './sound/speaker';
@@ -138,7 +138,7 @@ export class Sound {
     this.speakers = new Speakers(ctx, this.out, this.echo, import.meta.env.BASE_URL);
     this.metro = new MetroSound(ctx, this.ridden.body, this.out, noise, import.meta.env.BASE_URL, this.shelf, this.ridden.knock, this.speakers.ceiling);
     this.crashes = new CrashSound(ctx, this.out, (level) => this.crash(level), import.meta.env.BASE_URL);
-    this.off = new OffSound(ctx, this.crashes.open, this.ridden.body, (level) => this.crash(level), import.meta.env.BASE_URL);
+    this.off = new OffSound(ctx, this.crashes.open, this.ridden.body, (level) => this.burst(420, 45, level, 0.26), import.meta.env.BASE_URL);
     this.rockets = new RocketSound(ctx, this.out, noise);
     // Nothing is drawn in a hidden tab, so update() would never get to silence it.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.sleep(true); });
@@ -377,6 +377,7 @@ export class Sound {
   shout(level: number): void { if (this.ctx && !this.asleep) shout(this.ctx, this.out, level); }
   impact(what: Impact, inside = false): void { if (this.ctx && !this.asleep) this.crashes.play(what, inside); }
   /** Our own leaves its rails, and comes down on its wheels or its side after a jump or a fall. */
+  offHit(what: Obstacle, hard: number, inside: boolean, level = 1): void { if (this.ctx && !this.asleep) this.off.hit(what, hard, level, inside); }
   derail(what: Leaving, inside = false): void { if (this.ctx && !this.asleep) this.off.leave(what, inside); }
   land(what: Landing, inside = false): void { if (this.ctx && !this.asleep) this.off.land(what, inside); }
   shot(): void { this.burst(7000, 130, 0.75, 0.32); this.strike([96, 61], 0.4, 0.16); }

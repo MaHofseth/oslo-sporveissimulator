@@ -29,6 +29,13 @@
   .top::before, .top::after { --from: min(var(--land, 0px), calc(var(--to) - 34px)); content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none; transition: opacity .25s;
     background: linear-gradient(transparent var(--from), color-mix(in srgb, var(--haze, transparent) 20%, transparent) calc(var(--from) + 11px), color-mix(in srgb, var(--haze, transparent) 80%, transparent) calc(var(--from) + 25px), var(--haze, transparent) calc(var(--from) + 34px), var(--haze, transparent) var(--to), color-mix(in srgb, var(--haze, transparent) 70%, transparent) calc(var(--to) + 22px), color-mix(in srgb, var(--haze, transparent) 22%, transparent) calc(var(--to) + 50px), transparent calc(var(--to) + 80px)); }
   .top::before { --to: calc(var(--picks, 0px) + 2px); opacity: var(--picked, 0); } .top::after { --to: calc(var(--words, 0px) + 4px); opacity: var(--said, 0); mask: linear-gradient(to right, #000 var(--wide, 0px), transparent calc(var(--wide, 0px) + 160px)); }
+  /* On daylight snow, one veil across the page and a little extra shade close to the small letters. */
+  .top[data-snow-veil] {
+    &::before { display: none; }
+    &::after { mask: none; --to: calc(max(var(--words), var(--picks)) + 4px); }
+    .tools, .now, .say p { --shade: color-mix(in srgb, var(--haze) 35%, #07121c); text-shadow: 0 0 3px var(--shade), 0 0 6px var(--shade); }
+    .tools button, .say p > * { text-shadow: inherit; }
+  }
   .tools { display: flex; flex-wrap: wrap; gap: 4px 24px; > * { pointer-events: auto; min-height: 28px; &:hover { background: none; text-decoration: underline; text-underline-offset: 4px; } } }
   .airs { position: absolute; right: var(--pad); top: 48px; display: flex; gap: 18px; font-weight: 500; }
   .air { position: relative; button { display: flex; align-items: center; justify-content: flex-start; gap: 5px; min-width: 28px; height: 34px; white-space: nowrap; &:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; svg { stroke-width: 2.6; } } &:disabled { opacity: .5; text-decoration: none; cursor: not-allowed; } } } /* the others open under the one chosen, over the stage: nothing moves */
@@ -159,6 +166,7 @@
   }
   @media (max-width: 600px) {
     --gutter: 16px;
+    .say { padding-top: 42px; } /* under the choices, which the heading ran into */
     .main > .top { flex-basis: 390px; } .top header { flex-direction: column; } .tools { gap: 2px 18px; } .stage { inset: 46% 0 0; } .airs { top: 44px; }
     .lines { grid-template-columns: 1fr; padding: 0; } .lines label { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; padding: 7px var(--pad); b { width: 52px; margin: 0; padding-inline: 0; } }
     .how { position: static; padding: 12px var(--pad) 0; } .where { height: auto; &.mapped { height: 420px; } } .mapped .how { position: absolute; padding: 4px 12px; } .go { font-size: 15px; }

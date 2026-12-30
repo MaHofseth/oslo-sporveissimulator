@@ -252,3 +252,16 @@ it('the haze that lies over the ground behind the words as the camera is lifted 
     if (weather === 'snow') expect(contrast(over(ground, snow, haze(time, weather, ground, snow, false).dense), '#ffffff'), `${what}, with a line`).toBeGreaterThanOrEqual(4.5);
   }
 });
+
+it('thins the haze only with shaded lettering on daylight snow', () => {
+  for (const [time] of TIMES) for (const [weather] of WEATHER) for (const land of [true, false]) {
+    const ground = skyOf(time, weather), { snow } = lightOf(time, weather);
+    const veil = haze(time, weather, ground, snow, land, true), normal = haze(time, weather, ground, snow, land);
+    if (time !== 'day' || weather !== 'snow') { expect(veil).toEqual(normal); continue; }
+    expect(veil.dense).toBeLessThan(normal.dense);
+    for (const c of [snow, ...Object.values(palette(time, weather, ground, snow))]) {
+      const over = '#' + [1, 3, 5].map(i => Math.round(parseInt(veil.color.slice(i, i + 2), 16) * veil.dense + parseInt(c.slice(i, i + 2), 16) * (1 - veil.dense)).toString(16).padStart(2, '0')).join('');
+      expect(contrast(over, '#ffffff')).toBeGreaterThanOrEqual(3);
+    }
+  }
+});

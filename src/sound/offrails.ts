@@ -11,6 +11,7 @@ export type Floor = 'stone' | 'asphalt' | 'ballast' | 'grass';
 /** `fast`: m/s. `drops`: when each of its bogies comes down, seconds from now, the front one first. */
 export interface Leaving { fast: number; drops: readonly number[]; floor: Floor }
 /** `hard`: m/s downwards. `level`: 0 to 1, less with the distance. */
+export type Obstacle = 'wall' | 'railing' | 'vehicle';
 export interface Landing { hard: number; level: number; floor: Floor }
 /** One piece: which, seconds from now, how loud, and how fast it is played. */
 export interface Bit { part: Piece; n: number; at: number; level: number; rate: number }
@@ -60,6 +61,14 @@ export class Offs {
     return out;
   }
 
+  hit(what: Obstacle, hard: number): Bit[] {
+    const k = Math.min(1, hard / 14), rail = what === 'railing', wall = what === 'wall';
+    const low = 1 - 0.19 * k, out = [this.bit('blow', 0, (0.12 + 0.8 * k) * (wall ? 1 : 0.72), low, low + 0.09)];
+    if (wall && k > 0.2) out.push(this.bit('stones', 0.04, 0.38 * k, 0.85, 1.1));
+    if (!wall) out.push(this.bit('clash', 0.01, (rail ? 0.62 : 0.28) * k, 0.8, 1.05));
+    return out;
+  }
+
   land({ hard, floor }: Pick<Landing, 'hard' | 'floor'>): Bit[] {
     const out: Bit[] = [], put = (...b: Parameters<Offs['bit']>) => { out.push(this.bit(...b)); }, k = Math.min(1, hard / HARD), { steel, stones, high, heavy } = ON[floor];
     put('blow', 0, (0.14 + 0.72 * k) * heavy, (1.06 - 0.18 * k) * high * 0.95, (1.06 - 0.18 * k) * high * 1.05);
@@ -99,6 +108,10 @@ export class OffSound {
 
   leave(what: Leaving, inside: boolean): void { this.fresh = Math.min(1, 0.35 + Math.abs(what.fast) / WILD); this.down = this.ctx.currentTime + (what.drops[0] ?? 0); if (this.pieces) this.play(this.offs.leave(what), 1, inside); else this.plain(0.5); }
   land(what: Landing, inside: boolean): void { this.fresh = Math.max(this.fresh, Math.min(1, what.hard / HARD)); if (this.pieces) this.play(this.offs.land(what), what.level, inside); else this.plain(Math.min(0.9, what.hard / 13) * what.level); }
+  hit(what: Obstacle, hard: number, level: number, inside: boolean): void {
+    if (this.pieces) this.play(this.offs.hit(what, hard), level, inside);
+    else this.plain(Math.min(0.9, hard / 14) * level);
+  }
   private play(bits: readonly Bit[], level: number, inside: boolean): void {
     const { ctx, pieces } = this, now = ctx.currentTime;
     for (const b of bits) {

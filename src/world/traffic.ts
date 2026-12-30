@@ -39,7 +39,7 @@ export class Traffic {
   /** A car, a scooter or a bicycle is hit, lands or scrapes along the road. */
   onImpact: (what: Impact) => void = () => {};
   /** The player's tram has hit something. How much of it is felt on board, 0 to 1: next to nothing of a bicycle. And where that is. */
-  onBlow: (hard: number, at: { x: number; z: number }) => void = () => {};
+  onBlow: (hard: number, at: { x: number; z: number }, speed: number) => void = () => {};
   readonly drivers: Drivers;
   private readonly meshes: Record<'car' | 'van', THREE.InstancedMesh[]>;
   private readonly herds = { scooter: new Herd('scooter', ROLLING + PARKED + 40), bike: new Herd('bike', 240), rider: new Herd('rider', ROLLING + 40), rack: new Herd('rack', 12, [DOCKS, PITCH]) };
@@ -88,7 +88,7 @@ export class Traffic {
       this.onImpact({ what: light ? 'bike' : 'car', how: 'hit', hard: blow?.hard ?? Math.hypot(w.vx, w.vz), level: this.level(w), big: w.kind === 'van', rider: light && this.drivers.riders.at(-1)?.age === 0 }); this.sparks(w);
       if (!blow) return;
       this.shatter(w, k * (light ? 0.35 : 1));
-      if (blow.own) this.onBlow((0.25 + 0.75 * k) * (light ? 0.15 : 1), w);
+      if (blow.own) this.onBlow((0.25 + 0.75 * k) * (light ? 0.15 : 1), w, light ? 0 : blow.hard);
     };
     this.drivers.onLand = (w, hard) => {
       const light = small(w.kind), k = Math.min(1, hard / 6) * (light ? 0.3 : 1);

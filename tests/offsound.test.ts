@@ -99,3 +99,12 @@ describe('playing it', () => {
     const bad = stage(false); await new Promise((r) => setTimeout(r)); bad.sound.leave(off(40), false); bad.sound.land({ hard: 6, level: 0.5, floor: 'stone' }, false); bad.slide(9, 2); expect(bad.plain).toHaveLength(2); expect(bad.started).toEqual([]); expect(bad.sound.ready).toBe(false);
   });
 });
+
+it('gives the tram a heavier blow at speed, with rubble or metal from what it hits', () => {
+  for (const what of ['wall', 'railing', 'vehicle'] as const) {
+    const o = new Offs(dice(3)), slow = o.hit(what, 2), fast = o.hit(what, 14);
+    expect(fast.map(b => b.part)).toEqual(['blow', what === 'wall' ? 'stones' : 'clash']);
+    expect(fast[0].level).toBeGreaterThan(slow[0].level);
+    expect(fast[0].rate).toBeLessThan(slow[0].rate);
+  }
+});

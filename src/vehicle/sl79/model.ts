@@ -102,6 +102,12 @@ function end(p: Parts, on: THREE.Matrix4, tail: boolean, C: Coat): void {
     for (let k = 0; k < 9; k++) stick(p.paint, NOSE, on, -NOSE.round(1.1), 0.98 + k * 0.042, [0.3, 0.018, 0.012], '#3a74a6', 0.004);
   } else for (const s of [-0.8, 0.8]) {
     const lies = (y: number, by: number) => on.clone().multiply(NOSE.frame(s, y, by));
+    // Clear lenses just inside the red lamps, level with the number on 107.
+    const lens = (by: number) => on.clone().multiply(NOSE.frame(Math.sign(s) * 0.53, 1.04, by));
+    plaque(p.paint, lens(0.014), 0.235, 0.21, 0.018, 0.026, C.black, 0.006, 2);
+    plaque(p.paint, lens(0.031), 0.184, 0.174, 0.032, 0.014, '#777e80', 0.004, 3);
+    plaque(p.paint, lens(0.041), 0.158, 0.148, 0.029, 0.01, '#e8e8de', 0.004, 3);
+    stick(p.paint, NOSE, on, Math.sign(s) * 0.53, 1.015, [0.13, 0.034, 0.004], '#fffef1', 0.049);
     plaque(p.paint, lies(1.18, 0.014), 0.17, 0.46, 0.03, 0.02, C.black, 0.006, 2);
     for (const [y, hex] of [[1.33, C.amber], [1.18, C.red], [1.03, C.red]] as const) plaque(p.paint, lies(y, 0.04), 0.125, 0.125, 0.015, 0.035, hex, 0.008, 2);
     stick(p.lit, NOSE, on, s, 1.18, [0.1, 0.1, 0.005], C.tail, 0.043);

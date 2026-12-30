@@ -391,10 +391,16 @@ export class Showroom {
     }
     const { left, top: up } = top.getBoundingClientRect(), px = (v: number) => `${v.toFixed(1)}px`, set = (name: string, v: string) => { if (top.style.getPropertyValue(name) !== v) top.style.setProperty(name, v); };
     const out = Math.min(1, (this.tilt - TILT[0]) / 0.03) * (white ? 1 : share), [some, more] = [words + 4, picks - 4].map((low) => out * THREE.MathUtils.clamp((low - high) / 10, 0, 1)); // there is air under the choices
+    const snow = white && time === 'day' && some + more > 0;
+    top.toggleAttribute('data-snow-veil', snow);
     if (some + more === 0) { set('--said', '0'); set('--picked', '0'); return; }
-    const key = `${time} ${weather} ${this.ground} ${on}`; if (key !== this.hazy) { this.hazy = key; this.haze = haze(time, weather, this.ground, around.light.snow, on); }
+    const key = `${time} ${weather} ${this.ground} ${on}`;
+    if (key !== this.hazy) {
+      this.hazy = key;
+      this.haze = haze(time, weather, this.ground, around.light.snow, on, snow);
+    }
     const { color, dense } = this.haze;
-    set('--haze', color); set('--said', (some * dense).toFixed(3)); set('--picked', (more * dense).toFixed(3)); set('--land', px(high - up - (white ? 34 : 0))); // snow must be covered from its very top, and grass is dark enough by itself
+    set('--haze', color); set('--said', ((snow ? Math.max(some, more) : some) * dense).toFixed(3)); set('--picked', (more * dense).toFixed(3)); set('--land', px(high - up - (white ? 34 : 0))); // snow must be covered from its very top, and grass is dark enough by itself
     set('--words', px(words - up)); set('--picks', px(picks - up));
     set('--wide', px((top.querySelector('.say')?.getBoundingClientRect().right ?? left) - left));
   }

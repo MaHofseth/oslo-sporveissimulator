@@ -82,11 +82,12 @@ export function palette(time: Time, weather: Weather, ground: string, snow: stri
  * What is drawn over the ground where it has come behind the page's white words: haze, in the colour of the far hills or of a grey sky, and just so dense that the words can be read on all that lies
  * there (thin white marks need less). With `land` it is over the land of free roam, else over the snow round the vehicle.
  */
-export function haze(time: Time, weather: Weather, ground: string, snow: string, land: boolean): { color: string; dense: number } {
+export function haze(time: Time, weather: Weather, ground: string, snow: string, land: boolean, shadow = false): { color: string; dense: number } {
   const p = palette(time, weather, ground, snow), color = land && weather === 'clear' ? p.far : ground, under = land ? COLOURS.filter((name) => name !== 'cap' || weather === 'snow').map((name) => [p[name], THIN.includes(name) ? 3.1 : 4.6] as const) : [[snow, 4.6] as const];
+  const soft = shadow && time === 'day' && weather === 'snow';
   const parts = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), over = parts(color); let dense = 0.5;
   const light = (c: number[]) => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
-  for (const [c, least] of under) { const own = parts(c); while (dense < 0.97 && 1.05 / light(own.map((v, i) => v + (over[i] - v) * dense)) < least) dense = Math.min(0.97, dense + 0.01); }
+  for (const [c, least] of under) { const own = parts(c); while (dense < 0.97 && 1.05 / light(own.map((v, i) => v + (over[i] - v) * dense)) < (soft ? 3.85 : least)) dense = Math.min(0.97, dense + 0.01); }
   return { color, dense: +dense.toFixed(2) };
 }
 const THIN: string[] = ['line', 'rail', 'post'];
