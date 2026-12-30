@@ -15,7 +15,7 @@ import { CityGround, KERBS } from './ground';
 import { HULL, type Car, type Ground } from './physics';
 import { WALK, type Steps, type Walker } from './walker';
 
-export interface City { height(x: number, z: number): number | undefined; streets(x: number, z: number): readonly Street[]; /** Those without traffic too. */ roads?(x: number, z: number): readonly Street[]; readonly solids: readonly THREE.Object3D[]; readonly group: THREE.Object3D }
+export interface City { height(x: number, z: number): number | undefined; streets(x: number, z: number): readonly Street[]; /** Those without traffic too. */ roads?(x: number, z: number): readonly Street[]; /** Zebra crossings and driveways. */ mouths?(x: number, z: number): readonly Street[]; readonly solids: readonly THREE.Object3D[]; readonly group: THREE.Object3D }
 export interface Place { x: number; y: number; z: number }
 type At = { x: number; z: number };
 

@@ -32,7 +32,7 @@ import { footing, mesh, Walks, type Footing } from './sidewalks/walks';
 import { reserved, verges } from './street/eufemia';
 import { lay } from './street/lay';
 import { marks } from './street/marks';
-import { driven } from './street/roads';
+import { crosses, driven } from './street/roads';
 import { pave } from './street/bed';
 import { Terrain, type Cell } from './terrain';
 import { Tracks, platformPoints } from './tracks';
@@ -173,7 +173,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
   add('mark', lay(marks(key, { size, cells: terrain.cells, lines: fixed.lines, height: drawn, tracks, laid: own, beds }), x0, z0, (x, z) => { const y = terrain.drawn(x, z); return y === undefined ? y : fine.drawn(x, z) ?? land(x, z, y); }, fine.split));
   const result: ChunkResult = {
     kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: (data?.roads ?? []).filter(driven).map(({ w, p, o, l, h }): ChunkResult['streets'][number] => ({ w, p, o, l, h })).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: patch(terrain, cell, x0, z0, size), parts, forests, walks: feet,
-    quiet: farOf(cell).roads.filter(driven).map(({ w, p }) => ({ w, p })), ...(lacks.length && { lacks }),
+    quiet: farOf(cell).roads.filter(driven).map(({ w, p }) => ({ w, p })), mouths: (data?.roads ?? []).filter(crosses).map(({ w, p }) => ({ w, p })), ...(lacks.length && { lacks }),
     bikes: data && stands({ ...data, trees: [...data.trees, ...extra.trees, ...extra.wood] }, halts, { x: x0, z: z0, size }, {
       road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),
     }),

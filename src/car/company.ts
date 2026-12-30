@@ -1,9 +1,12 @@
-/** Something for a fagleder to look after: one tram in service near the car, driven by the autopilot. */
-import type { NetworkData } from '../map';
+/** Something for a fagleder to look after: one tram in service near the car, or one of the metro's trains, driven by the autopilot. */
+import type { NetworkData, StopSite } from '../map';
 import { autopilot, type Traffic } from '../sim/autopilot';
+import { metroDrive } from '../sim/cars';
+import { isMX } from '../sim/drives';
 import { isMetroLine } from '../sim/metrolines';
 import type { Network } from '../sim/network';
 import { Service } from '../sim/service';
+import { toStop } from '../sim/travel';
 import type { Drive, Weather } from '../sim/tram';
 
 type Trip = { line: string; dir: 0 | 1 };
@@ -18,13 +21,17 @@ export class Company {
   /** How far away the tram may be before another takes its place: more where no line runs near by, as at most of the metro's stations. */
   private lost = LOST;
 
-  /** `runs` tells the lines that trams are out on from those that are closed. */
-  constructor(private readonly network: Network, at: { x: number; z: number }, private readonly weather: Weather, private readonly random: () => number = Math.random, runs: (line: string) => boolean = () => true, private readonly type?: Drive) {
+  /**
+   * `runs` tells the lines that trams are out on from those that are closed. An MX3000 as `type` runs on the metro's lines, those with as many
+   * cars as it has. The first one stands at `site`, if any of them calls there.
+   */
+  constructor(private readonly network: Network, at: { x: number; z: number }, private readonly weather: Weather, private readonly random: () => number = Math.random, runs: (line: string) => boolean = () => true, private readonly type?: Drive, site?: StopSite) {
+    const { data } = network, train = !!type && isMX(type);
     // If only the metro timetable loaded, any tram line can supply the van's companion.
-    const trams = network.data.lines.filter((l) => !isMetroLine(network.data, l)), scheduled = trams.filter((l) => runs(l.id));
-    this.courses = (scheduled.length ? scheduled : trams).flatMap((l) => l.dirs.map((d, dir) => ({ line: l.id, dir: dir as 0 | 1, at: course(network.data, d.path) })));
+    const trams = data.lines.filter((l) => isMetroLine(data, l) === train && (!train || metroDrive(data, l.id) === type)), scheduled = trams.filter((l) => runs(l.id));
+    this.courses = (scheduled.length ? scheduled : trams).flatMap((l) => l.dirs.map((d, dir) => ({ line: l.id, dir: dir as 0 | 1, at: course(data, d.path) })));
     if (!this.courses.length) throw new Error('No tram routes for the van');
-    this.service = this.send(at);
+    this.service = (site && this.wait(site)) ?? this.send(at);
   }
 
   get trip(): Trip & { to: string } {
@@ -46,6 +53,20 @@ export class Company {
     return this.service !== service;
   }
 
+  /** The places along the middle of the tram, from its front to its rear. */
+  get body(): { x: number; y: number; z: number }[] { const { path, tram } = this.service, n = Math.ceil(tram.type.length / 3); return Array.from({ length: n + 1 }, (_, i) => path.pose(tram.s - (tram.type.length * i) / n)); }
+
+  /** A tram that stands at a platform, about to open its doors. One that ends there only if none goes on. */
+  private wait(site: StopSite): Service | undefined {
+    const { lines, stops } = this.network.data, index = stops.indexOf(site);
+    const calls = this.courses.map((c) => { const all = lines.find((l) => l.id === c.line)!.dirs[c.dir].stops, from = all.indexOf(index); return { c, from, ends: from === all.length - 1 }; }).filter((q) => q.from >= 0);
+    const on = calls.filter((q) => !q.ends), pool = on.length ? on : calls;
+    if (!pool.length) return undefined;
+    const { c, from, ends } = pool[Math.floor(this.random() * pool.length)], service = this.start(c, 0, from);
+    if (ends) toStop(service, service.route.length - 1);
+    return service;
+  }
+
   /** A tram on its way past, out of sight for now if the line allows. */
   private send(p: { x: number; z: number }): Service {
     const passing = this.courses.map((c) => {
@@ -59,8 +80,9 @@ export class Company {
     return this.start(c, s - LEAD);
   }
 
-  private start({ line, dir }: Trip, s: number): Service {
-    const service = new Service(this.network, { kind: 'line', line, dir }, this.weather, this.random, this.type), { route, tram } = service;
+  /** `s` metres along its line, or at the stop `from` of it. */
+  private start({ line, dir }: Trip, s: number, from?: number): Service {
+    const service = new Service(this.network, { kind: 'line', line, dir, from }, this.weather, this.random, this.type), { route, tram } = service;
     service.timetable = []; // nobody asks whether it is late, and working one out takes a while
     if (s > route[0].s + 60) {
       const path = this.network.data.lines.find((l) => l.id === line)!.dirs[dir].path;

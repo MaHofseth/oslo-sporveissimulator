@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Sound } from './audio';
-import { bases } from './car/bases';
+import { bases, meeting } from './car/bases';
 import { Company } from './car/company';
 import { Aboard, type Door } from './car/aboard';
 import { Around } from './car/around';
@@ -46,7 +46,7 @@ import type { Mode } from './sim/types';
 import { Travel, type Spot } from './travel';
 import { Vehicle } from './vehicle';
 import { drawnAs, KINDS, oldTimes, type TramKind } from './vehicle/kinds';
-import { carsFor, metroDrive, type Cars } from './sim/cars';
+import { carsFor, metroDrive, sixCall, type Cars } from './sim/cars';
 import { alongTrain } from './sim/metroblocks';
 import { voiceOf } from './vehicle/voice';
 import { Areas } from './world/areas';
@@ -304,10 +304,12 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     hud.show(false);
     menu.show(again ? 'drive' : 'vehicle');
   }
+  /** The platform by which a van shift begins, where its tram or train stands. */
+  const meetAt = ({ from, site }: Pick<CarShift, 'from' | 'site'>) => meeting(net, (line) => fleet.runs(line), places.find((b) => b.id === from) ?? places[0], net.stops.find((s) => s.id === site));
   /** Where a drive starts: at a platform, or in a depot or at a base. */
   function where(mode: Mode | CarShift): Spot {
     const dir = mode.kind === 'line' ? net.lines.find((l) => l.id === mode.line)!.dirs[mode.dir] : undefined;
-    const site = mode.kind === 'line' ? net.stops[dir!.stops[startOf(mode, dir!.stops.length)]] : net.stops.find((s) => s.id === mode.site);
+    const site = mode.kind === 'line' ? net.stops[dir!.stops[startOf(mode, dir!.stops.length)]] : mode.kind === 'car' ? meetAt(mode) : net.stops.find((s) => s.id === mode.site);
     if (site) return spotOf(network, site);
     if (mode.kind === 'car') { const { x, z } = places.find((b) => b.id === mode.from) ?? places[0]; return { x, z, dx: 0, dz: -1 }; }
     return spotOf(network, (net.depots.find((d) => mode.kind === 'free' && d.id === mode.depot) ?? net.depots[0]).start);
@@ -360,11 +362,11 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     if (leaves !== undefined) hud.notice({ text: `You drive the ${new Date(leaves * 1000).toISOString().slice(11, 16)} departure`, tone: 'info' }); // it fades by itself, so not behind the menu
   }
 
-  /** A shift for the fagleder: the van is driven, and a tram nearby drives itself. */
+  /** A shift for the fagleder: the van is driven, and a tram drives itself, or a train of the metro's from one of its stations. They begin side by side. */
   async function patrol(from: string, site?: number, told: Told = unseen): Promise<void> {
     running = false;
     boost(false); board(); hands.drop();
-    const to = where({ kind: 'car', from, site });
+    const stop = meetAt({ from, site }), to = where({ kind: 'car', from, site });
     if (!van) {
       van = new Fagleder(net, world, surroundings(), hud.map.canvas);
       van.onNotice = (text, tone) => hud.notice({ text, tone });
@@ -377,10 +379,11 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     van.setWeather(weather);
     trams.clear();
     stops.overshoot = jolt = 0;
-    company = new Company(network, to, weather, Math.random, (line) => fleet.runs(line), vehicle.kind.drive);
+    company = new Company(network, to, weather, Math.random, (line) => fleet.runs(line), vehicle.kind.drive, stop);
     tend();
     auto = autoUsed = paused = leaving = false; cam = 1; look = { yaw: 0, pitch: 0 };
-    van.park(to);
+    // Over a tunnel it is the street that counts, however deep the train stands.
+    van.park(stop && net.edges[stop.edge].tunnel ? { ...to, y: undefined } : to, company.away(to) < vehicle.kind.drive.length ? company.body : undefined);
     van.beacon = van.horn = false;
     trail.yaw = van.car.yaw;
     hud.beginCar();
@@ -995,7 +998,9 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     if (w !== weather) setWeather(w);
     // The MX3000 as one unit or two: six cars only where they fit, and a word when it has to be three (sim/cars.ts).
     const { cars, note } = tram === 'mx3000' && mode.kind !== 'car' ? carsFor(net, mode, wish) : { cars: 3 as const, note: undefined };
-    takeOut(mode.kind === 'car' ? lookedAfter(tram) : tram, cars);
+    const met = mode.kind === 'car' ? meetAt(mode) : undefined;
+    if (met && net.edges[met.edge].third) takeOut('mx3000', sixCall(net, met) ? 6 : 3); // from a metro station the van looks after a train
+    else takeOut(mode.kind === 'car' ? lookedAfter(tram) : tram, cars);
     void start(mode).then(() => { if (note && wish === 6 && metroOn(mode)) hud.notice({ text: note, tone: 'info' }); });
   };
   /** Whether a drive is on the metro's own track, where six cars were asked for: on tram tracks the menu says so itself. */

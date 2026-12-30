@@ -3,7 +3,7 @@ import type { Kind } from './vehicle/kinds';
 /** The trams to choose from: each type as it is every day, two of them dressed up for Christmas, and two as they were when new. */
 export type Livery = 'standard' | 'sl95' | 'sl79' | 'christmas' | 'christmas79' | 'original79' | 'mx3000';
 export const festive = (l: Livery): boolean => l === 'christmas' || l === 'christmas79';
-/** The tram that drives itself for the fagleder to look after: never the metro train, as it is out on one of the trams' lines. */
+/** The tram that drives itself for the fagleder to look after, away from the metro's stations: never the metro train, as it is out on one of the trams' lines. */
 export const lookedAfter = (l: Livery): Livery => (l === 'mx3000' ? 'standard' : l);
 export const typeOf = (l: Livery): Kind => (l === 'sl95' || l === 'mx3000' ? l : l === 'sl79' || l === 'christmas79' || l === 'original79' ? 'sl79' : 'sl18');
 

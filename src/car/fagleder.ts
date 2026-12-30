@@ -1,5 +1,5 @@
 import type { NetworkData } from '../map';
-import { besideStreet, nearestStreet, railsNear, type Spot } from '../sim/travel';
+import { besideStreet, nearestStreet, railsNear, streetsNear, type Spot } from '../sim/travel';
 import type { Weather } from '../sim/tram';
 import { streetHeight } from '../world/decks';
 import type { TramView, VanView } from '../world/traffic/drivers';
@@ -7,9 +7,11 @@ import { HALF_TRAM, type Around, type City } from './around';
 import type { CityGround } from './ground';
 import type { Walker } from './walker';
 import { CarModel } from './model';
+import { besideTram } from './offstreet';
 import { Car, HULL, type Controls } from './physics';
 
 const WET = 0.25; // below this the fjord begins
+const FAR = 40, GAIN = 10; // metres: from a kerb further off than this the van drives on over open ground, if that brings it so much nearer
 const OFF_RAILS = HALF_TRAM + HULL.r + 0.2; // metres from the middle of a track for a tram to get by
 
 /** The fagleder's van in the city: what it bumps into, how it gets back on the road, and how it looks. */
@@ -40,20 +42,30 @@ export class Fagleder implements VanView {
 
   setWeather(w: Weather): void { this.car.weather = w; }
 
-  /** Puts the van down at rest by the side of a street near a place, out of the way of trams. The city must be loaded there. */
-  park(to: Spot): void {
+  /**
+   * Puts the van down at rest by the side of a street near a place, as near as can be to any part of the tram that stands there (`by`), and out of the
+   * way of trams. Where no street comes near, it stands on open ground by the platform instead, but for one in a tunnel (`to` has no height). The city must be loaded there.
+   */
+  park(to: Spot, by: readonly { x: number; z: number; y?: number }[] = [to]): void {
     this.around.gather(to, 'now');
-    const rails = railsNear(this.net.edges, to), at = besideStreet((x, z) => this.city.streets(x, z), to, ({ x, z, dx, dz }) => HULL.at.some((f) => {
+    const mouths = (x: number, z: number) => this.city.mouths?.(x, z) ?? [];
+    const rails = railsNear(this.net.edges, to), at = besideStreet(this.roads, to, ({ x, z, dx, dz }) => HULL.at.some((f) => {
       const px = x + dx * f, pz = z + dz * f, y = this.level(px, pz, { dx, dz });
       return y === undefined || rails.some((r) => Math.hypot(r.x - px, r.z - pz) < OFF_RAILS) || !!this.ground.touch(px, pz, HULL.r + 0.15, y + 0.4, y + 2);
-    }), (at) => this.level(at.x, at.z, at));
+    }), (at) => this.level(at.x, at.z, at), by, mouths);
     if (!at) return this.recover(to);
     this.stand(at.x, at.z, at);
+    const off = (p: { x: number; z: number }) => Math.min(...by.map((b) => Math.hypot(b.x - p.x, b.z - p.z)));
+    if (to.y === undefined || off(at) < FAR) return; // without a height the platform is down in a tunnel, and there is no standing beside it
+    const near = besideTram(this.ground, this.car, by, rails, [...streetsNear(this.roads, to), ...streetsNear(mouths, to)], WET);
+    if (near && off(near) < off(at) - GAIN) this.car.place(near.x, near.y, near.z, Math.atan2(-near.dx, -near.dz));
   }
+  /** Every street, those without traffic too: far from the trams, as at the metro's outer stations, there are no others. */
+  private readonly roads = (x: number, z: number) => (this.city.roads ? this.city.roads(x, z) : this.city.streets(x, z));
   /** Back on the very nearest street, whatever runs there, or on the tracks if there is none. */
   recover(to: Spot = this): void {
     this.around.gather(to, 'now');
-    const at = nearestStreet((x, z) => (this.city.roads ? this.city.roads(x, z) : this.city.streets(x, z)), to, (at) => this.level(at.x, at.z, at)) ?? this.track(to);
+    const at = nearestStreet(this.roads, to, (at) => this.level(at.x, at.z, at)) ?? this.track(to);
     // Along the street until nothing is in the way.
     const clear = (x: number, z: number, y: number) => HULL.at.every((f) => !this.ground.touch(x + at.dx * f, z + at.dz * f, HULL.r + 0.15, y + 0.4, y + 2));
     let { x, z } = at;

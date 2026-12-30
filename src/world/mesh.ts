@@ -26,6 +26,8 @@ export interface ChunkResult {
   n: number; heights: Float32Array;
   /** Streets of the town away from the lines, where one may drive but nobody else does. */
   quiet?: { w: number; p: number[] }[];
+  /** Zebra crossings and driveways, which a car that waits keeps clear of. */
+  mouths?: { w: number; p: number[] }[];
   /** Streets wide enough for traffic. */
   streets: { w: number; p: number[]; o?: 1; low?: 1; l?: number[][]; /** Heights of a car road: see ChunkData. */ h?: number[] }[];
   /** Where bicycles stand. */

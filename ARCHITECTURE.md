@@ -160,7 +160,7 @@ class Landmarks { constructor(net: NetworkData); setWeather(w); update(camera: V
 - `Service.route` is this trip only: with `Mode.from` it starts at that stop, so an index into it is not one into `LineData.dirs[].stops`. `startOf()` decides what `from` means, everywhere.
 - A line without trips in the timetable (11) has no departure: `Fleet.begin()` finds it a gap, and `Fleet.planned` holds times that allow for the slower trams ahead. `Fleet.runs(line)` tells whether a line has trams.
 - `toTrack()` puts a derailed tram down on the rails under it, judged by its nose first; it calls `Service.leaveLine()` if they are not the line's.
-- `besideStreet()` finds the van a place to park, `nearestStreet()` the nearest way back on the road.
+- `meeting()` in `src/car/bases.ts` picks the platform where a van shift begins, and `Company` has its tram or metro train stand there. `besideStreet()` finds the van a place to park, as near as can be to any part of it. If that is more than 40 m away, `besideTram()` in `src/car/offstreet.ts` drives on from there over open ground to the platform, by the van's own `Ground`, so it can always drive back out. `nearestStreet()` finds the nearest way back on the road.
 - Closing the doors is a departure, but `Service` remembers the stop until the tram has left it: opening again carries on boarding.
 - On foot, `walker` is set and `driving` keeps telling which vehicle waits, van or tram. The service runs on either way; the report at the terminus waits until the driver is back.
 - Off the rails `service.loose` is set, the odometer `tram.s` stands still, and `RailPath.elsewhere` answers `pose()` for it, so whatever draws or avoids the tram needs to know nothing. `Service.drift()` runs instead of `step()`; `relocate()` ends it.

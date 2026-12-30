@@ -164,31 +164,58 @@ type Streets = (x: number, z: number) => readonly Street[];
 type Level = (at: Spot) => number | undefined;
 /** Counts as so many metres further off: a street on a bridge over the place, or under it, is near on the map only. */
 const climb = (to: Spot, at: Spot, level?: Level): number => { const y = to.y === undefined ? undefined : level?.(at); return y === undefined ? 0 : Math.max(0, Math.abs(y - to.y!) - 2) * 15; };
-function streetsNear(streets: Streets, to: { x: number; z: number }): Set<Street> {
+/** Those in the map tiles at a place and round it. */
+export function streetsNear(streets: Streets, to: { x: number; z: number }): Set<Street> {
   const near = new Set<Street>();
   for (const x of [-200, 0, 200]) for (const z of [-200, 0, 200]) for (const street of streets(to.x + x, to.z + z)) if (!street.low) near.add(street); // it may be in the next tile
   return near;
 }
 
-/** For a car to wait: by the right-hand edge of a street, as near as can be and rather along it than across, where nothing is `taken`. Further off only where nothing nearer will do, as at Sognsvann, where the station lies among paths. */
-export function besideStreet(streets: Streets, to: Spot, taken: (at: Spot) => boolean, level?: Level): Spot | undefined {
-  const spots: { cost: number; at: Spot }[] = [];
-  for (const { p, w, o } of streetsNear(streets, to)) for (let i = 0; i + 3 < p.length; i += 2) {
+/** Counts as so many metres further off: by a zebra crossing or the mouth of another street, where nobody parks. That is within 5 m of its edge, and a van is some 5 m long. */
+const CORNER = 15, CLEAR = 7.5;
+/** The most that a street higher up or lower down counts as further off: enough to stay off a bridge over the stop, and on a hillside, as at Holmenkollen, the near one still wins. */
+const OTHER = 25;
+/**
+ * For a car to wait: by the right-hand edge of a street, as near as can be to any of the places `by`, where nothing is `taken`. Which way it
+ * faces, and how near `to` it is, settle only what is much the same otherwise. Further off only where nothing nearer will do, as at Sognsvann,
+ * where the station lies among paths. `mouths` are the zebra crossings and driveways.
+ */
+export function besideStreet(streets: Streets, to: Spot, taken: (at: Spot) => boolean, level?: Level, by: readonly { x: number; z: number }[] = [to], mouths: Streets = () => []): Spot | undefined {
+  const near = streetsNear(streets, to), others = [...near, ...streetsNear(mouths, to)], spots: { cost: number; far: number; street: Street; at: Spot }[] = [];
+  for (const street of near) for (let i = 0, { p, w, o } = street; i + 3 < p.length; i += 2) {
     const length = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]), ux = (p[i + 2] - p[i]) / length, uz = (p[i + 3] - p[i + 1]) / length;
     for (let t = 4; t <= length - 4; t += 3) for (const k of o ? [1] : [1, -1]) {
       const dx = ux * k, dz = uz * k, side = Math.max(w / 4, w / 2 - 1.3), x = p[i] + ux * t - dz * side, z = p[i + 1] + uz * t + dx * side;
-      const off = Math.hypot(x - to.x, z - to.z), along = dx * to.dx + dz * to.dz;
-      if (off < 260) spots.push({ cost: off + (1 - Math.abs(along)) * 20 + (along < 0 ? 6 : 0) + climb(to, { x, z, dx, dz }, level), at: { x, z, dx, dz } });
+      let off = Infinity;
+      for (const b of by) off = Math.min(off, Math.hypot(x - b.x, z - b.z));
+      const along = dx * to.dx + dz * to.dz;
+      if (off < 260) spots.push({ cost: off + (1 - Math.abs(along)) * 5 + (along < 0 ? 3 : 0) + Math.hypot(x - to.x, z - to.z) * 0.02 + Math.min(OTHER, climb(to, { x, z, dx, dz }, level)), far: Number(off >= 150), street, at: { x, z, dx, dz } });
     }
   }
-  const far = ({ at }: { at: Spot }) => Number(Math.hypot(at.x - to.x, at.z - to.z) >= 150);
-  return spots.sort((a, b) => far(a) - far(b) || a.cost - b.cost).find(({ at }) => !taken(at))?.at;
+  let best: (typeof spots)[number] | undefined, least = Infinity;
+  for (const s of spots.sort((a, b) => a.far - b.far || a.cost - b.cost)) {
+    if (best && (s.far > best.far || s.cost >= least)) break;
+    if (taken(s.at)) continue;
+    const cost = s.cost + (corner(others, s.street, s.at) ? CORNER : 0);
+    if (cost < least) { best = s; least = cost; }
+  }
+  return best?.at;
+}
+/** Whether a place on one street is too near where another, or a zebra crossing, crosses it or runs into it. */
+function corner(streets: Iterable<Street>, own: Street, { x, z, dx, dz }: Spot): boolean {
+  for (const street of streets) if (street !== own) for (let i = 0, { p, w } = street; i + 3 < p.length; i += 2) {
+    const ux = p[i + 2] - p[i], uz = p[i + 3] - p[i + 1], l = Math.hypot(ux, uz) || 1;
+    if (Math.abs(ux * dx + uz * dz) > 0.8 * l) continue; // the same street going on, or the other half of it
+    const t = Math.max(0, Math.min(1, ((x - p[i]) * ux + (z - p[i + 1]) * uz) / (l * l)));
+    if (Math.hypot(p[i] + ux * t - x, p[i + 1] + uz * t - z) < w / 2 + CLEAR) return true;
+  }
+  return false;
 }
 
 /** Places along the middle of every track about, 2 m apart. Those in tunnels are in nobody's way. */
 export function railsNear(edges: readonly EdgeData[], to: { x: number; z: number }): { x: number; z: number }[] {
   const out: { x: number; z: number }[] = [];
-  for (const { p, tunnel } of edges) if (!tunnel) for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i] - to.x) < 160 && Math.abs(p[i + 1] - to.z) < 160) out.push({ x: p[i], z: p[i + 1] });
+  for (const { p, tunnel } of edges) if (!tunnel) for (let i = 0; i < p.length; i += 2) if (Math.abs(p[i] - to.x) < 400 && Math.abs(p[i + 1] - to.z) < 400) out.push({ x: p[i], z: p[i + 1] });
   return out;
 }
 

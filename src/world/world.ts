@@ -29,7 +29,7 @@ type GroundMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 /** The pictures on the ground are let go of once on the graphics card, as they are big; when the browser takes the card away and gives it back, they are gone. */
 const LOST = 'lost';
 interface Chunk {
-  key: string; group: THREE.Group; n: number; heights: Float32Array; streets: ChunkResult['streets']; /** Those and the ones without traffic. */ roads: ChunkResult['streets']; bikes?: ChunkResult['bikes']; signals: SignalPost[]; solids: THREE.Object3D[];
+  key: string; group: THREE.Group; n: number; heights: Float32Array; streets: ChunkResult['streets']; /** Those and the ones without traffic. */ roads: ChunkResult['streets']; mouths?: ChunkResult['mouths']; bikes?: ChunkResult['bikes']; signals: SignalPost[]; solids: THREE.Object3D[];
   /** Not yet in the scene. */
   waiting: number;
   /** The weather its ground was painted for, or LOST once the graphics card no longer has the picture. */
@@ -193,6 +193,8 @@ export class World {
   streets(x: number, z: number): ChunkResult['streets'] { return this.chunks.get(`${Math.floor(x / this.size)}_${Math.floor(z / this.size)}`)?.streets ?? NONE; }
   /** And with them those of the town away from the lines, which have no traffic. */
   roads(x: number, z: number): ChunkResult['streets'] { return this.chunks.get(`${Math.floor(x / this.size)}_${Math.floor(z / this.size)}`)?.roads ?? NONE; }
+  /** Zebra crossings and driveways, which a car that waits keeps clear of. */
+  mouths(x: number, z: number): NonNullable<ChunkResult['mouths']> { return this.chunks.get(`${Math.floor(x / this.size)}_${Math.floor(z / this.size)}`)?.mouths ?? NONE; }
   /** Where bicycles stand in the chunk at a place. */
   bikes(x: number, z: number): ChunkResult['bikes'] { return this.chunks.get(`${Math.floor(x / this.size)}_${Math.floor(z / this.size)}`)?.bikes; }
 
@@ -437,7 +439,7 @@ export class World {
     group.position.set(i * this.size, 0, j * this.size);
     // Sharp tiles share the chunk's exact triangles; the offset makes them win cleanly.
     const ground: GroundMesh = new THREE.Mesh(geometry(r.ground), street(paved({ map: this.texture(r.texture), roughness: 1, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 })));
-    const c: Chunk = { key: r.key, group, n: r.n, heights: r.heights, streets: r.streets, roads: r.quiet?.length ? [...r.streets, ...r.quiet] : r.streets, bikes: r.bikes, signals: r.signals, solids: [], waiting: 0, ground, weather: r.weather, res };
+    const c: Chunk = { key: r.key, group, n: r.n, heights: r.heights, streets: r.streets, roads: r.quiet?.length ? [...r.streets, ...r.quiet] : r.streets, mouths: r.mouths, bikes: r.bikes, signals: r.signals, solids: [], waiting: 0, ground, weather: r.weather, res };
     if (r.lacks) c.lacks = { keys: r.lacks, after: performance.now() + PAUSE };
     const old = this.chunks.get(r.key);
     if (old) { // it was made while others were missing, and so were its tiles

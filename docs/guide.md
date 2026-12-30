@@ -51,7 +51,7 @@ You can roam from any metro station as well, set the points yourself, and press 
 
 ## More about the game
 
-The van can start at its depot, at a tram stop or at a metro station: pick it on the drive page. In the van: W, A, S, D or the arrows drive, Space is the handbrake, L the beacon, H the horn, and R puts you back on the nearest street. It can follow the metro's tracks as well, under every bridge over them. Stop and press E to get out.
+The van can start at its depot, at a tram stop or at a metro station: pick it on the drive page. It stands by the nearest kerb with room for it, or on the ground by the platform where no street comes near, and the tram it looks after waits at the platform beside it. At a metro station that is a metro train instead, and over a tunnel the van is up in the street. In the van: W, A, S, D or the arrows drive, Space is the handbrake, L the beacon, H the horn, and R puts you back on the nearest street. It can follow the metro's tracks as well, under every bridge over them. Stop and press E to get out.
 
 Stop and press V to leave the seat: you stand in the saloon and can walk through the whole tram. E at a door opens or closes the doors, and you walk out and in through any that are open. E at the cab door, or V anywhere in or beside the tram, puts you back in the seat. The tram waits with the brakes on while the timetable and the other trams go on.
 
