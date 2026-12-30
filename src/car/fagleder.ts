@@ -8,7 +8,7 @@ import type { CityGround } from './ground';
 import type { Walker } from './walker';
 import { CarModel } from './model';
 import { besideTram } from './offstreet';
-import { Car, HULL, type Controls } from './physics';
+import { Car, HULL, inside, type Controls } from './physics';
 
 const WET = 0.25; // below this the fjord begins
 const FAR = 40, GAIN = 10; // metres: from a kerb further off than this the van drives on over open ground, if that brings it so much nearer
@@ -119,12 +119,9 @@ export class Fagleder implements VanView {
   private dodge(tram: TramView): void {
     const { car } = this;
     let hard = 0;
-    for (const p of tram.body) {
-      if (Math.abs(p.x - car.x) > 5 || Math.abs(p.z - car.z) > 5 || Math.abs(p.y - car.y) > 3) continue;
-      for (const f of HULL.at) {
-        const ox = car.x + car.dx * f - p.x, oz = car.z + car.dz * f - p.z, d = Math.hypot(ox, oz) || 1e-3, depth = HALF_TRAM + HULL.r - d;
-        if (depth > 0) hard = Math.max(hard, car.shove({ nx: ox / d, nz: oz / d, depth }, f, tram.dx * tram.v, tram.dz * tram.v));
-      }
+    for (const at of HULL.at) {
+      const hit = inside(car.x + car.dx * at, car.y, car.z + car.dz * at, tram.body, HALF_TRAM + HULL.r);
+      if (hit) hard = Math.max(hard, car.shove(hit, at, tram.dx * tram.v, tram.dz * tram.v));
     }
     if (hard < 2) return;
     if (hard > 7) { car.vy = Math.min(6, hard * 0.35); car.airborne = true; }

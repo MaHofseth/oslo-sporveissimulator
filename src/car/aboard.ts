@@ -241,8 +241,8 @@ export class Aboard {
     const { sections, half } = this.plan;
     return this.inside || sections.some((q, i) => { const p = this.from(w, i, 0.36), long = (q.to - q.from) / 2, mid = (q.from + q.to) / 2; return Math.abs(p.above) < 3 && Math.hypot(Math.max(0, Math.abs(p.x) - half), Math.max(0, Math.abs(p.back - mid) - long)) < far; });
   }
-  /** The middle line, front to back, from hinge to hinge, for keeping people out. */
-  get spine(): { x: number; y: number; z: number }[] { const { pivots, length, floor } = this.plan; return [1.2, ...pivots, length - 1.2].map((d) => { const { x, y, z } = this.at(0, d); return { x, y: y - floor(0, d), z }; }); }
+  /** The middle line, front to back, for keeping people out: every hinge, and places along each section, as some only look at the places. */
+  get spine(): { x: number; y: number; z: number }[] { const { pivots, length, floor } = this.plan, main = [1.2, ...pivots, length - 1.2]; return main.flatMap((d, i) => { const n = i ? Math.ceil((d - main[i - 1]) / 1.4) : 1; return Array.from({ length: n }, (_, k) => (i ? main[i - 1] + ((d - main[i - 1]) * (k + 1)) / n : d)); }).map((d) => { const { x, y, z } = this.at(0, d); return { x, y: y - floor(0, d), z }; }); }
 
   /** In the saloon or under its roof: where no rain falls. */
   covers(x: number, y: number, z: number): boolean {

@@ -154,6 +154,19 @@ describe('the tram off its rails', () => {
     expect(deep).toBeLessThan(0.1); expect(jump).toBeLessThan(1.5);
     expect(longest).toBeLessThan(6); expect(out).toBe(false); expect(hops).toBeLessThan(20); // it never stays stuck
   });
+  it('has sides that no corner gets into, all along and not only at the hinges', () => {
+    for (const plan of TRAMS) {
+      const walls = new Walls(); let seed = 11, deep = 0, seen = 0; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, s = 34;
+      for (let i = -6; i <= 6; i++) for (let k = -6; k <= 6; k++) { const x = i * 50 + 8, z = k * 50 + 8; for (const [a, b, c, d] of [[0, 0, s, 0], [s, 0, s, s], [s, s, 0, s], [0, s, 0, 0]]) walls.add('house', x + a, z + b, x + c, z + d, 0, 9); }
+      const into = (p: { x: number; z: number }) => { const u = ((p.x - 8) % 50 + 50) % 50, w = ((p.z - 8) % 50 + 50) % 50; return Math.min(u, s - u, w, s - w); };
+      const l = new Loose(flat(walls), north, 0, 'clear', plan); let up = false;
+      for (let n = 0; n < 200; n++) go(l, { gas: random() < 0.75 ? 1 : -1, turn: Math.round(random() * 2 - 1), handbrake: random() < 0.15 }, 0.4 + random(), () => {
+        if (!l.hopping && !up) for (let d = 1.2; d < plan.length - 1; d += 0.5) { const p = l.pose(d); if (Math.abs(p.x) < 280 && Math.abs(p.z) < 280) { seen++; deep = Math.max(deep, into(p)); } }
+        up = l.hopping;
+      });
+      expect(seen).toBeGreaterThan(20000); expect(deep, `${plan.length} m`).toBeLessThan(0.1);
+    }
+  });
   it('is quick and nimble in any weather, and goes on along a wall it did not hit straight on', () => {
     for (const weather of ['clear', 'rain', 'snow'] as const) {
       const l = new Loose(flat(), (back) => ({ x: 0, y: 1, z: back, dx: 0, dz: -1 }), 50 / 3.6, weather);

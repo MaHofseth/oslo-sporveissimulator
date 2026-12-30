@@ -22,7 +22,7 @@ export const HOLD: Record<Weather, number> = { clear: 1, rain: 0.88, snow: 0.72 
 const WIDE: Record<Weather, number> = { clear: 0.04, rain: 0.09, snow: 0.16 };
 /** How quick the springs under it are, per second. */
 const RIDE = 18;
-const HALF = 1.3, NOSE = 1.2, SHORE = 0.25; // metres: half its width, how far in from an end it touches things, and where the fjord begins
+const HALF = 1.3, NOSE = 1.2, SHORE = 0.25, RIB = 1.5, CLOSE = 0.7; // metres: half its width, how far in from an end it touches things, where the fjord begins, and how close together the places along its sides are that are pushed away from things, and those that stop it
 const HOP = 0.55; // seconds in the air on leaving the rails, one section after the other
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 const lean = (from: number, to: number) => from + clamp(turned(to - from), LOOSE.hinge);
@@ -101,6 +101,10 @@ export class Springs {
     this.ground = ground;
   }
 }
+/** Places from one to another and no further apart than `step`, without the ends. */
+const between = (a: number, b: number, step: number): number[] => { const n = Math.ceil((b - a) / step); return Array.from({ length: Math.max(0, n - 1) }, (_, k) => a + ((b - a) * (k + 1)) / n); };
+/** A place that no wall gets through: `f` of the way from joint `i` to joint `next`, how near a wall it may come, and by how much it may lean on it. */
+interface Edge { i: number; next: number; f: number; r: number; slack: number }
 interface Bogie { x: number; z: number; /** Of the section on it, forwards. */ yaw: number }
 
 export class Loose {
@@ -116,6 +120,10 @@ export class Loose {
   private readonly joints: readonly number[]; private readonly tail: number;
   private readonly axles: readonly number[]; private readonly under: readonly number[]; private readonly over: readonly number[];
   private readonly length: number;
+  /** The hinges and ends, and all along between them. */
+  private readonly edges: readonly Edge[];
+  /** Along the section on each bogie, metres behind the middle of that. */
+  private readonly ribs: readonly (readonly number[])[];
   /** At each of the joints. */
   private x: number[]; private y: number[]; private z: number[];
   private springs: Springs;
@@ -129,6 +137,8 @@ export class Loose {
   constructor(private readonly ground: Ground, from: (back: number) => Pose, v: number, public weather: Weather = 'clear', plan: Plan = SL18) {
     this.length = plan.length; this.joints = [0, ...plan.pivots, plan.length]; this.tail = plan.pivots.length + 1;
     this.axles = plan.axles.map(([, d]) => d); this.under = plan.axles.map(([i]) => i); this.over = plan.sections.map((_, i) => this.under.indexOf(i));
+    this.edges = [...this.joints.map((_, i) => this.corner(i)), ...plan.sections.flatMap((_, i) => { const [a, b] = [this.joints[i], this.joints[i + 1]]; return between(a, b, CLOSE).filter((d) => d > NOSE && d < plan.length - NOSE).map((d) => ({ i, next: i + 1, f: (d - a) / (b - a), r: 0.6, slack: 0.42 })); })];
+    this.ribs = this.axles.map((d, k) => between(this.joints[this.under[k]], this.joints[this.under[k] + 1], RIB).filter((at) => at > NOSE && at < plan.length - NOSE).map((at) => at - d));
     const { joints: J, under } = this, at = J.map((d) => { const { x, y, z } = from(d); return { x, y, z }; });
     this.x = at.map((p) => p.x); this.y = at.map((p) => p.y); this.z = at.map((p) => p.z);
     this.bogies = this.axles.map((d, k) => { const i = under[k], a = at[i], b = at[i + 1], f = (d - J[i]) / (J[i + 1] - J[i]); return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, yaw: Math.atan2(b.x - a.x, b.z - a.z) }; });
@@ -151,7 +161,7 @@ export class Loose {
   /** The joint nearest the middle. */
   private get mid(): number { return this.tail >> 1; }
   /** How near a wall a hinge may come, and by how much it may lean on it. The ends are round, so there it is the middle of that round that counts: `f` of the way to the `next` hinge. */
-  private corner(i: number) { const { joints: J, tail } = this, round = i === 0 || i === tail, next = i === 0 ? 1 : tail - 1; return { next, f: round ? NOSE / Math.abs(J[i] - J[next]) : 0, r: round ? HALF - 0.1 : 0.6, slack: round ? 0.12 : 0.42 }; }
+  private corner(i: number): Edge { const { joints: J, tail } = this, round = i === 0 || i === tail, next = i === 0 ? 1 : tail - 1; return { i, next, f: round ? NOSE / Math.abs(J[i] - J[next]) : 0, r: round ? HALF - 0.1 : 0.6, slack: round ? 0.12 : 0.42 }; }
 
   /** In the air, on its way out of a corner it was wedged in. */
   get hopping(): boolean { return !!this.hop; }
@@ -216,7 +226,7 @@ export class Loose {
       this.pull(ds, dt, turn, slip, slip && swing);
       const far = Math.max(...this.x.map((_, i) => Math.hypot(this.x[i] - x[i], this.z[i] - z[i]))), most = 0.03 + Math.abs(ds) * 2.5;
       if (far > most) this.ease(ds, most / far, x, z);
-      if (this.ground.height(this.x[end], this.z[end], this.y[end]) !== undefined && !this.x.some((_, i) => this.jammed(i, x, z))) {
+      if (this.ground.height(this.x[end], this.z[end], this.y[end]) !== undefined && !this.edges.some((e) => this.jammed(e, x, z))) {
         const most = 0.02 + Math.abs(ds) * 0.5;
         this.y = this.y.map((y, i) => y + clamp((this.ground.height(this.x[i], this.z[i], y) ?? y) - y, most));
         return;
@@ -262,9 +272,9 @@ export class Loose {
     });
     this.lie();
   }
-  /** Whether a hinge or an end is getting into a wall or through it. It may lean on one a little, or it would wedge itself, and coming out is always allowed. */
-  private jammed(i: number, wasX: readonly number[], wasZ: readonly number[]): boolean {
-    const { f, r, slack, next } = this.corner(i), y = this.y[i];
+  /** Whether a hinge, an end or a side is getting into a wall or through it. It may lean on one a little, or it would wedge itself, and coming out is always allowed. */
+  private jammed({ i, next, f, r, slack }: Edge, wasX: readonly number[], wasZ: readonly number[]): boolean {
+    const y = this.y[i] + (this.y[next] - this.y[i]) * f;
     const ax = wasX[i] + (wasX[next] - wasX[i]) * f, az = wasZ[i] + (wasZ[next] - wasZ[i]) * f, dx = this.x[i] + (this.x[next] - this.x[i]) * f - ax, dz = this.z[i] + (this.z[next] - this.z[i]) * f - az;
     let before = Infinity;
     for (let k = 0, n = Math.ceil((Math.hypot(dx, dz) / r) * 4); k <= n; k++) {
@@ -296,8 +306,8 @@ export class Loose {
       // And the wheels roll towards where that hinge now is, if they do not slide.
       const far = middle ? 0.35 : 1;
       let x = b.x + Math.cos(b.yaw) * slip * far, z = b.z - Math.sin(b.yaw) * slip * far;
-      if (ds) for (const r of [0, 1]) { // its wheels, and its far end
-        const reach = r * (this.arm(i, -way) - (middle ? 0 : NOSE)) * way, hit = this.wall(x + Math.sin(b.yaw) * reach, z + Math.cos(b.yaw) * reach, i, ds);
+      if (ds) for (const reach of [0, (this.arm(i, -way) - (middle ? 0 : NOSE)) * way, ...this.ribs[i]]) { // its wheels, its far end, and all along its sides
+        const hit = this.wall(x + Math.sin(b.yaw) * reach, z + Math.cos(b.yaw) * reach, i, ds);
         if (hit) { x += hit.nx * hit.depth; z += hit.nz * hit.depth; }
       }
       b.yaw = lean(yaw, Math.atan2((x - nx) * way, (z - nz) * way));
@@ -336,5 +346,7 @@ export class Loose {
       b.yaw += (into > 0.985 && this.steer ? -Math.sign(this.steer) * way : Math.sign(hz * hit.nx - hx * hit.nz)) * Math.min(Math.asin(Math.min(1, into)) * 0.5, dt * 1.6);
       this.v *= 1 - into * Math.min(0.08, ds * 0.12);
     }
+    // The rest of its sides only slide along what they touch.
+    for (const at of this.ribs[i]) { const hit = this.wall(b.x + Math.sin(b.yaw) * at, b.z + Math.cos(b.yaw) * at, i, ds); if (hit) { b.x += hit.nx * hit.depth; b.z += hit.nz * hit.depth; } }
   }
 }

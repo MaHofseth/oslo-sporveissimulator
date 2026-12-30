@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Aboard, SLIM } from '../src/car/aboard';
-import type { Ground } from '../src/car/physics';
+import { HALF_TRAM } from '../src/car/around';
+import { inside as within, type Ground } from '../src/car/physics';
 import { Walker } from '../src/car/walker';
 import type { Pose } from '../src/sim/types';
+import { KINDS } from '../src/vehicle/kinds';
 import { CAB_END, DOORS, FLOOR, HALF, K, POLES, RAIL, SEAT_HALF, SEATS, SECTIONS, TOTAL, WHEEL_BOX } from '../src/vehicle/plan';
 
 const R = 18, GRADE = 0.08;
@@ -32,6 +34,17 @@ function inside(x: number, back: number): string | undefined {
   for (const p of POLES) if (Math.hypot(p.x - x, p.d * K - back) < SLIM) return 'a pole';
   return back < CAB_END * K + SLIM || back > (TOTAL - CAB_END) * K - SLIM ? 'a cab' : undefined;
 }
+
+describe('the body of a tram, for those outside', () => {
+  for (const track of Object.keys(TRACKS)) it(`is solid from end to end, the joints too: ${track}`, () => {
+    for (const { kind, plan } of Object.values(KINDS)) {
+      if (plan.length > 50 && (track === 'curve' || track === 'bend')) continue; // no metro track is as tight as that
+      const tram = new Aboard(plan); tram.stand(TRACKS[track], 1, 0); const { spine } = tram;
+      for (let i = 1; i < spine.length; i++) expect(Math.hypot(spine[i].x - spine[i - 1].x, spine[i].z - spine[i - 1].z), kind).toBeLessThan(1.8);
+      for (let back = 0.5; back < plan.length - 0.5; back += 0.25) for (const x of [-plan.half, 0, plan.half]) { const p = tram.at(x * (back < 2 || back > plan.length - 2 ? 0.7 : 1), back); expect(within(p.x, p.y, p.z, spine, HALF_TRAM + 0.28), `${kind} ${back} ${x}`).toBeDefined(); }
+    }
+  });
+});
 
 describe('walking in the tram', () => {
   for (const track of Object.keys(TRACKS)) it(`goes all the way to the back and to the front again: ${track}`, () => {

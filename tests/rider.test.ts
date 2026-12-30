@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Ground } from '../src/car/physics';
+import { inside, type Ground } from '../src/car/physics';
 import { Walker } from '../src/car/walker';
 import { Walls } from '../src/car/walls';
 import { COAST, type Wants } from '../src/ride/physics';
-import { REACH, Rider, inside, lies } from '../src/ride/rider';
+import { REACH, Rider, lies } from '../src/ride/rider';
 import type { Stand, Stands } from '../src/ride/stands';
 import { past } from '../src/ride/view';
 import { BIKES, Drivers, type Thing, type TramView } from '../src/world/traffic/drivers';

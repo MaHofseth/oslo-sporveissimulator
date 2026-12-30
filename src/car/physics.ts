@@ -260,3 +260,15 @@ export class Car {
     return into;
   }
 }
+
+/** How deep a place is inside something as long as a tram, `room` metres to each side of its middle. */
+export function inside(x: number, y: number, z: number, body: readonly { x: number; y: number; z: number }[], room: number): Contact | undefined {
+  let best: Contact | undefined;
+  for (let i = 1; i < body.length; i++) {
+    const a = body[i - 1], b = body[i];
+    if (Math.abs(a.y - y) > 3) continue;
+    const ux = b.x - a.x, uz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz || 1))), ox = x - a.x - ux * t, oz = z - a.z - uz * t, d = Math.hypot(ox, oz), depth = room - d;
+    if (depth > (best?.depth ?? 0)) best = d > 1e-3 ? { nx: ox / d, nz: oz / d, depth } : { nx: -uz, nz: ux, depth };
+  }
+  return best;
+}
