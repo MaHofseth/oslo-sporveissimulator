@@ -23,6 +23,10 @@ export class Terrain {
   private readonly old: Set<string>;
   private readonly files = new Map<string, Promise<Cell>>();
   readonly cells = new Map<string, Cell>();
+  /** Goes up whenever a cell comes or goes. */
+  changes = 0;
+  /** The square asked for last, and its name. */
+  private li = NaN; private lj = NaN; private name = '';
   /** Until when those that failed to load are left alone. */
   private readonly failed = new Map<string, number>();
 
@@ -44,7 +48,7 @@ export class Terrain {
       this.files.set(key, p);
       p.then((c) => {
         if (this.files.get(key) !== p) return;
-        this.cells.set(key, c);
+        this.cells.set(key, c); this.changes++;
         this.failed.delete(key);
       }, () => {
         if (this.files.get(key) !== p) return;
@@ -87,13 +91,14 @@ export class Terrain {
   forget(x: number, z: number, beyond: number): void {
     for (const key of this.files.keys()) {
       const [i, j] = key.split('_').map(Number);
-      if (Math.hypot((i + 0.5) * this.size - x, (j + 0.5) * this.size - z) > beyond) { this.files.delete(key); this.cells.delete(key); }
+      if (Math.hypot((i + 0.5) * this.size - x, (j + 0.5) * this.size - z) > beyond) { this.files.delete(key); this.cells.delete(key); this.changes++; }
     }
   }
 
   /** The height of the land as it is drawn: on the two flat triangles of each square of the grid (see patch() in ground.ts). Whoever stands or is placed on the ground asks for this one. */
-  height(x: number, z: number): number | undefined {
-    const i = Math.floor(x / this.size), j = Math.floor(z / this.size), c = this.cells.get(`${i}_${j}`);
+  height(x: number, z: number): number | undefined { // asked for millions of times, mostly in the square asked for before
+    const i = Math.floor(x / this.size), j = Math.floor(z / this.size); if (i !== this.li || j !== this.lj) { this.li = i; this.lj = j; this.name = `${i}_${j}`; }
+    const c = this.cells.get(this.name);
     return c && faceted(c.h, c.n, this.size, x - i * this.size, z - j * this.size);
   }
 

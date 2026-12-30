@@ -175,13 +175,16 @@ export function* making(who: Person, whole = true): Generator<void, THREE.Buffer
     tube(6, 10, (u, o) => { o.x = s * 0.1; o.y = lerp(1.63, 1.03, u); o.z = lerp(0.435, 0.42, u); o.a = o.b = lerp(0.066, 0.045, u) * (u ? 1 : 0.6); }, hue(TROUSERS, 0.9), on(0));
     solid(new THREE.BoxGeometry(0.09, 0.07, 0.26), hue(BLACK), 0, new THREE.Matrix4().makeTranslation(s * 0.1, 0.995, 0.47));
   }
+  let desk: [number, number] | undefined;
   if (whole) {
     solid(new THREE.CylinderGeometry(0.0095, 0.0095, 0.1, 8), hue('#aab0b0'), BONE.lever, new THREE.Matrix4().makeTranslation(HINGE.x, HINGE.y + 0.06, HINGE.z));
     solid(new THREE.SphereGeometry(0.024, 10, 8), hue(BLACK), BONE.lever, new THREE.Matrix4().makeTranslation(HINGE.x, HINGE.y + 0.125, HINGE.z));
     const frame = new THREE.Matrix4().makeRotationY(Math.PI).setPosition(PLACE).invert(), plate = (m: THREE.Matrix4, w: number, h: number, hex: string) => solid(new THREE.PlaneGeometry(w, h), hue(hex), 0, frame.clone().multiply(m));
+    const from = parts.length;
     for (const n of ['centre', 'left', 'right', 'shelf', 'radio', 'desk'] as const) plate(FACES[n].m, FACES[n].w * 0.94, FACES[n].h * 0.94, '#24282b');
     const lift = new THREE.Matrix4().makeTranslation(0, 0, 0.004);
     for (const [k, hex] of [['hmi', '#3f6f93'], ['dial', '#5b6a72'], ['mirror', '#8798a0'], ['times', '#7fa0b4'], ['tetra', '#4b7a5e']] as const) plate(SCREENS[k].m.clone().multiply(lift), SCREENS[k].w, SCREENS[k].h, hex);
+    desk = [from, parts.length];
   }
 
   yield;
@@ -310,6 +313,14 @@ export function* making(who: Person, whole = true): Generator<void, THREE.Buffer
   yield;
   const g = merge(parts);
   g.deleteAttribute('uv');
+  if (desk) { const long = (n: number) => parts.slice(0, n).reduce((sum, p) => sum + p.index!.count, 0); g.userData.desk = desk.map(long); }
   return g;
+}
+/** The same person without the faces of the desk, for a cab where the real one is seen. It has the same vertices. */
+export function deskless(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const [from, to] = (g.userData.desk ?? [0, 0]) as [number, number], bare = new THREE.BufferGeometry(), all = g.index!.array;
+  for (const [name, a] of Object.entries(g.attributes)) bare.setAttribute(name, a);
+  const index = all.slice(0, all.length - to + from); index.set(all.subarray(to), from);
+  return bare.setIndex(new THREE.BufferAttribute(index, 1));
 }
 const Z = new THREE.Vector3(0, 0, 1);

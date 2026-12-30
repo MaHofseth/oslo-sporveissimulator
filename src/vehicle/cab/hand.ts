@@ -5,6 +5,7 @@
  * The rest of the player hangs on it (src/body/seated.ts): then the hand lies on the thigh when it has nothing to do.
  */
 import * as THREE from 'three';
+import { atOnce, type Pieces } from '../../breath';
 import { SHOULDER as ASIDE } from '../../body/form';
 import { CAB_SHOULDER, FORE, LAID, Seated, type Sits, UPPER } from '../../body/seated';
 import { handed, veiled } from '../../body/veil';
@@ -41,6 +42,8 @@ export class LeverHand {
   private holding?: Holding;
   /** The rest of whoever sits here, when somebody does. */
   private seated?: Seated; private here = false;
+  /** Set while a desk is only painted, for a cab that nobody is about to sit in: then no body and no hand is made for it. */
+  empty = false;
   /** How far it has come, 0 to 1. */
   private there = 0;
   private was?: number;
@@ -55,7 +58,7 @@ export class LeverHand {
   /** Every frame with the player at the desk. Says whether the controller may move: not until the hand that is on its way has got there. */
   step(dt: number, tram: Pick<Tram, 'notch' | 'farebrems' | 'v'>, auto: boolean): boolean {
     const now = tram.farebrems ? -6 : tram.notch, moved = this.was !== undefined && now !== this.was;
-    this.here = true; this.was = now; this.idle = auto ? Infinity : moved || Math.abs(tram.v) > 0.05 ? 0 : this.idle + dt;
+    this.here = !this.empty; this.was = now; this.idle = auto ? Infinity : moved || Math.abs(tram.v) > 0.05 ? 0 : this.idle + dt;
     const wanted = this.idle < STAYS;
     this.there = Math.max(0, Math.min(1, this.there + (wanted ? dt / COMES : -dt / (COMES * 2))));
     return !wanted || this.there > 0.9;
@@ -70,14 +73,19 @@ export class LeverHand {
   /** How far the hand has come to the controller, 0 to 1. */
   get held(): number { return this.there; }
 
+  /** Makes the body and the hand in pieces, for a cab that somebody is about to sit down in. */
+  *soon(): Pieces<void> {
+    const { sits, lever } = this;
+    if (sits && !this.seated) { const form = Seated.form(sits); yield; this.seated ??= new Seated(sits, this.material!, form); this.mesh.add(this.seated.body, this.seated.right); yield; }
+    if (!this.holding) { this.holding = new Holding(lever.stick ? FIST : lever.reach < SHORT ? OVER : BALL, sits && LAID); this.mesh.geometry = handed(this.holding); }
+  }
   /** Puts the hand where the controller is, turned by `angle` about its hinge: back is more than 0. */
   follow(angle: number): void {
-    const { there, sits, seen } = this; this.mesh.visible = seen; if (!seen) return;
-    if (sits && !this.seated) { this.seated = new Seated(sits, this.material!); this.mesh.add(this.seated.body, this.seated.right); }
+    const { there, seen } = this; this.mesh.visible = seen; if (!seen) return;
+    if (!this.holding) atOnce(this.soon());
     const key = there ? `${there.toFixed(3)} ${angle.toFixed(4)}` : 'rests'; if (key === this.drawn) return; this.drawn = key;
     this.place(angle);
-    if (!this.holding) { this.holding = new Holding(this.lever.stick ? FIST : this.lever.reach < SHORT ? OVER : BALL, sits && LAID); this.mesh.geometry = handed(this.holding); }
-    this.holding.shape(1 - smooth((there - 0.65) / 0.35), this.turn, this.wrist, this.elbow, this.shoulder, ROOT);
+    this.holding!.shape(1 - smooth((there - 0.65) / 0.35), this.turn, this.wrist, this.elbow, this.shoulder, ROOT);
   }
 
   /** Where the wrist, the elbow and the shoulder are. */

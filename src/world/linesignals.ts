@@ -79,6 +79,7 @@ function snap(network: Network, x: number, z: number): Place | undefined {
     const last = e.p.length / 2 - 1;
     if (e.way) for (let i = 0; i < last; i++) {
       const ax = e.p[i * 2], az = e.p[i * 2 + 1], ux = e.p[i * 2 + 2] - ax, uz = e.p[i * 2 + 3] - az;
+      if (Math.abs(ax - x) - Math.abs(ux) > d || Math.abs(az - z) - Math.abs(uz) > d) continue;
       const t = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))), m = Math.hypot(ax + t * ux - x, az + t * uz - z);
       if (m < d) { d = m; best = { link: { edge, dir: e.way }, s: ((i + t) / last) * e.length }; }
     }
@@ -113,7 +114,7 @@ function ahead(network: Network, from: Place, to: Place, most = 2000): number | 
 }
 
 /** All signals that fit the map; one with no track under it, or no room beside it, is left out. */
-export const placeLineSignals = (network: Network): LineSignal[] => atOnce(lineSignalsSoon(network, placePointSignals(network)));
+export const placeLineSignals = (network: Network, points: readonly PointSignal[] = placePointSignals(network)): LineSignal[] => atOnce(lineSignalsSoon(network, points));
 /** The same in pieces. `points` are the signals for points, which take their room first. */
 export function* lineSignalsSoon(network: Network, points: readonly PointSignal[]): Pieces<LineSignal[]> {
   const out: LineSignal[] = [], gap = toTrack(network), platform = onPlatform(network);

@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import type { Sits } from '../../body/seated';
+import type { Pieces } from '../../breath';
 import type { Tram } from '../../sim/tram';
 import type { CabControl, Colour, Rect } from '../cab/layout';
 import type { Shown } from '../cab/screens';
@@ -87,7 +88,7 @@ export interface DeskPlan {
   /** Draws a button's picture its own way, and says whether it did. A rocker has one with the far half down, and one (`lit`) with the near half down. */
   cap?(c: CanvasRenderingContext2D, rect: Rect, k: Item, lit: boolean): boolean;
   /** All else round the driver, and what is printed on the panels besides the buttons' shadows. */
-  furnish(to: Mesher, p: DeskPlan): void;
+  furnish(to: Mesher, p: DeskPlan): void | Pieces<void>;
   print(on: (face: string, u: number, v: number) => [x: number, y: number, px: number], c: CanvasRenderingContext2D, word: (t: string, x: number, y: number, size: number, align?: CanvasTextAlign) => void, p: DeskPlan): void;
   colours: { panel: string; plastic: string; lining: string; low: string; ceiling: string; frame: string; seat: string; cushion: string; /** Down the middle of the seat, and how wide. */ stripe?: string; wide?: number; knob: string; floor: string; ink: string };
   /** Buttons: width and height; and whether they rock instead of going in. */

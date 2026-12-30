@@ -10,7 +10,7 @@ const NORWEGIAN: Record<string, string> = {
   Power: 'Gi på', Brake: 'Brems', Coast: 'Rull', Doors: 'Dører', 'Change ends': 'Bytt ende', 'Leave the tracks': 'Forlat sporet', 'Back on the tracks': 'Tilbake på sporet', 'Leave the seat': 'Forlat setet',
   Wave: 'Vink', 'Wave it': 'Vis den', Inventory: 'Ting', Fire: 'Skyt', Launch: 'Fyr av', Squirt: 'Sprut', 'Take a puff': 'Ta et trekk', 'Take a sip': 'Ta en slurk', Bell: 'Bjelle', Horn: 'Horn', Camera: 'Kamera', 'First person': 'Førsteperson', 'Mouse mode': 'Fri musepeker',
   'Fast travel': 'Hurtigreise', 'Super boost': 'Superfart', 'Super brake': 'Superbrems', Emergency: 'Nødbrems', Handbrake: 'Håndbrekk', 'Brake hard': 'Brems hardt', Beacon: 'Varsellys', 'Get out': 'Gå ut', 'Get off': 'Gå av', 'Back on the street': 'Tilbake på gata',
-  'Back to driving': 'Tilbake til kjøringen', Faster: 'Fortere', Run: 'Løp', 'Use, get in': 'Bruk, gå inn', 'Put record back': 'Sett platen tilbake', Space: 'Mellomrom',
+  'Back to driving': 'Tilbake til kjøringen', Faster: 'Fortere', Run: 'Løp', Jump: 'Hopp', Use: 'Bruk', 'Put record back': 'Sett platen tilbake', Space: 'Mellomrom',
   Settings: 'Innstillinger', Controls: 'Kontroller', About: 'Om spillet', Done: 'Ferdig', Close: 'Lukk', 'Free camera': 'Fritt kamera',
   'Drag to look, scroll to move nearer. W A S D to fly, Space up, Shift down, W twice to go fast': 'Dra for å se deg rundt, rull for å komme nærmere. Fly med W A S D, mellomrom går opp og Shift ned, W to ganger går fort',
   Vehicle: 'Kjøretøy', Paint: 'Lakkering', Cars: 'Vogner', '6 cars': '6 vogner', '3 cars': '3 vogner',

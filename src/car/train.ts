@@ -10,8 +10,9 @@ import type { Weather } from '../sim/tram';
 import type { Pose } from '../sim/types';
 import type { Plan } from '../vehicle/plan';
 import { Fall, FALL, gone, wheels } from './fall';
-import { Helm, Loose, Springs } from './loose';
+import { Helm, Loose } from './loose';
 import type { Contact, Controls, Ground } from './physics';
+import { airtime, arc, clears, Ride } from './ride';
 
 export const TRAIN = {
   accel: 7, power: 150, top: 130 / 3.6, reverse: 40 / 3.6, back: 0.6, brake: 14,
@@ -26,8 +27,8 @@ export const TRAIN = {
 };
 /** Half the width that a wall is felt at, how far in from the nose its round front is, and where the fjord begins. */
 const HALF = 1.35, NOSE = 1.3, SHORE = 0.25;
-/** The track is kept as a point every so many metres; the longest step; and seconds in the air on leaving the rails. */
-const EVERY = 0.4, STEP = 0.25, HOP = 0.55;
+/** The track is kept as a point every so many metres; the longest step; and how high it hops on leaving the rails, metres. */
+const EVERY = 0.4, STEP = 0.25, HOP = 0.58;
 /** How far steering swings the first car out as it backs, as a share of the most it may stand askew. */
 const SWING = 0.5;
 /** How much of too great a fold it straightens out for each metre, radians. */
@@ -61,6 +62,8 @@ export class Train {
   /** Over an edge, as in loose.ts. */
   fall?: Fall;
   onFall: (f: Fall) => void = () => {};
+  /** Comes down on its wheels after a jump, as in loose.ts. */
+  onLand: (b: { x: number; y: number; z: number; hard: number; back: number }) => void = () => {};
   onRail: (at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number) => void = () => {};
   private readonly rolling: readonly number[]; private railed = -9;
   /** It always finds a way back, so it never has to hop out of a corner. */
@@ -72,13 +75,17 @@ export class Train {
   /** The track of that coupling, the oldest first. The last mark is no further on than where the coupling is now. */
   private marks: Mark[] = [];
   /** At each of the joints, and the mark each lies by. */
-  private x: number[] = []; private y: number[] = []; private z: number[] = []; private by: number[] = [];
+  private x: number[] = []; private z: number[] = []; private by: number[] = [];
   /** The mark just behind the last car, and how many of the oldest marks lie where it has not been, laid as it backs on past its own track. */
   private last = 0; private fresh = 0;
   /** Backing: how far the first car is swung out from the way it stood there. */
   private swing = 0;
   private age = 0; private bumped = -1;
-  private springs: Springs;
+  private readonly ride: Ride;
+  private get y(): readonly number[] { return this.ride.y; }
+  get flying(): boolean { return this.ride.flying; }
+  /** For each of its wheels over an edge: whether that is a jump, and it comes down on them. */
+  private readonly jumps: (boolean | undefined)[] = [];
 
   /** `from` is the train on its rails, by metres behind the nose. */
   constructor(private readonly ground: Ground, from: (back: number) => Pose, v: number, public weather: Weather, private readonly plan: Plan) {
@@ -89,9 +96,8 @@ export class Train {
     this.lead = at(hook);
     for (let d = plan.length; d > hook; d -= EVERY) this.marks.push(mark(at(d)));
     this.v = v;
-    this.y = J.map((d) => from(d).y);
+    this.ride = new Ride(J.map((d) => from(d).y), J);
     this.settle();
-    this.springs = new Springs(this.y);
   }
 
   /** A place on the train by metres behind its nose, or ahead of it if negative. */
@@ -104,7 +110,7 @@ export class Train {
     return { x: x[i] - dx * f, y: up + (this.high(i + 1) - up) * f, z: z[i] - dz * f, dx: dx / l, dz: dz / l };
   }
   /** Car after car hops off the rails. */
-  private high(i: number): number { const t = (this.age - this.joints[i] * 0.008) / HOP; return this.springs.y[i] + (t > 0 && t < 1 ? Math.sin(t * Math.PI) * 0.6 : 0); }
+  private high(i: number): number { const t = (this.age - this.joints[i] * 0.008) / airtime(HOP); return this.ride.y[i] + (t > 0 && t < 1 ? arc(t) * HOP : 0); }
 
   /** It was off the rails already, so there is no hop off them. */
   landed(): void { this.age = 9; }
@@ -113,14 +119,14 @@ export class Train {
     this.age += dt;
     if (this.fall) { this.fall.step(dt, c); this.v = this.fall.v; return; }
     const n = Math.max(1, Math.ceil(dt * 60), Math.ceil((Math.abs(this.v) * dt) / STEP)), was = this.lead;
-    for (let i = 0; i < n; i++) { this.move(dt / n, c); this.springs.step(this.y, dt / n); if (this.adrift()) return this.tip(); }
+    for (let i = 0; i < n; i++) { this.move(dt / n, c); if (this.adrift()) return this.tip(); }
     const far = Math.hypot(this.lead.x - was.x, this.lead.z - was.z);
     if (far > 1e-4) this.widen(far);
     this.wet = this.y[this.v < 0 ? this.y.length - 1 : 0] < SHORE ? this.wet + dt : 0;
   }
 
-  private adrift(): boolean { return !!this.ground.floor && this.rolling.some((d) => { const { x, y, z } = this.pose(d); return gone(this.ground, x, y, z); }); }
-  private tip(): void { const f = new Fall(this.ground, (d) => this.pose(d), this.v, this.plan, true); f.breaks = this.breaks; this.helm.still(); this.fall = f; this.v = f.v; this.onFall(f); }
+  private adrift(): boolean { return !!this.ground.floor && this.rolling.some((d, i) => { const { x, y, z, dx, dz } = this.pose(d), over = gone(this.ground, x, y, z); if (!over) this.jumps[i] = undefined; return over && !(this.jumps[i] ??= clears(this.ground, x, y, z, dx * this.v, dz * this.v, this.ride.at(d, this.ride.up))); }); }
+  private tip(): void { const f = new Fall(this.ground, (d) => this.pose(d), this.v, this.plan, true, (d) => this.ride.at(d, this.ride.up)); f.breaks = this.breaks; this.helm.still(); this.fall = f; this.v = f.v; this.onFall(f); }
   /** Whether an end may be there: `yaw` is which way it goes. */
   private way(x: number, y: number, z: number, yaw: number): boolean {
     const { ground } = this, h = ground.height(x, z, y); if (!ground.floor) return h !== undefined;
@@ -131,9 +137,14 @@ export class Train {
 
   private move(dt: number, c: Readonly<Controls>): void {
     const { v, y, helm } = this, was = helm.tail, turn = clamp(c.turn, 1);
-    this.v = helm.step(v, dt, c, (y[0] - y[y.length - 1]) / this.joints[this.joints.length - 1], this.weather);
+    const { x: X, z: Z, ride, ground } = this, flying = ride.flying, next = helm.step(v, dt, flying ? { ...c, gas: 0, turn: 0, boost: false } : c, flying ? 0 : (y[0] - y[y.length - 1]) / this.joints[this.joints.length - 1], this.weather);
+    if (!flying) this.v = next; // in the air nothing the driver does moves it
     const ds = ((v + this.v) / 2 || this.v) * dt;
     if (this.v > 0) this.ahead(Math.abs(ds), dt, turn, (helm.tail - was) * TRAIN.nose); else if (this.v < 0) this.back(Math.abs(ds));
+    if (!this.v && ride.still) return;
+    const under = this.x.map((px, i) => ground.height(px, this.z[i], ride.y[i]) ?? (ride.flies[i] ? ground.floor?.(px, this.z[i], ride.y[i]) : undefined)), far = Math.hypot(this.x[1] - X[1], this.z[1] - Z[1]);
+    const dir = (i: number): [number, number] => { const k = Math.max(1, i), dx = this.x[k - 1] - this.x[k], dz = this.z[k - 1] - this.z[k], l = Math.hypot(dx, dz) || 1; return [(dx / l) * this.v, (dz / l) * this.v]; };
+    for (const { joint: i, hard } of ride.step(under, far, dt, ground.floor && ((i) => clears(ground, this.x[i], ride.y[i], this.z[i], ...dir(i), ride.up[i])))) this.onLand({ x: this.x[i], y: ride.y[i], z: this.z[i], hard, back: this.joints[i] });
   }
 
   // ---------- going ahead ----------
@@ -292,7 +303,6 @@ export class Train {
     if (old > 0) { marks.splice(0, old); k -= old; for (let i = 1; i < by.length; i++) by[i] -= old; this.fresh = Math.max(0, this.fresh - old); }
     this.last = k; this.fresh = Math.min(this.fresh, marks.length);
     this.x = X; this.z = Z; this.by = by;
-    if (ds) { const most = 0.02 + ds * 0.5; this.y = this.y.map((h, i) => { const to = this.ground.height(X[i], Z[i], h) ?? h; return !this.ground.floor || h - to <= FALL.drop ? h + clamp(to - h, most) : h; }); }
   }
 
   /** Where one of the cars behind would cut through a corner or scrape along a wall, its track is moved out from it, a little at a time. */

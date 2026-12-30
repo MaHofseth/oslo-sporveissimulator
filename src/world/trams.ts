@@ -4,6 +4,7 @@ import type { Service } from '../sim/service';
 import { TramWreck, type Piece } from './tramwreck';
 import { Vehicle } from '../vehicle';
 import { kindOf, KINDS, type TramKind } from '../vehicle/kinds';
+import { NextCab } from '../vehicle/nextcab';
 import { onDuty } from '../vehicle/driver/cast';
 import { SIGHT } from '../vehicle/driver';
 import type { Seen, Who } from '../vehicle/driver/greet';
@@ -31,6 +32,8 @@ export class Trams {
   /** Who drives which tram, for as long as it runs. */
   private readonly shifts = new WeakMap<Runner, number>();
   private player?: Player;
+  /** The real desk in the cab of the one that the player on foot is nearest to. */
+  private readonly desk = new NextCab();
 
   /** Makes the first one ahead of time, so that its materials are ready when it is needed. */
   constructor() { this.make(); }
@@ -119,6 +122,7 @@ export class Trams {
       if (!runner.parked) car.vehicle.seat(service, away < FACES);
       if (away < FACES && !runner.parked) this.man(car, runner, dt); else car.vehicle.vacate();
     }
+    this.desk.update(player?.kind === 'foot' ? player : undefined, this.cars.flatMap(({ runner, vehicle }) => (runner ? [{ vehicle, tram: runner.service.tram, limit: runner.service.limit }] : [])));
   }
 }
 

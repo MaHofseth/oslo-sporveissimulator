@@ -15,6 +15,8 @@ const STOP: Listed = [
 ];
 const RIDE = ['[E]', 'On foot: ride a bicycle or an e-scooter, wherever one stands. [W] [S] [A] [D] to ride, [Shift] for speed, [Space] to brake hard, [B] or [H] for the bell, [C] for the view from behind, [E] to get off',
   'Til fots: ta en sykkel eller elsparkesykkel der det står en. [W] [S] [A] [D] for å kjøre, [Shift] for fart, [Mellomrom] for å bråbremse, [B] eller [H] for bjella, [C] for å se bakfra, [E] for å gå av'] as const;
+const JUMP = ['[Space]', 'On foot: jump, a little further at a run. From high up a parachute opens',
+  'Til fots: hopp, litt lenger når du løper. Fra stor høyde åpner det seg en fallskjerm'] as const;
 const BOOST = ['[Shift]', 'Super boost while held. With the brake: super brake',
   'Superfart så lenge du holder den inne. Sammen med bremsen: superbrems'] as const;
 const FLY = ['[F]', 'Free camera: fly with [W] [A] [S] [D], [Space] for up and [Shift] for down. Tap [W] twice and hold it to go fast',
@@ -28,8 +30,8 @@ const TRAVEL = ['[G]', 'Fast travel: jump to any stop',
 const HAND: Listed = [
   ['[Q]', 'The inventory, at the controls and on foot: a wave, the middle finger, a gun, a water gun, a cigarette, a beer or a bazooka. Pick with the mouse or the keys [1] to [7]',
     'Utstyret, både når du kjører og til fots: et vink, langfingeren, en pistol, en vannpistol, en sigarett, en øl eller en bazooka. Velg med musa eller tastene [1] til [7]'],
-  ['[U] [Click]', 'Use what is in your hand. On foot [Space] does it, too',
-    'Bruk det du har i hånda. Til fots kan du også bruke [Mellomrom]'],
+  ['[U] [Click]', 'Use what is in your hand',
+    'Bruk det du har i hånda'],
   ['[Y]', 'Wave at once, to a tram that passes for example. Each wave is another one; hold [Y], or scroll with the wave in your hand, to choose',
     'Vink med en gang, for eksempel til en trikk som kjører forbi. Hvert vink er et nytt; hold [Y], eller rull mens du har vinket i hånda, for å velge'],
 ];
@@ -61,8 +63,9 @@ export const CONTROLS: Listed = [
   TRAVEL,
   ['[R]', 'Change ends, also on the move: power then slows the tram until it drives your way. On a line you leave it for free roam',
     'Bytt ende, også i fart: pådrag bremser da trikken til den kjører din vei. På en linje går du over til fri kjøring'],
-  ['[V]', 'Get up from the cab and walk through the tram, and take the seat again. If it is moving, it brakes by itself. Look at a door and press [E] to open or close it, the cab\'s too. Out by any open door; try the record shop Big Dipper by Stortorvet',
-    'Reis deg og gå gjennom trikken, og sett deg igjen. Er den i fart, bremser den av seg selv. Se på en dør og trykk [E] for å åpne eller lukke den, også døra til førerrommet. Gå ut gjennom en åpen dør; prøv platebutikken Big Dipper ved Stortorvet'],
+  ['[V]', 'Get up from the seat and walk through the tram; [V] beside the seat, at either end, sits you down again. If the tram is moving, it brakes by itself. Look at a door and press [E] to open or close it, the cab\'s too, also from outside. Walk out and in by any open door; try the record shop Big Dipper by Stortorvet',
+    'Reis deg fra setet og gå gjennom trikken; [V] ved setet, i hvilken ende du vil, setter deg ned igjen. Er trikken i fart, bremser den av seg selv. Se på en dør og trykk [E] for å åpne eller lukke den, også døra til førerrommet, og også utenfra. Gå ut og inn gjennom en åpen dør; prøv platebutikken Big Dipper ved Stortorvet'],
+  JUMP,
   RIDE,
   BOOST,
   ['[J]', 'Leave the tracks and drive the tram like a car: [W] [S] [A] [D], and [Space] for the handbrake. [J] again puts it back on the track it stands over, or else the nearest',
@@ -95,8 +98,9 @@ export const CAR_CONTROLS: Listed = [
   ['[L]', 'Amber beacon: other cars make room',
     'Gult varsellys: andre biler gir plass'],
   TRAVEL,
-  ['[E]', 'Get out and walk, also at speed: the van then brakes by itself. Try the record shop Big Dipper by Stortorvet',
+  ['[E] [V]', 'Get out and walk, also at speed: the van then brakes by itself. Try the record shop Big Dipper by Stortorvet',
     'Gå ut og gå, også i fart: bilen bremser da av seg selv. Prøv platebutikken Big Dipper ved Stortorvet'],
+  JUMP,
   RIDE,
   BOOST,
   FLY,

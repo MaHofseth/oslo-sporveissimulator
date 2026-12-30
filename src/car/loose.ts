@@ -8,6 +8,7 @@ import type { Pose } from '../sim/types';
 import { SL18, type Plan } from '../vehicle/plan';
 import { Fall, FALL, gone, wheels } from './fall';
 import { type Contact, type Controls, type Ground } from './physics';
+import { airtime, arc, clears, Ride } from './ride';
 
 const G = 9.81, STEP = 0.25;
 /** Metres behind the nose: nose, hinges and tail of an SL18, and the middle of each bogie. */
@@ -21,10 +22,12 @@ export const LOOSE = {
 export const HOLD: Record<Weather, number> = { clear: 1, rain: 0.88, snow: 0.72 };
 /** And how far the tail runs wide in a fast bend without the handbrake, radians. */
 const WIDE: Record<Weather, number> = { clear: 0.04, rain: 0.09, snow: 0.16 };
-/** How quick the springs under it are, per second. */
-const RIDE = 18;
 const HALF = 1.3, NOSE = 1.2, SHORE = 0.25, RIB = 1.5, CLOSE = 0.7; // metres: half its width, how far in from an end it touches things, where the fjord begins, and how close together the places along its sides are that are pushed away from things, and those that stop it
-const HOP = 0.55; // seconds in the air on leaving the rails, one section after the other
+/** How high it hops on leaving the rails, metres, one section after the other, and over what it is wedged in. */
+const HOP = 0.58, OVER = 2;
+/** Most it goes on turning in the air, rad/s, and how soon its sections turn together, per second. */
+const TURNS = 0.5, TOGETHER = 3;
+const middle = (l: readonly number[]): number => l.reduce((s, v) => s + v, 0) / l.length;
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 const lean = (from: number, to: number) => from + clamp(turned(to - from), LOOSE.hinge);
 /** The directions of the sections, rearwards, from their hinges and ends. */
@@ -89,19 +92,6 @@ export class Helm {
   still(): void { this.bend = this.tail = this.lock = this.turning = this.sweep = this.pull = this.bite = 0; this.drifting = this.swings = false; }
 }
 
-/** What is drawn rides on springs over the ground, so that a kerb is a heave and not a step, and up a hill it still keeps to the ground. */
-export class Springs {
-  y: readonly number[]; private ground: readonly number[]; private up: number[];
-  constructor(ground: readonly number[]) { this.y = this.ground = ground; this.up = ground.map(() => 0); }
-  step(ground: readonly number[], dt: number): void {
-    this.y = ground.map((to, i) => {
-      const from = this.ground[i], rate = (to - from) / dt, [off, u] = spring(this.y[i] - from, this.up[i] - rate, 0, RIDE, 0.7, dt);
-      this.up[i] = u + rate;
-      return to + clamp(off, 0.2);
-    });
-    this.ground = ground;
-  }
-}
 /** Places from one to another and no further apart than `step`, without the ends. */
 const between = (a: number, b: number, step: number): number[] => { const n = Math.ceil((b - a) / step); return Array.from({ length: Math.max(0, n - 1) }, (_, k) => a + ((b - a) * (k + 1)) / n); };
 /** A place that no wall gets through: `f` of the way from joint `i` to joint `next`, how near a wall it may come, and by how much it may lean on it. */
@@ -121,6 +111,8 @@ export class Loose {
   /** Over an edge: from then on this moves it, and it does not come back. */
   fall?: Fall;
   onFall: (f: Fall) => void = () => {};
+  /** Comes down on its wheels after a jump: where, how hard, m/s, and how many metres behind its nose. */
+  onLand: (b: { x: number; y: number; z: number; hard: number; back: number }) => void = () => {};
   /** Goes through the railing of a bridge at so many m/s. */
   onRail: (at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number) => void = () => {};
   private readonly rolling: readonly number[]; private railed = -9;
@@ -136,8 +128,10 @@ export class Loose {
   /** Along the section on each bogie, metres behind the middle of that. */
   private readonly ribs: readonly (readonly number[])[];
   /** At each of the joints. */
-  private x: number[]; private y: number[]; private z: number[];
-  private springs: Springs;
+  private x: number[]; private z: number[];
+  private readonly ride: Ride;
+  /** In the air: how its middle goes, m/s, and how fast each section turns, rad/s. And what tells that as it leaves the ground. */
+  private air?: { vx: number; vz: number; turns: number[] }; private left?: { x: number; z: number; yaws: number[]; dt: number };
   private age = 0; private bumped = -1; private hardest = 0;
   private steer = 0;
   /** Seconds on the gas without getting anywhere, and the hop that frees it. */
@@ -152,13 +146,16 @@ export class Loose {
     this.edges = [...this.joints.map((_, i) => this.corner(i)), ...plan.sections.flatMap((_, i) => { const [a, b] = [this.joints[i], this.joints[i + 1]]; return between(a, b, CLOSE).filter((d) => d > NOSE && d < plan.length - NOSE).map((d) => ({ i, next: i + 1, f: (d - a) / (b - a), r: 0.6, slack: 0.42 })); })];
     this.ribs = this.axles.map((d, k) => between(this.joints[this.under[k]], this.joints[this.under[k] + 1], RIB).filter((at) => at > NOSE && at < plan.length - NOSE).map((at) => at - d));
     const { joints: J, under } = this, at = J.map((d) => { const { x, y, z } = from(d); return { x, y, z }; });
-    this.x = at.map((p) => p.x); this.y = at.map((p) => p.y); this.z = at.map((p) => p.z);
+    this.ride = new Ride(at.map((p) => p.y), J); this.x = at.map((p) => p.x); this.z = at.map((p) => p.z);
     this.bogies = this.axles.map((d, k) => { const i = under[k], a = at[i], b = at[i + 1], f = (d - J[i]) / (J[i + 1] - J[i]); return { x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, yaw: Math.atan2(b.x - a.x, b.z - a.z) }; });
     this.v = v;
     this.follow(1, 0); // in a curve the track is a little longer than the tram
     this.lie();
-    this.springs = new Springs(this.y);
   }
+  /** The height at each of the joints. */
+  private get y(): readonly number[] { return this.ride.y; }
+  /** All of it is in the air: nothing that the driver does moves it there. */
+  get flying(): boolean { return this.ride.flying; }
 
   /** A place on the tram by metres behind its nose, or ahead of it if negative. */
   pose(back: number): Pose {
@@ -169,7 +166,7 @@ export class Loose {
     const f = (back - J[i]) / (J[i + 1] - J[i]), dx = x[i] - x[i + 1], dz = z[i] - z[i + 1], l = Math.hypot(dx, dz) || 1, up = this.high(i);
     return { x: x[i] - dx * f, y: up + (this.high(i + 1) - up) * f, z: z[i] - dz * f, dx: dx / l, dz: dz / l };
   }
-  private high(i: number): number { const t = (this.age - this.joints[i] * 0.012) / HOP; return this.springs.y[i] + (this.hop ? Math.sin(this.hop.t * Math.PI) * 3 : 0) + (t > 0 && t < 1 ? Math.sin(t * Math.PI) * 0.7 : 0); }
+  private high(i: number): number { const t = (this.age - this.joints[i] * 0.012) / airtime(HOP); return this.ride.y[i] + (this.hop ? arc(this.hop.t) * OVER : 0) + (t > 0 && t < 1 ? arc(t) * HOP : 0); }
 
   /** The joint nearest the middle. */
   private get mid(): number { return this.tail >> 1; }
@@ -185,10 +182,10 @@ export class Loose {
   step(dt: number, c: Readonly<Controls>): void {
     this.age += dt;
     if (this.fall) { this.fall.step(dt, c); this.v = this.fall.v; return; }
-    if (this.hop) { this.fly(dt); return this.springs.step(this.y, dt); }
+    if (this.hop) return this.fly(dt);
     const { x, z } = this;
     const n = Math.max(1, Math.ceil(dt * 60), Math.ceil((Math.abs(this.v) * dt) / STEP));
-    for (let i = 0; i < n; i++) { this.move(dt / n, c); this.springs.step(this.y, dt / n); if (this.adrift()) return this.tip(); }
+    for (let i = 0; i < n; i++) { this.move(dt / n, c); if (this.adrift()) return this.tip(); }
     this.wet = this.y[this.v < 0 ? this.tail : 0] < SHORE ? this.wet + dt : 0;
     // Folded up between two walls there may be no way out but up. Straight on against one, it can still back away.
     this.idle = c.gas && Math.hypot(this.x[this.mid] - x[this.mid], this.z[this.mid] - z[this.mid]) < dt ? this.idle + dt : Math.max(0, this.idle - dt * 2);
@@ -197,8 +194,10 @@ export class Loose {
   }
 
   /** Whether any of its wheels have nothing under them. */
-  private adrift(): boolean { return !!this.ground.floor && this.rolling.some((d) => { const { x, y, z } = this.pose(d); return gone(this.ground, x, y, z); }); }
-  private tip(): void { const f = new Fall(this.ground, (d) => this.pose(d), this.v, this.plan); f.breaks = this.breaks; this.helm.still(); this.fall = f; this.v = f.v; this.onFall(f); }
+  private adrift(): boolean { return !!this.ground.floor && this.rolling.some((d, i) => { const { x, y, z, dx, dz } = this.pose(d), over = gone(this.ground, x, y, z); if (!over) this.jumps[i] = undefined; return over && !(this.jumps[i] ??= clears(this.ground, x, y, z, dx * this.v, dz * this.v, this.ride.at(d, this.ride.up))); }); }
+  /** For each of its wheels over an edge: whether that is a jump, and it comes down on them. */
+  private readonly jumps: (boolean | undefined)[] = [];
+  private tip(): void { const f = new Fall(this.ground, (d) => this.pose(d), this.v, this.plan, false, (d) => this.ride.at(d, this.ride.up)); f.breaks = this.breaks; this.helm.still(); this.fall = f; this.v = f.v; this.onFall(f); }
   /** Whether the end that goes first may go on to where it is now: not off the edge of the world, and through the railing of a bridge only at speed. */
   private way(end: number): boolean {
     const { ground } = this, x = this.x[end], y = this.y[end], z = this.z[end], h = ground.height(x, z, y); if (!ground.floor) return h !== undefined;
@@ -229,17 +228,42 @@ export class Loose {
     }
   }
   private fly(dt: number): void {
-    const h = this.hop!, t = (h.t = Math.min(1, h.t + dt / 0.8)), k = t * t * (3 - 2 * t);
+    const h = this.hop!, t = (h.t = Math.min(1, h.t + dt / airtime(OVER))), k = t * t * (3 - 2 * t);
     this.lay(h.yaws.map((a) => a + turned(h.yaw - a) * k), 0, h.x + (h.toX - h.x) * k, h.z + (h.toZ - h.z) * k);
-    this.y = this.y.map((y, i) => this.ground.height(this.x[i], this.z[i], y) ?? y);
+    this.ride.put(this.y.map((y, i) => this.ground.height(this.x[i], this.z[i], y) ?? y)); this.air = this.left = undefined;
     if (t === 1) this.hop = undefined;
   }
 
   private move(dt: number, c: Readonly<Controls>): void {
-    const { v, y, helm } = this, was = helm.tail;
+    const { y, helm } = this, was = helm.tail; let { v } = this;
     this.steer = clamp(c.turn, 1);
-    this.v = helm.step(v, dt, c, (y[0] - y[this.tail]) / this.length, this.weather);
-    if (this.v) this.drive(((v + this.v) / 2 || this.v) * dt, dt, (helm.tail - was) * LOOSE.nose);
+    const { x, z } = this, mx = middle(x), mz = middle(z), flying = this.ride.flying && !!this.left;
+    if (flying) { helm.step(v, dt, { ...c, gas: 0, boost: false }, 0, this.weather); this.glide(dt); }
+    else {
+      if (this.air) { const p = this.pose(this.length / 2), on = this.air.vx * p.dx + this.air.vz * p.dz; this.v = v = Math.sign(v) * Math.min(Math.abs(v), Math.abs(on)); this.air = undefined; } // it goes on the way it points
+      this.v = helm.step(v, dt, c, (y[0] - y[this.tail]) / this.length, this.weather);
+      if (this.v) this.drive(((v + this.v) / 2 || this.v) * dt, dt, (helm.tail - was) * LOOSE.nose);
+    }
+    const nx = middle(this.x), nz = middle(this.z); if (!flying) this.left = { x: (nx - mx) / dt, z: (nz - mz) / dt, yaws: turns(x, z), dt };
+    this.rise(Math.hypot(nx - mx, nz - mz), dt);
+  }
+  /** Up and down, over whatever is under it now. */
+  private rise(ds: number, dt: number): void {
+    if (!ds && this.ride.still) return;
+    const { ground, x, z, ride, v } = this, l = this.pose(0), under = x.map((px, i) => ground.height(px, z[i], ride.y[i]) ?? (ride.flies[i] ? ground.floor?.(px, z[i], ride.y[i]) : undefined));
+    const down = ride.step(under, ds, dt, ground.floor && ((i) => clears(ground, x[i], ride.y[i], z[i], l.dx * v, l.dz * v, ride.up[i])));
+    for (const { joint: i, hard } of down) this.onLand({ x: x[i], y: ride.y[i], z: z[i], hard, back: this.joints[i] });
+  }
+  /** In the air it goes on as it left the ground, and turns as it did. A wall is there all the same. */
+  private glide(dt: number): void {
+    const { x, z, bogies: was, v } = this, yaws = turns(x, z), left = this.left!;
+    const a = (this.air ??= { vx: left.x, vz: left.z, turns: yaws.map((yaw, i) => clamp(turned(yaw - left.yaws[i]) / left.dt, TURNS)) }), all = middle(a.turns), k = Math.exp(-dt * TOGETHER); a.turns = a.turns.map((r) => all + (r - all) * k);
+    this.bogies = was.map((b) => ({ ...b })); this.lay(yaws.map((yaw, i) => yaw + a.turns[i] * dt), 0, x[0], z[0]);
+    const ox = middle(x) + a.vx * dt - middle(this.x), oz = middle(z) + a.vz * dt - middle(this.z); for (const b of this.bogies) { b.x += ox; b.z += oz; } this.lie();
+    if (this.way(v < 0 ? this.tail : 0) && !this.edges.some((e) => this.jammed(e, x, z))) return;
+    const goes = this.breaks && this.smash(x, z, dt); this.bogies = was; this.x = x; this.z = z;
+    if (goes !== undefined) { const part = goes / (Math.abs(v) || 1); a.vx *= part; a.vz *= part; this.v = v < 0 ? -goes : goes; return; }
+    this.air = undefined; this.drive(v * dt, dt, 0); this.left = { ...left, x: (middle(this.x) - middle(x)) / dt, z: (middle(this.z) - middle(z)) / dt, yaws };
   }
 
   /** Moves the driven end, and lets the rest follow. If that would put any of it in a wall, it goes less wildly, or not at all. */
@@ -251,8 +275,6 @@ export class Loose {
       const far = Math.max(...this.x.map((_, i) => Math.hypot(this.x[i] - x[i], this.z[i] - z[i]))), most = 0.03 + Math.abs(ds) * 2.5;
       if (far > most) this.ease(ds, most / far, x, z);
       if (this.way(end) && !this.edges.some((e) => this.jammed(e, x, z))) {
-        const most = 0.02 + Math.abs(ds) * 0.5;
-        this.y = this.y.map((y, i) => { const h = this.ground.height(this.x[i], this.z[i], y) ?? y; return !this.ground.floor || y - h <= FALL.drop ? y + clamp(h - y, most) : y; }); // what sticks out over an edge does not sink
         return;
       }
       const left = asked ? undefined : this.smash(x, z, dt); asked = true;

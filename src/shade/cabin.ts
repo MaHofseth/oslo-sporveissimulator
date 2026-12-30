@@ -6,6 +6,7 @@
  * place by place, so a train goes into a tunnel from the front to the back.
  */
 import * as THREE from 'three';
+import { atOnce, type Pieces } from '../breath';
 import { FIELDS } from './chunks';
 import { WIDE } from './nooks';
 
@@ -141,7 +142,9 @@ const SEEN = 'varying vec3 vRoom, vRoomN; varying vec2 vRoomIs; varying float vR
  * share it gets of the light of the lamps, two long lines under the ceiling, and of that of the sky over the horizon, with what
  * the street throws back from below it. `slow` in the geometry.
  */
-export function steady(g: THREE.BufferGeometry, m: THREE.Material): THREE.BufferGeometry {
+export const steady = (g: THREE.BufferGeometry, m: THREE.Material): THREE.BufferGeometry => atOnce(steadySoon(g, m));
+/** The same in pieces. */
+export function* steadySoon(g: THREE.BufferGeometry, m: THREE.Material): Pieces<THREE.BufferGeometry> {
   const r = m.userData.room as Room | undefined; if (!r || g.attributes.slow) return g;
   const { data, width } = r.map.image as unknown as { data: Uint8Array; width: number }, p = g.attributes.position, q = g.attributes.normal, out = new Float32Array(p.count * 2);
   // How open a side is at z, seen from `off` metres away.
@@ -150,6 +153,7 @@ export function steady(g: THREE.BufferGeometry, m: THREE.Material): THREE.Buffer
     return (at(0, 0) * (1 - u + i) + at(1, 0) * (u - i)) * (1 - v + j) + (at(0, 1) * (1 - u + i) + at(1, 1) * (u - i)) * (v - j);
   };
   for (let i = 0; i < p.count; i++) {
+    if (i && i % 1800 === 0) yield;
     const x = p.getX(i), y = p.getY(i), nx = q.getX(i), ny = q.getY(i), nz = Math.abs(q.getZ(i));
     for (const s of [-1, 1]) {
       const tx = s * r.lamp - x, ty = r.ceiling - 0.02 - y, l = Math.hypot(tx, ty) || 1e-3; out[i * 2] += (Math.max((nx * tx + ny * ty) / l, 0) + 0.45 * nz) / (l + 0.75);
@@ -158,7 +162,8 @@ export function steady(g: THREE.BufferGeometry, m: THREE.Material): THREE.Buffer
       out[i * 2 + 1] += (0.5 * Math.max(s * nx * by - ny * bx, 0) + 0.16 * nz * Math.abs(by)) * (0.45 + 0.55 * Math.min(1, Math.max(0, high / (high - low)))) * open(p.getZ(i), off, s > 0 ? 0 : 1);
     }
   }
-  g.setAttribute('slow', new THREE.BufferAttribute(out, 2)); return g;
+  if (!g.attributes.slow) g.setAttribute('slow', new THREE.BufferAttribute(out, 2)); // somebody may have had it at once meanwhile
+  return g;
 }
 const LIGHT = /* glsl */`
   varying vec2 vRoomLit; uniform sampler2D roomGrain; uniform vec3 roomThread;

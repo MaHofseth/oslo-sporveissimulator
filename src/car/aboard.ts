@@ -10,8 +10,8 @@ import type { Pose } from '../sim/types';
 /** Half as wide as somebody is in here, where everybody is careful. Wide enough to keep the eyes out of the walls. */
 export const SLIM = 0.2;
 const WALL = 0.125, GANGWAY = 0.9, NECK = 0.47; // metres: how thick the walls are, from the middle to those in the bellows, and how far the narrow part goes into a section
-/** This far from the middle the tram ends and the street or the platform begins. Trams push people out to 1.61. */
-const OUT = 1.66, IN = 1.63, STEP = 0.8;
+/** This far from the middle the tram ends and the street or the platform begins. Trams push people out to 1.61. From a platform one steps in from up to `STEP` over the threshold, and from low ground one climbs up to it by `CLIMB`. */
+const OUT = 1.66, IN = 1.63, STEP = 0.8, CLIMB = 1.6;
 /** Doors this far open let people through. They take three seconds for all of it. */
 const AJAR = 0.7, DOOR_TIME = 3, SQUEEZE = 1.6;
 const PAST = 0.5; // metres past the middle before the other cab is the nearest, so that it is not one and then the other for whoever stands there
@@ -29,6 +29,8 @@ const boxes = ({ seats, sections, blocks, poles }: Plan): Box[] => [
 export interface Door { /** Place among the plan's doors. */ index: number; /** 1 right, -1 left. */ side: 1 | -1; /** Metres from whoever asked. */ away: number }
 /** Between the open leaves of a door, with a little to spare so that nobody brushes the poles beside it. Where they fold up in the opening, that is reckoned from them. */
 const within = (d: DoorPlan, back: number) => { const [a, b] = between(d), spare = (d.fold ? 0.03 : 0.07) + SLIM; return back > a + spare && back < b - spare; };
+/** How far along the tram it is to there for somebody right in front of the opening. */
+const beside = (d: DoorPlan, back: number): number | undefined => { const [a, b] = between(d), spare = (d.fold ? 0.03 : 0.07) + SLIM + 0.005; return back > a && back < b ? Math.max(a + spare, Math.min(b - spare, back)) - back : undefined; };
 const middle = (d: DoorPlan) => { const [a, b] = between(d); return (a + b) / 2; };
 interface Somebody { x: number; y: number; z: number; yaw: number }
 
@@ -152,7 +154,7 @@ export class Aboard {
     this.lies.forEach((f, i) => { const o = was[was.length - 1 - i]; Object.assign(f, o, { yaw: o.yaw + Math.PI, pitch: -o.pitch }); });
     this.x = -this.x; this.back = this.plan.length - this.back; this.side = this.side < 0 ? 1 : -1;
   }
-  /** In by a door, whether it is open or not. */
+  /** Just inside a door, whether it is open or not: where the tests begin. The player walks in (`step`). */
   climb(w: Somebody, { index, side }: Door): void { const { doors, first, last } = this.plan; this.enter(w, side * 0.7, Math.max(first + 0.1, Math.min(last - 0.1, middle(doors[index]))), (side * Math.PI) / 2); }
 
   /** Somebody outside has moved by so much: true if that took them into an open doorway. Walking past one does not. */
@@ -161,9 +163,14 @@ export class Aboard {
     for (const d of this.plan.doors) {
       if (!opens(d, this.side)) continue;
       const at = this.from(w, d.section, this.plan.floor(this.side * this.plan.half, d.d));
-      if (Math.abs(at.above) > STEP || at.x * this.side > IN || at.x * this.side < 0 || !within(d, at.back)) continue;
-      const { yaw } = this.lies[d.section], inwards = (mz * Math.sin(yaw) - mx * Math.cos(yaw)) * this.side;
-      if (inwards < Math.hypot(mx, mz) * 0.15) continue;
+      if (at.above > STEP || at.above < -CLIMB || at.x * this.side > IN || at.x * this.side < 0) continue;
+      const { yaw } = this.lies[d.section], inwards = (mz * Math.sin(yaw) - mx * Math.cos(yaw)) * this.side, far = Math.hypot(mx, mz);
+      if (inwards < far * 0.15) continue;
+      if (!within(d, at.back)) { // against the edge of the opening one steps aside, as in here
+        const by = inwards > far * 0.5 ? beside(d, at.back) : undefined; if (by === undefined) continue;
+        const go = Math.sign(by) * Math.min(Math.abs(by), far); w.x += Math.sin(yaw) * go; w.z += Math.cos(yaw) * go; at.back += go;
+        if (!within(d, at.back)) continue;
+      }
       this.inside = true; this.x = at.x; this.back = at.back;
       return true;
     }
@@ -248,6 +255,11 @@ export class Aboard {
     if (rear && shunt) return this.inside && this.back > shunt[1] - 0.9 && Math.cos(this.turn(w)) < -0.3; // at the desk at the back, looking out at that end
     if (this.plan.booth) return this.inCab;
     return this.inside && this.back < this.plan.cab + 1.3 && Math.cos(this.turn(w)) > 0.3;
+  }
+  /** Near enough to the seat, or to the desk at the back, to sit down there, whichever way they look: whoever has just got up has their back to it. */
+  bySeat(rear = false): boolean {
+    const { shunt, booth, cab } = this.plan;
+    return this.inside && (rear && shunt ? this.back > shunt[1] - 0.9 : booth ? this.inCab : this.back < cab + 1.3);
   }
   /** Within `far` metres of the tram. */
   close(w: Somebody, far: number): boolean {

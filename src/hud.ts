@@ -108,11 +108,15 @@ export class Hud {
   eyes(on: boolean): void { this.el.root.classList.toggle('eyes', on); }
   /** Shows the name of what was picked for a moment. */
   picked(name: string): void { const { choice } = this; choice.textContent = name; const small = document.createElement('small'); small.textContent = 'Scroll, or hold the button, to change'; choice.append(small); choice.hidden = false; choice.style.animation = 'none'; void choice.offsetWidth; choice.style.animation = ''; }
-  /** On foot: where one is, what E does right now, and the records in the hand. */
-  updateWalk(place: string, offer: string | undefined, sale: Sale): void {
+  /** On foot: where one is, what E does right now, and V beside the driver's seat, whether there is a `seat` for V to go to at all, and the records in the hand. */
+  updateWalk(place: string, offers: { E?: string; V?: string }, sale: Sale, seat = true): void {
     if (place) { text(this.el.name, 'Big Dipper'); text(this.el.info, place); }
-    this.offer.hidden = !offer;
-    if (offer && this.offer.dataset.text !== offer) { this.offer.dataset.text = offer; const k = document.createElement('kbd'); k.textContent = 'E'; this.offer.replaceChildren(k, offer); }
+    const on = (['E', 'V'] as const).filter((k) => offers[k]), shown = on.map((k) => k + offers[k]).join('|');
+    this.offer.hidden = !shown; $('#to-seat').hidden = !seat;
+    if (shown && this.offer.dataset.text !== shown) {
+      this.offer.dataset.text = shown;
+      this.offer.replaceChildren(...on.map((k) => { const row = document.createElement('div'), b = document.createElement('kbd'); b.textContent = k; row.append(b, offers[k]!); return row; }));
+    }
     const key = `${sale.hand.map((r) => r.id)}|${sale.bought.length}|${sale.rung}`;
     if (key === this.basketShown) return;
     this.basketShown = key;

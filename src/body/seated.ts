@@ -78,11 +78,13 @@ export class Seated {
   readonly body: THREE.Mesh; readonly right: THREE.Mesh;
   /** The right arm at rest. */
   readonly arm: Arm;
-  constructor(sits: Sits, material: THREE.Material) {
+  /** Everything but the arms, which may be made ahead, as it is half of the work. */
+  static form(sits: Sits): Form { return new Form(stance(sits), undefined, sits.neck); }
+  constructor(sits: Sits, material: THREE.Material, form = Seated.form(sits)) {
     this.arm = lapped(sits);
     const hold = new Holding({ fingers: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, LAID, true), { turn, wrist, elbow, shoulder } = this.arm;
     hold.shape(1, turn, wrist, elbow, shoulder, V(shoulder.x - 0.05, shoulder.y, shoulder.z));
     const mesh = (g: THREE.BufferGeometry) => { const m = new THREE.Mesh(g, material); m.userData.flesh = true; return m; };
-    this.body = mesh(new Form(stance(sits), undefined, sits.neck).geometry); this.body.renderOrder = UNDER; this.right = mesh(handed(hold));
+    this.body = mesh(form.geometry); this.body.renderOrder = UNDER; this.right = mesh(handed(hold));
   }
 }

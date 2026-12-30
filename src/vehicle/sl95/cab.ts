@@ -4,6 +4,7 @@
  * dash and the cupboards. `furnish` is the finer things, and `shapes` those that move.
  */
 import * as THREE from 'three';
+import type { Pieces } from '../../breath';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { at, flat, type Mesher } from '../mesh';
 import { plate, spot, type DeskPlan, type Plate } from '../old/desk';
@@ -112,16 +113,19 @@ const drum = (r0: number, r1: number, h: number, n = 20) => new THREE.CylinderGe
 const mm = (f: Plate, from: readonly [number, number], x: number, y: number, out = 0) => spot(f, (x - from[0]) / 1000 / f.w, (y - from[1]) / 1000 / f.h, out);
 const OF_LEFT = [-5, -26] as const, OF_RIGHT = [-44, -21] as const;
 
-export function furnish(to: Mesher, p: DeskPlan): void {
+export function* furnish(to: Mesher, p: DeskPlan): Pieces<void> {
   const { left, right, middle } = p.faces, box = (w: number, h: number, d: number, r: number, hex: string, m: THREE.Matrix4) => to.add(new RoundedBoxGeometry(w, h, d, 2, r), hex, m), on = (m: THREE.Matrix4, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => m.clone().multiply(at(x, y, z, rx, ry, rz));
   // The frames of the lamps, each with a thin light line round its two pictures, and the rim over them, worn bare.
-  for (const [x, y] of FRAMES) { const m = mm(middle, [0, 0], x, y); box(0.044, 0.022, 0.005, 0.0015, '#0e0f10', on(m, 0, 0, 0.0008)); for (const s of [-1, 1]) { to.add(new THREE.BoxGeometry(0.0395, 0.0007, 0.0006), '#7c8284', on(m, 0, s * 0.0092, 0.0034)); to.add(new THREE.BoxGeometry(0.0007, 0.0184, 0.0006), '#7c8284', on(m, s * 0.0196, 0, 0.0034)); } }
+  for (const [i, [x, y]] of FRAMES.entries()) { if (i % 4 === 3) yield; const m = mm(middle, [0, 0], x, y); box(0.044, 0.022, 0.005, 0.0015, '#0e0f10', on(m, 0, 0, 0.0008)); for (const s of [-1, 1]) { to.add(new THREE.BoxGeometry(0.0395, 0.0007, 0.0006), '#7c8284', on(m, 0, s * 0.0092, 0.0034)); to.add(new THREE.BoxGeometry(0.0007, 0.0184, 0.0006), '#7c8284', on(m, s * 0.0196, 0, 0.0034)); } }
   to.rod([KNEE, 1.6655, -0.8187], [-KNEE, 1.6655, -0.8187], 0.0013, '#b4b9b9', 5);
+  yield;
   // The case of the screen has a slanted rim.
   if (p.added) { const { m, w, h } = p.added, [cw, ch] = [w + p.added.case![0], h + p.added.case![1]]; for (const [x, y, a, b] of [[0, (ch + h) / 4, cw - 0.006, (ch - h) / 2 - 0.003], [0, -(ch + h) / 4, cw - 0.006, (ch - h) / 2 - 0.003], [(cw + w) / 4, 0, (cw - w) / 2 - 0.003, h], [-(cw + w) / 4, 0, (cw - w) / 2 - 0.003, h]]) box(a, b, 0.006, 0.002, '#2b2e30', on(m, x, y, 0)); }
+  yield;
   // Blank plates where there is no switch, and the cases of the two meters.
   for (const [f, from, x, y, w, h] of [[left, OF_LEFT, 321, 146, 0.0275, 0.049], [right, OF_RIGHT, 217.3, 127, 0.026, 0.049]] as const) { const m = mm(f, from, x, y); box(w, h, 0.004, 0.0018, BLACK, on(m, 0, 0, 0.001)); box(w - 0.004, h - 0.006, 0.006, 0.0015, '#3a3e40', on(m, 0, 0, 0.0022)); }
   for (const x of [181, 240]) box(0.057, 0.047, 0.014, 0.002, BLACK, mm(left, OF_LEFT, x, 196, 0.007));
+  yield;
   // Plates under the two knobs, the pad for the mirrors, the indicator switch in its grey case, and broad flat rings round the round buttons.
   box(0.027, 0.048, 0.004, 0.0015, BLACK, mm(left, OF_LEFT, 162, 118, 0.002)); box(0.027, 0.048, 0.004, 0.0015, BLACK, mm(left, OF_LEFT, 223, 118, 0.002)); box(0.021, 0.041, 0.002, 0.0006, '#a4a9a8', mm(left, OF_LEFT, 223, 118, 0.0036));
   box(0.034, 0.034, 0.016, 0.004, '#6d7275', mm(right, OF_RIGHT, 172, 222, 0.006)); to.add(drum(0.0165, 0.0155, 0.003), '#3b3f41', mm(right, OF_RIGHT, 172, 222, 0.0135));
@@ -129,6 +133,7 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   // The grey foot of the red mushroom.
   { const m = mm(right, OF_RIGHT, 238, 58); to.add(drum(0.0195, 0.019, 0.003, 24), '#17181a', m).add(drum(0.0155, 0.015, 0.02, 24), '#8d9395', m); }
 
+  yield;
   // The shelf: a thin black plate, the rims of its slots, and a pad for the wrist. All edges are worn bare.
   box(0.378, 0.003, 0.397, 0.001, BLACK, at(-0.451, SHELF - 0.0013, -0.4085));
   for (const [x, a, b, w] of [[-0.365, -0.485, -0.27, 0.0075], [SLIDE.x, -0.425, -0.22, 0.0065]]) for (const s of [-1, 1]) to.rod([x + s * w, SHELF + 0.0015, a], [x + s * w, SHELF + 0.0015, b], 0.0016, '#3b3f41', 6);
@@ -139,12 +144,14 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   box(0.357, 0.215, 0.006, 0.002, BLACK, side(1.4725, -0.4085, 0.001)); pad(to, 0.225, 0.187, 0.026, 0.026, LEATHER, side(1.4965, -0.3875, 0.002), 0.01);
   for (const [y, z] of [[1.378, -0.245], [1.378, -0.572], [1.502, -0.53], [1.47, -0.253]]) to.add(drum(0.0045, 0.004, 0.003, 12), STEEL, side(y, z, 0.004));
   to.add(new THREE.TorusGeometry(0.009, 0.003, 6, 20), '#17181a', side(1.349 - 0.022, -0.588, 0.001)).add(drum(0.0085, 0.008, 0.005, 16), '#a5332b', side(1.327, -0.588));
+  yield;
   // Doors in the cupboards: plates with round corners, held by screws.
   for (const [z, y, w, h, x] of [[0.115, 1.215, 0.36, 0.5, -0.33], [-0.345, 1.07, 0.24, 0.46, -0.272], [-0.62, 1.07, 0.24, 0.46, -0.272]]) { const m = at(x, y, z, 0, Math.PI / 2); pad(to, w, h, 0.006, 0.05, '#282b2e', m, 0.003); for (const s of [-1, 1]) to.add(drum(0.007, 0.006, 0.004, 12), '#111213', on(m, s * (w / 2 - 0.022), h / 2 - 0.022, 0.006)); }
   // The armrest behind the shelf, and beside it on the plate by the window a black lid.
   pad(to, 0.262, 0.62, 0.034, 0.05, LEATHER, at(-0.37, 1.596, 0.12).multiply(at(0, 0, 0, -Math.PI / 2)), 0.014);
   box(0.062, 0.004, 0.112, 0.0015, BLACK, at(-0.735, SHELF - 0.001, -0.31)); for (const x of [-0.758, -0.712]) for (const z of [-0.356, -0.264]) to.add(new THREE.CylinderGeometry(0.0035, 0.004, 0.0025, 10), STEEL, at(x, SHELF + 0.002, z));
 
+  yield;
   // The handle on the right console, which has the horn at its end and the dead man's button on its bend; and a lock in the wall by it.
   { const a = right.outline![right.outline!.length - 1], b = right.outline![0], A = lies(right, ...a), B = lies(right, ...b), yaw = Math.atan2(A.x - B.x, A.z - B.z) + Math.PI / 2 - Math.PI, wall = (v: P3) => at(...v, 0, yaw), way = V(0, 0, 1).transformDirection(wall([0, 0, 0])), s = way.z < 0 ? -1 : 1, face = (v: P3) => at(...v, 0, s < 0 ? yaw + Math.PI : yaw);
     const f = V(...HANDLE.flange), n = way.multiplyScalar(s), e = V(...HANDLE.elbow), c = V(...HANDLE.collar), t = V(...HANDLE.tip);
@@ -154,13 +161,17 @@ export function furnish(to: Mesher, p: DeskPlan): void {
     bright(to, c, t, 0.0158); to.rod(P(t), P(t.clone().addScaledVector(along, 0.001)), 0.0125, '#0b0c0c', 14);
     to.add(drum(0.006, 0.0055, 0.003, 12), '#3b3e40', at(e.x - 0.012, e.y - 0.004, e.z + 0.032, 0, -0.3));
     const key = face([0.294, 1.588, -0.598]); to.add(drum(0.0085, 0.008, 0.004, 14), STEEL, key).add(new THREE.BoxGeometry(0.0025, 0.009, 0.002), BLACK, on(key, 0, 0, 0.0045)); }
-  bag(to); mirror(to, p.ceiling); trim(to);
+  yield;
+  bag(to); yield; mirror(to, p.ceiling); yield; yield* trim(to); yield;
+  yield;
   // A strip of terminals on the dash beside the right console.
   box(0.07, 0.014, 0.028, 0.003, BLACK, at(0.62, 1.508, -0.86, 0, -0.9)); for (let i = 0; i < 4; i++) to.add(new THREE.CylinderGeometry(0.004, 0.004, 0.003, 8), STEEL, at(0.62, 1.508, -0.86, 0, -0.9).multiply(at(-0.022 + i * 0.015, 0.0085, 0)));
 
+  yield;
   // The microphone on its bent stalk, from the pillar to before the windscreen.
   to.tube(new THREE.CatmullRomCurve3([V(-0.86, 2.3, -0.62), V(-0.7, 2.27, -0.61), V(-0.584, 2.184, -0.6), V(-0.434, 2.049, -0.6), V(-0.289, 1.921, -0.6), V(-0.194, 1.874, -0.6), V(-0.12, 1.862, -0.6)]).getPoints(26), 0.0058, BLACK, 8);
   to.add(new THREE.CapsuleGeometry(0.0125, 0.02, 4, 12).rotateZ(Math.PI / 2), '#1b1c1d', at(-0.1, 1.858, -0.6, 0, 0, -0.12));
+  yield;
   // On the pillar: a handset with its keys on a holder, its cord, the tram's name, a box with a handle; the papers are panels (desk.ts). On the one by the windscreen a small meter.
   { const set = onWall(2.079, -0.505, 0.036, -0.065), key = (x: number, y: number, w: number, h: number, hex: string) => to.add(new THREE.BoxGeometry(w, h, 0.001), hex, on(set, x, y, 0.0115));
     box(0.276, 0.09, 0.022, 0.0105, '#1b1d1f', set); box(0.09, 0.06, 0.03, 0.006, DARK, on(set, 0.01, 0, -0.024)); key(-0.004, 0.0335, 0.045, 0.0035, '#4d5356');
@@ -169,6 +180,7 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   box(0.225, 0.155, 0.014, 0.003, '#33373a', onWall(2.013, -0.563, 0.009, 0.02)); box(0.224, 0.067, 0.022, 0.004, '#34383b', onWall(1.927, -0.569, 0.006, 0.04)); box(0.228, 0.006, 0.03, 0.002, '#4b5154', onWall(1.96, -0.568, 0.008, 0.04));
   { const m = onWall(1.927, -0.565, 0.017, 0.055), g = (x: number, y: number, z: number) => V(x, y, z).applyMatrix4(m); to.tube(new THREE.CatmullRomCurve3([g(-0.055, 0.002, 0), g(-0.046, 0, 0.018), g(-0.036, -0.002, 0.024), g(0.036, -0.002, 0.024), g(0.046, 0, 0.018), g(0.055, 0.002, 0)]).getPoints(18), 0.0062, CHROME, 8); for (const x of [-0.055, 0.055]) box(0.018, 0.02, 0.004, 0.002, STEEL, on(m, x, 0.002, 0)); }
   { const m = at(-0.52, 2.09, -1.31, 0, 0.55); box(0.1, 0.075, 0.03, 0.004, '#1d1f20', m); to.add(new THREE.BoxGeometry(0.056, 0.022, 0.002), '#6b5a2a', on(m, -0.008, 0.002, 0.0155)).add(drum(0.006, 0.0055, 0.006, 12), STEEL, on(m, 0.034, -0.026, 0.014)); }
+  yield;
   // A lamp over the counter, and the armrest of the seat.
   to.add(new THREE.BoxGeometry(0.24, 0.02, 0.07), '#4a4f53', at(0.62, p.ceiling - 0.004, -0.35, 0, 0.3));
   // The plate under the footboard.

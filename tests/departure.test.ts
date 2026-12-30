@@ -11,9 +11,9 @@ import { board, lineOf, metroLines, modeOf, onMetro, restore, startIndex, take, 
 import { withMetro } from '../src/sim/metrolines';
 import { VEHICLES } from '../src/livery';
 import { carsFor } from '../src/sim/cars';
-import { SIDE, orbit, seenBox, TILT } from '../src/showroom';
+import { LIFT, lifted, lowered, SIDE, orbit, seenBox, TILT } from '../src/showroom';
 import { KINDS } from '../src/vehicle/kinds';
-import { palette } from '../src/outing';
+import { haze, palette } from '../src/outing';
 import { lightOf } from '../src/studio';
 import { known, reword, say, speak } from '../src/words';
 
@@ -96,6 +96,14 @@ describe('a vehicle seen from higher up', () => {
   };
   it('goes from the kerb to well over the roof, and never under the ground', () => {
     expect(TILT[0]).toBeGreaterThan(0); expect(TILT[1]).toBeGreaterThan(Math.PI / 3); expect(TILT[1]).toBeLessThan(1.25);
+  });
+  it('goes all the way up with a line, and only a little in free roam', () => {
+    let line: number = TILT[0], free: number = TILT[0]; for (let i = 0; i < 300; i++) { line = lifted(line, 0.008, TILT[1]); free = lifted(free, 0.008, LIFT); }
+    expect(line).toBe(TILT[1]); expect(free).toBe(LIFT); expect(LIFT).toBeGreaterThan(TILT[0] + 0.05); expect(LIFT).toBeLessThan(0.3); expect(lifted(free, -9, LIFT)).toBe(TILT[0]);
+  });
+  it('comes down with no jump when free roam is picked, and at once for who wants nothing to move', () => {
+    let tilt: number = TILT[1], frames = 0; for (; tilt > LIFT && frames < 300; frames++) { const next = lowered(tilt, LIFT, 1 / 60); expect(next).toBeLessThan(tilt); expect(tilt - next).toBeLessThan(0.08); expect(lifted(next, 0.1, LIFT)).toBe(next); tilt = next; }
+    expect(tilt).toBe(LIFT); expect(frames).toBeLessThan(120); expect(lowered(TILT[1], LIFT, Infinity)).toBe(LIFT); expect(lowered(0.1, LIFT, 1)).toBe(0.1); expect(lowered(0.1, LIFT, Infinity)).toBe(0.1);
   });
   it('is all on its stage at every height, however it is turned, and never jumps on the way up or round', () => {
     for (const [w, h] of stages) for (const [id, long, wide, high] of sizes) {
@@ -235,10 +243,12 @@ it('has Norwegian for the words of the menu, with the names kept', () => {
   expect(say('Go')).toBe('Go');
 });
 
-it('the shade that comes under the words as the camera is lifted makes them readable on snow and on everything else, at every hour', () => {
-  const css = readFileSync('src/departure.css', 'utf8'), deep = +/\[data-shade='deep'\]::after \{ opacity: ([.\d]+); \}/.exec(css)![1];
+it('the haze that lies over the ground behind the words as the camera is lifted makes them readable on snow and on everything else, at every hour', () => {
   const over = (a: string, b: string, share: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * share + parseInt(b.slice(i, i + 2), 16) * (1 - share)).toString(16).padStart(2, '0')).join('')}`;
-  const light = +/\[data-shade='light'\]::after \{ opacity: ([.\d]+); \}/.exec(css)![1]; // over the thin white marks on a road, too
-  for (const [time] of TIMES) for (const weather of ['clear', 'rain'] as const) { const ground = skyOf(time, weather); for (const [name, c] of Object.entries(palette(time, weather, ground, lightOf(time, weather).snow))) if (name !== 'cap') expect(contrast(over(ground, c, light), '#ffffff'), `${name}, ${time} ${weather}`).toBeGreaterThanOrEqual(name === 'line' || name === 'rail' || name === 'post' ? 3 : 4.5); }
-  for (const [time] of TIMES) expect(contrast(over(skyOf(time, 'snow'), lightOf(time, 'snow').snow, deep), '#ffffff'), time).toBeGreaterThanOrEqual(4.5);
+  for (const [time] of TIMES) for (const [weather] of WEATHER) {
+    const ground = skyOf(time, weather), { snow } = lightOf(time, weather), { color: veil, dense } = haze(time, weather, ground, snow, true), what = `${time} ${weather}`;
+    for (const [name, c] of Object.entries(palette(time, weather, ground, snow))) if (name !== 'cap' || weather === 'snow') expect(contrast(over(veil, c, dense), '#ffffff'), `${name}, ${what}`).toBeGreaterThanOrEqual(name === 'line' || name === 'rail' || name === 'post' ? 3 : 4.5);
+    expect(contrast(veil, '#ffffff'), what).toBeGreaterThanOrEqual(4.5); // where it is thinner, at its upper edge, it lies on the sky
+    if (weather === 'snow') expect(contrast(over(ground, snow, haze(time, weather, ground, snow, false).dense), '#ffffff'), `${what}, with a line`).toBeGreaterThanOrEqual(4.5);
+  }
 });

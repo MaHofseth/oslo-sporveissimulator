@@ -40,7 +40,7 @@ export const LINE = [1.56, 1.7] as const;
 export const EMBLEM = { at: [3.775, 18.275], y: 1.34, r: 0.16 } as const;
 /** On the later coat, after a photograph of 131: the round headlamps, the indicators, and the number midway between the panel and the rubber of the glass. */
 const ROUND = { s: 0.625, y: 1.1, r: 0.085 }, BLINK = { s: 0.72, y: 1.325 };
-export const FLEET = { s: [-0.29, 0.29], y: [1.237, 1.507] } as const;
+export const FLEET = { s: [-0.29, 0.29], y: [1.237, 1.507], /** At the back just over the bumper, level with the lowest lamps, after a photograph of 107. */ tail: [0.9, 1.17] } as const;
 /** The headlamps of the first coat, and the same with red in them at the back. */
 const SQUARE = { s: 0.6, y: 1.12, w: 0.3, h: 0.17 };
 const CORNER = NOSE.round(TAPER.to), END = NOSE.reach.at(-1)!;
@@ -79,7 +79,7 @@ function end(p: Parts, on: THREE.Matrix4, tail: boolean, C: Coat): void {
   // The round-cornered black box of the display above the glass.
   plaque(p.paint, on.clone().multiply(at(0, 3.055, 0.226, 0, Math.PI)), 1.3, 0.31, 0.065, 0.09, C.black, 0.012, 4);
   p.signs.face(1.17, 0.242, on.clone().multiply(at(0, 3.055, 0.2225, 0, Math.PI)), SIGN.front);
-  decal(p.signs, NOSE, on, C.first ? [-0.29, 0.29] : FLEET.s, C.first ? [1.17, 1.44] : FLEET.y, SIGN.fleet);
+  decal(p.signs, NOSE, on, C.first ? [-0.29, 0.29] : FLEET.s, C.first ? [1.17, 1.44] : tail ? FLEET.tail : FLEET.y, SIGN.fleet);
   if (C.first) for (const e of [-1, 1]) {
     const { s, y, w, h } = SQUARE, far = e * (s + w / 2 - 0.035);
     stick(p.paint, NOSE, on, e * s, y, [w + 0.05, h + 0.05, 0.03], C.chrome, 0.012); stick(p.paint, NOSE, on, e * s, y, [w + 0.01, h + 0.01, 0.012], C.black, 0.024);

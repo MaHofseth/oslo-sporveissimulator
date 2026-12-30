@@ -1,5 +1,6 @@
 /** What a saloon's own shapes keep off themselves of the light in there, baked into their corners, and what each part is made of. The rest is worked out dot by dot (shade/cabin.ts). */
 import type * as THREE from 'three';
+import { atOnce, type Pieces } from '../breath';
 import { Made, mark } from '../shade/cabin';
 import type { Mesher } from './mesh';
 import type { Plan } from './plan';
@@ -45,13 +46,17 @@ export function roomlight(s: Saloon): (p: THREE.Vector3, n: THREE.Vector3) => nu
   };
 }
 /** Cuts big parts up, as the light in the shader is worked out at their corners. Puts that, how high each corner is over the floor and what it is made of where the shader finds them. Parts that shine are white, and stay so. */
-export function lightRoom(to: Mesher, room: Saloon): Mesher {
+export const lightRoom = (to: Mesher, room: Saloon): Mesher => atOnce(lightRoomSoon(to, room));
+/** The same in pieces. */
+export function* lightRoomSoon(to: Mesher, room: Saloon): Pieces<Mesher> {
   const light = roomlight(room), { plan, back } = room;
-  return to.fine(0.6, 0.05).made((p, n, white, made, mid) => {
+  yield* to.fineSoon(0.6, 0.05);
+  yield* to.madeSoon((p, n, white, made, mid) => {
     const steps = onSteps(room, mid);
     if (white || !(steps || inside(room, mid) || astern(room, mid, n))) return [mark(Made.Shining, 0), 1];
     if (steps) return [mark(Made.Plain, 0.45), 1]; // clear of the shade on the floor round what stands there
     const over = (q: THREE.Vector3) => q.y - plan.floor(q.x, back(q.z));
     return [mark(made || (n.y > 0.9 && over(mid) < 0.05 ? Made.Floor : Made.Plain), over(p)), light(p, n)];
   });
+  return to;
 }

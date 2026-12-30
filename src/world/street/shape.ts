@@ -3,7 +3,10 @@ export type Ring = number[];
 
 /** Cuts a shape along the line a·x + b·z = c: what lies below it, and what lies above. */
 export function part(p: Ring, a: number, b: number, c: number): [Ring, Ring] {
-  const low: Ring = [], high: Ring = [], n = p.length;
+  const n = p.length; let least = Infinity, most = -Infinity;
+  for (let i = 0; i < n; i += 2) { const s = a * p[i] + b * p[i + 1] - c; if (s < least) least = s; if (s > most) most = s; }
+  if (most < -1e-7) return [n > 4 ? p : [], []]; if (least > 1e-7) return [[], n > 4 ? p : []]; // all on one side, as most are
+  const low: Ring = [], high: Ring = [];
   for (let i = 0; i < n; i += 2) {
     const x = p[i], z = p[i + 1], u = p[(i + 2) % n], v = p[(i + 3) % n], s = a * x + b * z - c, t = a * u + b * v - c;
     if (s <= 1e-7) low.push(x, z); if (s >= -1e-7) high.push(x, z);

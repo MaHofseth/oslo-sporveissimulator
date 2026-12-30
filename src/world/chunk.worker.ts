@@ -51,7 +51,9 @@ import { beneath } from './areas/saeter/plan';
 
 export type Request =
   | { type: 'init'; net: NetworkData; base: string }
-  | { type: 'chunk' | 'paint' | 'tile'; id: number; key: string; weather: Weather; /** Pixels across a chunk's ground, less than COARSE far off. */ res?: number }
+  | { type: 'chunk' | 'paint' | 'tile'; id: number; key: string; weather: Weather; /** Pixels across a chunk's ground, less than COARSE far off. */ res?: number; /** Without what is only seen from close by (`detail`). */ far?: boolean }
+  /** What a chunk made as `far` was left without. */
+  | { type: 'detail'; id: number; key: string }
   | { type: 'walks'; id: number; key: string }
   | { type: 'forget'; x: number; z: number; beyond: number };
 
@@ -69,7 +71,13 @@ const painters = new Map<string, Painter>(), laid = new Map<string, Laid>(), ind
 const gaps = new Map<string, string>();
 const post = self as unknown as { postMessage(m: Result, transfer: Transferable[]): void };
 
-const height = (x: number, z: number) => land(x, z, terrain.height(x, z) ?? 0);
+/** The last heights asked for, by a number made of their place, as a third of all are asked for more than once; for as long as the same chunks are there. */
+const KEPT = 1 << 15, keptX = new Float64Array(KEPT).fill(NaN), keptZ = new Float64Array(KEPT), keptY = new Float64Array(KEPT); let keptFor = -1;
+const height = (x: number, z: number): number => {
+  if (terrain.changes !== keptFor) { keptX.fill(NaN); keptFor = terrain.changes; }
+  const k = ((x * 7919333) ^ (z * 104395301)) & (KEPT - 1); if (keptX[k] === x && keptZ[k] === z) return keptY[k];
+  const y = land(x, z, terrain.height(x, z) ?? 0); keptX[k] = x; keptZ[k] = z; return keptY[k] = y;
+};
 /** The town away from the lines in a cell. */
 const farOf = (c: Cell) => plainOf(c.data, c.i * terrain.size, c.j * terrain.size);
 function indexOf(key: string): Index2d {
@@ -97,7 +105,7 @@ const huts = (list: ChunkData['buildings']) => list.flatMap((b) => b.k === 2 && 
 /** The houses of a chunk and of those it touches, all loaded by then: which walls they share decides their roofs. */
 const housesBy = (c: Cell): ChunkData['buildings'] => [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => { const o = terrain.cells.get(`${c.i + i}_${c.j + j}`); return o ? [...(o.data?.buildings ?? []), ...farOf(o).buildings] : []; }));
 
-const drawn = (x: number, z: number) => land(x, z, terrain.drawn(x, z) ?? 0);
+const drawn = height;
 /** The sidewalks of a chunk whose neighbours have been loaded. */
 function walksOf(cell: Cell): Laid {
   let l = laid.get(cell.key);
@@ -134,7 +142,7 @@ async function painter(key: string): Promise<Painter> {
   return p;
 }
 
-async function chunk(id: number, key: string, weather: Weather, res = COARSE): Promise<void> {
+async function chunk(id: number, key: string, weather: Weather, res = COARSE, far = false): Promise<void> {
   const cell = await around(key), lacks = terrain.lacks(key), { size } = terrain, x0 = cell.i * size, z0 = cell.j * size, { data } = cell;
   const parts: ChunkResult['parts'] = [], add = (mat: ChunkResult['parts'][number]['mat'], part?: Part, things?: number[]) => { if (part) parts.push({ mat, part, ...(things?.length && { things: Float32Array.from(things) }) }); };
   const sea = new Mesher(x0, z0), blue = [255, 255, 255] as const;
@@ -182,10 +190,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
   const inTube = (x: number, z: number): boolean => { let y: number | undefined; return shafts.some((t) => Math.abs(t.x - x) < 25 && Math.abs(t.z - z) < 25 && inside(x, z, t.p) && (y ??= height(x, z)) < t.high - 0.3); };
   const forests = trees([{ at: data?.trees ?? [], spruce: 0, mapped: 1 }, { at: extra.trees, spruce: 0.35 }, { at: extra.wood, spruce: 0.7 }], x0, z0, size, (x, z) => fortress(x, z) ?? height(x, z), tracks, (x, z, mapped) => built(x, z) || decked(x, z, 0.6) || surroundings.building(x, z) || (known && !mapped && onStreet(x, z)) || reserved(x, z) || inTube(x, z), data?.garden, canopyOf(data, x0, z0, size).trees); // areas/eufemia.ts draws those
   forests.push(...tufts(vergeOf(cell), x0, z0, size, drawn, (x, z) => built(x, z) || decked(x, z, 0) || surroundings.building(x, z) || onStreet(x, z) || reserved(x, z) || tracks.platform(x, z) < 1));
-  add('walk', mesh(paving, x0, z0, drawn));
-  const beds = (tracks.touching.get(key) ?? []).filter((r) => !tracks.net.edges[r.edge].depot).flatMap((r) => split(r, tracks, (x, z) => local(x, z).street(x, z))).flatMap((b) => (b.kind === 'street' ? [b.p] : []));
-  const fine = finerFor(terrain, cell); // where the car roads have the ground drawn finer (ROAD2)
-  add('mark', lay(marks(key, { size, cells: terrain.cells, lines: fixed.lines, height: drawn, tracks, laid: own, beds }), x0, z0, (x, z) => { const y = terrain.drawn(x, z); return y === undefined ? y : fine.drawn(x, z) ?? land(x, z, y); }, fine.split));
+  if (!far) parts.push(...detail(cell));
   const result: ChunkResult = {
     kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: (data?.roads ?? []).filter(driven).map(({ w, p, o, l, h }): ChunkResult['streets'][number] => ({ w, p, o, l, h })).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: patch(terrain, cell, x0, z0, size), parts, forests, walks: feet,
     quiet: farOf(cell).roads.filter(driven).map(({ w, p }) => ({ w, p })), mouths: (data?.roads ?? []).filter(crosses).map(({ w, p }) => ({ w, p })), ...(lacks.length && { lacks }),
@@ -197,6 +202,17 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
     nooks: data && nooks([...housesBy(cell).filter((b) => !open(b.p)), ...extra.buildings], shady(forests, x0, z0), x0, z0, size, dug.filter((d) => d.x + d.r > x0 && d.x - d.r < x0 + size && d.z + d.r > z0 && d.z - d.r < z0 + size)),
   };
   post.postMessage(result, transferables(result));
+}
+
+/** What nobody can see from far off, and world.ts does not show there: the raised sidewalks and what is painted on the streets. */
+function detail(cell: Cell): ChunkResult['parts'] {
+  const { key } = cell, { size } = terrain, x0 = cell.i * size, z0 = cell.j * size, own = walksOf(cell), out: ChunkResult['parts'] = [];
+  const add = (mat: 'walk' | 'mark', part?: Part): void => { if (part) out.push({ mat, part }); };
+  add('walk', mesh(own.strips, x0, z0, drawn));
+  const beds = (tracks.touching.get(key) ?? []).filter((r) => !tracks.net.edges[r.edge].depot).flatMap((r) => split(r, tracks, (x, z) => local(x, z).street(x, z))).flatMap((b) => (b.kind === 'street' ? [b.p] : []));
+  const fine = finerFor(terrain, cell); // where the car roads have the ground drawn finer (ROAD2)
+  add('mark', lay(marks(key, { size, cells: terrain.cells, lines: fixed.lines, height: drawn, tracks, laid: own, beds }), x0, z0, (x, z) => { const y = terrain.drawn(x, z); return y === undefined ? y : fine.drawn(x, z) ?? land(x, z, y); }, fine.split));
+  return out;
 }
 
 /** Where trees keep light from the ground: under their crowns. */
@@ -212,9 +228,10 @@ function undergroundOf(net: NetworkData): Dug[] {
 }
 
 const under = (f: Footing): ArrayBuffer[] => [f.quads, f.from, f.list].map((a) => a.buffer as ArrayBuffer);
+const buffers = (p: Part): Transferable[] => [p.pos, p.nor, p.col, p.uv, p.mark, p.idx].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []));
 function transferables(r: ChunkResult): Transferable[] {
   const out: Transferable[] = [r.heights.buffer as ArrayBuffer];
-  const part = (p?: Part) => { if (p) for (const a of [p.pos, p.nor, p.col, p.uv, p.mark, p.idx]) if (a) out.push(a.buffer as ArrayBuffer); };
+  const part = (p?: Part) => { if (p) out.push(...buffers(p)); };
   part(r.ground); part(r.wires); part(r.points?.open);
   if (r.nooks) out.push(...[r.nooks.hidden, r.nooks.high, r.nooks.under].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : [])));
   if (r.points) out.push(r.points.closed.buffer as ArrayBuffer);
@@ -231,8 +248,8 @@ async function handle(m: Request): Promise<void> {
     if (m.net.changed) { openForTracks(m.net.edges); clearStreet(); }
     terrain = new Terrain(m.net, m.base, dress); // the houses and yards of Grünerløkka
     scenery = new Scenery(m.net, terrain);
-    const network = new Network(m.net), platforms = layout(m.net);
-    tracks = new Tracks(m.net, [...placePointSignals(network), ...placeLineSignals(network), ...gates(m.net)].flatMap((s) => [s.x, s.z]), platformPoints(platforms));
+    const network = new Network(m.net), platforms = layout(m.net), points = placePointSignals(network);
+    tracks = new Tracks(m.net, [...points, ...placeLineSignals(network, points), ...gates(m.net)].flatMap((s) => [s.x, s.z]), platformPoints(platforms));
     digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z));
     pave(m.net, (key) => terrain.cells.get(key)?.data?.roads, platforms); // reuse the track layout for the land under the platforms
     shelters = platforms.flatMap((p) => p.items.filter((i) => i.kind === 'shelter' || i.kind === 'house').map((i) => ({ x: i.x, z: i.z, at: [i.x + i.nx * i.r, i.z + i.nz * i.r], reach: i.house ? i.along / 2 + 2.5 : 0 })));
@@ -248,7 +265,10 @@ async function handle(m: Request): Promise<void> {
   } else if (m.type === 'walks') {
     const cell = await around(m.key), { size } = terrain, walks = footing(walksOf(cell).strips, cell.i * size, cell.j * size, size);
     post.postMessage({ kind: 'walks', id: m.id, key: m.key, walks }, under(walks));
-  } else if (m.type === 'chunk') await chunk(m.id, m.key, m.weather, m.res);
+  } else if (m.type === 'chunk') await chunk(m.id, m.key, m.weather, m.res, m.far);
+  else if (m.type === 'detail') {
+    const parts = detail(await around(m.key)); post.postMessage({ kind: 'detail', id: m.id, key: m.key, parts }, parts.flatMap(({ part }) => buffers(part)));
+  }
   else {
     const { size } = terrain, tile = m.type === 'tile';
     const [i, j] = m.key.split('_').map(Number), x0 = i * (tile ? TILE : size), z0 = j * (tile ? TILE : size);

@@ -11,7 +11,7 @@ import { type Arm, arm, placed } from './seated';
 import { handed, UNDER, veiled } from './veil';
 
 /** As much of whoever walks as their body follows. */
-export interface Walks { x: number; y: number; z: number; yaw: number; pitch: number; walked: number; speed: number; pace: { x: number; z: number }; under(x: number, z: number): number | undefined }
+export interface Walks { x: number; y: number; z: number; yaw: number; pitch: number; walked: number; speed: number; pace: { x: number; z: number }; /** Seconds in the air. */ air?: number; under(x: number, z: number): number | undefined }
 /** Metres from one foot to the next: as often as a step is heard (main.ts). */
 export const STRIDE = 0.78;
 /** Metres over the ground: the eyes, the shoulders and the hips; how far these are behind the eyes, as whoever looks at their shoes leans over them; and how far each foot is from the middle. */
@@ -51,6 +51,11 @@ export class Steps {
     const dx = fast > 0.02 ? pace.x / fast : 0, dz = fast > 0.02 ? pace.z / fast : 0;
     // They stay on the ground while the body goes on, but none is left so far behind that the leg would not reach: the first step may be a long one.
     for (const f of feet) { f.x -= dx * gone; f.z -= dz * gone; f.from.x -= dx * gone; f.from.z -= dz * gone; const over = -(f.x * dx + f.z * dz) - BACK; if (over > 0) { f.x += dx * over; f.z += dz * over; } }
+    if (w.air) { // the foot that was ahead stays ahead, as far as one flies fast, and the toes hang
+      const lead = feet[0].x * dx + feet[0].z * dz > feet[1].x * dx + feet[1].z * dz ? 0 : 1, k = 1 - Math.exp(-dt * 11), apart = Math.min(1, fast / 5.4) * 0.34; this.walking = false; this.swings = -1;
+      feet.forEach((f, i) => { const u = this.under(i), s = i === lead ? apart : -apart; f.x += (u.x + dx * s - f.x) * k; f.z += (u.z + dz * s - f.z) * k; f.yaw += wrap(u.yaw - f.yaw) * k; f.lift += ((i === lead ? 0.16 : 0.07) - f.lift) * k; f.pitch += ((i === lead ? -0.15 : -0.6) - f.pitch) * k; });
+      return;
+    }
     if (gone > 1e-5 && fast > 0.15) {
       const n = w.walked / STRIDE, step = Math.floor(n), t = n - step, i = ((step % 2) + 2) % 2;
       if (!this.walking || step !== this.step) {
@@ -132,7 +137,7 @@ export class Afoot {
       // On stairs a heel rests on the step it reaches back over, and the toes stop at the step ahead. Down to a lower one takes a moment, but not after a leap.
       steps.feet.forEach((f, i) => {
         const fs = Math.sin(f.yaw), fc = Math.cos(f.yaw), floor = (back: number) => { const h = w.under(w.x + f.x + fs * back, w.z + f.z + fc * back); return h !== undefined && Math.abs(h - w.y) < CLIMB ? h : undefined; };
-        const to = Math.max(floor(0) ?? floor(HEEL) ?? w.y, floor(HEEL) ?? -Infinity), far = to - this.high[i]; this.short[i] = (floor(-TOE) ?? to) > to + 0.05 ? TOE : 0; this.high[i] = dt > 0 && far < 0 && far > -CLIMB ? this.high[i] + far * Math.min(1, dt * 25) : to;
+        const to = w.air ? w.y : Math.max(floor(0) ?? floor(HEEL) ?? w.y, floor(HEEL) ?? -Infinity), far = to - this.high[i]; this.short[i] = !w.air && (floor(-TOE) ?? to) > to + 0.05 ? TOE : 0; this.high[i] = dt > 0 && far < 0 && far > -CLIMB ? this.high[i] + far * Math.min(1, dt * 25) : to;
       });
       const { high, short } = this;
       const key = steps.feet.map((f, i) => [f.x, f.z, f.yaw - steps.yaw, f.lift, f.pitch, high[i] - group.position.y, short[i]].map((n) => n.toFixed(4)).join()).join();

@@ -145,6 +145,7 @@ export class Nearby {
       const u = Math.abs(dx * g.ux + dz * g.uz), side = dz * g.ux - dx * g.uz;
       if (u > NOSE + best) continue;
       const cut = side * g.k > 0 && u < 3 ? 4 * Math.abs(g.k) : 0, v = Math.abs(side) - cut;
+      if (v - PLAN[0][1] >= best) continue; // no wider than that anywhere
       const d = u <= NOSE ? v - halfWidth(u) : Math.hypot(u - NOSE, Math.max(0, v - 0.5));
       if (d < best) best = d;
     }

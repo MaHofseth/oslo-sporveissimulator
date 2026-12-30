@@ -51,11 +51,13 @@ export interface ChunkResult {
 }
 export interface PaintResult { kind: 'paint'; id: number; key: string; weather: Weather; texture: ImageBitmap }
 export interface TileResult { kind: 'tile'; id: number; key: string; weather: Weather; ground: Part; texture: ImageBitmap }
+/** What a chunk was made without, as it was far off. */
+export interface DetailResult { kind: 'detail'; id: number; key: string; parts: ChunkResult['parts'] }
 export interface WalksResult { kind: 'walks'; id: number; key: string; walks: Footing }
 export interface Failure { kind: 'error'; id: number; key: string; message: string }
 /** The worker could not begin at all, so nothing will ever come. */
 export interface Broken { kind: 'broken'; message: string }
-export type Result = ChunkResult | PaintResult | TileResult | WalksResult | Failure | Broken;
+export type Result = ChunkResult | DetailResult | PaintResult | TileResult | WalksResult | Failure | Broken;
 
 export type RGB = readonly [number, number, number];
 const scratch = new THREE.Color();

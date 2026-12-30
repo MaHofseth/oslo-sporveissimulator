@@ -54,8 +54,8 @@ export class Fall {
   private readonly joints: readonly number[]; private readonly train: boolean;
   private touches: Touch[] = []; private still = 0; private pressed = true; private gas = 0; private brake = false; private tips = 0; private most = Infinity;
 
-  /** `at` is where it is now, by metres behind the nose, and `v` how fast it goes, forwards. */
-  constructor(private readonly ground: Ground, at: (back: number) => Pose, v: number, private readonly plan: Plan, train = false) {
+  /** `at` is where it is now, by metres behind the nose, `v` how fast it goes, forwards, and `rises` how fast each place goes up. */
+  constructor(private readonly ground: Ground, at: (back: number) => Pose, v: number, private readonly plan: Plan, train = false, rises?: (back: number) => number) {
     this.train = train; this.joints = [0, ...plan.pivots, plan.length]; const rolls = wheels(plan), { joints: J } = this;
     this.bodies = plan.sections.map((_, i) => {
       const from = J[i], to = J[i + 1], a = at(from + 0.01), b = at(to - 0.01), half = (to - from) / 2, mid = from + half, fwd = new Vector3(a.x - b.x, a.y - b.y, a.z - b.z).normalize(), q = new Quaternion().setFromEuler(E.set(Math.asin(fwd.y), Math.atan2(-fwd.x, -fwd.z), 0, 'YXZ'));
@@ -64,7 +64,7 @@ export class Fall {
       const n = Math.max(2, Math.ceil((2 * half - 0.3) / EVERY)), line = (x: number, y: number): Spot[] => Array.from({ length: n + 1 }, (_, k) => spot(x, y, (half - 0.15) * ((2 * k) / n - 1)));
       const lines = [line(-HALF, BELLY), line(HALF, BELLY), line(-HALF * 0.88, ROOF), line(HALF * 0.88, ROOF)];
       const mine = rolls.filter((d) => d >= from && d <= to).flatMap((d) => [-1.05, 1.05].map((x) => spot(x, 0, d - mid, true)));
-      return { p, q, v: fwd.clone().multiplyScalar(v), w: new Vector3(), p0: p.clone(), q0: q.clone(), v0: new Vector3(), w0: new Vector3(), im: 1 / kg, ii: new Vector3(3 / (box[1] ** 2 + box[2] ** 2), 3 / (box[0] ** 2 + box[2] ** 2), 3 / (box[0] ** 2 + box[1] ** 2)).multiplyScalar(1 / kg), from, mid, half, spots: [...mine, ...lines.flat()], lines, off: false, under: 0, full: 0, heard: 0, walls: [] };
+      return { p, q, v: rises ? new Vector3(fwd.x, 0, fwd.z).normalize().multiplyScalar(v).setY((rises(from) + rises(to)) / 2) : fwd.clone().multiplyScalar(v), w: rises ? new Vector3(1, 0, 0).applyQuaternion(q).multiplyScalar((rises(from) - rises(to)) / (to - from)) : new Vector3(), p0: p.clone(), q0: q.clone(), v0: new Vector3(), w0: new Vector3(), im: 1 / kg, ii: new Vector3(3 / (box[1] ** 2 + box[2] ** 2), 3 / (box[0] ** 2 + box[2] ** 2), 3 / (box[0] ** 2 + box[1] ** 2)).multiplyScalar(1 / kg), from, mid, half, spots: [...mine, ...lines.flat()], lines, off: false, under: 0, full: 0, heard: 0, walls: [] };
     });
   }
 

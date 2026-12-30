@@ -6,12 +6,13 @@
  * door, 33xx the bin on the hatch to the right and the grille far out to the right.
  */
 import * as THREE from 'three';
-import { steady } from '../../shade/cabin';
+import { atOnce, type Pieces } from '../../breath';
+import { steady, steadySoon } from '../../shade/cabin';
 import type { Trip } from '../cab/screens';
 import type { Built, Inside } from '../kinds';
 import { flat, Mesher, at, woven } from '../mesh';
 import { saloonOf } from '../old/body';
-import { lightRoom } from '../roomlight';
+import { lightRoomSoon } from '../roomlight';
 import { LIME, SIGN, Signs } from '../signs';
 import { ROOM } from './model';
 import { PANE } from './nose';
@@ -181,15 +182,19 @@ function cabWall(m: Mesher, signs: Mesher, kind: 0 | 2, z: number): void {
   signs.face(DISPLAYS.cab.w, DISPLAYS.cab.h, at(0.05, DISPLAYS.cab.y, z + 0.038), SIGN.side);
 }
 
-function car(k: Car): Made {
+function* car(k: Car): Pieces<Made> {
   const i = k === 1 ? 1 : 0, m = new Mesher(true), signs = new Mesher(), { from, to, centre } = SECTIONS[i], z = (d: number) => d - centre, all = rows(MX3000.seats, i);
   woven.add(C.cloth);
-  screens(m, i, z); doorways(m, i, z); overhead(m, i, z, z(i ? from + WAY.deep : CAB + 0.03), z(to - WAY.deep)); walls(m, i, z); seats(m, all); polesOf(m, i, z, all, true);
+  screens(m, i, z); yield; doorways(m, i, z); yield; overhead(m, i, z, z(i ? from + WAY.deep : CAB + 0.03), z(to - WAY.deep)); yield; walls(m, i, z); seats(m, all); yield; polesOf(m, i, z, all, true);
   gate(m, signs, to, 1, z); if (i) gate(m, signs, from, -1, z); else cabWall(m, signs, k === 2 ? 2 : 0, z(CAB));
-  lightRoom(m, saloonOf(MX3000, i, ROOM));
-  return { fine: m.build(), signs: signs.build() };
+  yield; yield* lightRoomSoon(m, saloonOf(MX3000, i, ROOM));
+  return { fine: yield* m.buildSoon(), signs: signs.build() };
 }
 const made: (Made | undefined)[] = [];
+/** All that an Mx3000Inside is made of, in pieces, after which one is there at once. */
+export function* insideSoon(built: readonly Built[]): Pieces<void> {
+  for (const k of [0, 1, 2] as const) { if (!made[k]) { const one = yield* car(k); made[k] ??= one; yield; } yield* steadySoon(made[k]!.fine, built[k].room!); }
+}
 
 /** What the displays on board say: the line and where the train is going, and in turn with that the next station. How they take turns is a guess. */
 const TURNS = 5000;
@@ -200,9 +205,10 @@ export class Mx3000Inside implements Inside {
   private readonly signs = new Signs(0, LIME);
   /** `built` are the cars of the model it goes into, whose light it shares: three, or twice three. */
   constructor(sections: readonly THREE.Object3D[], built: readonly Built[]) {
+    atOnce(insideSoon(built));
     const display = new THREE.MeshBasicMaterial({ map: this.signs.texture, toneMapped: false });
     sections.forEach((to, i) => {
-      const k = (i % 3) as Car, { fine, signs } = (made[k] ??= car(k)), room = built[i].room!;
+      const k = (i % 3) as Car, { fine, signs } = made[k]!, room = built[i].room!;
       for (const o of [new THREE.Mesh(steady(fine, room), room), new THREE.Mesh(signs, display)]) { if (built[i].turned) o.rotation.y = Math.PI; to.add(o); this.made.push(o); }
     });
   }

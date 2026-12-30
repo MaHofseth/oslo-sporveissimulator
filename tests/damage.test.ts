@@ -5,8 +5,8 @@ import { Train } from '../src/car/train';
 import { TRAM } from '../src/sim/tram';
 import { MX6 } from '../src/vehicle/mx3000/plan';
 import { IDLE, type Ground } from '../src/car/physics';
-import { Walls } from '../src/car/walls';
-import { Damage, HURT, MOST } from '../src/world/damage';
+import { ROOM, Walls, type Gap } from '../src/car/walls';
+import { Damage, HURT, LANES, MOST } from '../src/world/damage';
 import { MANY } from '../src/world/damage/bits';
 import { dent, measure, pierce, skin, type Hole } from '../src/world/damage/cut';
 import { breach, crater, gate, round } from '../src/world/damage/shell';
@@ -136,6 +136,24 @@ describe('a tram that runs into a house', () => {
   it('leaves the walls as they were when all is mended', () => {
     const d = drive(15); d.go(0.5, 2); expect(d.walls.clear(0, 5, 0, -5, 2)).toBe(1); expect(d.walls.clear(9, 5, 9, -5, 2)).toBeCloseTo(0.5, 6);
     d.damage.clear(); expect(d.walls.clear(0, 5, 0, -5, 2)).toBeCloseTo(0.5, 6); expect(d.walls.touch(0, 0.5, 1, 0, 3)!.depth).toBeCloseTo(0.5, 6);
+  });
+  it('the oldest hole is mended with all that came with it: no room is left, and the wall holds again', () => {
+    const town = new THREE.Group(), walls = new Walls(), scene = new THREE.Scene(), at = (i: number) => i * 60, houses = Array.from({ length: LANES + 6 }, (_, i) => box(20, 12, 16, at(i), 6, -8)); town.add(...houses); scene.add(town);
+    for (const h of houses) walls.addShape(h, h.geometry.attributes.position.array, h.geometry.index!.array, h.matrixWorld.elements); const damage = new Damage([town], () => 0), whole = area(houses[0].geometry), size = { half: 2.2, high: 4.6, deep: 6 };
+    const front = (x: number, more?: typeof size) => damage.open({ x, y: 0, z: 0, nx: 0, nz: 1 }, 14, 0, -1, walls, 0.4, more), rooms = (x: number) => walls.meet(x, -3, x + 9.5, -3, 2).filter((w) => w.owner === ROOM).length;
+    expect(front(at(0), size)).toBe(true); expect(damage.open({ x: 0, y: 0, z: -6, nx: 0, nz: 1 }, 14, 0, -1, walls, 0.4, undefined, 'room')).toBe(true); damage.settle();
+    expect(damage.inside(0, -3)).toBe(true); expect(walls.clear(0, 5, 0, -5.5, 2)).toBe(1); expect(rooms(0)).toBeGreaterThan(0); expect(area(houses[0].geometry)).toBeLessThan(whole - 5);
+    for (let i = 1; i < houses.length; i++) { expect(front(at(i), size), `${i}`).toBe(true); damage.settle(); }
+    for (let i = 0; i < houses.length; i++) {
+      const open = i >= houses.length - LANES, x = at(i); // the first has two, so it and those just after it are whole
+      expect(damage.inside(x, -3), `${i}`).toBe(open); expect(walls.clear(x, 5, x, -5.5, 2) === 1, `${i}`).toBe(open); expect(rooms(x) > 0, `${i}`).toBe(open); expect(area(houses[i].geometry) > whole - 0.01, `${i}`).toBe(!open);
+    }
+    expect(front(at(0), size)).toBe(true); damage.settle(); expect(damage.inside(0, -3)).toBe(true); // and it can be broken again
+  });
+  it('one gap is shut without the others, also where they overlap or came before the wall', () => {
+    const lay = (gaps: Gap[], late = false) => { const w = new Walls(), wall = () => w.add('house', -10, 0, 10, 0, 0, 8); if (!late) wall(); for (const g of gaps) w.open(g); if (late) wall(); return w; }, gap = (x: number, half: number, high: number): Gap => ({ x, z: 0, ux: 1, uz: 0, half, out: 1, inn: 1, low: -1, high }), seen = (w: Walls) => Array.from({ length: 80 }, (_, i) => [1, 5, 7].map((y) => w.clear(-9.9 + i * 0.25, 1, -9.9 + i * 0.25, -1, y)).join()).join(' ');
+    const all = [gap(-2, 2, 4), gap(0, 3, 6), gap(5, 1, 4)];
+    for (const late of [false, true]) for (const i of [0, 1, 2]) { const w = lay(all, late), left = all.filter((_, k) => k !== i); w.shut(all[i]); expect(seen(w), `${late} ${i}`).toBe(seen(lay(left))); for (const g of left) w.shut(g); expect(seen(w)).toBe(seen(lay([]))); w.remove('house'); expect(seen(w)).toBe(seen(new Walls())); }
   });
   it('a wall that comes later has the gap, too', () => {
     const d = drive(15); d.go(0.5, 2); d.walls.remove(d.house); const g = d.house.geometry; d.walls.addShape(d.house, g.attributes.position.array, g.index!.array, d.house.matrixWorld.elements); expect(d.walls.clear(0, 5, 0, -5, 2)).toBe(1); d.damage.clear(); expect(d.walls.clear(9, 5, 9, -5, 2)).toBeCloseTo(0.5, 6);

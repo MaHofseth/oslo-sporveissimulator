@@ -231,10 +231,13 @@ export class Tracks {
     return [dx / l, dz / l];
   }
 
+  /** The segments round the square last asked about. */
+  private close: number[][] = []; private li = NaN; private lj = NaN;
   /** How far it is to the middle of the nearest track: given a height, of those near it; else of those up in the street, not the metro's tunnels. */
   distance(x: number, z: number, y?: number): number {
     let best = Infinity;
-    for (const list of this.around(this.segments, x, z)) for (let k = 0; k < list.length; k += 2) {
+    const i = Math.floor(x / 10), j = Math.floor(z / 10); if (i !== this.li || j !== this.lj) { this.close = [...this.around(this.segments, x, z)]; this.li = i; this.lj = j; }
+    for (const list of this.close) for (let k = 0; k < list.length; k += 2) {
       const e = this.net.edges[list[k]], i = list[k + 1];
       if (y !== undefined ? Math.abs(e.y[i] - y) > 5 : e.third && e.tunnel) continue;
       const ax = e.p[i * 2 - 2], az = e.p[i * 2 - 1], ux = e.p[i * 2] - ax, uz = e.p[i * 2 + 1] - az;

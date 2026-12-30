@@ -12,6 +12,20 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  # All of the tests, in four parts next to each other: every file is in exactly one of them, and nothing is published unless all four pass.
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.part }}/4
   build:
     runs-on: ubuntu-latest
     steps:
@@ -21,14 +35,13 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
   # A job of its own: the upload is not always found right after it was made, and this can be run again without the tests.
   publish:
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

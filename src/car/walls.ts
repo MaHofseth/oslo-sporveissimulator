@@ -8,7 +8,7 @@ const CELL = 8;
 const key = (i: number, j: number) => i * 65536 + j;
 
 interface Line { ax: number; az: number; bx: number; bz: number; low: number; high: number; /** Which side of a to b its front is on, if it is known: 1 for (dz, -dx). */ front?: 1 | -1 }
-interface Wall extends Line { owner: unknown; /** Counts questions, as one wall lies in several cells. */ seen: number }
+export interface Wall extends Line { owner: unknown; /** Counts questions, as one wall lies in several cells. */ seen: number; /** The whole one this is a piece of. */ readonly of?: Wall }
 /** A hole broken in the walls: a box seen from above, with its middle, the way along the wall, half its width, how far it goes to either side of the wall, and from what height to what height it is open. */
 export interface Gap { x: number; z: number; ux: number; uz: number; half: number; out: number; inn: number; low: number; high: number; /** Goes through those of the rooms behind other gaps, too, as they are now. */ rooms?: boolean; /** Whose walls it opens, or else all. */ whose?: (owner: unknown) => boolean; /** Leaves alone those that reach higher than this. */ most?: number }
 
@@ -17,8 +17,8 @@ export class Walls {
   private readonly owned = new Map<unknown, number[]>();
   private turn = 0;
   private readonly gaps: Gap[] = [];
-  /** The walls that a gap goes through as they were, and what is left of each. */
-  private readonly broken: { wall: Wall; left: Wall[] }[] = [];
+  /** The walls that gaps go through as they were, what is left of each, and by which gaps, in their order. */
+  private readonly broken = new Map<Wall, { left: Wall[]; by: Gap[] }>();
 
   has(owner: unknown): boolean { return this.owned.has(owner); }
   owners(): Iterable<unknown> { return this.owned.keys(); }
@@ -55,7 +55,9 @@ export class Walls {
     }
   }
 
-  add(owner: unknown, ax: number, az: number, bx: number, bz: number, low: number, high: number): void { this.put(owner, { ax, az, bx, bz, low, high }); }
+  add(owner: unknown, ax: number, az: number, bx: number, bz: number, low: number, high: number): void { this.raise(owner, ax, az, bx, bz, low, high); }
+  /** The same for one that is to be taken away again by itself (`take`). */
+  raise(owner: unknown, ax: number, az: number, bx: number, bz: number, low: number, high: number): Wall { return this.put(owner, { ax, az, bx, bz, low, high }); }
 
   /** Something thin and upright, such as the trunk of a tree. */
   addPost(owner: unknown, x: number, z: number, low: number, high: number): void { this.enter(key(Math.floor(x / CELL), Math.floor(z / CELL)), { ax: x, az: z, bx: x, bz: z, low, high, owner, seen: 0 }); }
@@ -72,7 +74,7 @@ export class Walls {
     const used = this.owned.get(owner);
     if (!used) return;
     this.owned.delete(owner);
-    for (let i = this.broken.length - 1; i >= 0; i--) if (this.broken[i].wall.owner === owner) this.broken.splice(i, 1);
+    for (const wall of this.broken.keys()) if (wall.owner === owner) this.broken.delete(wall);
     for (const k of new Set(used)) {
       const left = (this.cells.get(k) ?? []).filter((w) => w.owner !== owner);
       if (left.length) this.cells.set(k, left); else this.cells.delete(k);
@@ -80,18 +82,34 @@ export class Walls {
   }
 
   /** Opens a gap in all walls there are and all that come, but for those of the rooms behind the gaps, unless it says so. */
-  open(gap: Gap): void {
+  open(gap: Gap): Gap {
     this.gaps.push(gap);
     const far = gap.half + gap.out + gap.inn, hit = [...this.around(gap.x - far, gap.z - far, gap.x + far, gap.z + far)];
-    for (const w of hit) { const left = (w.owner === ROOM && !gap.rooms) || (gap.whose && !gap.whose(w.owner)) ? undefined : beyond(w, gap); if (left) { this.drop(w); this.leave(w, left); } }
+    for (const w of hit) { const left = (w.owner === ROOM && !gap.rooms) || (gap.whose && !gap.whose(w.owner)) ? undefined : beyond(w, gap); if (left) { this.drop(w); this.leave(w, left, [gap]); } }
+    return gap;
   }
+  /** Shuts one gap again. What others have opened stays open. */
+  shut(gap: Gap): void {
+    const i = this.gaps.indexOf(gap); if (i >= 0) this.gaps.splice(i, 1);
+    for (const [wall, { by }] of [...this.broken]) {
+      if (!by.includes(gap)) continue;
+      this.take(wall); const still = by.filter((g) => g !== gap), left = still.reduce<Line[]>((l, g) => l.flatMap((p) => beyond(p, g) ?? [p]), [wall]);
+      if (still.length) this.leave(wall, left, still); else this.lay(wall);
+    }
+  }
+  /** Takes one wall away, or what is left of it. */
+  take(wall: Wall): void { for (const w of this.broken.get(wall)?.left ?? [wall]) this.drop(w); this.broken.delete(wall); }
   /** Shuts all gaps again. */
   mend(): void {
     this.gaps.length = 0;
     this.remove(ROOM);
-    for (const { wall, left } of this.broken.splice(0).reverse()) { for (const w of left) this.drop(w); if (this.owned.has(wall.owner)) this.lay(wall); }
+    for (const wall of [...this.broken.keys()]) { this.take(wall); this.lay(wall); }
   }
-  private leave(wall: Wall, left: readonly Line[]): void { const now = left.map((l) => ({ ...l, owner: wall.owner, seen: 0 })); this.broken.push({ wall, left: now }); for (const w of now) this.lay(w); }
+  private leave(wall: Wall, left: readonly Line[], by: readonly Gap[]): void {
+    const whole = wall.of ?? wall, now: Wall[] = left.map(({ ax, az, bx, bz, low, high, front }) => ({ ax, az, bx, bz, low, high, front, owner: whole.owner, seen: 0, of: whole })), b = this.broken.get(whole);
+    if (b) { b.left = b.left.filter((w) => w !== wall).concat(now); for (const g of by) if (!b.by.includes(g)) b.by.push(g); } else this.broken.set(whole, { left: now, by: [...by] });
+    for (const w of now) this.lay(w);
+  }
   private drop(wall: Wall): void {
     const r = CELL + 1;
     for (let i = Math.floor((Math.min(wall.ax, wall.bx) - r) / CELL); i <= Math.floor((Math.max(wall.ax, wall.bx) + r) / CELL); i++) for (let j = Math.floor((Math.min(wall.az, wall.bz) - r) / CELL); j <= Math.floor((Math.max(wall.az, wall.bz) + r) / CELL); j++) {
@@ -99,13 +117,13 @@ export class Walls {
     }
   }
 
-  private put(owner: unknown, w: Line): void {
+  private put(owner: unknown, w: Line): Wall {
     const wall: Wall = { ...w, owner, seen: 0 };
-    let left: Line[] | undefined;
-    if (owner !== ROOM) for (const g of this.gaps) if (!g.whose || g.whose(owner)) left = left ? left.flatMap((l) => beyond(l, g) ?? [l]) : beyond(wall, g);
-    if (!left) return this.lay(wall);
+    let left: Line[] | undefined; const by: Gap[] = [];
+    if (owner !== ROOM) for (const g of this.gaps) if ((!g.whose || g.whose(owner)) && beyond(wall, g)) { by.push(g); left = (left ?? [wall]).flatMap((l) => beyond(l, g) ?? [l]); }
+    if (!left) { this.lay(wall); return wall; }
     if (!this.owned.has(owner)) this.owned.set(owner, []);
-    this.leave(wall, left);
+    this.leave(wall, left, by); return wall;
   }
   private lay(wall: Wall): void {
     const w = wall, length = Math.hypot(w.bx - w.ax, w.bz - w.az);

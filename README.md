@@ -49,7 +49,7 @@ You can also click the buttons in the cab. **N** switches between steering the v
 
 - **Free roam:** drive any track in town and choose your own way at every set of points. From Øraker, line 13 carries on through the tunnel to Jar and out to Bekkestua, as it used to.
 - **Historical tracks:** tick the box on the start page, and Oslo's closed tram tracks are back in the streets: Grønland, Vålerenga, Kampen, Sagene, Korsvoll, Rodeløkka, Vippetangen, Simensbråten and more. Drive one of ten old lines, such as line 7 from Ullevål Hageby to Kampen as in 1957, or go anywhere in free roam.
-- **Get out and walk:** press **V** to leave the seat, also on the move (the tram then brakes by itself), and walk through the tram or out onto the street. **E** does whatever the hint on screen says.
+- **Get out and walk:** press **V** to leave the seat, also on the move (the tram then brakes by itself), and walk through the tram or out onto the street. **Space** jumps. **E** does whatever the hint on screen says, such as opening a door. Walk back in and press **V** at the seat to drive again.
 - **The fagleder's van:** start at a depot, a tram stop or a metro station, and drive the streets with **W A S D**. It gets along the tracks too, under the bridges. Press **E** to get out, or to jump out at speed.
 - **Ride a bike or a scooter:** walk up to one and press **E**.
 - **Fast travel:** press **G** and pick a stop on the map.

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, skyOf } from '../src/departure';
-import { along, CLEAR, clearOf, cloud, DUSK, palette, passed, ROAD, SPAN, thick, type Ride } from '../src/outing';
+import * as THREE from 'three';
+import { LIFT } from '../src/showroom';
+import { along, CLEAR, clearOf, cloud, DUSK, Outing, palette, passed, ROAD, SPAN, thick, type Ride } from '../src/outing';
 import { lightOf } from '../src/studio';
 import { TIMES, WEATHER } from '../src/choice';
 
@@ -24,6 +26,18 @@ describe('the landscape of free roam on the start menu', () => {
     for (const [up, color] of DUSK) expect(contrast(color, '#ffffff'), `${color} at ${up}`).toBeGreaterThanOrEqual(4.5);
     const blue = (c: string) => parseInt(c.slice(5), 16) - parseInt(c.slice(1, 3), 16), all = [...DUSK.map(([, c]) => c), skyOf('evening', 'clear')].map(blue);
     expect(all[0]).toBeLessThan(-80); expect(all.at(-1)).toBeGreaterThan(60); expect(all).toEqual([...all].sort((a, b) => a - b));
+  });
+  it('keeps the sky where it is behind the hills while the camera is lifted', () => {
+    const it = new Outing(), at = (tilt: number, off = 60) => new THREE.Vector3(0.77 * Math.cos(tilt) * off, 2 + Math.sin(tilt) * off, -0.64 * Math.cos(tilt) * off), kerb = at(0.05); it.lay('tram'); it.go(true); it.tick(9, false);
+    const all: THREE.Mesh[] = []; it.group.traverse((o) => { if (o instanceof THREE.Mesh && [-21, -23].includes(o.renderOrder)) all.push(o); }); expect(all.length).toBe(2);
+    for (let tilt = 0.05; tilt <= LIFT + 0.01; tilt += 0.03) {
+      const eye = at(tilt); it.place(0.06, 0, 0.05, 0.03, kerb, eye, 34); it.group.updateMatrixWorld(true);
+      for (const sky of all) {
+        expect(sky.position.y).toBe(kerb.y); const { min, max } = new THREE.Box3().setFromObject(sky), far = 340; expect(max.y).toBeGreaterThan(eye.y + 0.06 * far);
+        // Its lower edge is under the line from the eye over the lowest hill there can be, on the far side of it.
+        const crest = ((kerb.y + 0.06 * (225 + 60)) * (15 - 4.2 * 1.95)) / (15 + 4.2 * 1.95); expect(min.y, `at ${tilt}`).toBeLessThan(eye.y + ((crest - eye.y) * far) / (225 - 60));
+      }
+    }
   });
   it('has smooth clouds, not puffs, that fit on to themselves at the sides', () => {
     let most = 0, low = 1, high = 0;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { atOnce, type Pieces } from '../breath';
 import { Made } from '../shade/cabin';
 import { finishOf } from './finish';
 
@@ -10,6 +11,10 @@ export const woven = new Set<string>();
 /** The light that `baked` puts in, by which way a part faces. */
 /** What is brighter than this shines itself. */
 const WHITE = 0.93;
+/** Work that comes in pieces goes over so many numbers of its corners' places in each: 600 triangles. */
+const PIECE = 5400;
+/** What a corner is made of, and the light on it. */
+type Of = (p: THREE.Vector3, n: THREE.Vector3, white: boolean, made: number, mid: THREE.Vector3) => readonly [number, number];
 const above = (y: number, z: number): number => 0.8 + 0.2 * y - 0.08 * Math.abs(z);
 
 /** Collects coloured triangles so that each part of the tram ends up as a single draw call. */
@@ -98,10 +103,10 @@ export class Mesher {
     for (let i = 0; i < this.pos.length; i += 3) { to(p.fromArray(this.pos, i)); p.toArray(this.pos, i); }
     return this;
   }
-  /** Darkens or lightens everything added since vertex `from`, by where it is and which way it faces, but not what is as bright as `shining`. */
-  shade(light: (p: THREE.Vector3, n: THREE.Vector3) => number, from = 0, shining = Infinity): this {
+  /** Darkens or lightens everything added since vertex `from`, by where it is and which way it faces, but not what is as bright as `shining`. Up to vertex `to`, for whoever does it in pieces. */
+  shade(light: (p: THREE.Vector3, n: THREE.Vector3) => number, from = 0, shining = Infinity, to = Infinity): this {
     const p = new THREE.Vector3(), n = new THREE.Vector3();
-    for (let i = from * 3; i < this.pos.length; i += 3) {
+    for (let i = from * 3, end = Math.min(this.pos.length, to * 3); i < end; i += 3) {
       if (Math.min(this.col[i], this.col[i + 1], this.col[i + 2]) >= shining) continue;
       const k = light(p.fromArray(this.pos, i), n.fromArray(this.nor, i));
       for (let j = 0; j < 3; j++) this.col[i + j] *= k;
@@ -110,23 +115,27 @@ export class Mesher {
   }
 
   /** For baked parts that get their light in the shader instead: takes the baked light out again, and `of` gives the two numbers that go with each corner. `mid` is the middle of its triangle: what a part is made of must be the same at all three, or it would be mixed in between. */
-  made(of: (p: THREE.Vector3, n: THREE.Vector3, white: boolean, made: number, mid: THREE.Vector3) => readonly [number, number]): this {
+  made(of: Of): this { atOnce(this.madeSoon(of)); return this; }
+  /** The same in pieces. */
+  *madeSoon(of: Of): Pieces<void> {
     const mid = new THREE.Vector3(), p = new THREE.Vector3(), n = new THREE.Vector3(), { col } = this;
     for (let i = 0, k = 0; i < this.pos.length; i += 3, k += 2) {
+      if (i && i % PIECE === 0) yield;
       if (i % 9 === 0) { mid.set(0, 0, 0); for (let j = 0; j < 9; j += 3) mid.add(p.fromArray(this.pos, i + j)); mid.divideScalar(3); }
       const white = Math.min(col[i], col[i + 1], col[i + 2]) >= WHITE; n.fromArray(this.nor, i);
       if (!white) { const by = above(n.y, n.z); for (let j = 0; j < 3; j++) col[i + j] /= by; }
       [this.uvs[k], this.uvs[k + 1]] = of(p.fromArray(this.pos, i), n, white, this.uvs[k], mid);
     }
-    return this;
   }
 
   /** Cuts triangles bigger than `least` (m2) until no side is longer than `most`, so that light and shade put into the corners can change across big ones. */
-  fine(most: number, least = 0): this {
+  fine(most: number, least = 0): this { atOnce(this.fineSoon(most, least)); return this; }
+  /** The same in pieces. */
+  *fineSoon(most: number, least = 0): Pieces<void> {
     const from = [this.pos, this.nor, this.col, this.uvs], size = [3, 3, 3, 2], to: number[][] = [[], [], [], []], todo: number[][][] = [], { pos } = this, short = most * most * (1 - 1e-9);
     const side = (a: number, b: number): number => { const x = pos[a] - pos[b], y = pos[a + 1] - pos[b + 1], z = pos[a + 2] - pos[b + 2]; return x * x + y * y + z * z; };
     for (let v = 0; v < this.vertices; v += 3) {
-      const at = v * 3;
+      const at = v * 3; if (at && at % PIECE === 0) yield;
       if (side(at, at + 3) < short && side(at + 3, at + 6) < short && side(at + 6, at) < short) { // as nearly all of them are: kept as it is
         for (let i = 0; i < 4; i++) for (let q = v * size[i], end = (v + 3) * size[i]; q < end; q++) to[i].push(from[i][q]);
         continue;
@@ -140,7 +149,6 @@ export class Mesher {
       }
     }
     [this.pos, this.nor, this.col, this.uvs] = to;
-    return this;
   }
 
   /** All of this and then all of the other, as a new one. */
@@ -155,11 +163,13 @@ export class Mesher {
   get vertices(): number { return this.pos.length / 3; }
   get triangles(): number { return this.pos.length / 9; }
 
-  build(): THREE.BufferGeometry {
+  build(): THREE.BufferGeometry { return atOnce(this.buildSoon()); }
+  /** The same in pieces. */
+  *buildSoon(): Pieces<THREE.BufferGeometry> {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); yield;
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3)); yield;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3)); yield;
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
     return g;
   }

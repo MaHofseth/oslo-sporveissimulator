@@ -21,11 +21,13 @@ export function nooks(blocks: Iterable<Block>, trees: readonly { x: number; z: n
   for (const b of blocks) raise(up, w, b, ax, az);
   const hidden = new Uint8Array(n * n), high = new Uint8Array(n * n), inner: number[] = [];
   const reach = WAYS.flatMap(([c, s]) => STEPS.map((d) => { const i = Math.round(c * d), j = Math.round(s * d); return [j * w + i, (i * i + j * j) * CELL * CELL] as const; }));
+  const steps = STEPS.length, off = Int32Array.from(reach, (r) => r[0]), far = Float64Array.from(reach, (r) => r[1]);
   for (let j = 0, k = 0; j < n; j++) for (let i = 0; i < n; i++, k++) {
     const at = (j + FAR) * w + i + FAR; if (up[at] > 0) { inner.push(k); continue; }
     let sum = 0, tall = 0;
-    for (let q = 0; q < reach.length; q += STEPS.length) {
-      let most = 0, by = 0; for (let e = q; e < q + STEPS.length; e++) { const h = up[at + reach[e][0]]; if (h > 0) { const v = (h * h) / (h * h + reach[e][1]); if (v > most) { most = v; by = h; } } }
+    for (let q = 0; q < off.length; q += steps) {
+      // Further out only what is higher stands up more steeply.
+      let most = 0, by = 0; for (let e = q; e < q + steps; e++) { const h = up[at + off[e]]; if (h > by) { const v = (h * h) / (h * h + far[e]); if (v > most) { most = v; by = h; } } }
       sum += most; tall += most * by;
     }
     hidden[k] = (sum / WAYS.length) * 255; high[k] = sum ? Math.min(255, (tall / sum) * 2) : 0;

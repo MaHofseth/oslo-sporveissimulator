@@ -4,9 +4,9 @@
  * among the fleet's as it was left. So whatever works in one's own tram works in there, and nothing is put anywhere or made twice. Getting off again,
  * everything goes back; in the seat, the tram is theirs, and the other one goes on by itself.
  */
+import type { Pieces } from '../breath';
 import type { Livery } from '../livery';
 import type { Traffic } from '../sim/autopilot';
-import { isMX } from '../sim/drives';
 import { stays } from '../sim/hail';
 import type { Fleet, Runner } from '../sim/fleet';
 import { STOP_MARGIN, type Service } from '../sim/service';
@@ -26,10 +26,10 @@ export interface LiftHost {
 }
 /** Everyday paint, as all of the fleet's have. */
 const PLAIN: Record<Kind, Livery> = { sl18: 'standard', sl95: 'sl95', sl79: 'sl79', mx3000: 'mx3000' };
-/** Metres: from how near one gets on, and from how far behind the nose one is taken to be on the way to the cab. */
-const NEAR = 3, FRONT = 7;
-/** Its doors are open far enough. */
-const AJAR = 0.7;
+/** Metres: from how far behind the nose one is taken to be on the way to the cab. */
+const FRONT = 7;
+/** Milliseconds of a picture that go to making its cab and its inside. */
+const PIECE = 3;
 
 /** Its doors are open where people get on and off, and not somewhere on its way. */
 const atStop = (s: Service): boolean => !!s.current && Math.abs(s.toStop) <= STOP_MARGIN;
@@ -37,8 +37,8 @@ const atStop = (s: Service): boolean => !!s.current && Math.abs(s.toStop) <= STO
 const ended = ({ service: s, trip, skip = 0 }: Runner): boolean => s.finished || (s.mode.kind === 'line' && s.tram.doorsOpen && s.next + skip - trip.from >= trip.at.length - 1);
 
 export class Lift {
-  /** The one that stops for the player, its inside, and what is still to be made of it, one thing in a picture. */
-  private called?: { runner: Runner; saloon: Aboard; todo: ((v: Vehicle) => void)[] };
+  /** The one that stops for the player, its inside, and what is still to be made of it, for the model that it is drawn as. */
+  private called?: { runner: Runner; saloon: Aboard; made?: { of: Vehicle; steps: Pieces<void> } };
   /** The one they are on, and what they had. */
   private guest?: { runner: Runner; mine: Runner; own: Out };
   constructor(private readonly host: LiftHost) {}
@@ -54,29 +54,21 @@ export class Lift {
     const { fleet, trams } = this.host;
     for (const runner of seen) {
       const plan = trams.drawn(runner)?.kind.plan; if (!plan || !fleet.hail(runner, who, plan.doors)) continue;
-      if (this.called?.runner !== runner) { this.forget(); this.called = { runner, saloon: new Aboard(plan), todo: [(v) => v.fitOut(), (v) => v.furnish(true)] }; }
+      if (this.called?.runner !== runner) { this.forget(); this.called = { runner, saloon: new Aboard(plan) }; }
       return;
     }
   }
   private forget(): void { if (this.called && !this.guest) this.host.trams.drawn(this.called.runner)?.furnish(false); this.called = undefined; }
 
-  /** Every picture: the cab and the finer inside are made while it comes, and it is known where its doors are. */
+  /** Every picture: the cab and the finer inside are made a little at a time while it comes (whoever gets on before that has the rest at once), and it is known where its doors are. */
   look(): void {
     const { called, host: { fleet, trams } } = this; if (!called || this.guest) return;
-    const { runner, saloon, todo } = called, { tram, path } = runner.service, v = trams.drawn(runner);
+    const { runner, saloon } = called, { tram, path } = runner.service, v = trams.drawn(runner);
     if (!v || !fleet.runners.includes(runner) || (!runner.hail && !tram.doorsOpen)) return this.forget();
-    todo.shift()?.(v);
+    if (called.made?.of !== v) called.made = { of: v, steps: v.readySoon() };
+    for (const { steps } = called.made, until = performance.now() + PIECE; !steps.next().done && performance.now() < until;);
     saloon.stand((back) => path.pose(tram.s - back), v.side, tram.v === 0 && tram.doorsOpen ? tram.doors : 0);
   }
-  /** What E does beside its open doors, if they are nearer than `than` metres. */
-  offer(w: Walker, than = Infinity): { key: string; label: string; use(): void } | undefined {
-    const { called } = this; if (!called || this.guest) return undefined;
-    const { saloon } = called; if (saloon.gap < AJAR || !saloon.close(w, NEAR)) return undefined;
-    const door = saloon.door(w); if (door.away > than || door.side !== saloon.side) return undefined;
-    return { key: 'lift', label: `Get in the ${isMX(called.runner.service.tram.type) ? 'metro' : 'tram'}`, use: () => { this.board(); saloon.climb(w, door); } };
-  }
-  /** Whether a place is in it. */
-  covers(x: number, y: number, z: number): boolean { return !this.guest && !!this.called?.saloon.covers(x, y, z); }
   /** One step on foot outside: true if that has taken them in at one of its doors. */
   enter(w: Walker, dt: number): boolean {
     const { called } = this; if (!called || this.guest || w.tram?.inside || !called.saloon.step(w, w.pace.x * dt, w.pace.z * dt)) return false;
@@ -104,7 +96,7 @@ export class Lift {
     if (runner.hail) { runner.hail.aboard = false; stays(runner.hail); }
     if (own.company) own.company.service = mine.service;
     host.put({ ...own, service: mine.service });
-    this.called = { runner, saloon, todo: [(v) => v.furnish(true)] }; // while its doors are open they may think again
+    this.called = { runner, saloon }; // while its doors are open they may think again
   }
 
   /** What its driver goes by while the player is on board. Whoever is on the way to the cab is waited for. */

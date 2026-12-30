@@ -14,6 +14,7 @@ import type { ChunkResult, Result } from '../src/world/mesh';
 import { MetroStructures } from '../src/world/metro/structures';
 import { Outlines } from '../src/world/outlines';
 import * as platforms from '../src/world/stops/layout';
+import { MARK_RANGE } from '../src/world/street/look';
 import { town } from '../src/world/structures/town';
 import { TOWN } from '../src/world/structures/town/plan';
 import { PAUSE, Terrain } from '../src/world/terrain';
@@ -257,6 +258,21 @@ describe('the streamed city', () => {
   it('asks for more at once while the player waits for the drive, so that the worker is never without work', () => {
     const asks = () => { const { w, sent } = city({ limits: distances('medium', 'clear') }); w.stream(Infinity); return sent.filter((m) => m.type === 'chunk').length; }, before = asks();
     hurry(true); try { expect(asks()).toBeGreaterThan(before); } finally { hurry(false); } expect(asks()).toBe(before);
+  });
+
+  it('has far chunks made without sidewalks and painted lines, which show only from close by, and fetches them before they would', async () => {
+    const { w, sent } = city({ limits: distances('medium', 'clear'), focus: [{ x: 10, z: 10 }], materials: { walk: {}, mark: {} } }), mark = { ...part(), mark: new Float32Array(12) };
+    const off = (key: string): number => { const [i, j] = key.split('_').map(Number), p = (w as unknown as { focus: { x: number; z: number }[] }).focus[0]; return Math.hypot(Math.max(0, i * size - p.x, p.x - (i + 1) * size), Math.max(0, j * size - p.z, p.z - (j + 1) * size)); };
+    const details = (): string[] => w.wanted(5000).flatMap(([kind, key]) => (kind === 'detail' ? [key] : []));
+    for (let n = 0; n < 60; n++) { w.asked.clear(); w.stream(Infinity); for (const m of sent.splice(0)) if (m.type === 'chunk') { expect(!!(m as { far?: boolean }).far).toBe(off(m.key!) >= MARK_RANGE + 130); w.receive(chunk(m.key!, { id: m.id })); } }
+    const key = '2_0', c = w.chunks.get(key) as unknown as { far?: boolean; mark?: THREE.Object3D; group: THREE.Group }; expect(off(key)).toBeGreaterThan(MARK_RANGE + 130); expect(c.far).toBe(true); expect(details()).toEqual([]);
+    Object.assign(w, { focus: [{ x: 300, z: 10 }] }); expect(details()).toContain(key); expect(details().every((k) => off(k) < MARK_RANGE + 130)).toBe(true); expect(off(key)).toBeGreaterThan(MARK_RANGE);
+    // Nobody arrives where they are missing.
+    const share = (x: number): number => (w as unknown as { share(p: object, within: number): number }).share({ x, z: 10 }, 460);
+    expect(share(450)).toBeLessThan(1); for (const k of [...w.chunks.keys()]) w.receive({ kind: 'detail', id: 1, key: k, parts: [{ mat: 'walk', part: part() }, { mat: 'mark', part: mark }] }); w.stream(Infinity); w.stream(Infinity); expect(share(450)).toBe(1);
+    expect(c.far).toBe(false); expect(c.mark!.parent).toBe(c.group); expect(details()).toEqual([]);
+    const many = c.group.children.length; w.receive({ kind: 'detail', id: 1, key, parts: [{ mat: 'mark', part: mark }] }); w.stream(Infinity); expect(c.group.children).toHaveLength(many); // twice is once
+    w.dropChunk(key); w.receive({ kind: 'detail', id: 1, key, parts: [{ mat: 'mark', part: mark }] }); expect(w.chunks.has(key)).toBe(false); // too late
   });
 
   it('lets go of a place it got ready a few seconds after, wherever the camera is, but not while it is still loading', async () => {

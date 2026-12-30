@@ -4,12 +4,13 @@
  * in. After photographs of the real one; sizes are judged by eye, and what the screens say is made up in the same manner.
  */
 import * as THREE from 'three';
+import { atOnce, type Pieces } from '../breath';
 import type { Trip } from './cab/screens';
 import { at, flat, Mesher, woven } from './mesh';
 import { BY_FOLDS, CAB_END, CEILING, DOORS, FLOOR, K, PAD, PIVOTS, POLES, SECTIONS, WHEEL_BOX } from './plan';
 import { canvasTexture, FONT } from './signs';
-import { steady } from '../shade/cabin';
-import { lightRoom } from './roomlight';
+import { steady, steadySoon } from '../shade/cabin';
+import { lightRoomSoon } from './roomlight';
 import { across, BACK, bars, C, CAB, DISPLAY, displayAt, ends, FRIEZE, LAMPS, LEAF_AT, LEAF_DEEP, leanAt, loop, loopsOf, PANES, POST, arch, BEHIND, onBack, RAIL, rowAt, rows, SCREEN, screenAt, strip, VENT, wallScreen, WAY } from './room';
 import { roomOf, sl18 } from './sl18';
 
@@ -21,7 +22,8 @@ const part = ([x, y, w, h]: readonly number[]): [number, number, number, number]
 const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
 /** One of the sections, as seen from inside. The back half of the tram is the front half turned round. */
-function section(i: 0 | 1 | 2): { lit: THREE.BufferGeometry; screens: THREE.BufferGeometry } {
+interface Part { lit: THREE.BufferGeometry; screens: THREE.BufferGeometry }
+function* section(i: 0 | 1 | 2): Pieces<Part> {
   const m = new Mesher(true), screens = new Mesher(), { from: start, to, centre, shelf } = SECTIONS[i], z = (d: number) => (d - centre) * K;
   woven.add(C.cloth);
   const from = i ? start : CAB_END + 0.05, doors = DOORS.filter((d) => d.section === i), up = V(0, 1, 0), down = V(0, -1, 0);
@@ -144,10 +146,16 @@ function section(i: 0 | 1 | 2): { lit: THREE.BufferGeometry; screens: THREE.Buff
     // The bar across, from the pole by the door to the wall beside the entrance.
     m.tube([V(-1.24, FLOOR + 1.9, z(2.5)), V(-0.2, FLOOR + 1.9, z(2.5))], 0.017, C.yellow, 8).rod([-0.2, FLOOR + 1.86, z(2.5)], [-0.2, FLOOR + 1.94, z(2.5)], 0.027, C.yellow, 12).rod([-0.2, FLOOR, z(2.5)], [-0.2, FLOOR + 0.02, z(2.5)], 0.045, C.socket, 12);
   }
-  lightRoom(m, roomOf(i));
-  return { lit: m.build(), screens: screens.build() };
+  yield; yield* lightRoomSoon(m, roomOf(i));
+  return { lit: yield* m.buildSoon(), screens: screens.build() };
 }
-let parts: ReturnType<typeof section>[] | undefined;
+const parts: Part[] = [];
+/** All that a Saloon is made of, in pieces, after which one is there at once. */
+export function* saloonSoon(): Pieces<Part[]> {
+  const m = sl18(), rooms = [m.front, m.hung, m.middle];
+  for (const i of [0, 1, 2] as const) { if (!parts[i]) { const made = yield* section(i); parts[i] ??= made; yield; } yield* steadySoon(parts[i].lit, rooms[i].room!); }
+  return parts;
+}
 
 /** Which stops come next, on the screens of the older trams. */
 export class Display {
@@ -215,7 +223,7 @@ export class Saloon {
 
   /** `sections` are the five of the tram to be fitted out. */
   constructor(sections: readonly THREE.Object3D[]) {
-    const p = (parts ??= [section(0), section(1), section(2)]), screen = new THREE.MeshBasicMaterial({ map: this.display.texture, toneMapped: false });
+    const p = atOnce(saloonSoon()), screen = new THREE.MeshBasicMaterial({ map: this.display.texture, toneMapped: false });
     const m = sl18(), rooms = [m.front, m.hung, m.middle];
     sections.forEach((to, i) => {
       const { lit, screens } = p[i > 2 ? 4 - i : i];

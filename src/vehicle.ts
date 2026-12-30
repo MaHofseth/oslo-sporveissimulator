@@ -1,6 +1,7 @@
 import type { Ahead } from './sim/ahead';
 import { moving, SL18_AT } from './shade/lamps';
 import * as THREE from 'three';
+import type { Pieces } from './breath';
 import { solidity } from './world/struck';
 import { steady } from './shade/cabin';
 import { behind } from './vehicle/old/behind';
@@ -13,7 +14,7 @@ import { REAR } from './body/outside';
 import { type Arm, placed } from './body/seated';
 import type { Touch } from './hands/press';
 import type { Tram } from './sim/tram';
-import { CabControls, type CabControl, type Shown, type Trip } from './vehicle/cab';
+import type { CabControl, Shown, Trip } from './vehicle/cab';
 import { takes } from './vehicle/gate';
 import type { DoorLamps } from './vehicle/sl79/doorlamps';
 import { KINDS, type Controls, type Inside, type TramKind } from './vehicle/kinds';
@@ -22,6 +23,7 @@ import { crackle, crumbs, looks, partAt, parts, roomOf, same, without, type Shat
 import { BENT, boxAbout, Dents, type More } from './vehicle/dents';
 import type { Dent } from './world/damage/cut';
 import { CabDoor } from './vehicle/door';
+import { deskFor, deskSoon } from './vehicle/desks';
 import { FarCab } from './vehicle/farcab';
 import { Driver } from './vehicle/driver';
 import { ME } from './vehicle/driver/cast';
@@ -29,7 +31,7 @@ import { Lights } from './vehicle/lights';
 import { Mirrors } from './vehicle/mirrors';
 import { RoomMirror } from './vehicle/roommirror';
 import { Pantograph } from './vehicle/pantograph';
-import { Saloon } from './vehicle/saloon';
+import { Saloon, saloonSoon } from './vehicle/saloon';
 import { Signs } from './vehicle/signs';
 import type { Pose } from './sim/types';
 import { coupledAfter, frames, lay, opens, strewn, type Frame } from './vehicle/plan';
@@ -104,6 +106,7 @@ export class Vehicle {
   private looksBack = false;
   private eyes?: THREE.Camera;
   private furnished = false;
+  private lent?: FarCab;
   private seated = false;
   private warm = false;
   private christmas?: Christmas;
@@ -303,7 +306,7 @@ export class Vehicle {
   /** The desk at the back, made when it is first seen. Its frame is that of `cab` when one drives from there. */
   private atBack(): Controls | undefined {
     const { plan, shunt } = this.kind; if (this.shunt || !plan.shunt || !shunt) return this.shunt;
-    const { group } = (this.shunt = shunt(new THREE.MeshBasicMaterial())), last = plan.sections.length - 1; // it has no mirrors to show
+    const { group } = (this.shunt = deskFor({ desk: shunt, parts: this.kind.shuntParts }, new THREE.MeshBasicMaterial())), last = plan.sections.length - 1; // it has no mirrors to show
     group.position.set(plan.shunt[0], 0, plan.shunt[1] - plan.sections[last].centre); group.rotation.y = Math.PI;
     this.sections[last].add(group);
     return this.shunt;
@@ -377,8 +380,10 @@ export class Vehicle {
   /** Another tram's, seated: only when somebody is near enough to see them. */
   seat(service: Service, near: boolean): void { if (near) this.riders.sit(service); else this.people?.hide(); }
 
+  /** Whether the real desk is seen in the cab in front, of its own or lent. */
+  private get realDesk(): boolean { const { driver, lent } = this; return driver ? driver.controls.group.visible : !!lent?.group.visible && lent.group.parent === this.sections[0]; }
   /** Whoever drives it, as seen from outside: in another tram somebody of the cast (world/trams.ts), in the player's own the player (`man`). */
-  get pilot(): Driver { if (!this.atDesk) this.cab.add((this.atDesk = new Driver(this.kind.flash && this.kind)).group); return this.atDesk; }
+  get pilot(): Driver { if (!this.atDesk) this.cab.add((this.atDesk = new Driver(this.kind.flash && this.kind, () => this.realDesk)).group); return this.atDesk; }
   /** The player drives it, and is looked at from outside: in the seat, or at the desk at the back. */
   man(tram: Tram, dt: number): void {
     const { pilot } = this; pilot.relieve(ME);
@@ -609,10 +614,32 @@ export class Vehicle {
     if (moving.dark) this.shine();
   }
 
+  /** Whether its cab has been made. */
+  get fitted(): boolean { return !!this.driver; }
+  /** Lets a desk show what it would show in here, though nobody sits at it (vehicle/nextcab.ts). */
+  paint(desk: Controls, tram: Tram, limit: number): void {
+    const { hand } = desk; if (hand) hand.empty = true;
+    desk.update(tram, { limit, doorSide: this.doorSide, points: undefined, trip: undefined, ahead: undefined, auto: false, fleet: String(this.fleet), ...this.destination }, false, 0);
+    if (hand) { hand.empty = false; hand.away(); }
+  }
+  /** Desks to look at, for the cab in front and the one at the back. */
+  lend([front, back]: readonly FarCab[]): void { this.lent = front; this.sections[0].add(front.group); if (back) this.sections[this.sections.length - 1].add(back.group); }
+
+  /** Its cab and its finer inside in pieces, for whoever will soon get on: `furnish` then has them at once. */
+  *readySoon(): Pieces<void> {
+    const { kind } = this, { shunt: desk, shuntParts: parts } = kind;
+    if (!this.driver) while (!deskSoon(kind, 0)) yield;
+    if (desk && !this.shunt) while (!deskSoon({ desk, parts }, 0)) yield;
+    yield; this.fitOut(); yield;
+    for (const o of [this.driver!.controls, this.shunt]) if (o?.hand) { yield* o.hand.soon(); yield; }
+    yield* (kind.insideSoon ?? saloonSoon)(); yield;
+    this.furnish(true);
+  }
+
   /** Its cab, made when one first sits in it, or ahead of that. */
   fitOut(): void {
     if (this.driver) return;
-    const s = this.sections, mirrors = new Mirrors(s[0], s[s.length - 1], this.kind.view), controls = this.kind.desk?.(mirrors.material) ?? new CabControls(mirrors.material), lights = new Lights(this.skeleton, this.kind.lamps), room = this.kind.room && new RoomMirror(this.kind.room);
+    const s = this.sections, mirrors = new Mirrors(s[0], s[s.length - 1], this.kind.view), controls = deskFor(this.kind, mirrors.material), lights = new Lights(this.skeleton, this.kind.lamps), room = this.kind.room && new RoomMirror(this.kind.room);
     this.cab.add(controls.group); if (room) controls.group.add(room.glass);
     this.group.add(lights.group);
     const far = this.kind.plan.oneWay ? undefined : new FarCab(controls, this.kind.plan); let glass: THREE.Object3D | undefined;

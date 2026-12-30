@@ -70,6 +70,8 @@ const LOOK = 3;
 const LID = 0.03;
 /** Numbers for each road in Bed.each. */
 const EACH = 5;
+/** And for each piece of road in Bed.segs. */
+const SEG = 8;
 /** How wide the ground between two roads is on its way from the one's height to the other's: `apart` metres up, `gap` between their edges, below 0 where they overlap. */
 const between = (apart: number, gap: number): number => { const w = Math.abs(gap); return w <= SHEER ? SHEER : w + (SHEER - w) * smooth((apart / w - TILT[0]) / (TILT[1] - TILT[0])); };
 
@@ -157,9 +159,11 @@ export class Rails {
   private readonly rail = new Map<number, number[]>();
   /** Whether the place cap() was last asked about lies by the rails, where the land drawn a little too high would hide them. */
   close = false;
+  private lx = NaN; private lz = NaN; private top: number | undefined;
   /** The highest a road may raise the land at a place for the rails beside it, or nothing where there are none (STOPS). */
   cap(x: number, z: number): number | undefined {
-    this.close = false;
+    if (x === this.lx && z === this.lz) return this.top; // often asked twice about a place
+    this.lx = x; this.lz = z; this.close = false;
     const l = this.pieces, { low } = this;
     let best: number | undefined;
     for (let e = low.from(key(Math.floor(x / CELL), Math.floor(z / CELL))); e >= 0; e = low.after(e)) {
@@ -168,7 +172,7 @@ export class Rails {
       const ex = l[i] + ux * t - x, ez = l[i + 1] + uz * t - z, d = Math.sqrt(ex * ex + ez * ez); if (d >= FAR) continue; if (d < CLEAR + 0.3) this.close = true;
       const h = l[i + 2] + (l[i + 5] - l[i + 2]) * t + Math.max(0, d - CLEAR) * RISE; if (best === undefined || h < best) best = h;
     }
-    return best;
+    return this.top = best;
   }
   /** The nearest rails within FREE metres about as high as y, or within `apart` of it: how far, and how high. */
   near(x: number, z: number, y: number, apart = APART): { d: number; y: number } | undefined {
@@ -212,6 +216,8 @@ function round({ y }: Lane, { p }: NonNullable<Lane['turn']>, i: number, d: numb
 export class Bed {
   private readonly lanes: Lane[] = [];
   private readonly cells = new Map<number, number[]>(); // lane, segment
+  /** The pieces of all roads after each other: a corner, the way to the next, its square, metres along the road and of its own, and 1 and 2 for the first and the last. Where each road's begin; and those met by roads(). */
+  private readonly segs: Float64Array; private readonly first: Int32Array; private readonly used: Int32Array;
   private readonly seen: Float64Array; private readonly at: Float64Array; /** Metres a place lies past the end of a road, 0 beside it. */ private readonly past: Float64Array;
 
   /** `rails` are those of street track. */
@@ -250,10 +256,18 @@ export class Bed {
       for (let i = 1; i < n; i++) {
         const ax = r.p[i * 2 - 2], az = r.p[i * 2 - 1], bx = r.p[i * 2], bz = r.p[i * 2 + 1];
         for (let a = Math.floor((Math.min(ax, bx) - reach) / CELL); a <= Math.floor((Math.max(ax, bx) + reach) / CELL); a++)
-          for (let b = Math.floor((Math.min(az, bz) - reach) / CELL); b <= Math.floor((Math.max(az, bz) + reach) / CELL); b++) { const l = this.cells.get(key(a, b)); if (l) l.push(lane, i); else this.cells.set(key(a, b), [lane, i]); }
+          for (let b = Math.floor((Math.min(az, bz) - reach) / CELL); b <= Math.floor((Math.max(az, bz) + reach) / CELL); b++) {
+            const cx = (a + 0.5) * CELL, cz = (b + 0.5) * CELL, ux = bx - ax, uz = bz - az, t = Math.max(0, Math.min(1, ((cx - ax) * ux + (cz - az) * uz) / (ux * ux + uz * uz || 1)));
+            if (Math.hypot(ax + ux * t - cx, az + uz * t - cz) >= reach + CELL * 0.75) continue; // it reaches no place in there
+            const l = this.cells.get(key(a, b)); if (l) l.push(lane, i); else this.cells.set(key(a, b), [lane, i]);
+          }
       }
     }
     this.meet(); for (const r of this.lanes) r.turn = turns(r);
+    this.used = new Int32Array(this.lanes.length); this.first = new Int32Array(this.lanes.length);
+    let many = 0; this.lanes.forEach((r, k) => { this.first[k] = (many - 1) * SEG; many += r.s.length - 1; });
+    const segs = this.segs = new Float64Array(many * SEG); let o = 0;
+    for (const { p, s } of this.lanes) for (let q = 1; q < s.length; q++, o += SEG) { const ux = p[q * 2] - p[q * 2 - 2], uz = p[q * 2 + 1] - p[q * 2 - 1]; segs[o] = p[q * 2 - 2]; segs[o + 1] = p[q * 2 - 1]; segs[o + 2] = ux; segs[o + 3] = uz; segs[o + 4] = ux * ux + uz * uz || 1; segs[o + 5] = s[q - 1]; segs[o + 6] = s[q] - s[q - 1]; segs[o + 7] = (q === 1 ? 1 : 0) + (q === s.length - 1 ? 2 : 0); }
     this.seen = new Float64Array(this.lanes.length).fill(Infinity); this.at = new Float64Array(this.lanes.length); this.past = new Float64Array(this.lanes.length);
   }
 
@@ -290,22 +304,7 @@ export class Bed {
   private stamp = 0;
   private stamps = new Uint32Array(0);
   /** Whether any road reaches the square of CELL metres a place is in. */
-  reaches(x: number, z: number): boolean {
-    const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = key(i, j); let r = this.reached.get(k);
-    if (r === undefined) {
-      // As near as a road's reach to the square, and not just to the box round one of its pieces.
-      const l = this.cells.get(k) ?? [], cx = (i + 0.5) * CELL, cz = (j + 0.5) * CELL; r = false;
-      for (let q = 0; q < l.length && !r; q += 2) {
-        const { p, reach } = this.lanes[l[q]], s = l[q + 1], ax = p[s * 2 - 2], az = p[s * 2 - 1], ux = p[s * 2] - ax, uz = p[s * 2 + 1] - az;
-        const t = Math.max(0, Math.min(1, ((cx - ax) * ux + (cz - az) * uz) / (ux * ux + uz * uz || 1)));
-        r = Math.hypot(ax + ux * t - cx, az + uz * t - cz) < reach + CELL * 0.75;
-      }
-      r ||= !!this.shelves?.reaches(x, z);
-      this.reached.set(k, r);
-    }
-    return r;
-  }
-  private reached = new Map<number, boolean>();
+  reaches(x: number, z: number): boolean { return this.cells.has(key(Math.floor(x / CELL), Math.floor(z / CELL))) || !!this.shelves?.reaches(x, z); }
   /**
    * The lines along which the land bends where the roads cut or fill it more than `least` metres: the edges of each road's shoulders, round
    * its ends, and the foot of its banks where they are high, as segments ax, az, bx, bz that cross the box x0, z0, x1, z1. `grid(x, z)` is the
@@ -486,17 +485,17 @@ export class Bed {
     // By the rails the land lies no higher than a bank would: its squares, 5 or 10 m wide, may slope over them.
     if (this.rails) { const c = this.rails.cap(x, z); if (c !== undefined && land > c) land = c; this.inside = this.rails.close; }
     if (!l) { this.each.length = 0; return land; }
-    let low = false; const { lanes, seen, at, past } = this, used: number[] = [], each = this.each; each.length = 0;
+    let low = false, met = 0; const { lanes, seen, at, past, used, segs, first } = this, each = this.each; each.length = 0;
     for (let i = 0; i < l.length; i += 2) {
-      const k = l[i], q = l[i + 1], { p, s } = lanes[k], ax = p[q * 2 - 2], az = p[q * 2 - 1], ux = p[q * 2] - ax, uz = p[q * 2 + 1] - az;
-      const f = ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1), t = Math.max(0, Math.min(1, f)), ex = ax + ux * t - x, ez = az + uz * t - z, d = Math.sqrt(ex * ex + ez * ez);
-      if (seen[k] === Infinity) used.push(k);
-      if (d < seen[k]) { seen[k] = d; at[k] = s[q - 1] + (s[q] - s[q - 1]) * t; past[k] = (f < 0 && q === 1) || (f > 1 && q === s.length - 1) ? Math.abs(f - t) * (s[q] - s[q - 1]) : 0; }
+      const k = l[i], o = first[k] + l[i + 1] * SEG, ax = segs[o], az = segs[o + 1], ux = segs[o + 2], uz = segs[o + 3];
+      const f = ((x - ax) * ux + (z - az) * uz) / segs[o + 4], t = Math.max(0, Math.min(1, f)), ex = ax + ux * t - x, ez = az + uz * t - z, d = Math.sqrt(ex * ex + ez * ez);
+      if (seen[k] === Infinity) used[met++] = k;
+      if (d < seen[k]) { seen[k] = d; at[k] = segs[o + 5] + segs[o + 6] * t; past[k] = (f < 0 && segs[o + 7] & 1) || (f > 1 && segs[o + 7] & 2) ? Math.abs(f - t) * segs[o + 6] : 0; }
     }
     // Each road wants its own height out to its shoulders, and less so down its bank; where several do, the wider and the nearer count most.
     let sum = 0, weights = 0, most = 0, under = Infinity;
-    for (const k of used) {
-      const r = lanes[k], d = seen[k]; seen[k] = Infinity;
+    for (let n = 0; n < met; n++) {
+      const k = used[n], r = lanes[k], d = seen[k]; seen[k] = Infinity;
       if (d >= r.reach) continue;
       const f = at[k] / STEP, i = Math.min(r.y.length - 2, Math.floor(f)), u = Math.min(1, f - i); if (r.deck && !past[k]) { const top = r.deck[i] + (r.deck[i + 1] - r.deck[i]) * u; if (top === top) under = Math.min(under, top - LID + Math.max(0, d - r.half - KERB) * RISE); }
       const y0 = r.y[i] + (r.y[i + 1] - r.y[i]) * u, y = r.turn && r.turn.soft[i] ? y0 + (round(r, r.turn, i, d, x, z, y0) - y0) * r.turn.soft[i] : y0, own = r.own[i] + (r.own[i + 1] - r.own[i]) * u;

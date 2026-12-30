@@ -175,11 +175,13 @@ export class Rider {
     this.ride = this.thing = undefined; this.stopping = false;
     this.host.crash(hard);
   }
+  /** Somebody on foot has a long way down: the same parachute. */
+  drop(w: Walker): void { this.flight = { vx: w.pace.x, vz: w.pace.z, vy: w.rising, age: CHUTE, floor: w.y - w.height }; }
   private fly(dt: number, w: Walker, trams: readonly TramView[]): void {
     const f = this.flight!, { town } = this;
     f.age += dt; f.vy -= 9.81 * dt;
     if (f.age > CHUTE) { f.vy = Math.max(f.vy, -2.4); const k = Math.exp(-dt * 0.9); f.vx *= k; f.vz *= k; }
-    const x = w.x + f.vx * dt, z = w.z + f.vz * dt, h = town.ground.height(x, z, f.floor);
+    const x = w.x + f.vx * dt, z = w.z + f.vz * dt, s = w.under(x, z), g = town.ground.height(x, z, f.floor), h = g !== undefined && s !== undefined && s <= w.y ? Math.max(g, s) : g; // a platform is not in the town's ground
     const wall = town.walls.touch(x, z, WALK.r, w.y + 0.4, w.y + 1.8, KERBS);
     const tram = trams.map(({ body }) => inside(x, f.floor, z, body, HALF_TRAM + WALK.r + 0.1)).find(Boolean);
     if (h === undefined || h < SHORE || town.room(x, z)) { f.vx *= -0.3; f.vz *= -0.3; } // not into the fjord, and not through a house

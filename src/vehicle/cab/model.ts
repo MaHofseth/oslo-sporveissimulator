@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { atOnce } from '../../breath';
 import { glassOf, type Glass } from '../../shade/cab';
 import { Mesher, at, cell, loft } from '../mesh';
 import { CAB_END, EYE, FLOOR as SALOON, K } from '../plan';
@@ -237,7 +238,9 @@ export function sideOf(m: Readonly<THREE.Matrix4>, half: Readonly<THREE.Vector3>
 }
 
 /** Everything only the driver sees. */
-export function cabDetail() {
+export const cabDetail = () => atOnce(cabDetailSoon());
+/** The same in pieces. */
+export function* cabDetailSoon() {
   const knobs = new Mesher(), faces = new Mesher(), caps = new Mesher(), live = new Mesher(), slow = new Mesher(), mirror = new Mesher(), head = new Mesher();
   const parts = new Map<string, Part>(), capParts = new Map<string, Part>();
   const part = (id: string, frame: THREE.Matrix4, build: () => void) => { const from = knobs.vertices; build(); parts.set(id, { from, count: knobs.vertices - from, frame }); };
@@ -251,7 +254,8 @@ export function cabDetail() {
 
   const ring = new THREE.LatheGeometry([[0.0114, 0.0005], [0.0117, 0.0042], [0.0129, 0.0052], [0.0142, 0.0042], [RING, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 20).rotateX(Math.PI / 2);
   const flat = new THREE.LatheGeometry([[0.0114, 0.0004], [0.0118, 0.0022], [0.0132, 0.0022], [0.0138, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 18).rotateX(Math.PI / 2);
-  for (const k of CONTROLS) {
+  for (const [i, k] of CONTROLS.entries()) {
+    if (i % 10 === 9) yield;
     const m = spot(FACES[k.face], k.u, k.v), size = k.big && k.kind === 'cap' ? BIG : 1;
     if (k.kind === 'knob' && k.id !== 'heater' && !k.big) knobs.add(ring, C.metal, m).add(new THREE.CylinderGeometry(0.0112, 0.0112, 0.003, 18), C.black, turned(m, 0, 0, 0.002, Math.PI / 2));
     if (k.kind === 'cap' || k.kind === 'lamp') knobs.add(k.kind === 'lamp' ? flat : ring, C.metal, m.clone().scale(V(size, size, 1)));
@@ -273,6 +277,7 @@ export function cabDetail() {
     }
   }
 
+  yield;
   // Screens with their bezels.
   const bezel = (s: { m: THREE.Matrix4; w: number; h: number }, wide: number, deep: number, hex = C.black) => {
     const o = new THREE.Shape(), i = new THREE.Path(), [w, h] = [s.w / 2, s.h / 2];
@@ -292,6 +297,7 @@ export function cabDetail() {
   knobs.add(new RoundedBoxGeometry(0.2, 0.05, 0.1, 2, 0.004), C.black, turned(top, 0, n - 0.006, -0.07));
   { const p = seen(404, 376, 1.15), look = new THREE.Matrix4().lookAt(V(0, 2.2, 0), p, V(0, 1, 0)).setPosition(p); head.face(0.32, 0.096, look, uv(HUD, LIVE)); }
 
+  yield;
   // Microphones on goosenecks.
   const neck = (f: Face, pts: [number, number, number][], r: number) => {
     const p = pts.map(([u, v, o]) => V(0, 0, 0).applyMatrix4(spot(f, u, v, o))), from = spot(f, pts[0][0], pts[0][1]);
@@ -307,6 +313,7 @@ export function cabDetail() {
     const m = at(p.x, p.y, p.z, 0, -0.9);
     knobs.add(wall, '#3a3d3f', m).add(new THREE.CylinderGeometry(0.036, 0.036, 0.004, 20), C.black, turned(m, 0, -0.046, 0)); }
 
+  yield;
   // The controller on its quadrant.
   knobs.add(new THREE.CylinderGeometry(0.046, 0.046, 0.036, 28, 1, false, -Math.PI / 2, Math.PI), C.black, new THREE.Matrix4().makeRotationZ(Math.PI / 2).setPosition(PIVOT.x, PIVOT.y - 0.01, PIVOT.z));
   for (const x of [-0.021, 0.021]) knobs.box(0.004, 0.004, 0.1, '#3a3e41', PIVOT.x + x, PIVOT.y + 0.002, PIVOT.z);
@@ -315,6 +322,7 @@ export function cabDetail() {
     knobs.add(new THREE.CylinderGeometry(0.0085, 0.0085, 0.075, 14), C.metal, turned(m, 0, 0.066, 0)).add(new THREE.LatheGeometry([[0.0135, 0.094], [0.015, 0.1], [0.0185, 0.122], [0.0235, 0.142], [0.0245, 0.152], [0.0215, 0.158], [0.012, 0.16], [0, 0.1605]].map(([x, y]) => new THREE.Vector2(x, y)), 22), '#15171a', m);
     knobs.add(new THREE.TorusGeometry(0.0212, 0.0012, 5, 22).rotateX(Math.PI / 2), '#8a9092', turned(m, 0, 0.1565, 0));
   });
+  yield;
   // The cushion for the arm, and the rest for the hand.
   for (const [shape, tall, edge, hex] of [[CUSHION, 0.026, 0.009, C.leather], [HAND, 0.024, 0.011, '#24272c']] as const)
     knobs.add(toCreasedNormals(new THREE.ExtrudeGeometry(shape, { depth: tall - edge, bevelThickness: edge, bevelSize: edge, bevelOffset: -edge, bevelSegments: 4, curveSegments: 8 }), 0.9), hex, at(PIVOT.x, BOARD.y, PIVOT.z, -Math.PI / 2));
@@ -324,6 +332,7 @@ export function cabDetail() {
   knobs.add(new THREE.CylinderGeometry(0.02, 0.023, 0.014, 20), '#d9b21c', turned(stopAt, 0, 0, 0.006, Math.PI / 2));
   part('stop', stopAt, () => { const r = MUSHROOM.r; knobs.add(new THREE.CylinderGeometry(0.011, 0.011, 0.03, 12), C.metal, turned(stopAt, 0, 0, 0.018, Math.PI / 2)).add(new THREE.LatheGeometry([[r * 0.8, 0.026], [r * 0.98, 0.0275], [r, 0.031], [r * 0.93, 0.0355], [r * 0.7, 0.04], [r * 0.35, 0.0425], [0, 0.043]].map(([x, y]) => new THREE.Vector2(x, y)), 28).rotateX(Math.PI / 2), C.red, stopAt); });
 
+  yield;
   // Pedals: dead man in the middle, track brake on the left, height on the right.
   for (const [x, w, d] of [[0.13, 0.16, 0.1], [-0.08, 0.06, 0.13], [0.38, 0.05, 0.07]]) knobs.add(new RoundedBoxGeometry(w, 0.016, d, 2, 0.005), x > 0.3 ? C.metal : C.black, at(x, 1.005, -0.48, 0.06));
   // Sun blind: a cassette over the windscreen, and the cloth, which is drawn up into it.
@@ -335,9 +344,10 @@ export function cabDetail() {
   // Air vents below the windscreen.
   for (let i = -9; i <= 9; i++) knobs.box(0.02, 0.003, 0.11, C.black, i * 0.045, LEDGE + 0.0015 - Math.abs(i) * 0.0002, -0.98 + Math.abs(i) * 0.004);
 
-  knobs.shade((p, nn) => Math.max(0.55, light(p, nn)));
+  for (let v = 0; v < knobs.vertices; v += 3000) { yield; knobs.shade((p, nn) => Math.max(0.55, light(p, nn)), v, Infinity, v + 3000); }
+  yield; const g = yield* knobs.buildSoon(); yield;
   return {
-    knobs: new Rig(knobs.build(), parts), caps: new Rig(caps.build(), capParts), faces: faces.build(), live: live.build(), slow: slow.build(), mirror: mirror.build(), head: head.build(),
+    knobs: new Rig(g, parts), caps: new Rig(caps.build(), capParts), faces: faces.build(), live: live.build(), slow: slow.build(), mirror: mirror.build(), head: head.build(),
     triangles: knobs.triangles + faces.triangles + caps.triangles,
   };
 }

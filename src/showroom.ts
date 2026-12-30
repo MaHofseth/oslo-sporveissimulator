@@ -20,7 +20,7 @@ import type { RailView } from './sim/types';
 import { Vehicle } from './vehicle';
 import { drawnAs, modelSoon, type TramKind } from './vehicle/kinds';
 import { RAIL } from './vehicle/plan';
-import { Outing } from './outing';
+import { crests, haze, Outing, SUN } from './outing';
 import { lenses, lensesSoon, PROFILE, Surroundings, type Lens } from './studio';
 import { skin } from './vehicle/cab/shape';
 import type { Time } from './choice';
@@ -29,8 +29,8 @@ import type { Weather } from './sim/tram';
 const FLOOR = '#111b21', CARD = '#1d2b33', FOV = 26;
 /** Seen from the side, low and close, as from the kerb. How far off the camera is depends on the vehicle only, so that the view is the same in every window but for its scale, and a picture of it (src/pictures/front) can stand in until the model is there. `high` leaves room for the pantograph of the older trams, which is near the front. */
 const KERB = { yaw: 0.88, van: 0.8, tilt: 0.05, high: 5.2 };
-/** From how low to how high the camera can be lifted, as angles over the ground: from the kerb to where one looks down on the roof. */
-export const TILT = [KERB.tilt, 1.1] as const;
+/** From how low to how high the camera can be lifted, as angles over the ground: from the kerb to where one looks down on the roof. In free roam only to `LIFT`, where the hills and the sky are still in the picture. */
+export const TILT = [KERB.tilt, 1.1] as const, LIFT = 0.16;
 /** As far off as the camera goes to have room for all of it, in metres: the hills stand further out. From there on it takes in more instead. */
 const AWAY = 110;
 /** The air round it, in widths of the vehicle: for its shadow, and for a pantograph further back. */
@@ -87,6 +87,11 @@ const reach = (tilt: number) => Math.max(0, Math.cos(tilt) - 0.8 * Math.sin(tilt
 /** Every way the van can stand. */
 const TURNS = Array.from({ length: 36 }, (_, i) => (i * Math.PI) / 18);
 
+/** How high the camera is after a drag of `by`, with `top` the highest it may go. One that is still on its way down to there (`lowered`) is not lifted again. */
+export const lifted = (tilt: number, by: number, top: number): number => THREE.MathUtils.clamp(tilt + by, TILT[0], Math.max(top, tilt));
+/** Free roam has been picked while the camera was higher than it may be there: it comes down in a second or so. */
+export const lowered = (tilt: number, top: number, dt: number): number => { const left = (tilt - top) * Math.exp(-dt * 4.5); return tilt <= top ? tilt : left < 5e-4 ? top : top + left; };
+
 interface Exhibit { group: THREE.Object3D; size: Size; /** Its headlamps: how far to each side, and how high; and from what height up snow lies on it. */ lamps: readonly [number, number]; lenses?: Lens[]; roof: number; headlights?(on: boolean): void; /** As if it had driven so many metres, at this share of its speed. */ drive?(gone: number, pace: number): void; tick(dt: number, shown: Choosable, sign?: [string, string]): void }
 
 export class Showroom {
@@ -112,7 +117,7 @@ export class Showroom {
   /** How far it has been turned by hand. */
   private turned = 0;
   /** How high the camera is, as an angle, and where it would be at the kerb: the land is laid out for that, and is only looked at from higher up. */
-  private tilt: number = TILT[0]; private readonly kerb = { eye: new THREE.Vector3(), horizon: 0, focus: 1 };
+  private tilt: number = TILT[0]; private top: number = TILT[1]; private readonly kerb = { eye: new THREE.Vector3(), horizon: 0, focus: 1 };
   /** Only the van turns itself, before a camera that stands still. A tram is too long for that: its nose would come into the camera. */
   private readonly table = new Turntable();
   private ready = false;
@@ -144,7 +149,7 @@ export class Showroom {
       if (flight) return flight.swing(dx, dy);
       if (this.shown === 'car') this.table.push(dx * 0.008);
       else this.turned += dx * 0.008; // the model follows the hand: the camera goes round the other way
-      if (e.pointerType !== 'touch' || stage.dataset.scrolls === undefined) this.tilt = THREE.MathUtils.clamp(this.tilt + dy * 0.008, ...TILT); // and over it; but a finger moves the page where that scrolls
+      if (e.pointerType !== 'touch' || stage.dataset.scrolls === undefined) this.tilt = lifted(this.tilt, dy * 0.008, this.top); // and over it; but a finger moves the page where that scrolls
     });
     for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) stage.addEventListener(end, (e) => { down.delete(e.pointerId); if (!down.size) this.table.release(this.still()); });
     stage.addEventListener('wheel', (e) => {
@@ -185,7 +190,7 @@ export class Showroom {
   /** Whether a new picture would differ from the last one, which stays on the screen until then: a menu that is only looked at costs nothing. */
   get due(): boolean {
     if (!this.there) return false;
-    if (!this.ready || !this.told || this.flight || this.free || (this.still() ? this.outing.moving : this.outing.on)) return true;
+    if (!this.ready || !this.told || this.flight || this.free || this.tilt > this.top || (this.still() ? this.outing.moving : this.outing.on)) return true;
     if (!this.still() && (this.around.falls || this.shown === 'car' || this.shown.startsWith('christmas'))) return true; // rain and snow, the beacon, the strings of lights
     return this.table.moving || this.drawn !== this.now();
   }
@@ -204,7 +209,7 @@ export class Showroom {
   setMood(time: Time, weather: Weather): void { const mood = `${time} ${weather}`; if (mood !== this.mood) { this.mood = mood; this.hour = [time, weather]; this.around.set(time, weather); } }
   setGround(color: string): void { this.ground = color; }
   /** Free roam: track, land and a sunrise come out round the vehicle. */
-  roam(on: boolean): void { this.outing.go(on); }
+  roam(on: boolean): void { this.outing.go(on); this.top = on ? LIFT : TILT[1]; }
   setSign(line: string, to: string): void { this.sign = [line, to]; }
   /** Copies what stands behind a canvas onto it. */
   snap(to: HTMLCanvasElement): void {
@@ -311,6 +316,7 @@ export class Showroom {
     const yaw = car ? from : from + this.turned;
     if (r.width < 20 || r.height < 20 || r.bottom < 0) { this.ready = true; return; } // out of sight
     const at = { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height };
+    this.tilt = lowered(this.tilt, this.top, this.still() ? Infinity : dt);
     if (!this.flight) this.aim(size, yaw, from, full, at);
     if (this.flight) {
       this.flight.step(dt, this.held);
@@ -363,25 +369,36 @@ export class Showroom {
     sunny.set(((left + width * 0.77) / innerWidth) * 2 - 1, level, 0.5).unproject(camera).sub(camera.position);
     // From the horizon, as it is from the kerb, up to the lowest of the words, where there is less room than the hills would have.
     const words = top.querySelector('.say')?.getBoundingClientRect().bottom ?? 0, hill = Math.max(3, Math.min(height * 0.17, kerb.horizon - words - 4)), sun = Math.min(32, height * 0.12), up = outing.group.up;
-    const horizon = (1 - level) * (innerHeight / 2), picks = top.querySelector('.airs')?.getBoundingClientRect().bottom ?? 0, risen = THREE.MathUtils.smoothstep(kerb.horizon - horizon, 0, 20); // as the camera is lifted the sun goes up the page, and fades before it comes behind the words there
-    const glare = 1 - risen * (1 - THREE.MathUtils.smoothstep(horizon - hill * 0.75 - sun * 1.95 - picks, 0, 30));
+    const picks = top.querySelector('.airs')?.getBoundingClientRect().bottom ?? 0, sight = camera.getWorldDirection(ahead).setY(0).normalize(), sunward = sunny.setY(0).normalize();
+    /** How far down the window something so high is seen, so far out that way. */
+    const seen = (to: THREE.Vector3, out: number, high: number) => (1 - spot.copy(to).multiplyScalar(out).setY(high).project(camera).y) * (innerHeight / 2);
+    // The land and the sun with it go up the page as the camera is lifted. The sun goes no higher than to the choices at the top, which are white: there the hills rise before it.
+    const full = Math.tan((hill * 0.75 + sun * 0.95) * dot) * SUN, foot = seen(sunward, SUN, 0), head = seen(sunward, SUN, full), under = Math.max(head, Math.min(picks + 4, kerb.horizon - hill * 0.75 - sun * 1.95) + sun), high = (full * (foot - under)) / Math.max(1, foot - head);
+    const land = Math.min(...crests(kerb.eye, hill * dot).map(([out, high]) => seen(sight, out, high)));
     outing.group.rotation.y = turned; // the van takes its road along when it is turned
-    outing.place(hill * dot, Math.atan2(-sunny.x, sunny.z) + turned, Math.atan((hill * 0.75 + sun * 0.95) * dot), sun * dot, eye.copy(kerb.eye).applyAxisAngle(up, -turned), sunny.copy(camera.position).applyAxisAngle(up, -turned), this.exhibit(this.shown).size.long, glare);
-    this.behind(top, words, horizon - hill);
+    outing.place(hill * dot, Math.atan2(-sunward.x, sunward.z) + turned, Math.atan(high / SUN), sun * dot, eye.copy(kerb.eye).applyAxisAngle(up, -turned), spot.copy(camera.position).applyAxisAngle(up, -turned), this.exhibit(this.shown).size.long);
+    this.behind(top, words, picks, land);
   }
-  /** With the camera up, the ground comes behind the words at the top of the page, which are white: the page's own colour, which is the sky's, then comes down behind them and fades out (departure.css), denser where the ground is too light for them. `land` is how high up the page the hills reach. */
-  private behind(top: HTMLElement, words: number, land: number): void {
-    const { light } = this.around, white = this.hour[1] === 'snow', [x, z] = this.around.field; let high = Infinity;
+  /**
+   * With the camera up, the ground comes behind the words at the top of the page, which are white: haze then lies over it there (departure.css), from a little over the hills down past the words. It thickens
+   * as the ground comes up behind them. The sky needs none, as all of it is dark enough. `land` is how high up the window the hills reach, `words` and `picks` how far down the headline and the choices do.
+   */
+  private behind(top: HTMLElement, words: number, picks: number, land: number): void {
+    const { outing, around } = this, [time, weather] = this.hour, white = weather === 'snow', [x, z] = around.field, { on, share } = outing; let high = Infinity;
     if (this.tilt > TILT[0] && !this.flight) {
-      if (this.outing.on) high = land;
-      else if (white) for (let a = 0; a < 6.28; a += 0.4) high = Math.min(high, (1 - ahead.set(x * Math.cos(a), 0, z * Math.sin(a)).project(this.camera).y) * (innerHeight / 2)); // the snow that lies round it
+      if (on) high = land;
+      if (white && share < 1) for (let a = 0; a < 6.28; a += 0.4) { const p = ahead.set(x * Math.cos(a), 0, z * Math.sin(a)).project(this.camera); if (p.z < 1) high = Math.min(high, (1 - p.y) * (innerHeight / 2)); } // the snow that lies round it, but for what is behind the camera
     }
-    const { r, g, b } = ink.set(light.snow), pale = white && 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) < 5, shade = high > words + 12 ? '' : pale ? 'deep' : 'light';
-    if ((top.dataset.shade ?? '') !== shade) if (shade) top.dataset.shade = shade; else delete top.dataset.shade;
-    if (!shade) return;
-    const { left, top: up } = top.getBoundingClientRect(), side = top.querySelector('.airs')?.getBoundingClientRect(), px = (v = 0) => `${Math.round(v)}px`;
-    for (const [name, v] of [['--air', this.ground], ['--words', px(words - up)], ['--wide', px((top.querySelector('.say')?.getBoundingClientRect().right ?? left) - left)], ['--picks', px((side?.bottom ?? up) - up)]]) if (top.style.getPropertyValue(name) !== v) top.style.setProperty(name, v);
+    const { left, top: up } = top.getBoundingClientRect(), px = (v: number) => `${v.toFixed(1)}px`, set = (name: string, v: string) => { if (top.style.getPropertyValue(name) !== v) top.style.setProperty(name, v); };
+    const out = Math.min(1, (this.tilt - TILT[0]) / 0.03) * (white ? 1 : share), [some, more] = [words + 4, picks - 4].map((low) => out * THREE.MathUtils.clamp((low - high) / 10, 0, 1)); // there is air under the choices
+    if (some + more === 0) { set('--said', '0'); set('--picked', '0'); return; }
+    const key = `${time} ${weather} ${this.ground} ${on}`; if (key !== this.hazy) { this.hazy = key; this.haze = haze(time, weather, this.ground, around.light.snow, on); }
+    const { color, dense } = this.haze;
+    set('--haze', color); set('--said', (some * dense).toFixed(3)); set('--picked', (more * dense).toFixed(3)); set('--land', px(high - up - (white ? 34 : 0))); // snow must be covered from its very top, and grass is dark enough by itself
+    set('--words', px(words - up)); set('--picks', px(picks - up));
+    set('--wide', px((top.querySelector('.say')?.getBoundingClientRect().right ?? left) - left));
   }
+  private hazy = ''; private haze = { color: '', dense: 0 };
 
   /** In a corner of the window, and from there onto the card. What is drawn next covers it before anybody has seen it. */
   private take(id: Choosable, to: HTMLCanvasElement | undefined, full: [number, number]): void {
@@ -425,7 +442,7 @@ export class Showroom {
     to.classList.add('in');
   }
 }
-const tint = new THREE.Color(), sunny = new THREE.Vector3(), ahead = new THREE.Vector3(), eye = new THREE.Vector3(), ink = new THREE.Color();
+const tint = new THREE.Color(), sunny = new THREE.Vector3(), ahead = new THREE.Vector3(), eye = new THREE.Vector3(), spot = new THREE.Vector3();
 /** A name for each that is got ready by itself. */
 const called = (id: Choosable, cars: Cars): string => (id === 'mx3000' ? id + cars : id);
 /** On this floor `FloorShade` draws all the shade, not the patches it has in town; and its windows throw shade too, or the shadow is full of holes. */

@@ -203,14 +203,34 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
     }
     return out;
   };
+  /** What drawn() needs of a square, kept, as many places in each are asked for: its corners' heights, or its triangles; null where others draw it. */
+  const faces = new Map<number, Float64Array | null>(); let hx = NaN, hz = NaN, here: Float64Array | null = null;
+  const facesOf = (x: number, z: number): Float64Array | null => {
+    if (own(x, z)) return null;
+    if (!moved(x, z)) return Float64Array.of(corner(x, z), corner(x + size, z), corner(x, z + size), corner(x + size, z + size));
+    const out: number[] = [];
+    for (const p of pieces(x, z)) {
+      const t = fan(p), q = t.includes(p.length) ? [...p, middle(p)] : p;
+      for (let i = 0; i < t.length; i += 3) {
+        const a = q[t[i]], b = q[t[i + 1]], c = q[t[i + 2]], bx = b[0] - a[0], bz = b[1] - a[1], cx = c[0] - a[0], cz = c[1] - a[1], d = bx * cz - cx * bz;
+        if (Math.abs(d) >= 1e-12) out.push(a[0], a[1], a[2], bx, bz, b[2] - a[2], cx, cz, c[2] - a[2], d);
+      }
+    }
+    return Float64Array.from(out);
+  };
   const drawn = (x: number, z: number): number | undefined => {
     const sx = floor(x), sz = floor(z);
-    if (own(sx, sz)) return undefined;
-    if (!moved(sx, sz)) {
-      const u = (x - sx) / size, v = (z - sz) / size, c = (a: number, b: number): number => corner(sx + a * size, sz + b * size);
-      return u + v < 1 ? c(0, 0) + (c(1, 0) - c(0, 0)) * u + (c(0, 1) - c(0, 0)) * v : c(1, 1) + (c(0, 1) - c(1, 1)) * (1 - u) + (c(1, 0) - c(1, 1)) * (1 - v);
+    if (sx !== hx || sz !== hz) { const k = key(sx, sz); let f = faces.get(k); if (f === undefined) faces.set(k, f = facesOf(sx, sz)); hx = sx; hz = sz; here = f; }
+    const f = here; if (!f) return undefined;
+    if (f.length === 4) {
+      const u = (x - sx) / size, v = (z - sz) / size;
+      return u + v < 1 ? f[0] + (f[1] - f[0]) * u + (f[2] - f[0]) * v : f[3] + (f[2] - f[3]) * (1 - u) + (f[1] - f[3]) * (1 - v);
     }
-    for (const p of pieces(sx, sz)) { const t = fan(p), q = t.includes(p.length) ? [...p, middle(p)] : p; for (let i = 0; i < t.length; i += 3) { const y = within(q[t[i]], q[t[i + 1]], q[t[i + 2]], x, z); if (y !== undefined) return y; } }
+    for (let i = 0; i < f.length; i += FACE) { // as within() does
+      const ax = f[i], az = f[i + 1], bx = f[i + 3], bz = f[i + 4], cx = f[i + 6], cz = f[i + 7], d = f[i + 9];
+      const u = ((x - ax) * cz - cx * (z - az)) / d, v = (bx * (z - az) - (x - ax) * bz) / d;
+      if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) return f[i + 2] + f[i + 5] * u + f[i + 8] * v;
+    }
     return bed(x, z);
   };
   const split = (p: number[], put: (p: number[]) => void): void => {
@@ -246,6 +266,8 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
   return { size, way, tilt, level, moved, corner, drawn, split, pieces, rim: along, land: g, between, open: (x, z) => !own(floor(x), floor(z)) };
 }
 
+/** Numbers for each triangle in faces: a corner, the way to the two others, and twice its size. */
+const FACE = 10;
 /** The places along the rails in a box (Bed.tops) but those where the road itself lies over them, as where it crosses. `land` is the land under the roads. */
 const rails = (x0: number, z0: number, x1: number, z1: number, land: (x: number, z: number) => number): number[] => {
   const l = bedAt((x0 + x1) / 2, (z0 + z1) / 2)?.tops(x0, z0, x1, z1) ?? [], out: number[] = [];

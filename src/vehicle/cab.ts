@@ -12,7 +12,8 @@ import { Glass } from './cab/glass';
 import { legible } from '../pixels';
 import { CONTROLS, EYE_AT, FACES, LIVE, PAGE, SLOW, spot, uv, type CabControl, type Control } from './cab/layout';
 import { LEVER, ZONES, blindGeometry, blocked, cabDetail, cabGlass, FEET, sideOf } from './cab/model';
-import { PRINTED, capRect, paintPage } from './cab/print';
+import { atOnce } from '../breath';
+import { PRINTED, capRect, pageSoon } from './cab/print';
 import { SITS } from '../body/seated';
 import { LeverHand } from './cab/hand';
 import type { Controls } from './kinds';
@@ -28,10 +29,8 @@ export class CabControls {
   readonly group = new THREE.Group();
   /** Switches. Headlights: 0 off, 1 low, 2 high. Indicators: -1 left, 1 right. */
   private readonly set = { lights: 1, turn: 0, hazard: false, light: false, fan: false, defrost: false, saloon: 1, dim: 0, blind: false, override: false, frontLeft: false, frontRight: false, heater: false, stopView: false, call: false };
-  private readonly page = canvasTexture(...PAGE);
   private readonly live = canvasTexture(...LIVE);
   private readonly slow = canvasTexture(...SLOW);
-  private readonly parts = cabDetail();
   private readonly glass = new Glass();
   private readonly cloth: THREE.Mesh;
   private readonly materials: { knobs: THREE.MeshStandardMaterial; faces: THREE.MeshStandardMaterial; live: THREE.MeshBasicMaterial; slow: THREE.MeshBasicMaterial };
@@ -57,8 +56,8 @@ export class CabControls {
   /** The controller's black grip is all but a ball. */
   readonly hand = new LeverHand({ hinge: LEVER, r: 0.0235, reach: 0.138 }, SITS.sl18);
 
-  constructor(mirror: THREE.Material) {
-    paintPage(this.page.c);
+  /** `parts` are its shapes, if they have been made already (desks.ts). */
+  constructor(mirror: THREE.Material, private readonly parts: ReturnType<typeof cabDetail> = cabDetail(), private readonly page = atOnce(pageSoon())) {
     const envMap = plainSky(), { knobs, caps, faces, live, slow, mirror: pictures, head } = this.parts;
     this.materials = {
       knobs: indoors(duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, envMap, envMapIntensity: 0.35 })), ...LET, cabGlass()),

@@ -1,11 +1,12 @@
 /** What is printed on an older tram's desk, and what its instruments and the screen that was added later show. */
+import type { Pieces } from '../../breath';
 import type { Tram } from '../../sim/tram';
 import { drawCap } from '../cab/print';
 import { danger, next, type Shown } from '../cab/screens';
 import type { Rect } from '../cab/layout';
-import { FONT } from '../signs';
+import { canvasTexture, FONT } from '../signs';
 import { SLOW, pageOf, rectOf, type DeskPlan } from './desk';
-import { capRect, printed } from './shell';
+import { capRect, detailSoon, printed, type Detail } from './shell';
 
 type C = CanvasRenderingContext2D;
 export const word = (c: C, t: string, x: number, y: number, size: number, colour: string, align: CanvasTextAlign = 'center', weight = 600, max?: number) => { c.fillStyle = colour; c.textAlign = align; c.textBaseline = 'middle'; c.font = `${weight} ${size}px ${FONT}`; c.fillText(t, x, y, max); };
@@ -17,10 +18,20 @@ const knob = (c: C, x: number, y: number, r: number, wide: number) => {
   c.fillStyle = g; c.beginPath(); c.arc(x, y + r * 0.1, r + wide, 0, 7); c.fill(); disc(c, x, y, r, '#0c0d0e');
 };
 
-export function paintPage(c: C, p: DeskPlan): void {
+/** What a desk is made of: its shapes, and what is printed on it if that is there already. */
+export type Parts = Detail & { page?: ReturnType<typeof canvasTexture> };
+/** Both of them in pieces. */
+export function* partsSoon(p: DeskPlan): Pieces<Parts> { const made = yield* detailSoon(p); yield; return { ...made, page: yield* pageSoon(p) }; }
+
+/** What is printed on a desk, in pieces. */
+export function* pageSoon(p: DeskPlan): Pieces<ReturnType<typeof canvasTexture>> {
+  const [w, h] = pageOf(p).size, page = canvasTexture(w, h); yield; yield* paint(page.c, p); return page;
+}
+function* paint(c: C, p: DeskPlan): Pieces<void> {
   const { panel, ink } = p.colours, { size: PAGE, caps: CAPS } = pageOf(p), framed = Object.keys(p.faces).filter((f) => p.faces[f].framed !== false);
   c.fillStyle = panel; c.fillRect(0, 0, PAGE[0], PAGE[1]);
   for (let i = 0; i < 5200; i++) { const v = (i * 7919) % 1031; c.fillStyle = v % 2 ? 'rgb(255 255 255 / .035)' : 'rgb(0 0 0 / .05)'; c.fillRect((i * 613) % PAGE[0], (i * 389 + v) % CAPS.y, 2, 2); } // grain, and years of hands
+  yield;
   const on = (name: string, u: number, v: number): [number, number, number] => { const { art, w } = p.faces[name]; return [art[0] + u * art[2], art[1] + v * art[3], art[2] / w]; };
   const shadow = (x: number, y: number, w: number, h: number) => { c.save(); c.shadowColor = 'rgb(0 0 0 / .7)'; c.shadowBlur = 8; c.shadowOffsetY = 4; c.fillStyle = '#0c0d0e'; c.fillRect(x - w / 2, y - h / 2, w, h); c.restore(); };
   // Each panel is lighter towards the windscreen, and darker at its edges, where it lies in its frame.
@@ -28,9 +39,10 @@ export function paintPage(c: C, p: DeskPlan): void {
     const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, 'rgb(255 255 255 / .1)'); g.addColorStop(0.5, 'rgb(255 255 255 / .02)'); g.addColorStop(1, 'rgb(0 0 0 / .22)'); c.fillStyle = g; c.fillRect(x, y, w, h);
     c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.shadowColor = 'rgb(0 0 0 / .75)'; c.shadowBlur = 16; c.lineWidth = 6; c.strokeStyle = '#0c0d0e'; c.strokeRect(x - 3, y - 3, w + 6, h + 6); c.restore();
   }
-  p.print(on, c, (t, x, y, size, align) => word(c, t, x, y, size, ink, align), p);
+  yield; p.print(on, c, (t, x, y, size, align) => word(c, t, x, y, size, ink, align), p); yield;
   const [bw, bh] = p.button;
-  for (const k of p.items) {
+  for (const [i, k] of p.items.entries()) {
+    if (i % 12 === 11) yield;
     const [x, y, px] = on(k.face, k.u, k.v), w = ((k.w ?? bw) + 0.006) * px, h = ((k.h ?? (k.kind === 'switch' ? k.w ?? bw : bh)) + 0.006) * px;
     if (k.edge === 0) { /* it lies in a frame with others */ } else if (k.round || (k.kind === 'switch' && !k.w)) knob(c, x, y, Math.max(w / 2, 0.019 * px), 0.012 * px); else shadow(x, y, w, h);
     if (k.name) word(c, k.name, x, y + h / 2 + 0.0085 * px, 0.0078 * px, ink, 'center', 600, Math.max(w * 1.5, 0.05 * px));
@@ -43,7 +55,8 @@ export function paintPage(c: C, p: DeskPlan): void {
   { const [x, y, px] = on(p.stop.face, p.stop.u, p.stop.v); knob(c, x, y, p.stop.r * 1.28 * px, 0.016 * px); if (!p.shapes?.stopButton) disc(c, x, y, p.stop.r * 1.28 * px, '#e3b91c'); }
   for (const g of p.gauges) if (!g.out) { const [x, y, px] = on(g.face, g.u, g.v); if (g.round) knob(c, x, y, (g.w / 2 + 0.01) * px, 0.014 * px); else shadow(x, y, (g.w + 0.014) * px, (g.h + 0.014) * px); }
   for (const f of framed) for (const [u, v] of [[0.015, 0.05], [0.985, 0.05], [0.015, 0.95], [0.985, 0.95]]) { const [x, y] = on(f, u, v); disc(c, x, y, 5, '#0f1112'); disc(c, x, y, 3.4, '#4b5053'); }
-  printed(p).forEach((k, i) => { for (const lit of [false, true]) if (!p.cap?.(c, capRect(p, i, lit), k, lit)) drawCap(c, capRect(p, i, lit), k.colour!, k.id, lit, k.text, true); });
+  yield;
+  for (const [i, k] of printed(p).entries()) { for (const lit of [false, true]) if (!p.cap?.(c, capRect(p, i, lit), k, lit)) drawCap(c, capRect(p, i, lit), k.colour!, k.id, lit, k.text, true); if (i % 8 === 7) yield; }
 }
 
 /** A round gauge with a needle, in a square of the page. `marks` are the figures round it. */

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { stance, type Sits } from '../body/seated';
 import { trousers } from '../body/form';
 import { CAST, ME, person as somebody } from './driver/cast';
-import { BONE, EYES, FORE, GRIP, HAND, LOW, PLACE, POINT, POINT2, REST, REST2, SHOULDER, THUMB, UP, UPPER, bones, making } from './driver/figure';
+import { BONE, EYES, FORE, GRIP, HAND, LOW, PLACE, POINT, POINT2, REST, REST2, SHOULDER, THUMB, UP, UPPER, bones, deskless, making } from './driver/figure';
 import { Greeter } from './driver/greet';
 import { nose } from './lights';
 import { EYE } from './sl18';
@@ -26,6 +26,9 @@ export interface Post { /** The legs, in the cab's frame. */ sits: Sits; /** How
 
 /** The geometry of those seen so far, and of trunks without legs (`~person`) for those with a Post. Somebody new is made a little at a time. */
 const made = new Map<number, THREE.BufferGeometry>();
+/** The same without the desk's faces, for a cab with the real desk. */
+const bare = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+function without(g: THREE.BufferGeometry): THREE.BufferGeometry { let b = bare.get(g); if (!b) bare.set(g, (b = deskless(g))); return b; }
 let work: { key: number; steps: Generator<void, THREE.BufferGeometry> } | undefined, worked = 0;
 function body(key: number): THREE.BufferGeometry | undefined {
   const there = made.get(key), now = performance.now();
@@ -63,12 +66,12 @@ export class Driver {
   private lever = 0;
   private lap = 0;
   private joy = 0;
-  private shown = false;
+  private shown?: THREE.BufferGeometry;
   private post?: Post;
   private legs?: THREE.Mesh;
 
-  /** `of` is the tram with the headlights to flash, if it is not an SL18. */
-  constructor(private readonly of?: Pick<TramKind, 'flash' | 'plan'>) {
+  /** `of` is the tram with the headlights to flash, if it is not an SL18. `real` tells whether the real desk is seen in front of them. */
+  constructor(private readonly of?: Pick<TramKind, 'flash' | 'plan'>, private readonly real?: () => boolean) {
     const { root, all } = bones();
     this.root = root; this.all = all;
     this.mesh = new THREE.SkinnedMesh(made.get(ME) ?? new THREE.BufferGeometry(), material()); // unseen until it is somebody's own, but the shader is made for what a body has (src/ahead.ts)
@@ -82,11 +85,11 @@ export class Driver {
   }
 
   /** Somebody else takes over. */
-  relieve(person: number): void { if (person !== this.person) { this.person = person; this.greeter = new Greeter(somebody(person)); this.shown = false; } }
+  relieve(person: number): void { if (person !== this.person) { this.person = person; this.greeter = new Greeter(somebody(person)); this.shown = undefined; } }
   /** From the seat of a tram's cab to a post, or back again; `aside` of the middle, as a car's seat is. */
   place(post?: Post, aside = 0): void {
     if (this.post === post) return;
-    this.post = post; this.shown = false; this.mesh.position.copy(PLACE);
+    this.post = post; this.shown = undefined; this.mesh.position.copy(PLACE);
     if (this.legs) this.legs.visible = !!post;
     if (!post) return;
     this.mesh.position.add(post.by);
@@ -99,8 +102,9 @@ export class Driver {
     if (!this.shown) {
       const g = body(this.post ? ~this.person : this.person);
       if (!g) { this.group.visible = false; return; }
-      this.mesh.geometry = g; this.shown = true;
+      this.shown = g;
     }
+    this.mesh.geometry = this.real?.() ? without(this.shown) : this.shown;
     this.group.visible = true;
     const { all, greeter: g, post } = this, { act, t } = g, who = somebody(this.person), on = act ? smooth(t, 0, 0.45) * (1 - smooth(t, g.long - 0.5, g.long)) : 0;
     this.clock += dt;

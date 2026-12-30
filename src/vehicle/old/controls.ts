@@ -1,5 +1,6 @@
 /** The working controls of an older tram's cab. They do what those in cab.ts do, with needles, lamps and switches instead of screens. */
 import * as THREE from 'three';
+import { atOnce } from '../../breath';
 import { dark, duskOn } from '../../shade/dark';
 import { DOOR_MODES } from '../../sim/doors';
 import type { Touch } from '../../hands/press';
@@ -15,8 +16,8 @@ import { canvasTexture } from '../signs';
 import { plainSky, sl18 } from '../sl18';
 import { CAB_SKY, CAB_SUN } from './body';
 import { LIVE, SLOW, ballOf, lever, pageOf, spot, type DeskPlan, type Item, type Zone } from './desk';
-import { paintGauges, paintPage, paintRadio, radioKey } from './print';
-import { inCab, blindGeometry, blocked, capRect, detail, glassOf, printed } from './shell';
+import { pageSoon, paintGauges, paintRadio, radioKey, type Parts } from './print';
+import { inCab, blindGeometry, blocked, capRect, detail, glassOf, printed, type Detail } from './shell';
 
 const BLINK = 0.36;
 /** What a desk shows that is switched off: a tram that stands still in fair weather. */
@@ -30,7 +31,7 @@ export class Desk implements Controls {
   private readonly page: ReturnType<typeof canvasTexture>;
   private readonly live = canvasTexture(...LIVE);
   private readonly slow = canvasTexture(...SLOW);
-  protected readonly parts: ReturnType<typeof detail>;
+  protected readonly parts: Detail;
   private readonly printed: ReturnType<typeof printed>;
   protected readonly glass: Glass;
   private readonly cloth: THREE.Mesh;
@@ -56,10 +57,10 @@ export class Desk implements Controls {
 
   get tells(): boolean { return !!this.plan.added && !this.plan.screen; }
 
-  constructor(protected readonly plan: DeskPlan, mirror: THREE.Material) {
-    const [pw, ph] = pageOf(plan).size; this.page = canvasTexture(pw, ph);
-    this.parts = detail(plan); this.printed = printed(plan); this.glass = new Glass(glassOf(plan));
-    paintPage(this.page.c, plan);
+  /** `parts` are its shapes, if they have been made already (desks.ts). */
+  constructor(protected readonly plan: DeskPlan, mirror: THREE.Material, parts?: Parts) {
+    this.page = parts?.page ?? atOnce(pageSoon(plan));
+    this.parts = parts ?? detail(plan); this.printed = printed(plan); this.glass = new Glass(glassOf(plan));
     this.frames = plan.items.map((k) => spot(plan.faces[k.face], k.u, k.v).invert());
     const { stop, neutral, added, knob } = plan, red = spot(plan.faces[stop.face], stop.u, stop.v);
     this.lever = lever(plan);

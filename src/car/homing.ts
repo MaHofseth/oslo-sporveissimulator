@@ -8,6 +8,7 @@ import type { Pose } from '../sim/types';
 import type { Plan } from '../vehicle/plan';
 import { LOOSE } from './loose';
 import type { Ground } from './physics';
+import { airtime, arc } from './ride';
 import { isTrain, TRAIN } from './train';
 
 export const HOMING = {
@@ -130,7 +131,7 @@ export class Homing {
     }
     // No way through: over whatever it is.
     const away = Math.max(...off);
-    h.hop = { t: 0, time: 0.6 + Math.min(0.9, away / 40), lift: Math.min(4, 0.5 + away * 0.3), v, from: now, to: there.map(({ x, y, z }) => ({ x, y, z })) };
+    h.hop = { t: 0, time: airtime(Math.min(4, 0.5 + away * 0.3)), lift: Math.min(4, 0.5 + away * 0.3), v, from: now, to: there.map(({ x, y, z }) => ({ x, y, z })) };
     h.still = true;
     return h;
   }
@@ -317,7 +318,7 @@ export class Homing {
     const yaw = (p: readonly Point[], i: number): number => Math.atan2(p[i + 1].x - p[i].x, p[i + 1].z - p[i].z), long = (p: readonly Point[], i: number): number => Math.hypot(p[i + 1].x - p[i].x, p[i + 1].z - p[i].z);
     for (let i = 0; i < n - 1; i++) { const w = yaw(from, i) + turned(yaw(to, i) - yaw(from, i)) * k, d = long(from, i) + (long(to, i) - long(from, i)) * k; x.push(x[i] + Math.sin(w) * d); z.push(z[i] + Math.cos(w) * d); }
     const mx = mean(from, 'x') * (1 - k) + mean(to, 'x') * k + (on * (a.x - b.x)) / l - x.reduce((p, q) => p + q, 0) / n, mz = mean(from, 'z') * (1 - k) + mean(to, 'z') * k + (on * (a.z - b.z)) / l - z.reduce((p, q) => p + q, 0) / n;
-    this.now = J.map((_, i) => ({ x: x[i] + mx, y: from[i].y + (to[i].y - from[i].y) * k + Math.sin(t * Math.PI) * h.lift, z: z[i] + mz }));
+    this.now = J.map((_, i) => ({ x: x[i] + mx, y: from[i].y + (to[i].y - from[i].y) * k + arc(t) * h.lift, z: z[i] + mz }));
     this.v = 0;
     if (t === 1) { this.now = to; this.hop = undefined; this.ends = this.ending(); }
   }

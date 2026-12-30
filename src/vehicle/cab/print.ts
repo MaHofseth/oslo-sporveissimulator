@@ -1,5 +1,6 @@
 /** The printed page: panel faces with their legends, the tread plate, and every cap drawn unlit and lit. */
-import { FONT } from '../signs';
+import type { Pieces } from '../../breath';
+import { canvasTexture, FONT } from '../signs';
 import { BOARD, CAP, CAPS, CONTROLS, FACES, LIT, PAGE, PIVOT, RING, SCREENS, TREAD, type Colour, type Control, type Face, type Rect } from './layout';
 
 type C = CanvasRenderingContext2D;
@@ -64,7 +65,9 @@ export function drawCap(c: C, [x, y, w]: Rect, colour: Colour, id: string, lit: 
   c.restore();
 }
 
-export function paintPage(c: C): void {
+/** What is printed on the desk, in pieces. */
+export function* pageSoon(): Pieces<ReturnType<typeof canvasTexture>> { const page = canvasTexture(...PAGE); yield; yield* paint(page.c); return page; }
+function* paint(c: C): Pieces<void> {
   c.fillStyle = FACE; c.fillRect(0, 0, ...PAGE);
   // The fine grain of the powder coat.
   const grain = document.createElement('canvas'); grain.width = grain.height = 160;
@@ -85,12 +88,14 @@ export function paintPage(c: C): void {
     c.fillStyle = s; c.fillRect(x - r * 2, y - r * 2, r * 4, r * 4);
   };
   for (const k of CONTROLS) { const f: Face = FACES[k.face], [x, y] = on(f, k.u, k.v); shadow(x, y, px(f, RING * (k.big ? (k.kind === 'knob' ? 2.6 : 1.35) : 1))); }
+  yield;
   // Screws.
   const screw = (f: Face, u: number, v: number) => { const [x, y] = on(f, u, v), r = px(f, 0.0035); shadow(x, y, r * 1.1, 0.5); c.fillStyle = '#141617'; disc(c, x, y, r); c.strokeStyle = '#4b5053'; c.lineWidth = r * 0.25; disc(c, x, y, r * 0.72, false); };
   for (const [u, v] of [[0.565, 0.08], [0.565, 0.86], [0.945, 0.24], [0.93, 0.88]]) screw(right, u, v);
   for (const [u, v] of [[0.05, 0.1], [0.95, 0.07], [0.05, 0.93], [0.95, 0.93]]) screw(radio, u, v);
   for (const [u, v] of [[0.07, 0.66], [0.94, 0.36], [0.94, 0.97], [0.07, 0.97]]) screw(desk, u, v);
 
+  yield;
   // Legends round the switches: [switch, [word, across, down in units of the ring], ...].
   const legends: [string, ...[string, number, number][]][] = [
     ['blind', ['NED', -1.3, -1.2], ['0', 0, -1.5], ['OPP', 1.3, -1.2], ['SOLSKJERM', 0, 1.55]], ['saloon', ['AV', -1.25, -1.2], ['AUTO', 0, -1.6], ['PÅ', 1.25, -1.2], ['KUPÉLYS', 0, 1.55]],
@@ -115,6 +120,7 @@ export function paintPage(c: C): void {
     c.fillStyle = '#23282a'; c.font = `700 ${r * 0.3}px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('0', x, y - r * 0.8);
     for (const [a, colour] of [[-0.75, '#1fae5c'], [-0.1, '#2f86e0']] as const) { c.fillStyle = colour; disc(c, x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82, r * 0.09); c.strokeStyle = '#555'; c.lineWidth = 1.5; disc(c, x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82, r * 0.11, false); }
   }
+  yield;
   // Middle module: the box round the wiper and the washer, and the line above the row.
   c.strokeStyle = '#b9bebe'; c.lineWidth = 2.5; c.beginPath();
   { const [x, y] = on(centre, 0.303, 0.868); c.roundRect(x - px(centre, 0.053), y - px(centre, 0.024), px(centre, 0.106), px(centre, 0.048), 8); c.stroke(); }
@@ -127,12 +133,14 @@ export function paintPage(c: C): void {
     for (const [t, d] of [['PÅDRAG', -1.7], ['0', -0.35], ['BREMS', 0.8], ['FAREBREMS', 1.9]] as const) text(desk, u - 0.03 / desk.w, v + (d * m) / desk.h, t, t.length > 6 ? 8.5 : 7.5, 'right', t === 'FAREBREMS' ? '#ff6a55' : INK);
     const [x, y] = on(desk, u + 0.03 / desk.w, v), s = px(desk, m); c.strokeStyle = INK; c.lineWidth = 2;
     for (const k of [-1, 1]) { path(c, x, y + k * s * 0.15, x, y + k * s * 1.9, x + s * 0.7, y + k * s * 1.9); c.closePath(); c.stroke(); } }
+  yield;
   // Frames of the screens are modelled; the dark round them is printed.
   for (const [name, f, s] of [['hmi', centre, SCREENS.hmi], ['dial', centre, SCREENS.dial], ['tetra', radio, SCREENS.tetra], ['times', right, SCREENS.times], ['mirror', right, SCREENS.mirror]] as const) {
     const p = s.m.clone().premultiply(f.m.clone().invert()).elements, x = f.art[0] + (p[12] / f.w + 0.5) * f.art[2], y = f.art[1] + (0.5 - p[13] / f.h) * f.art[3], grow = name === 'hmi' ? 0.016 : 0.006;
     c.fillStyle = '#0d0e0f'; c.fillRect(x - px(f, s.w / 2 + grow), y - px(f, s.h / 2 + grow), px(f, s.w + 2 * grow), px(f, s.h + 2 * grow));
   }
 
+  yield;
   // Tread plate: short raised strokes, four one way and four the other.
   { const [x, y, w, h] = TREAD; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.fillStyle = '#85898a'; c.fillRect(x, y, w, h); c.lineCap = 'round';
     const step = w / 8;

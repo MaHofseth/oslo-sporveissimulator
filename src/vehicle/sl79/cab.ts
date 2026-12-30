@@ -4,6 +4,7 @@
  * desk, the ledge under the windscreen and the front above it. `furnish` is the finer things, and `shapes` those that move.
  */
 import * as THREE from 'three';
+import type { Pieces } from '../../breath';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { at, type Mesher } from '../mesh';
 import { spot, type DeskPlan } from '../old/desk';
@@ -76,10 +77,11 @@ export const shapes: NonNullable<DeskPlan['shapes']> = {
   ...Object.fromEntries(FOOT.map(({ id, x, z, w }) => [id, { m: at(x, FLOOR + 0.05, z + 0.05, 0.42), build: (to: Mesher, m: THREE.Matrix4) => { block(to, w, 0.014, 0.13, id === 'pedalBell' ? BLACK : RED, m.clone().multiply(at(0, 0, -0.05)), 0.004); for (let i = 0; i < 4; i++) to.add(new THREE.BoxGeometry(w * 0.86, 0.004, 0.012), DEEP, m.clone().multiply(at(0, 0.008, -0.095 + i * 0.03))); } }])),
 };
 
-export function furnish(to: Mesher, p: DeskPlan): void {
+export function* furnish(to: Mesher, p: DeskPlan): Pieces<void> {
   const { main } = p.faces, cyl = (r: number, h: number, hex: string, m: THREE.Matrix4, n = 14, r2 = r) => to.add(new THREE.CylinderGeometry(r, r2, h, n), hex, m), on = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => main.m.clone().multiply(at(x, y, z, rx, ry, rz)), mm = (x: number, y: number, z: number, rx = 0) => on((x + 443) / 1000 - main.w / 2, main.h / 2 - (y + 35) / 1000, z, rx);
   // Every button stands in a black frame of its own.
-  for (const k of p.items) if (k.face === 'main' && k.kind !== 'switch') block(to, k.w! + 0.0105, k.h! + 0.0105, 0.0065, '#101214', spot(main, k.u, k.v, 0.0027), 0.0025);
+  for (const [i, k] of p.items.entries()) { if (i % 8 === 7) yield; if (k.face === 'main' && k.kind !== 'switch') block(to, k.w! + 0.0105, k.h! + 0.0105, 0.0065, '#101214', spot(main, k.u, k.v, 0.0027), 0.0025); }
+  yield;
   // The metal plates of the two big switches stand on black frames, the right one well out.
   block(to, 0.055, 0.055, 0.006, BLACK, mm(101, 74.5, 0.001), 0.002); block(to, 0.067, 0.067, 0.006, BLACK, mm(165, 76.7, 0.001), 0.002);
   block(to, 0.05, 0.05, 0.0024, '#b9c0c2', mm(101, 74.5, 0.0045), 0.001); block(to, 0.058, 0.058, 0.0024, '#a39f93', mm(165, 76.7, 0.0045), 0.001);
@@ -92,17 +94,20 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   // Paint worn down to the primer at the right corner.
   to.add(new THREE.BoxGeometry(0.0015, 0.05, 0.004), PRIMER, on(main.w / 2 + 0.0145, -0.06, 0.036)).add(new THREE.BoxGeometry(0.05, 0.004, 0.003), PRIMER, on(main.w / 2 - 0.03, -main.h / 2 - 0.0165, -0.004));
 
+  yield;
   // The controller's dome, the plate of its lock with the key across, the direction lever with F ahead, and the front edge of the block.
   to.add(new THREE.LatheGeometry(Array.from({ length: 13 }, (_, i) => { const t = i / 6 - 1; return new THREE.Vector2(0.0145 * (1 - t * t), 0.031 * t); }), 20).rotateX(Math.PI / 2), CHROME, at(BULB.x, TOP, BULB.z));
   cyl(0.016, 0.004, STEEL, at(-0.35, TOP + 0.002, -0.625), 18); block(to, 0.03, 0.012, 0.003, STEEL, at(-0.35, TOP + 0.012, -0.625), 0.001);
   { const { x, z } = SELECTOR; cyl(0.021, 0.03, BLACK, at(x, TOP + 0.015, z), 20); cyl(0.013, 0.008, STEEL, at(x, TOP + 0.034, z), 16); to.rod([x, TOP + 0.036, z], [x + 0.012, TOP + 0.052, z - 0.028], 0.0052, CHROME, 8).rod([x + 0.012, TOP + 0.052, z - 0.028], [x + 0.03, TOP + 0.082, z - 0.062], 0.0068, CHROME, 8); }
   to.box(0.003, 0.004, 0.31, '#8d9396', -0.309, TOP - 0.001, -0.5425);
+  yield;
   // The cupboard under it: two doors, and a round lock in each upper corner.
   for (const z of [-0.39, -0.62]) to.box(0.003, 0.5, 0.004, '#30373b', -0.3135, 1.2, z);
   for (const z of [-0.44, -0.58]) { cyl(0.0125, 0.008, CHROME, at(-0.312, 1.44, z, 0, 0, Math.PI / 2), 16); cyl(0.0075, 0.011, DEEP, at(-0.311, 1.44, z, 0, 0, Math.PI / 2), 12); }
   block(to, 0.056, 0.03, 0.056, BLACK, at(-0.478, TOP + 0.004, -0.613), 0.002);
   // On the console: small steel knobs in a row, one with a red toggle.
   for (const [i, z] of [-0.064, -0.102, -0.136, -0.179].entries()) { cyl(0.0085, 0.012, STEEL, at(-0.507, TOP + 0.003, z), 12, 0.0095); if (i === 1) cyl(0.0035, 0.02, RED, at(-0.507, TOP + 0.017, z), 8); }
+  yield;
   // At its end a strip of metal, the frames of the two panels, the well for a bottle, and the holder for the folder with the fault reports, with that in it.
   to.box(0.22, 0.003, 0.008, '#8d9396', -0.42, TOP - 0.003, 0.151);
   const frame = (x: number, z: number, w: number, d: number) => { for (const s of [-1, 1]) to.box(w + 0.004, 0.005, 0.003, '#3a4146', x, TOP - 0.002, z + (s * d) / 2).box(0.003, 0.005, d, '#3a4146', x + (s * w) / 2, TOP - 0.002, z); };
@@ -111,6 +116,7 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   { const z = REAR.folder, w = 0.215, h = 0.12, y = TOP - 0.004 + h / 2; for (const s of [-1, 1]) block(to, w, h, 0.003, SATIN, at(-0.42, y, z + s * 0.03), 0.001).box(0.003, h, 0.06, SATIN, -0.42 + s * (w / 2 - 0.0015), y, z);
     const lean = at(-0.418, y + 0.055, z + 0.004, 0.06), on = (x: number, py: number, pz: number) => lean.clone().multiply(at(x, py, pz)); // a ring binder
     block(to, 0.19, 0.24, 0.0035, '#27466e', on(0, 0, -0.018), 0.001); block(to, 0.19, 0.24, 0.0035, '#27466e', on(0, 0, 0.018), 0.001); to.add(new THREE.BoxGeometry(0.0035, 0.24, 0.036), '#27466e', on(-0.094, 0, 0)).add(new THREE.BoxGeometry(0.17, 0.225, 0.02), '#dcdcd6', on(0.004, 0, 0)); to.add(new THREE.PlaneGeometry(0.11, 0.045), '#e4e4de', on(0.01, 0.07, -0.0201).multiply(at(0, 0, 0, 0, Math.PI))); }
+  yield;
   // Black wall up to the side window, with a sheet of instructions on it.
   const wall = (y: number, z: number, out: number) => { const d = z + p.eye[1], v = p.nose.skin(-p.nose.round(d), y, -out); return at(v.x - p.eye[0], y, v.z - p.eye[1], 0, Math.PI / 2 - 0.139); };
   to.add(new THREE.PlaneGeometry(0.76, 0.2), SATIN, wall(1.63, -0.2, 0.072)); block(to, 0.8, 0.02, 0.03, BLACK, wall(1.745, -0.2, 0.066), 0.004);
@@ -118,6 +124,7 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   // The bar down the middle of the side window, where its two panes meet.
   { const lo = wall(1.75, -0.2, 0.035), hi = wall(2.84, -0.2, 0.035), q = V().setFromMatrixPosition(lo), r = V().setFromMatrixPosition(hi); to.rod(q.toArray(), r.toArray(), 0.015, '#2b3236', 6); }
 
+  yield;
   // The armrest: a pad on a black arm, with a wheel to set its height and a hinge plate by the block.
   block(to, 0.085, 0.04, 0.35, '#17191b', at(-0.262, TOP - 0.005, -0.115), 0.018, 3); block(to, 0.05, 0.055, 0.33, '#241f1f', at(-0.272, TOP - 0.055, -0.13), 0.004);
   block(to, 0.03, 0.15, 0.07, BLACK, at(-0.285, TOP - 0.1, -0.33), 0.004); cyl(0.012, 0.004, STEEL, at(-0.246, TOP - 0.06, -0.27, 0, 0, Math.PI / 2), 16); cyl(0.016, 0.01, BLACK, at(-0.272, TOP - 0.115, -0.1), 14); to.rod([-0.272, TOP - 0.11, -0.1], [-0.272, TOP - 0.08, -0.1], 0.004, STEEL, 6);
@@ -128,6 +135,7 @@ export function furnish(to: Mesher, p: DeskPlan): void {
     block(to, 0.04, 0.074, 0.085, BLACK, at(0.288, 1.372, z), 0.006, 2); cyl(0.0165, 0.02, '#33383b', at(out + 0.008, 1.374, z, 0, 0, Math.PI / 2), 20); to.box(0.002, 0.013, 0.002, '#e3e5e4', out + 0.0185, 1.38, z);
     for (const [from, far, hex] of [[0.24, 0.8, '#2f8fd6'], [0, 0.22, '#c92a20']] as const) to.add(new THREE.RingGeometry(0.0205, 0.0245, 14, 1, Math.PI * from, Math.PI * far), hex, side(1.374, 0));
     for (const [dz, hex] of [[0.029, '#2f8fd6'], [-0.029, '#c92a20']] as const) to.add(new THREE.PlaneGeometry(0.011, 0.011), hex, side(1.348, dz)); }
+  yield;
   // Under the desk: its two feet, the heated plate for the feet with its pattern, a slanted tread plate, and the pipe to the right.
   for (const x of [-0.27, 0.31]) block(to, 0.03, 0.66, 0.16, '#808a91', at(x, FLOOR + 0.32, -0.83), 0.004);
   block(to, 0.17, 0.008, 0.18, '#3d4142', at(-0.075, FLOOR + 0.005, -0.7), 0.002); for (let i = 0; i < 5; i++) for (let j = 0; j < 6; j++) to.add(new THREE.BoxGeometry(0.018, 0.002, 0.004), '#6c7273', at(-0.143 + i * 0.034, FLOOR + 0.01, -0.775 + j * 0.03, 0, (i + j) % 2 ? 0.7 : -0.7));
@@ -137,12 +145,13 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   to.rod([BRAKE.x, BRAKE.y - 0.02, -0.6], [BRAKE.x, BRAKE.y, BRAKE.z - 0.01], 0.007, STEEL, 8).add(new THREE.SphereGeometry(0.019, 14, 10), RED, at(BRAKE.x, BRAKE.y, BRAKE.z));
   // The box to the right: bolts along its edge.
   for (const z of [-0.67, -0.43]) cyl(0.008, 0.005, CHROME, at(0.47, 1.423, z), 6);
-
+  yield;
   // On the pillar to the left: the radio over the little screen, the empty cradle, and a microphone on a long bent stalk.
   const post = p.added!.m, near = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => post.clone().multiply(at(x, y, z, rx, ry, rz));
   block(to, 0.022, 0.118, 0.036, '#2f3437', near(0.1, 0, -0.022), 0.004);
   block(to, 0.182, 0.06, 0.045, SATIN, near(0.002, 0.095, -0.015), 0.01, 2); to.add(new THREE.BoxGeometry(0.052, 0.04, 0.002), '#c5b7d0', near(-0.032, 0.095, 0.0085)); cyl(0.007, 0.012, BLACK, near(-0.078, 0.11, 0.01, Math.PI / 2), 12); cyl(0.004, 0.004, RED, near(-0.078, 0.092, 0.009, Math.PI / 2), 8);
   cyl(0.0085, 0.004, '#3d4245', near(0.018, 0.095, 0.009, Math.PI / 2), 14); for (let i = 0; i < 12; i++) block(to, 0.0085, 0.0065, 0.004, '#4d5357', near(0.043 + (i % 3) * 0.0125, 0.114 - Math.floor(i / 3) * 0.0122, 0.0085), 0.0015);
+  yield;
   // A black pillar between the windscreen and the side window, which all this hangs on, with a strip of metal down it.
   const pillar = (s: number, y: number, inset: number) => within(p, s, y, inset), s0 = -p.nose.round(0.42), s1 = -0.905, rows = [1.5, 1.9, 2.4, 2.86];
   to.sheet(rows.map((y) => [0, 0.5, 1].map((t) => pillar(s0 + (s1 - s0) * t, y, 0.06))), SATIN);
@@ -152,8 +161,7 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   cyl(0.026, 0.014, BLACK, at(-0.385, 1.9, -0.72, 0.6), 18); to.tube([V(-0.385, 1.9, -0.72), V(-0.395, 1.97, -0.69), V(-0.42, 2.15, -0.68), V(-0.46, 2.5, -0.68), V(-0.48, 2.84, -0.68)], 0.0055, BLACK, 6);
   to.tube([V(-0.325, 1.66, -0.765), V(-0.325, 1.95, -0.77), V(-0.31, 2.02, -0.77), V(-0.255, 2.085, -0.765)], 0.0065, '#2a2e30', 8); block(to, 0.024, 0.024, 0.04, BLACK, at(-0.245, 2.095, -0.762, 0.5, -0.7), 0.006);
   to.tube([V(-0.4, 1.7, -0.6), V(-0.34, 1.66, -0.66), V(-0.31, 1.78, -0.74), V(-0.33, 2.0, -0.76)], 0.003, '#4d5356', 5);
-
-  mirror(to);
+  yield; mirror(to); yield;
   // The front above the windscreen: the round fan, three screws and the metal strip along its foot.
   { const m = FRONT; to.add(new THREE.TorusGeometry(0.062, 0.006, 6, 28), BLACK, m.clone().multiply(at(-0.235, 0, 0.022))); cyl(0.06, 0.03, SATIN, m.clone().multiply(at(-0.235, 0, 0.005, Math.PI / 2)), 24); for (let i = 1; i < 5; i++) to.add(new THREE.TorusGeometry(0.012 * i, 0.0013, 4, 20), '#3a3f42', m.clone().multiply(at(-0.235, 0, 0.022))); cyl(0.014, 0.008, BLACK, m.clone().multiply(at(-0.235, 0, 0.022, Math.PI / 2)), 14);
     for (const x of [-0.065, 0.06, 0.188]) cyl(0.004, 0.003, STEEL, m.clone().multiply(at(x, -0.062, 0.002, Math.PI / 2)), 8); }

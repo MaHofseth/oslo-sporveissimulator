@@ -32,6 +32,8 @@ export interface Bridge { x: number; z: number; dx: number; dz: number; w: numbe
 /** A cross-section of a track in a cutting: where it is, how far the cutting reaches to its left and right, and whether a wall stands there. */
 export interface Section { edge: number; k: number; x: number; y: number; z: number; dx: number; dz: number; l: number; r: number; wl: boolean; wr: boolean }
 
+const NONE: readonly Section[] = [];
+
 export class Cutting {
   /** The cross-sections of each track in a cutting, by edge and sample. Crossovers between two tracks have none: the tracks' reach over them. */
   readonly sections = new Map<number, Section[]>();
@@ -75,6 +77,14 @@ export class Cutting {
     for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) yield* this.cells.get(cell(x + a * 10, z + b * 10)) ?? [];
   }
 
+  /** The same within a square or so, kept, as every height of the land asks for it. */
+  private beside(x: number, z: number): readonly Section[] {
+    const i = Math.floor(x / 10), j = Math.floor(z / 10); if (i === this.li && j === this.lj) return this.last;
+    const k = i * 100003 + j; let l = this.near.get(k); if (!l) { l = [...this.around(x, z)]; this.near.set(k, l.length ? l : l = NONE); }
+    this.li = i; this.lj = j; return this.last = l;
+  }
+  private readonly near = new Map<number, readonly Section[]>(); private li = NaN; private lj = NaN; private last: readonly Section[] = NONE;
+
   /** Whether a place lies on a bridge over a cutting, `by` metres or more inside its edges. */
   bridged(x: number, z: number, by = 0): boolean {
     return this.bridges.some((b) => Math.abs(x - b.x) < 40 && Math.abs(z - b.z) < 40 && Math.abs((x - b.x) * -b.dz + (z - b.z) * b.dx) < b.w / 2 - by);
@@ -84,7 +94,7 @@ export class Cutting {
   within(x: number, z: number, by = 0): Section | undefined {
     if (x < this.box[0] || z < this.box[1] || x > this.box[2] || z > this.box[3]) return undefined;
     let best: Section | undefined, off = 1.6;
-    for (const q of this.around(x, z)) {
+    for (const q of this.beside(x, z)) {
       const a = (x - q.x) * q.dx + (z - q.z) * q.dz, lateral = (z - q.z) * q.dx - (x - q.x) * q.dz;
       if (Math.abs(a) < off && lateral > -q.l - 0.02 - by && lateral < q.r + 0.02 + by) { off = Math.abs(a); best = q; }
     }

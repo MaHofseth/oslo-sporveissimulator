@@ -1,6 +1,7 @@
 /** The shapes of an older tram's cab: the shell that every such tram has, and the finer parts for the one being driven. In the cab's frame. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { atOnce } from '../../breath';
 import { Rig, near, type Part, type Solid } from '../cab/model';
 import { glassOf as flat, type Glass } from '../../shade/cab';
 import { indoors } from '../../shade/dark';
@@ -150,8 +151,13 @@ export const capRect = (p: DeskPlan, i: number, lit: boolean): Rect => { const {
 export const filled = (outline: readonly (readonly [number, number])[]): (readonly [number, number])[] => THREE.ShapeUtils.triangulateShape(outline.map(([x, y]) => new THREE.Vector2(x, -y)), []).flatMap((t) => {
   const [a, b, c] = t.map((i) => outline[i]); return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0 ? [a, b, c] : [a, c, b];
 });
+/** So many corners are lit in one piece of the work. */
+const LIT = 1200;
 /** Everything that only the driver sees. */
-export function detail(p: DeskPlan) {
+export const detail = (p: DeskPlan) => atOnce(detailSoon(p));
+export type Detail = ReturnType<typeof detail>;
+/** The same in pieces. */
+export function* detailSoon(p: DeskPlan) {
   const knobs = new Mesher(), faces = new Mesher(), caps = new Mesher(), live = new Mesher(), slow = new Mesher(), mirror = new Mesher(), parts = new Map<string, Part>(), capParts = new Map<string, Part>(), { colours: c } = p;
   const PAGE = pageOf(p).size, own = p.shapes ?? {};
   const part = (id: string, frame: THREE.Matrix4, usual: () => void) => { const build = own[id] ? () => own[id].build(knobs, frame) : usual; const from = knobs.vertices; build(); parts.set(id, { from, count: knobs.vertices - from, frame }); };
@@ -172,7 +178,8 @@ export function detail(p: DeskPlan) {
     for (const s of [-1, 1]) for (const [a, b] of [[y, 0], [0, -y]]) { const q = [[s * x, a, -0.004], [s * x, a, a ? END : MID], [s * x, b, b ? END : MID], [s * x, b, -0.004]] as [number, number, number][]; quad(s > 0 ? q : q.reverse(), '#292b2c'); }
     capParts.set(k.id, { from, count: caps.vertices - from, frame: m });
   };
-  for (const k of p.items) {
+  for (const [i, k] of p.items.entries()) {
+    if (i % 3 === 2) yield;
     const m = spot(p.faces[k.face], k.u, k.v), lamp = k.kind === 'lamp', w = k.w ?? bw, h = k.h ?? bh;
     if (own[k.id]) { part(k.id, m, () => {}); continue; }
     if (k.kind === 'rocker') { rocker(k, m); continue; }
@@ -198,6 +205,7 @@ export function detail(p: DeskPlan) {
     for (let i = 0; i < n; i++) { const j = (i + 1) % n; for (const [q, hex] of [[low[i], '#555'], [low[j], '#555'], [top[j], '#aaa'], [low[i], '#555'], [top[j], '#aaa'], [top[i], '#aaa']] as const) put(...q, hex); }
     capParts.set(k.id, { from, count: caps.vertices - from, frame: m });
   }
+  yield;
   // Instruments behind glass, in their frames.
   for (const g of p.gauges) {
     const m = spot(p.faces[g.face], g.u, g.v), { w, h } = g;
@@ -212,6 +220,7 @@ export function detail(p: DeskPlan) {
     for (const [x, y, a, b] of [[0, h / 2 + 0.003, w + 0.012, 0.006], [0, -h / 2 - 0.003, w + 0.012, 0.006], [w / 2 + 0.003, 0, 0.006, h], [-w / 2 - 0.003, 0, 0.006, h]]) knobs.add(new THREE.BoxGeometry(a, b, 0.012), BLACK, on(m, x, y, 0.005));
     if (g.look === 'meter') knobs.add(new THREE.CylinderGeometry(0.0045, 0.0045, 0.005, 12), BLACK, on(m, 0, -h * 0.36, 0.006, Math.PI / 2));
   }
+  yield;
   // Sticks, each standing in a boot of rubber folds.
   for (const k of p.sticks) {
     const m = spot(p.faces[k.face], k.u, k.v), t = k.tall;
@@ -222,7 +231,7 @@ export function detail(p: DeskPlan) {
   // The middle band of each camera's picture, the left one first.
   p.monitors?.forEach(({ m, w, h }, i) => mirror.face(w, h, m, [i / 2, 0.25, (i + 1) / 2, 0.75]));
   if (p.bare) cases(knobs, p); // there is no shell round it
-
+  yield;
   // The controller: a short lever with a black ball, in its slot; or a joystick, a grip in a round boot with a red button on top.
   const hinge = lever(p), { r: ball, reach } = ballOf(p);
   if (p.grip) {
@@ -237,6 +246,7 @@ export function detail(p: DeskPlan) {
   const red = spot(p.faces[p.stop.face], p.stop.u, p.stop.v), r = p.stop.r;
   if (!own.stopButton) knobs.add(new THREE.CylinderGeometry(r * 0.64, r * 0.75, 0.014, 18), '#d9b21c', on(red, 0, 0, 0.006, Math.PI / 2));
   part('stopButton', red, () => knobs.add(new THREE.LatheGeometry([[0.01, 0.008], [0.01, 0.026], [r * 0.98, 0.0275], [r, 0.031], [r * 0.9, 0.037], [r * 0.5, 0.042], [0, 0.043]].map(([x, y]) => new THREE.Vector2(x, y)), 24).rotateX(Math.PI / 2), '#cf241c', red));
+  yield;
   // The bell is rung by foot, beside the dead man.
   if (!p.bare && !p.body) for (const [x, w] of [[0.13, 0.16], [-0.1, 0.07], [0.32, 0.06]]) knobs.add(new RoundedBoxGeometry(w, 0.02, 0.1, 2, 0.005), BLACK, at(x, p.floor + 0.05, -0.42, 0.25));
   // The mirrors outside. Each picture is flipped, as in a mirror.
@@ -248,7 +258,7 @@ export function detail(p: DeskPlan) {
     part(`mirror${i}`, hinge, () => knobs.add(new RoundedBoxGeometry(w + 0.035, h + 0.035, 0.06, 2, 0.015), BLACK, on(look, 0, 0, -0.033)).rod([at0.x, y + h / 2, at0.z - 0.03], [at0.x - s * 0.02, y + h / 2 + 0.14, at0.z - 0.02], 0.016, p.arms ?? c.frame, 6).rod([at0.x - s * 0.02, y + h / 2 + 0.14, at0.z - 0.02], [s * 0.9 - p.eye[0], 2.98, 0.35 - p.eye[1]], 0.016, p.arms ?? c.frame, 6));
   });
   for (const [id, { m }] of Object.entries(own)) if (m) part(id, m, () => {});
-  p.furnish(knobs, p);
+  yield; const more = p.furnish(knobs, p); if (more) yield* more; yield;
   // Sun blind, lamp, and the part of the saloon beside the driver, which is out of sight with the rest of the first section, where that is not shown (behind.ts).
   const blind = RUN.map((k) => within(p, k * p.panes[0].s[1], p.panes[0].y[1] - 0.01, 0.06));
   if (!p.bare) knobs.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(blind), 16, 0.02, 8), '#8a8f90');
@@ -256,8 +266,10 @@ export function detail(p: DeskPlan) {
   const right = p.right - p.eye[0], wide = within(p, p.nose.reach[p.nose.reach.length - 1], 1.6).x - 0.05, back = p.back - p.eye[1];
   if (!p.bare && !p.partition) knobs.box(wide - right, 0.03, back + 0.9, c.floor, (wide + right) / 2, p.floor - 0.32, (back - 0.9) / 2).box(wide - right, p.ceiling - p.floor + 0.3, 0.03, '#59656e', (wide + right) / 2, (p.ceiling + p.floor - 0.3) / 2, back);
   if (p.partition?.drop && !p.beside) knobs.box(wide - right + 0.1, p.partition.drop + 0.06, 0.03, p.partition.hex, (wide + right + 0.1) / 2, p.ceiling - p.partition.drop / 2, back);
-  const lit = light(p); knobs.shade(p.shade ?? ((v, n) => Math.max(0.5, lit(v, n))));
-  return { knobs: new Rig(knobs.build(), parts), caps: new Rig(caps.build(), capParts), faces: faces.build(), live: live.build(), slow: slow.build(), mirror: new Rig(mirror.build(), glasses), triangles: knobs.triangles + caps.triangles + faces.triangles };
+  const lit = light(p), shade = p.shade ?? ((v: THREE.Vector3, n: THREE.Vector3) => Math.max(0.5, lit(v, n)));
+  for (let v = 0; v < knobs.vertices; v += LIT) { yield; knobs.shade(shade, v, Infinity, v + LIT); }
+  yield; const g = yield* knobs.buildSoon(); yield;
+  return { knobs: new Rig(g, parts), caps: new Rig(caps.build(), capParts), faces: faces.build(), live: live.build(), slow: slow.build(), mirror: new Rig(mirror.build(), glasses), triangles: knobs.triangles + caps.triangles + faces.triangles };
 }
 const RUN = Array.from({ length: 13 }, (_, i) => -0.97 + (1.94 * i) / 12);
 

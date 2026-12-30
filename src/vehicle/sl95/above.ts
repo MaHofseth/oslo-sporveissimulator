@@ -11,6 +11,7 @@
  * What works is in controls.ts. Everything here is in the frame of the cab, and measures on a panel are in millimetres from its top left.
  */
 import * as THREE from 'three';
+import type { Pieces } from '../../breath';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Faults } from '../../sim/faults';
 import type { Rect } from '../cab/layout';
@@ -133,21 +134,24 @@ export function cases(to: Mesher): void {
   box(ABOVE.fault, 0.285, 0.112, 0.03, PALE, -0.037); box(ABOVE.front, 0.21, 0.094, 0.03, GREY); box(ABOVE.master, 0.268, 0.08, 0.03, GREY, -0.027);
 }
 /** The finer things on them: a hinge and a latch, the bodies of the breakers, seals of wire and lead, a buzzer and screws. */
-export function trim(to: Mesher): void {
+export function* trim(to: Mesher): Pieces<void> {
   const { strip, fuses, fault, sand, master, front, rear } = ABOVE, mm = (f: Plate, x: number, y: number, z = 0) => spot(f, x / 1000 / f.w, y / 1000 / f.h, z);
   const box = (f: Plate, x: number, y: number, w: number, h: number, d: number, hex: string, z = d / 2) => void to.add(new THREE.BoxGeometry(w / 1000, h / 1000, d / 1000), hex, mm(f, x, y, z / 1000));
   const drum = (f: Plate, x: number, y: number, r: number, d: number, hex: string, n = 12, z = 0) => void to.add(new THREE.CylinderGeometry(r / 1000, r / 1000, d / 1000, n).rotateX(Math.PI / 2), hex, mm(f, x, y, (z + d / 2) / 1000));
   const wide = strip.w * 1000, long = FUSES.length * ROW.pitch, mid = ROW.first + long / 2;
   { const a = mm(fuses, 172, 4, 0.002), b = mm(fuses, wide - 6, 4, 0.002), q = (m: THREE.Matrix4) => { const v = V().setFromMatrixPosition(m); return [v.x, v.y, v.z] as [number, number, number]; }; to.rod(q(a), q(b), 0.0036, '#a9a48f', 8); }
+  yield;
   // The breakers: one body with a step in it, a red line along the top, and slits between them.
   box(fuses, mid, 138, long, 74, 2.4, CREAM); box(fuses, mid, 121, long, 36, 3.6, CREAM); box(fuses, mid, 105.5, long, 2.6, 0.4, '#b23a34', 3.7);
-  for (let i = 0; i <= FUSES.length; i++) { box(fuses, ROW.first + i * ROW.pitch, 121, 0.8, 36, 0.4, '#6d6a60', 3.7); box(fuses, ROW.first + i * ROW.pitch, 157, 0.8, 35, 0.4, '#6d6a60', 2.5); }
+  for (let i = 0; i <= FUSES.length; i++) { if (i % 6 === 5) yield; box(fuses, ROW.first + i * ROW.pitch, 121, 0.8, 36, 0.4, '#6d6a60', 3.7); box(fuses, ROW.first + i * ROW.pitch, 157, 0.8, 35, 0.4, '#6d6a60', 2.5); }
+  yield;
   // The latch of the cover.
   box(fuses, 108, 118, 14, 74, 3, '#24282b'); to.add(new RoundedBoxGeometry(0.011, 0.062, 0.012, 2, 0.004), '#dfe3e3', mm(fuses, 108, 114, 0.011)); drum(fuses, 108, 150, 8, 7, '#17191a', 16);
   for (const s of SEALED) if (s.plate) { // a lead seal on a loop of wire, under the switch
     const x = ROW.sealed + s.x - 38; to.add(new THREE.TorusGeometry(0.0055, 0.0007, 5, 14), '#b9bcb8', mm(strip, x, ROW.y + 22, 0.004)); drum(strip, x + 1, ROW.y + 31, 4, 2.4, '#a3a6a3', 10, 2);
   }
   to.add(new THREE.TorusGeometry(0.006, 0.0022, 8, 20), STEEL, mm(strip, 122, 106, 0.003)); drum(strip, 122, 106, 5, 2, '#1b1d1e', 14); // the buzzer
+  yield;
   const screw = (f: Plate, x: number, y: number, r = 3) => drum(f, x, y, r, 1.6, STEEL, 10);
   for (const [f, w, h, e] of [[fault, 200, 100, 6], [sand, 60, 72, 5], [master, 205, 72, 5], [front, 200, 85, 5], [rear, 50, 72, 5]] as const) for (const x of [e, w - e]) for (const y of [e, h - e]) screw(f, x, y, 2.4);
   for (const x of [66, 142]) for (const y of [47, 127]) screw(strip, x, y, 3.8);

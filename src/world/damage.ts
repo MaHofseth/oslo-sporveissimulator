@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Walls } from '../car/walls';
-import { ROOM } from '../car/walls';
+import { ROOM, type Wall } from '../car/walls';
 import { isUnder } from '../shade/under';
 import { Bits, type Burst, type Under } from './damage/bits';
 import { Dust } from './damage/dust';
@@ -36,7 +36,7 @@ const BUDGET = 2.5, READY = 25_000, STEPS = 350; // milliseconds of cutting for 
 interface Wound {
   at: THREE.Vector3; out: THREE.Vector3; seed: number; points: number; /** Half as wide as it is. */ r: number;
   /** How far it goes to each of its corners, and how far the wall goes on round it, for a hole that shots have made. */ rays: number[]; free?: Span;
-  hole: Hole; /** What stands a little in front of the wall, as a hedge, goes down to the street, and what is behind it gives in. */ more?: Hole[]; /** What has been opened later in what is seen in it. */ cuts?: Hole[]; /** Deep in a house, so not seen from afar. */ within?: boolean; /** Counts how often it has grown. */ turn: number; shell?: THREE.Mesh; /** Makes what is seen in it. */ make: () => THREE.BufferGeometry; /** A tram did it. */ big?: boolean;
+  hole: Hole; /** What stands a little in front of the wall, as a hedge, goes down to the street, and what is behind it gives in. */ more?: Hole[]; /** What has been opened later in what is seen in it. */ cuts?: Hole[]; /** Those it has taken the place of, which go when it goes. */ over?: Wound[]; /** Shuts the gap in the walls there, and takes its room away. */ shut?: () => void; /** Deep in a house, so not seen from afar. */ within?: boolean; /** Counts how often it has grown. */ turn: number; shell?: THREE.Mesh; /** Makes what is seen in it. */ make: () => THREE.BufferGeometry; /** A tram did it. */ big?: boolean;
 }
 interface Remade { was: THREE.BufferGeometry; now: THREE.BufferGeometry; by: Map<Wound, number> }
 interface Known { mesh: THREE.Mesh; x: number; y: number; z: number; r: number }
@@ -170,7 +170,7 @@ export class Damage {
     if (!w || !this.wounds.includes(w)) this.add((w = { at, out, seed, points: 99, r: wide, rays, free: all, hole, turn: 0, big: true, make: () => EMPTY }));
     Object.assign(w, { r: wide, rays, hole, turn: w.turn + 1 });
     // What shots have made there is part of it now.
-    for (const o of this.wounds.filter((o) => !o.big && o.out.dot(out) > 0.8 && o.at.distanceTo(at) < wide * 0.8)) { this.wounds.splice(this.wounds.indexOf(o), 1); this.scrap(o); }
+    for (const o of this.wounds.filter((o) => !o.big && o.out.dot(out) > 0.8 && o.at.distanceTo(at) < wide * 0.8)) this.instead(o, w);
     let face: Skin | undefined; if (!roof) { const wall = skin(meshes, hole, 2.5); face = (x, y) => (x < -all.left - 0.2 || x > all.right + 0.2 || y > all.up + 0.2 ? undefined : wall(x, y)); yield false; } // for the cracks and bare bricks round it
     if (!this.wounds.includes(w)) return done(false);
     this.grow(w, () => (roof ? crater(ring, 0.8, seed) : breach(ring, 0.32, room, seed, high + low < 0.6 ? 0.5 : 0, face)), meshes);
@@ -203,7 +203,7 @@ export class Damage {
   rail(at: Ram, v: number, half: number, walls: Walls, whose: (owner: unknown) => boolean): void {
     const out = new THREE.Vector3(at.nx, 0, at.nz), c = new THREE.Vector3(at.x, at.y + 0.66, at.z), meshes = this.near(c, half + 1); this.walls = walls;
     const hole: Hole = { frame: facing(c, out), ring: [[-half, -0.56], [half, -0.56], [half, 0.95], [-half, 0.95]], out: 1.1, inn: 1.3 }; this.add({ at: c, out, seed: Math.random(), points: 99, r: half, rays: [], hole, turn: 1, big: true, make: () => EMPTY }); this.grow(this.wounds[this.wounds.length - 1], () => EMPTY.clone(), meshes);
-    walls.open({ x: at.x, z: at.z, ux: at.nz, uz: -at.nx, half, out: 1.4, inn: 1.4, low: at.y - 1, high: at.y + 2, whose });
+    const gap = walls.open({ x: at.x, z: at.z, ux: at.nz, uz: -at.nx, half, out: 1.4, inn: 1.4, low: at.y - 1, high: at.y + 2, whose }); this.wounds[this.wounds.length - 1].shut = () => walls.shut(gap);
     const k = Math.min(1, 0.3 + v / 25); this.bits.burst({ at: c, out: out.clone().negate(), along: out.clone().negate(), wide: half * 0.9, high: 0.4, many: 30 + 50 * k, big: 0.22, go: 2 + v * 0.35, tint: LIME, mix: [LIME, IRON, LIME] }); this.broke(c, out.negate(), 0.5 * k, false);
   }
   /** In a house at speed the next wall gives way before it gets there, as cutting takes some pictures and it is dark in there. The same as `ram`, or 0 if there is none. */
@@ -248,18 +248,23 @@ export class Damage {
       }
     }
     if (room && !size && (room = this.fit(frame, room, half, 0.6 + Math.max(0, off)))) deep = Math.min(depthOf(room, -half), depthOf(room, half));
-    for (const w of this.wounds.filter((w) => w.at.distanceTo(center) < half && w.out.dot(out) > 0.8 && !(within && w.big))) { this.wounds.splice(this.wounds.indexOf(w), 1); this.scrap(w); }
+    const old: Wound[] = []; for (const w of this.wounds.filter((w) => w.at.distanceTo(center) < half && w.out.dot(out) > 0.8 && !(within && w.big))) old.push(w);
     const more: Hole[] = within ? [] : [{ frame, ring: [[-half * 0.97, -2.15], [half * 0.97, -2.15], [half * 0.97, 0.05], [-half * 0.97, 0.05]], out: 1.7, inn: -0.3, street: -1.65 }]; if (solid && deep > 1.4) more.push({ frame, ring: hole.ring, out: -1.3, inn: deep, street: STREET }); // whatever stands in there
-    if (within) { const cut: Hole = { frame, ring: hole.ring, out: within === 'wall' && !back ? 3.2 : 1, inn: back ? 3.2 : 1.3 }; /* the end of the room it was in is a little before the wall */ for (const w of this.wounds) if (w.big && w.at.distanceTo(center) < HURT.deepest * 2) { (w.cuts ??= []).push(cut); this.jobs.push(this.slicing(w, cut)); } }
+    const lined: [Wound, Hole][] = []; if (within) { const cut: Hole = { frame, ring: hole.ring, out: within === 'wall' && !back ? 3.2 : 1, inn: back ? 3.2 : 1.3 }; /* the end of the room it was in is a little before the wall */ for (const w of this.wounds) if (w.big && w.at.distanceTo(center) < HURT.deepest * 2) { (w.cuts ??= []).push(cut); lined.push([w, cut]); this.jobs.push(this.slicing(w, cut)); } }
     const w: Wound = { at: center, out, seed, points: 99, r: half, rays: [], hole, more, turn: 1, big: true, within: within === 'room', make: () => EMPTY };
-    let face: Skin | undefined; this.add(w); if (within !== 'room') this.jobs.push((function* () { face = skin(meshes, hole, 2.5); yield true; })());
+    for (const o of old) this.instead(o, w); let face: Skin | undefined; this.add(w); if (within !== 'room') this.jobs.push((function* () { face = skin(meshes, hole, 2.5); yield true; })());
     this.grow(w, () => breach(hole.ring, within === 'room' ? 0.2 : 0.35, room, seed, 1, face), meshes);
-    walls.open({ x: mx, z: mz, ux: out.z, uz: -out.x, half: within ? Math.max(half, HALF + 0.4) : half, out: 2.6 + Math.max(0, -off), inn: (back ? 3.2 : solid || behind > 3 ? 1.3 : behind + 0.3) + Math.max(0, off), low: y0 - 1, high: y0 + high, rooms: !!within, whose: gives });
+    const gap = walls.open({ x: mx, z: mz, ux: out.z, uz: -out.x, half: within ? Math.max(half, HALF + 0.4) : half, out: 2.6 + Math.max(0, -off), inn: (back ? 3.2 : solid || behind > 3 ? 1.3 : behind + 0.3) + Math.max(0, off), low: y0 - 1, high: y0 + high, rooms: !!within, whose: gives }), lining: Wall[] = []; let kept: { hole: Hole; room: Room } | undefined;
     if (room) {
       const c = (x: number, d: number) => [mx + ux * x - nx * d, mz + uz * x - nz * d] as const, low = y0 - 1, top = y0 + 6, l = depthOf(room, room.x0), r = depthOf(room, room.x1);
-      for (const [a, b] of [[c(room.x0, 0.6), c(room.x0, l)], [c(room.x0, l), c(room.x1, r)], [c(room.x1, r), c(room.x1, 0.6)]]) walls.add(ROOM, a[0], a[1], b[0], b[1], low, top);
-      this.rooms.push({ hole, room });
+      for (const [a, b] of [[c(room.x0, 0.6), c(room.x0, l)], [c(room.x0, l), c(room.x1, r)], [c(room.x1, r), c(room.x1, 0.6)]]) lining.push(walls.raise(ROOM, a[0], a[1], b[0], b[1], low, top));
+      this.rooms.push((kept = { hole, room }));
     }
+    w.shut = () => {
+      walls.shut(gap); for (const s of lining) walls.take(s); const i = kept ? this.rooms.indexOf(kept) : -1; if (i >= 0) this.rooms.splice(i, 1);
+      // The rooms it was opened from are lined again there.
+      for (const [o, cut] of lined) { o.cuts = o.cuts?.filter((c) => c !== cut); if (o.shell && this.wounds.includes(o)) { o.shell.userData.turn = -1; this.jobs.push(this.cutting(o, [])); } }
+    };
     const k = Math.min(1, 0.45 + v / 30) * (within === 'room' ? 0.5 : 1), along = new THREE.Vector3(dx, 0, dz).normalize(), shop = { at: center, out, wide: half * 0.95, high: high * 0.42, tint: m.tint, along, room: room && { half, deep, floor: base + 0.04 } };
     this.fall({ ...shop, many: within === 'room' ? 45 : 90 + 70 * k, big: 0.16, go: 3 + v * 0.35, glass: within === 'room' ? 0 : 0.18, wood: within === 'room' ? 0.4 : 0.12 }, meshes);
     this.fall({ ...shop, many: (14 + 10 * k) * (within === 'room' ? 0.5 : 1), big: 0.55, go: 2 + v * 0.2 }, meshes); // and some whole lumps of wall
@@ -356,22 +361,25 @@ export class Damage {
     k.by.set(w, w.turn); m.geometry = g; return true;
   }
   private scrap(w: Wound): void { w.shell?.removeFromParent(); w.shell?.geometry.dispose(); w.shell = undefined; }
+  /** One hole takes the place of another. What that opened stays open for as long as the new one is there: a tram may stand in both. */
+  private instead(old: Wound, w: Wound): void { this.wounds.splice(this.wounds.indexOf(old), 1); this.scrap(old); (w.over ??= []).push(old, ...(old.over ?? [])); }
   private add(w: Wound): void {
     this.wounds.push(w); const all = this.wounds.filter((o) => !o.big === !w.big); if (all.length <= (w.big ? LANES : MOST)) return;
     const far = (o: Wound): number => o.at.distanceToSquared(w.at), old = w.big ? all.reduce((a, o) => (far(o) > far(a) ? o : a)) : all[0]; // there may be a tram in one near by
     this.wounds.splice(this.wounds.indexOf(old), 1); this.jobs.push(this.mending(old));
   }
-  /** The oldest hole goes: whatever it was in is cut anew from the start, without it. */
+  /** The oldest hole goes, with the room behind it: whatever it was in is cut anew from the start, without it, and then there is a wall again to run into. */
   private *mending(old: Wound): Generator<boolean, void> {
+    const gone = [old, ...(old.over ?? [])];
     for (const [mesh, k] of [...this.remade]) {
-      if (!k.by.has(old)) continue; let g = k.was; const by = new Map<Wound, number>(), as = () => (k.was.attributes.position as THREE.BufferAttribute).version; let then = as();
+      if (!gone.some((w) => k.by.has(w))) continue; let g = k.was; const by = new Map<Wound, number>(), as = () => (k.was.attributes.position as THREE.BufferAttribute).version; let then = as();
       for (let i = 0, all = [...k.by.keys()]; i < all.length; i++) {
         if (as() !== then) { then = as(); if (g !== k.was) g.dispose(); g = k.was; by.clear(); i = 0; } const w = all[i]; // somebody has moved its corners meanwhile
         if (!this.wounds.includes(w)) continue; const next = this.through(g, mesh, w); if (next) { if (g !== k.was) g.dispose(); g = next; by.set(w, w.turn); } if (i < all.length - 1) yield false; }
       if (this.remade.get(mesh) !== k) { if (g !== k.was) g.dispose(); continue; }
       if (mesh.geometry === k.now) mesh.geometry = g; k.now.dispose(); k.now = g; k.by = by; if (g === k.was) this.remade.delete(mesh); yield true;
     }
-    this.scrap(old);
+    for (const w of gone) { this.scrap(w); w.shut?.(); }
   }
 }
 

@@ -44,6 +44,8 @@ interface Chunk {
   /** Pixels across its ground as asked for: fewer far off. */
   res: number;
   walk?: THREE.Object3D; mark?: THREE.Object3D;
+  /** Made without those two, which show only from close by: they are asked for as it comes near. */
+  far?: boolean;
   points?: { mesh: THREE.Mesh; open: Float32Array; closed: Float32Array; switches: Switch[] };
   /** Made without these, which failed to load: it is asked for again once they are here, but not before `after`. */
   lacks?: { keys: string[]; after: number };
@@ -52,6 +54,10 @@ interface Chunk {
 }
 interface Tile { mesh: GroundMesh; weather: Weather | typeof LOST; waiting: boolean }
 
+type Kind = 'chunk' | 'detail' | 'paint' | 'tile';
+
+/** Metres within which a chunk needs its sidewalks and what is painted on its streets, some way before they show (MARK_RANGE); while a place is waited for, just those that will. */
+const CLOSE = MARK_RANGE + 130, CLOSEST = MARK_RANGE + 30;
 const SHARP_RANGE = 330, NEAR_BY = 130, SIGNAL_RANGE = 400, WALK_RANGE = 280, MAX_LAMPS = 96;
 const NONE: ChunkResult['streets'] = [];
 /** From how many metres the trees of a square are drawn all at once, and no longer by quarters. */
@@ -101,7 +107,7 @@ export class World {
   private readonly nearTrack = new Set<string>();
   /** Tiles of the parts of town away from the tracks, sharp only when one is right there. */
   private readonly elsewhere = new Set<string>();
-  private readonly asked = new Map<number, { kind: 'chunk' | 'paint' | 'tile'; key: string; res?: number; by?: Worker }>();
+  private readonly asked = new Map<number, { kind: Kind; key: string; res?: number; far?: boolean; by?: Worker }>();
   private readonly failed = new Map<string, number>();
   private id = 0;
   private weather: Weather = 'clear';
@@ -348,18 +354,18 @@ export class World {
     if (m.type === 'forget') for (const w of this.helpers ?? []) w.postMessage(m);
   }
   /** Whoever made the chunk, for what lies on it, or else whoever has least to do. */
-  private hand(kind: 'chunk' | 'paint' | 'tile', key: string): Worker | undefined {
+  private hand(kind: Kind, key: string): Worker | undefined {
     if (!this.helpers?.length) return this.worker;
     const maker = kind !== 'chunk' && this.makers.get(kind === 'tile' ? this.chunkOf(key) : key); if (maker) return maker;
     const load = (w: Worker): number => { let n = 0; for (const { by } of this.asked.values()) if (by === w) n++; return n; };
     return [this.worker, ...this.helpers].reduce((a, b) => (load(b) < load(a) ? b : a));
   }
 
-  private ask(kind: 'chunk' | 'paint' | 'tile', key: string, res?: number): void {
+  private ask(kind: Kind, key: string, res?: number, far?: boolean): void {
     const by = this.hand(kind, key);
-    this.asked.set(++this.id, { kind, key, res, by });
+    this.asked.set(++this.id, { kind, key, res, far, by });
     if (kind === 'chunk' && this.helpers?.length) this.makers.set(key, by!);
-    this.send({ type: kind, id: this.id, key, weather: this.weather, res }, by);
+    this.send(kind === 'detail' ? { type: kind, id: this.id, key } : { type: kind, id: this.id, key, weather: this.weather, res, far }, by);
   }
 
   private points(): { x: number; z: number }[] { return this.anchor ? [this.anchor, ...this.focus] : this.focus; }
@@ -384,14 +390,14 @@ export class World {
     if (this.tick % 4 === 0) this.prune();
     // Looking for what is missing goes through hundreds of squares, so not in every picture.
     const most = hurry > 1 ? (hurrying() ? AHEAD : IN_FLIGHT) * (1 + (this.helpers?.length ?? 0)) : IN_FLIGHT;
-    if ((hurry > 1 || this.tick % 4 === 1) && this.asked.size < most && this.queue.length < 60) for (const [kind, key] of this.wanted(most - this.asked.size)) this.ask(kind, key, kind === 'tile' ? undefined : this.resOf(key));
+    if ((hurry > 1 || this.tick % 4 === 1) && this.asked.size < most && this.queue.length < 60) for (const [kind, key] of this.wanted(most - this.asked.size)) this.ask(kind, key, kind === 'tile' ? undefined : this.resOf(key), kind === 'chunk' && this.off(key) >= this.close);
   }
 
   /** The most urgent things missing. */
-  private wanted(count: number): ['chunk' | 'paint' | 'tile', string][] {
-    const out: { kind: 'chunk' | 'paint' | 'tile'; key: string; d: number }[] = [], now = performance.now();
+  private wanted(count: number): [Kind, string][] {
+    const out: { kind: Kind; key: string; d: number }[] = [], now = performance.now();
     const busy = new Set([...this.asked.values()].map((a) => a.kind + a.key)), seen = new Set<string>();
-    const add = (kind: 'chunk' | 'paint' | 'tile', key: string, d: number) => {
+    const add = (kind: Kind, key: string, d: number) => {
       const id = kind + key;
       if (!busy.has(id) && !seen.has(id) && !this.deferred(id, now)) { seen.add(id); out.push({ kind, key, d }); }
     };
@@ -404,6 +410,7 @@ export class World {
       else if (c.lacks && now > c.lacks.after && c.lacks.keys.every((k) => this.chunks.has(k))) add('chunk', key, d + 100);
       else if (c.weather !== this.weather || c.res < res) add('paint', key, c.weather === LOST ? d : d + 50); // or come near. What is white is worse than what is of other weather
       else if (c.res > res && d > FINE + 300) add('paint', key, d + 400); // gone far off, when there is nothing else to do
+      if (c?.far && d < this.close) add('detail', key, d);
     }
     for (const p of this.points()) {
       this.near(p, TILE, SHARP_RANGE - 60, (key, d) => {
@@ -418,10 +425,10 @@ export class World {
 
   /** Pixels across the ground of a chunk `d` metres from the nearest point; the plain land beyond the map is coarse anyway. */
   private resAt(key: string, d: number): number { return d < FINE || !this.known.has(key) ? COARSE : FAR_RES; }
-  private resOf(key: string): number {
-    const [i, j] = key.split('_').map(Number);
-    return this.resAt(key, Math.min(...this.points().map((p) => this.away(i, j, this.size, p))));
-  }
+  private resOf(key: string): number { return this.resAt(key, this.off(key)); }
+  /** How far a chunk is from the nearest point. */
+  private off(key: string): number { const [i, j] = key.split('_').map(Number); return Math.min(...this.points().map((p) => this.away(i, j, this.size, p))); }
+  private get close(): number { return this.anchor && this.anchor.since === undefined ? CLOSEST : CLOSE; }
 
   private chunkOf(tile: string): string {
     const [i, j] = tile.split('_').map(Number), per = this.size / TILE;
@@ -448,10 +455,10 @@ export class World {
     const count = (weight: number, ok: boolean): void => { all += weight; if (ok) there += weight; };
     const now = performance.now();
     // At the largest draw distance only so far: the rest comes nearest first while driving, rather than make the start wait twice as long.
-    this.near(p, this.size, Math.min(this.far.load - 150, within), (key) => {
+    this.near(p, this.size, Math.min(this.far.load - 150, within), (key, d) => {
       const c = this.chunks.get(key);
       if (!c) count(3, this.deferred('chunk' + key, now));
-      else count(3, !c.waiting && (c.weather === this.weather || this.deferred('paint' + key, now)));
+      else count(3, !c.waiting && (!c.far || d >= MARK_RANGE || this.deferred('detail' + key, now)) && (c.weather === this.weather || this.deferred('paint' + key, now)));
     });
     this.near(p, TILE, 150, (key) => {
       if (!this.nearTrack.has(key) || this.deferred('tile' + key, now)) return;
@@ -476,14 +483,15 @@ export class World {
     if (r.kind === 'broken') { this.broken ??= new Error(`World: ${r.message}`); return; }
     if (r.kind === 'walks') return walks.add(r.key, r.walks);
     if (r.kind === 'error' && !r.id) return walks.add(r.key);
-    const was = this.asked.get(r.id), res = was?.res ?? COARSE;
+    const was = this.asked.get(r.id), far = !!was?.far, res = was?.res ?? COARSE;
     this.asked.delete(r.id);
     if (r.kind === 'error') {
       console.warn(`World: ${r.message}`);
       this.failed.set((was?.kind ?? 'chunk') + r.key, performance.now() + PAUSE); // try again later
       return;
     }
-    if (r.kind === 'chunk') { if (this.chunks.has(r.key) && !this.chunks.get(r.key)!.lacks) r.texture.close(); else this.addChunk(r, res); return; }
+    if (r.kind === 'chunk') { if (this.chunks.has(r.key) && !this.chunks.get(r.key)!.lacks) r.texture.close(); else this.addChunk(r, res, far); return; }
+    if (r.kind === 'detail') { const c = this.chunks.get(r.key); if (c?.far) { c.far = false; this.fit(c, r.parts); } return; }
     if (r.kind === 'tile') return this.addTile(r.key, r.ground, r.texture, r.weather);
     const c = this.chunks.get(r.key);
     if (!c) return r.texture.close();
@@ -510,12 +518,12 @@ export class World {
     return t;
   }
 
-  private addChunk(r: ChunkResult, res: number): void {
+  private addChunk(r: ChunkResult, res: number, far = false): void {
     const [i, j] = r.key.split('_').map(Number), group = new THREE.Group();
     group.position.set(i * this.size, 0, j * this.size);
     // Sharp tiles share the chunk's exact triangles; the offset makes them win cleanly.
     const ground: GroundMesh = new THREE.Mesh(geometry(r.ground), street(paved({ map: this.texture(r.texture), roughness: 1, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 })));
-    const c: Chunk = { key: r.key, group, n: r.n, heights: r.heights, streets: r.streets, roads: r.quiet?.length ? [...r.streets, ...r.quiet] : r.streets, mouths: r.mouths, bikes: r.bikes, signals: r.signals, solids: [], things: { key: r.key, x: i * this.size, z: j * this.size, woods: [], rows: [] }, waiting: 0, ground, weather: r.weather, res };
+    const c: Chunk = { key: r.key, group, n: r.n, heights: r.heights, streets: r.streets, roads: r.quiet?.length ? [...r.streets, ...r.quiet] : r.streets, mouths: r.mouths, bikes: r.bikes, signals: r.signals, solids: [], things: { key: r.key, x: i * this.size, z: j * this.size, woods: [], rows: [] }, waiting: 0, ground, weather: r.weather, res, far };
     if (r.lacks) c.lacks = { keys: r.lacks, after: performance.now() + PAUSE };
     const old = this.chunks.get(r.key);
     if (old) { // it was made while others were missing, and so were its tiles
@@ -528,16 +536,7 @@ export class World {
     if (r.nooks) nookMap.set(r.key, i * this.size, j * this.size, r.nooks, (u, v) => bilinear(r.heights, r.n, this.size, u, v));
     this.group.add(group);
     this.put(c, ground, this.known.has(r.key) ? 4e6 * (res / COARSE) ** 2 : 2e5, false, true);
-    for (const { mat, part, solid: wall, things } of r.parts) {
-      const mesh = new THREE.Mesh(geometry(part), this.materials[mat]), solid = mat === 'facade' || mat === 'prop';
-      if (part.to) mesh.userData.to = part.to;
-      if (things) c.things.rows.push({ rows: things, shapes: [{ mesh, geometry: mesh.geometry }], ...(mat === 'prop' ? { signs: true } : { walls: true }) });
-      if (mat === 'sign') { const row = c.things.rows.find((l) => l.signs); if (row) row.shapes[1] = { mesh, geometry: mesh.geometry }; }
-      this.put(c, mesh, sizeOf(part), solid, mat !== 'light');
-      if ((mat === 'facade' && !part.to) || wall) c.solids.push(mesh);
-      if (mat === 'walk') c.walk = mesh;
-      if (mat === 'mark') c.mark = mesh;
-    }
+    this.fit(c, r.parts);
     for (const f of r.forests) if (f.near) { const o = this.forest(f); o.userData.near = f.near; this.put(c, o, f.matrix.byteLength + f.color.byteLength, false, true); } // grass, which throws no shadow
     for (const kind of new Set(r.forests.flatMap((f) => (f.near ? [] : [f.kind])))) {
       const list = r.forests.filter((f) => f.kind === kind), plant = (f: Forest, range: { from?: number; to?: number }) => { const o = this.forest(f, !!range.from); Object.assign(o.userData, range); this.put(c, o, f.matrix.byteLength + f.color.byteLength, true, false); return o; };
@@ -550,6 +549,19 @@ export class World {
       c.points = { mesh, open: r.points.open.pos.slice(), closed: r.points.closed, switches: r.points.switches };
       this.layBlades(c);
       this.put(c, mesh, sizeOf(r.points.open), false, true);
+    }
+  }
+
+  private fit(c: Chunk, parts: ChunkResult['parts']): void {
+    for (const { mat, part, solid: wall, things } of parts) {
+      const mesh = new THREE.Mesh(geometry(part), this.materials[mat]), solid = mat === 'facade' || mat === 'prop';
+      if (part.to) mesh.userData.to = part.to;
+      if (things) c.things.rows.push({ rows: things, shapes: [{ mesh, geometry: mesh.geometry }], ...(mat === 'prop' ? { signs: true } : { walls: true }) });
+      if (mat === 'sign') { const row = c.things.rows.find((l) => l.signs); if (row) row.shapes[1] = { mesh, geometry: mesh.geometry }; }
+      this.put(c, mesh, sizeOf(part), solid, mat !== 'light');
+      if ((mat === 'facade' && !part.to) || wall) c.solids.push(mesh);
+      if (mat === 'walk') c.walk = mesh;
+      if (mat === 'mark') c.mark = mesh;
     }
   }
 

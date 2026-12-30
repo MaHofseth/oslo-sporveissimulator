@@ -17,6 +17,8 @@ const BACK = 4, CRUISE = 13;
 const REACH = 250, NEAR = 155, FAR = 225;
 /** How far off the clouds are, behind the hills, and how much of a stretch of them goes past in a second. */
 const HIGHER = 340, DRIFT = 0.004;
+/** How far off the sun and the moon are, before the clouds. */
+export const SUN = 300;
 /** After so many metres the same trees come again. They come in and go out behind the nearer ridge. */
 export const SPAN = 2 * NEAR;
 
@@ -76,8 +78,20 @@ export function palette(time: Time, weather: Weather, ground: string, snow: stri
   if (weather === 'snow') { share.near = to(snow, ground, 0.2); share.far = to(snow, ground, 0.45); }
   return share as Palette;
 }
+/**
+ * What is drawn over the ground where it has come behind the page's white words: haze, in the colour of the far hills or of a grey sky, and just so dense that the words can be read on all that lies
+ * there (thin white marks need less). With `land` it is over the land of free roam, else over the snow round the vehicle.
+ */
+export function haze(time: Time, weather: Weather, ground: string, snow: string, land: boolean): { color: string; dense: number } {
+  const p = palette(time, weather, ground, snow), color = land && weather === 'clear' ? p.far : ground, under = land ? COLOURS.filter((name) => name !== 'cap' || weather === 'snow').map((name) => [p[name], THIN.includes(name) ? 3.1 : 4.6] as const) : [[snow, 4.6] as const];
+  const parts = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), over = parts(color); let dense = 0.5;
+  const light = (c: number[]) => c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0.05);
+  for (const [c, least] of under) { const own = parts(c); while (dense < 0.97 && 1.05 / light(own.map((v, i) => v + (over[i] - v) * dense)) < least) dense = Math.min(0.97, dense + 0.01); }
+  return { color, dense: +dense.toFixed(2) };
+}
+const THIN: string[] = ['line', 'rail', 'post'];
 /** The clear evening sky from the horizon upwards, up to the colour of the page (`skyOf`): how far up, as a share of the clouds' height, and the colour there. The white words must be read on each. */
-export const DUSK: [up: number, color: string][] = [[-0.2, '#b5482a'], [0.1, '#b5482a'], [0.2, '#a84545'], [0.34, '#86446a'], [0.52, '#5a4480'], [0.8, '#3a4084']];
+export const DUSK: [up: number, color: string][] = [[-1.5, '#b5482a'], [0.1, '#b5482a'], [0.2, '#a84545'], [0.34, '#86446a'], [0.52, '#5a4480'], [0.8, '#3a4084']];
 const SUNS: Record<Time, [disc: string, glow: string]> = { day: ['255 226 140', '255 214 130'], evening: ['255 170 92', '255 140 70'], night: ['232 238 248', '170 190 230'] };
 
 const { smoothstep, clamp } = THREE.MathUtils;
@@ -142,7 +156,11 @@ const SHAPES: Record<Kind, () => THREE.BufferGeometry> = {
 /** How high the land is, in the land itself, from about -2 to 2. */
 const heaves = (x: number, z: number) => Math.sin(x * 0.031 + z * 0.043 + 1) + 0.6 * Math.sin(z * 0.071 - x * 0.02 + 2) + 0.35 * Math.sin(z * 0.13 + x * 0.09);
 /** The highest hill there can be, in metres. */
-const TOP = 15 + 4.2 * 1.95, ROUND = 180;
+const TOP = 15 + 4.2 * 1.95, LOW = 7.5 + 2.6 * 1.95, BEHIND = 75, ROUND = 180;
+/** As high as anything can stand for an eye at the kerb, so far off, when nothing is to be higher over its horizon than the angle `top`. */
+const most = (eye: THREE.Vector3, top: number, far: number) => eye.y + top * (far + (Math.hypot(eye.x, eye.z) || 1));
+/** How far out the hills' tops are, and how high at the most: the nearer ridge, and the further one, which goes on behind its top. */
+export const crests = (eye: THREE.Vector3, top: number): [out: number, high: number][] => [[NEAR, (most(eye, top, NEAR) * LOW) / TOP], [FAR, most(eye, top, FAR)], [FAR + BEHIND, most(eye, top, FAR)]];
 /** A ridge all the way round, lighter towards its foot, where the air is thick. Behind its top it goes on, `back` metres and down to a share `fall` of its height, for whoever sees over it. */
 class Ridge extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   constructor(r: number, back: number, private readonly fall: number, private readonly high: (x: number, z: number, gone: number) => number) {
@@ -186,8 +204,14 @@ const clouds = (): THREE.CanvasTexture => {
     }
     g.putImageData(all, 0, 0);
   });
-  t.wrapS = THREE.RepeatWrapping; return t;
+  t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.MirroredRepeatWrapping; return t;
 };
+/** What the clouds are on: one high, and as far below the horizon, for whoever is higher up before the land is out. */
+function round(): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(HIGHER, HIGHER, 2, 64, 1, true), { position: p, uv } = g.attributes;
+  for (let i = 0; i < p.count; i++) uv.setY(i, p.getY(i));
+  return g;
+}
 /** The evening sky all the way round, one high: its colours lie one over the other, and the last fades into the page's own. */
 function dusk(): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(HIGHER + 5, HIGHER + 5, 1, 64, DUSK.length, true), p = g.attributes.position, ink: number[] = [], row = 65;
@@ -205,15 +229,15 @@ export class Outing {
   private readonly land = laid(-20);
   /** Ahead of it, and behind. */
   private readonly ways = [-1, 1].map((to) => ({ to, bed: laid(-18), ties: laid(-17, true), rails: laid(-16, true) }));
-  private readonly near = new Ridge(NEAR, FAR - NEAR - 5, 0, (x, z, gone) => 7.5 + 2.6 * heaves(x, z - gone)); private readonly far = new Ridge(FAR, 75, 1, (x, z, gone) => 15 + 4.2 * heaves(x * 0.6, (z - gone * 0.35) * 0.6));
+  private readonly near = new Ridge(NEAR, FAR - NEAR - 5, 0, (x, z, gone) => 7.5 + 2.6 * heaves(x, z - gone)); private readonly far = new Ridge(FAR, BEHIND, 1, (x, z, gone) => 15 + 4.2 * heaves(x * 0.6, (z - gone * 0.35) * 0.6));
   private readonly stock: Record<Kind, THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>;
   private readonly caps: Record<Tall, THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>;
   private readonly wire = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, OVER, -REACH, 0, OVER, REACH], 3)), new THREE.LineBasicMaterial({ fog: false, toneMapped: false }));
   private things: Thing[] = [];
   private readonly sun = new THREE.Sprite(new THREE.SpriteMaterial({ ...flat }));
   private readonly suns = new Map<Time, THREE.Texture>();
-  /** The overcast sky of rain and snow, all the way round: from the horizon upwards, before the moon and behind the hills. Drawn when it is first wanted. */
-  private readonly clouds = new THREE.Mesh(new THREE.CylinderGeometry(HIGHER, HIGHER, 1, 64, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ ...flat, side: THREE.BackSide }));
+  /** The overcast sky of rain and snow, all the way round, before the moon and behind the hills. Drawn when it is first wanted. */
+  private readonly clouds = new THREE.Mesh(round(), new THREE.MeshBasicMaterial({ ...flat, side: THREE.BackSide }));
 
   /** The colours of a clear evening, behind the sun. */
   private readonly dusk = new THREE.Mesh(dusk(), new THREE.MeshBasicMaterial({ ...flat, vertexColors: true, side: THREE.BackSide })); private late = false;
@@ -288,19 +312,20 @@ export class Outing {
   /**
    * Puts everything where it is by now. Nothing but the masts stands higher over the horizon than the angle `top`: over that are the page's white words, which could not be read on snow. The sun stands that way
    * round (`way`, from +z towards -x) and `up` over the horizon, both as angles, and is so `big`. All of it is laid out for
-   * an `eye` at the kerb, and seen from `from`, which may be higher up: nothing tall comes close before that, or between it and the vehicle, which is so `long`. `glare`, from 0 to 1, is how much of the sun is to be seen.
+   * an `eye` at the kerb, and seen from `from`, which may be higher up: nothing tall comes close before that, or between it and the vehicle, which is so `long`.
+   * The sky goes along with it to the side, but not up: it stays where it is behind the hills.
    */
-  place(top: number, way: number, up: number, big: number, eye: THREE.Vector3, from = eye, long = 0, glare = 1): void {
+  place(top: number, way: number, up: number, big: number, eye: THREE.Vector3, from = eye, long = 0): void {
     const { t, gone, group } = this; group.visible = t > 0; if (!group.visible) return;
-    const share = Math.max(1e-3, this.share), off = Math.hypot(eye.x, eye.z) || 1, most = (far: number) => eye.y + top * far, tall = most(NEAR + off) / TOP, low = clamp(tall * 1.6, 0.5, 1); this.land.scale.set(share, 1, share);
+    const share = Math.max(1e-3, this.share), off = Math.hypot(eye.x, eye.z) || 1, tall = most(eye, top, NEAR) / TOP, low = clamp(tall * 1.6, 0.5, 1); this.land.scale.set(share, 1, share);
     const run = (m: Flat, from: number) => { const all = m.geometry.attributes.position.count; m.geometry.setDrawRange(0, Math.floor((all * smoothstep(t, from, from + 1.7)) / 6) * 6); };
     for (const { bed, ties, rails } of this.ways) { run(bed, 0); run(ties, 0.12); run(rails, 0.24); ties.position.z = gone % (this.made === 'van' ? APART.van : APART.rails); }
-    this.near.pass(gone, t > 1 ? tall * spring((t - 1) / 0.8) : 0); this.far.pass(gone, t > 1.2 ? (most(FAR + off) / TOP) * spring((t - 1.2) / 0.9) : 0);
+    this.near.pass(gone, t > 1 ? tall * spring((t - 1) / 0.8) : 0); this.far.pass(gone, t > 1.2 ? (most(eye, top, FAR) / TOP) * spring((t - 1.2) / 0.9) : 0);
     const count = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>;
     for (const p of this.things) {
-      const { kind } = p, z = passed(p.z, gone), r = Math.hypot(p.x, z), tree = isTall(kind), deep = off - (p.x * eye.x + z * eye.z) / off;
+      const { kind } = p, z = passed(p.z, gone), r = Math.hypot(p.x, z), tree = isTall(kind), deep = -(p.x * eye.x + z * eye.z) / off;
       const up = spring((t - 0.65 - r / 130) / 0.55) * (1 - smoothstep(r, NEAR - 18, NEAR - 4)); // as the ground reaches them
-      const full = tree ? Math.min(p.size * low, Math.max(0.1, most(deep) / HIGH[kind])) : p.size, close = tree ? clearOf(p.x, z, full * HIGH[kind], from, long) : 1;
+      const full = tree ? Math.min(p.size * low, Math.max(0.1, most(eye, top, deep) / HIGH[kind])) : p.size, close = tree ? clearOf(p.x, z, full * HIGH[kind], from, long) : 1;
       if (up <= 0.01 || close <= 0.01) continue;
       const k = full * close, wood = this.stock[kind];
       wood.setMatrixAt(count[kind]++, spot.compose(at.set(p.x, 0, z), turn.setFromAxisAngle(UP, p.turn), kind === 'field' ? size.set(k * up, 1, k * up) : size.set(k, k * up, k)));
@@ -308,10 +333,10 @@ export class Outing {
     for (const kind of TALL) { const cap = this.caps[kind]; cap.count = count[kind]; if (cap.visible) { cap.instanceMatrix.copy(this.stock[kind].instanceMatrix as THREE.InstancedBufferAttribute); cap.instanceMatrix.needsUpdate = true; } }
     for (const kind of KINDS) { this.stock[kind].count = count[kind]; this.stock[kind].instanceMatrix.needsUpdate = true; }
     this.wire.scale.z = smoothstep(t, 0.6, 2);
-    const rise = smoothstep(t, 1.15, LASTS), high = THREE.MathUtils.lerp(-big, up, 1 - (1 - rise) ** 2), far = 300;
-    this.sun.visible = t > 1.15 && this.bright * glare > 0; this.sun.material.opacity = this.bright * glare; this.sun.position.set(-Math.sin(way) * far, Math.tan(high) * far + from.y - eye.y, Math.cos(way) * far); this.sun.scale.setScalar(far * big * (256 / 44));
+    const rise = smoothstep(t, 1.15, LASTS), high = THREE.MathUtils.lerp(-big - (from.y * 0.2) / SUN, up, 1 - (1 - rise) ** 2), far = SUN;
+    this.sun.visible = t > 1.15 && this.bright > 0; this.sun.material.opacity = this.bright; this.sun.position.set(-Math.sin(way) * far, Math.tan(high) * far, Math.cos(way) * far); this.sun.scale.setScalar(far * big * (256 / 44));
     const sky = this.clouds, { dusk } = this; sky.visible = this.grey && t > 0.4; dusk.visible = this.late && t > 0.4;
-    for (const s of [sky, dusk]) { s.material.opacity = smoothstep(t, 0.4, 2); s.position.copy(from); s.scale.y = Math.tan(Math.min(1.2, big * 8)) * HIGHER; }
+    for (const s of [sky, dusk]) { s.material.opacity = smoothstep(t, 0.4, 2); s.position.set(from.x, eye.y, from.z); s.scale.y = Math.tan(Math.min(1.2, big * 8)) * HIGHER; }
     if (sky.visible) sky.material.map!.repeat.x = Math.max(4, Math.round(6.28 / (big * 32))); // so many times the sun's own size, whatever the window
   }
 }
