@@ -31,7 +31,7 @@ const fold = (width: number) => POST * width + PANEL;
 export const DOORS: readonly DoorPlan[] = [
   { section: 0, d: 1.075, leaf: 0.625, side: 1, fold: fold(0.625), skew: { x: sideAt(1.075), yaw: LEAN }, via: [[0.6, 1.5], [0.5, 2.3]] },
   { section: 0, d: 6.75, leaf: 0.75, side: 1, fold: fold(0.75) }, { section: 1, d: 15.15, leaf: 0.75, side: 1, fold: fold(0.75) },
-  { section: 1, d: 21, leaf: 0.35, side: 1, single: 1, fold: fold(0.7), skew: { x: sideAt(LENGTH - 21), yaw: -LEAN }, via: [[0.5, 20.9], [0.35, 20.45]] },
+  { section: 1, d: 21, leaf: 0.35, side: 1, single: 1, fold: fold(0.7), skew: { x: sideAt(LENGTH - 21), yaw: -LEAN }, via: [[0.5, 21], [0.1, 20.95], [0, 20.4]] },
 ];
 /**
  * At the back, under the rear window and behind the last bench, a black box with a small desk in it for shunting the tram back from
@@ -64,13 +64,15 @@ export const SL79: Plan = {
     ...rows(1, -1, 16.75, 17.55, 18.35, 19.15, 19.95), ...rows(1, 1, 17, 17.73, 18.45, 19.18, 19.9),
     ...rowsOf(SECTIONS, 1, [-0.58, 0, 0.58], [[21.59, -1]]).map((s) => ({ ...s, low: true as const })), // three seats of their own, clear of the last door's steps
   ],
-  stands: [[0.62, HINGE], [-0.62, HINGE], [-0.78, 20.6], [-0.25, 20.7], [-0.7, 5.68]].map(([x, d]) => ({ x, d, yaw: d > 20.65 ? 0 : Math.sign(x) * (Math.PI / 2), hold: 0 })),
-  poles: [[0.6, 5.86], [0.6, 7.64], [0.6, 14.26], [0.6, 16.04], [0.6, 20.5], [0.6, 1.82], [-0.4, 5.76], [-0.4, 7.66], [-0.4, 14.37], [-0.4, 16.3]].map(([x, d]) => ({ section: d > HINGE ? 1 : 0, x, d })),
+  stands: [[0.42, HINGE], [-0.42, HINGE], [-0.78, 20.6], [-0.1, 20.8], [-0.7, 5.68]].map(([x, d]) => ({ x, d, yaw: d > 20.65 ? 0 : Math.sign(x) * (Math.PI / 2), hold: 0 })),
+  poles: [[0.6, 5.86], [0.6, 7.64], [0.6, 14.26], [0.6, 16.04], [0.6, 20.5], [0.6, 1.82], [-0.4, 5.76], [-0.4, 7.66], [-0.4, 14.37], [-0.4, 16.3], [0.42, 20.68], [-0.42, 20.68]].map(([x, d]) => ({ section: d > HINGE ? 1 : 0, x, d })),
   blocks: [
     { x: -0.53, d: 1.07, wide: 1.32, long: 2.15 },
     // The walls at either end of the steps, so that nobody walks over the edge.
     ...DOORS.slice(1).flatMap(({ d, leaf }) => [-1, 1].map((e) => ({ x: 0.92, d: d + e * (leaf + 0.11), wide: 0.6, long: 0.04 }))), { x: 0.92, d: 1.82, wide: 0.6, long: 0.04 },
     ...BOARDS.map(({ d }) => ({ x: -0.72, d, wide: 0.52, long: 0.12 })),
+    // The two sides of the way through the joint.
+    ...[1, -1].map((s) => ({ x: s * 0.95, d: HINGE, wide: 0.66, long: 1.26 })),
   ],
   first: 0.7, last: 21.45, up: [0, 2.65], cab: 2.15, eye: CAB_OF.sl79,
   // No door to the cab: the driver gets up sideways, in front of the clear screen beside the seat (screen.ts), and walks back past the first door.

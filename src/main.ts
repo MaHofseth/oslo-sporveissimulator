@@ -49,7 +49,7 @@ import { SHUNTING, type Weather } from './sim/tram';
 import { Halls, nearest, townAt } from './sound/ear';
 import { REACH, type Passer } from './sound/passing';
 import { groundOf, Switches } from './sound/wheels';
-import { spotOf, toTrack } from './sim/travel';
+import { exchange, spotOf, toTrack } from './sim/travel';
 import type { Mode } from './sim/types';
 import { Travel, type Spot } from './travel';
 import { Vehicle } from './vehicle';
@@ -71,6 +71,7 @@ import { Blow } from './camera/blow';
 import { Traffic } from './world/traffic';
 import { idle } from './lean';
 import { Limit, SETTINGS, sharpness, Stir, type Graphics } from './frames';
+import { PauseMenu } from './pause';
 import { Pixels } from './pixels';
 import { Trams, viewOf, type Player } from './world/trams';
 import type { TramView } from './world/traffic/drivers';
@@ -256,15 +257,17 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   scene.add(visit.hands, hands.group, rideView.group);
   hud.map.marks = [{ x: DIPPER.x, z: DIPPER.z, r: 10, color: '#3fd0a4' }];
 
-  let weather: Weather = 'clear', running = false, paused = false, auto = false, autoUsed = false, cam = 0, leaving = false;
+  let weather: Weather = 'clear', running = false, paused = false, auto = false, autoUsed = false, cam = 0;
   let look = { yaw: 0, pitch: 0 }, orbit = { yaw: 0.3, pitch: 0.3, dist: 38, /** The lowest it goes just now. */ low: 0.16 };
   /** Camera behind the van: how far, which way it trails, and when it was last turned by hand. */
   const trail = { dist: 8.5, yaw: 0, turned: -Infinity, /** How high the van is taken to be, and how fast, 0 to 1: both a little late. */ y: 0, haste: 0 };
   /** The trams that have been out, each with its inside. Another type is made the first time somebody chooses it. */
   const garage = new Map<TramKind, { vehicle: Vehicle; saloon: Aboard }>([[KINDS.sl18, { vehicle, saloon }]]);
+  /** The paint of the one that is out. */
+  let worn: Livery = 'standard';
   /** Takes out the tram that was chosen. */
   function takeOut(tram: Livery, cars: Cars = 3): void {
-    const kind = drawnAs(tram, cars);
+    const kind = drawnAs(tram, cars); worn = tram;
     if (kind !== vehicle.kind) {
       let out = garage.get(kind);
       if (!out) { const made = drawn(kind); garage.set(kind, out = { vehicle: made, saloon: new Aboard(kind.plan) }); scene.add(made.group); }
@@ -319,8 +322,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** While the tram comes in to the stop where a line begins, and the time of the fleet to go back to when it stands there. */
   let arrival: Arrival | undefined, leftAt = 0;
   function goHome(): void {
-    running = driving = paused = leaving = false; arrival = undefined;
-    letGo(); board(); hands.drop(); point();
+    running = driving = paused = false; arrival = undefined;
+    rests.hide(); letGo(); board(); hands.drop(); point();
     home = true;
     canvas.style.visibility = 'hidden'; // or the last picture could show through
     hud.show(false);
@@ -373,6 +376,19 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     hud.arriving(false); letGo(); view(0);
   }
 
+  /** The tram that is out has become another: what it does is heard and seen, and its signs say where it goes. */
+  function attend(): void {
+    const { mode } = service;
+    vehicle.update(service.tram, service.limit, false, 3); // whatever its doors did last
+    service.onNotice = (n) => hud.notice(n);
+    void sound.ready(vehicle.kind.drive);
+    service.onDoors = (open) => { sound.doors(open); doors(open); caller.doors(service, open); };
+    service.onPoints = () => sound.points();
+    service.onStopRequest = () => sound.request();
+    service.onLeftLine = () => vehicle.setDestination('', 'Ikke i trafikk');
+    vehicle.setDestination(mode.kind === 'line' ? mode.line : '', mode.kind === 'line' ? net.lines.find((l) => l.id === mode.line)!.dirs[mode.dir].to : 'Ikke i trafikk');
+  }
+
   /** `comes`: the player first sees the tram come in to the stop, if it is on a line. */
   async function begin(mode: Mode, told: Told = unseen, comes = false): Promise<void> {
     running = driving = false; arrival = undefined;
@@ -383,16 +399,9 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     service = new Service(network, mode, weather, undefined, vehicle.kind.drive);
     trams.clear();
     stops.overshoot = jolt = 0; blow.stop();
-    vehicle.update(service.tram, service.limit, false, 3); // whatever its doors did last
-    service.onNotice = (n) => hud.notice(n);
-    void sound.ready(vehicle.kind.drive);
-    service.onDoors = (open) => { sound.doors(open); doors(open); caller.doors(service, open); };
-    service.onPoints = () => sound.points();
-    service.onStopRequest = () => sound.request();
-    service.onLeftLine = () => vehicle.setDestination('', 'Ikke i trafikk');
+    attend();
     const line = mode.kind === 'line' ? net.lines.find((l) => l.id === mode.line)!.dirs[mode.dir] : undefined;
-    vehicle.setDestination(mode.kind === 'line' ? mode.line : '', line?.to ?? 'Ikke i trafikk');
-    side = 1; auto = autoUsed = paused = leaving = false; postAt = -Infinity; cam = 0; look = { yaw: 0, pitch: 0 };
+    side = 1; auto = autoUsed = paused = false; postAt = -Infinity; cam = 0; look = { yaw: 0, pitch: 0 };
     caller.begin(service); // nobody has to be told where they are
     if (mode.kind === 'line' && vehicle.kind.plan.doors.every((d) => d.side === -service.current!.site.side)) service.embark(); // else the doors are the player's to open
     hud.begin(service);
@@ -421,7 +430,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     stops.overshoot = jolt = 0; blow.stop();
     company = new Company(network, to, weather, Math.random, (line) => fleet.runs(line), vehicle.kind.drive, stop);
     tend();
-    auto = autoUsed = paused = leaving = false; cam = 1; look = { yaw: 0, pitch: 0 };
+    auto = autoUsed = paused = false; cam = 1; look = { yaw: 0, pitch: 0 };
     // Over a tunnel it is the street that counts, however deep the train stands.
     van.park(stop && net.edges[stop.edge].tunnel ? { ...to, y: undefined } : to, company.away(to) < vehicle.kind.drive.length ? company.body : undefined);
     van.beacon = van.horn = false;
@@ -753,9 +762,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       hud.notice({ text: shunts ? (tram.rear ? `Shunting from the small desk at the back: no faster than ${Math.round(SHUNTING * 3.6)} km/h` : 'Back in the cab') : vehicle.kind.plan.oneWay ? 'This tram has only one cab: it has been turned round' : 'Driving from the other cab', tone: 'info' });
     },
     Escape: () => {
-      if (gaze.justLost) return; // the same press has given the cursor back
-      if (leaving && paused) return goHome();
-      rest();
+      if (!gaze.justLost) rest(); // or the same press has given the cursor back
     },
     KeyW: () => notch(1), ArrowUp: () => notch(1), KeyS: () => { if (!kicked) notch(-1); }, ArrowDown: () => { if (!kicked) notch(-1); }, // with Shift it is the super brake
     KeyX: () => { release(); service.tram.setNotch(0); },
@@ -768,15 +775,36 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     KeyN: () => gaze.toggle(),
     Digit0: () => { menu.setPixels(pixels.on ? 'off' : 'on'); hud.notice({ text: pixels.on ? 'Pixels on' : 'Pixels off', tone: 'info' }); },
     KeyM: () => hud.notice({ text: sound.toggleMute() ? 'Sound off' : 'Sound on', tone: 'info' }),
-    KeyP: () => { letGo(); paused = !paused; leaving = false; },
+    KeyP: () => { if (paused) resume(); else rest(); },
     KeyT: () => { auto = !auto; autoUsed ||= auto; if (auto) { service.tram.emergency = service.tram.farebrems = false; service.tram.armUp = true; } else takeOver(true); hud.notice({ text: auto ? 'Autopilot driving' : 'You have control', tone: 'info' }); },
     KeyC: () => view(cam + 1),
     KeyF: () => view(CAMERAS[cam] === 'free' ? 0 : CAMERAS.indexOf('free')),
   };
-  /** Pauses, on the way to the menu. */
+  /** Pauses, with a menu of what to do now. Under the map for fast travel it waits until that is shut. */
   function rest(): void {
-    letGo(); paused = leaving = true;
-    hud.notice({ text: `Paused. Esc again for the menu, P or a click to carry on`, tone: 'info', must: true });
+    letGo(); paused = true;
+    if (!travel.open) rests.show();
+  }
+  function resume(): void { rests.hide(); paused = false; }
+  /** What stands on the menu while the game is paused. */
+  const rests = new PauseMenu({
+    resume, quit: goHome, settings: () => menu.adjust(), teleport: () => { rests.hide(); travel.show(); },
+    travels: () => !arrival, tram: () => (driving || arrival ? undefined : worn), swap,
+    key: (code) => { if (code !== 'KeyC' && code !== 'KeyF') return false; act(code); return true; },
+  });
+  /** Another tram for the one that is out, where it stands and on the same trip. */
+  async function swap(tram: Livery): Promise<void> {
+    const was = vehicle.kind, { mode, path } = service, rail = !!net.edges[path.locate(service.tram.s).edge].third;
+    letGo(); board();
+    takeOut(tram, tram !== 'mx3000' ? 3 : mode.kind === 'line' ? carsFor(net, mode, menu.cars).cars : rail ? menu.cars : 3);
+    if (vehicle.kind === was) return; // it was only painted
+    service = exchange(service, vehicle.kind.drive);
+    stops.overshoot = jolt = 0; blow.stop(); auto = false; look = { yaw: 0, pitch: 0 }; postAt = -Infinity;
+    if (CAMERAS[cam] === 'free') view(0);
+    attend();
+    hud.begin(service);
+    const to = service.path.pose(service.tram.s);
+    await settle(to); draw(1 / 60); await complete(unseen);
   }
   /** The same in the van. Steering, the pedals and the horn are held, and read in `drive`. */
   const carKeys: typeof keys = {
@@ -903,6 +931,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   addEventListener('blur', letGo);
   addEventListener('keydown', (e) => {
     if (e.code === 'Space' && e.target instanceof Element && e.target.matches('button:focus-visible')) return; // it presses the button that Tab has led to
+    if (rests.open) return; // it reads the keys itself
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     if (plain) down.add(e.code);
     if (running && plain && (CAMERAS[cam] === 'free' ? FLY : walker ? (ridden() ? DRIVE : STROLL) : driving || service.loose ? DRIVE : /^$/).test(e.code)) { if (!e.repeat) wings.press(e.code, e.timeStamp); held.add(e.code); e.preventDefault(); return; }
@@ -1152,7 +1181,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     }
   }
   canvas.addEventListener('wheel', (e) => { if (hands.waving && ownEyes() && handy()) spin(e.deltaY); else if (ridden()) rideView.dist = THREE.MathUtils.clamp(rideView.dist * (1 + e.deltaY * 0.001), 2.6, 12); else if (driving) trail.dist = THREE.MathUtils.clamp(trail.dist * (1 + e.deltaY * 0.001), 4.5, 60); else orbit.dist = THREE.MathUtils.clamp(orbit.dist * (1 + e.deltaY * 0.001), 12, 160); }, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused) { letGo(); paused = true; } else if (!document.hidden && running && paused && !leaving) hud.notice({ text: 'Paused. P or a click to carry on', tone: 'info', must: true }); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused) rest(); });
 
   const pixels = new Pixels(renderer);
   /** How many pictures a second, and how sharp: see frames.ts. */
@@ -1170,7 +1199,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   const report = $<HTMLDialogElement>('#report');
   report.addEventListener('cancel', (e) => e.preventDefault());
   report.addEventListener('close', () => { if (!home && !running) goHome(); }); // browsers let a second Esc close it all the same
-  menu.onWeather = (w) => { if (w !== weather) setWeather(w); prepare(); };
+  menu.onWeather = (w) => { if (w !== weather) setWeather(w); service.tram.weather = w; van?.setWeather(w); prepare(); }; // also in the middle of a drive
   menu.onTime = (to) => { sky.setTime(to); lamps(); };
   menu.onGraphics = (g) => { graphics = g; limit.fps = SETTINGS[g].fps; resize(); };
   menu.onPixels = (p) => { pixels.on = p === 'on'; };
@@ -1586,7 +1615,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       if (running && out && !inTram()) caller.other(r, () => nearest(body(o), camera.position, right).away);
     }
     return {
-      others, ear: inTram() ? { place: 'saloon' as const } : out ? { place: 'out' as const, ...nearest(body(service), eye, right) } : { place: 'cab' as const },
+      others, ear: inTram() ? { place: 'saloon' as const } : out ? { place: 'out' as const, ...nearest(body(service), eye, right) } : { place: 'cab' as const, airy: !vehicle.kind.plan.gate || vehicle.gateOpen },
       ground: groundOf(edge), gaps: loose ? [] : switches.passed(path, tram.s, tram.type.length), snow: weather === 'snow', under, hall: under ? halls.at(eye) : 0, town: townAt(eye.x, eye.z),
     };
   }
@@ -1601,12 +1630,13 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     service: () => service,
     car: () => (driving ? van : undefined),
     opened: letGo,
+    closed: () => { if (running && paused) rest(); },
     drawn: complete,
     moved: async (to, told) => {
       sound.hush();
       look = { yaw: 0, pitch: 0 }; postAt = -Infinity;
       if (CAMERAS[cam] === 'free') view(driving ? 1 : 0);
-      paused = leaving = false;
+      paused = false;
       board(); hands.settle();
       if (driving) {
         await world.ready(to.x, to.z, told).catch(failed);
@@ -1645,7 +1675,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   if (import.meta.env.DEV) {
     // For checking things from the console: __sim.advance(60) skips a minute, __sim.camera(1) changes camera.
     Object.assign(window, { __sim: {
-      get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, pixels, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
+      get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, swap, rests, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, pixels, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
       advance: (t: number) => { for (let i = 0; i < t * 10; i++) advance(0.1); }, draw: (dt = 0.016) => draw(dt),
       auto: (on = true) => { auto = on; autoUsed ||= on; }, camera: (i: number) => { cam = i; postAt = -Infinity; }, aim: (from: number[], to: number[]) => { cam = CAMERAS.indexOf('free'); camera.position.set(from[0], from[1], from[2]); camera.lookAt(to[0], to[1], to[2]); fly.setFromQuaternion(camera.quaternion, 'YXZ'); }, orbit: (o: Partial<typeof orbit>) => { orbit = { ...orbit, ...o }; },
     } });

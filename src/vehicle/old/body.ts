@@ -208,14 +208,6 @@ export function bogie(to: Mesher, z: number, up: number, covers?: { half: number
   if (covers) for (const s of [1, -1]) to.slab([[z - 1.38, 0.26], [z - 1.46, 0.36], [z - 1.4, 0.56], [z - 1.2, 0.64], [z + 1.2, 0.64], [z + 1.4, 0.56], [z + 1.46, 0.36], [z + 1.38, 0.26]], 0.09, covers.hex, s * (covers.half - 0.015));
 }
 
-/** A seat on a floor `y` high. `facing` is -1 towards the front, 1 towards the back. */
-export function seat(lit: Mesher, { x, z, facing, low }: Seat, y: number, cloth: string, shell: string, stripe: string): void {
-  const lean = -facing * 0.12, back = z - facing * 0.22; woven.add(cloth).add(stripe);
-  if (low) return void lit.box(0.44, 0.1, SEAT_DEPTH, cloth, x, y + 0.435, z).box(0.43, 0.27, 0.06, cloth, x, y + 0.6, z - facing * 0.185, lean).box(0.06, 0.274, 0.064, stripe, x, y + 0.6, z - facing * 0.185, lean).box(0.06, 0.104, SEAT_DEPTH + 0.004, stripe, x, y + 0.435, z).box(0.4, 0.38, 0.3, '#8b9093', x, y + 0.19, z - facing * 0.05);
-  lit.box(0.44, 0.07, SEAT_DEPTH, cloth, x, y + 0.45, z).box(0.43, 0.6, 0.05, cloth, x, y + 0.78, back + facing * 0.012, lean).box(0.44, 0.62, 0.03, shell, x, y + 0.78, back - facing * 0.022, lean);
-  lit.box(0.06, 0.604, 0.054, stripe, x + 0.06, y + 0.78, back + facing * 0.012, lean).box(0.06, 0.074, SEAT_DEPTH + 0.004, stripe, x + 0.06, y + 0.451, z);
-  lit.box(0.36, 0.4, 0.28, '#8b9093', x, y + 0.2, z - facing * 0.04);
-}
 /** One that tips up along the side: its back, and the cushion folded up before it, which springs up as soon as nobody sits there. */
 export function tipUp(lit: Mesher, { x, z }: Seat, y: number, cloth: string, shell: string, stripe: string): void {
   const s = Math.sign(x), at = Math.abs(x) + 0.2; woven.add(cloth).add(stripe);
@@ -225,9 +217,6 @@ export function tipUp(lit: Mesher, { x, z }: Seat, y: number, cloth: string, she
 /** The cushion of such a seat with somebody on it. */
 export function tipped(lit: Mesher, { x, z }: Seat, y: number, cloth: string, shell: string, stripe: string): void {
   lit.box(SEAT_DEPTH, 0.07, 0.41, cloth, x, y + 0.45, z).box(SEAT_DEPTH + 0.004, 0.074, 0.06, stripe, x, y + 0.451, z).box(SEAT_DEPTH - 0.02, 0.02, 0.4, shell, x, y + 0.405, z);
-}
-export function poles(lit: Mesher, plan: Plan, section: number, ceiling: number): void {
-  for (const p of plan.poles) if (p.section === section) { const z = p.d - plan.sections[section].centre; lit.rod([p.x, plan.floor(0, p.d), z], [p.x, ceiling, z], 0.018, '#f2c21c', 6); }
 }
 /** A strip of floor between two distances, level or sloping, `half` wide to each side. */
 export function floor(lit: Mesher, z: (d: number) => number, half: number, [a, ya]: readonly [number, number], [b, yb]: readonly [number, number], hex: string): void {
@@ -317,9 +306,9 @@ export const weathered: Light = (p, n) => {
   return low * under * (1 + 0.1 * Math.max(0, n.y)); // what turns up to the sky gets more of it
 };
 /** What a saloon's light depends on besides its plan. `wall` is the inner face of the sides, `lamp` how far out the lines of lamps hang, `door` the panes of its leaves, and `entry` how far from the nose the room begins where one gets on beside the driver. */
-export interface Inside { ceiling: number; wall: number; lamp: number; door: { pane: readonly [number, number]; rim: number }; entry?: number; /** Its own floor and cloth. */ grain?: Saloon['grain']; /** Its own lamplight. */ light?: Saloon['light']; /** Its last section goes on beyond the room, to so far from the tail, and is lit there too. */ stern?: number; steps?: Saloon['steps'] }
+export interface Inside { ceiling: number; wall: number; lamp: number; door: { pane: readonly [number, number]; rim: number }; entry?: number; /** Its own floor and cloth. */ grain?: Saloon['grain']; /** Its own lamplight. */ light?: Saloon['light']; /** Its last section goes on beyond the room, to so far from the tail, and is lit there too. */ stern?: number; steps?: Saloon['steps']; /** Where its sections go on so far into the joint, with walls and floor of the room. */ joint?: number }
 /** The saloon of section i, for the light in it: all of it but a cab. */
-export function saloonOf(plan: Plan, i: number, { ceiling, wall, lamp, door, entry, grain, light, stern, steps }: Inside): Saloon {
+export function saloonOf(plan: Plan, i: number, { ceiling, wall, lamp, door, entry, grain, light, stern, steps, joint = 0 }: Inside): Saloon {
   const { from, to, centre } = plan.sections[i], cab = i === plan.sections.length - 1 && !plan.oneWay;
   const lights = plan.doors.filter((d) => d.section === i).flatMap((d) => {
     const leaves = d.single ? [[d.d - d.leaf, d.d + d.leaf]] : [[d.d - d.leaf, d.d], [d.d, d.d + d.leaf]];
@@ -327,7 +316,7 @@ export function saloonOf(plan: Plan, i: number, { ceiling, wall, lamp, door, ent
   });
   return {
     plan, section: i, ceiling, wall, lamp, panes: lights, grain, light, steps, stern: stern && i === plan.sections.length - 1 ? to - centre - stern : undefined, poles: plan.poles.filter((p) => p.section === i).map(({ x, d }) => ({ x, z: d - centre })),
-    from: (i ? from : entry ?? plan.cab - 0.05) - centre, to: (cab ? to - plan.cab + 0.05 : i === plan.sections.length - 1 && entry ? to - entry : to) - centre, back: (z) => z + centre,
+    from: (i ? from - joint : entry ?? plan.cab - 0.05) - centre, to: (cab ? to - plan.cab + 0.05 : i === plan.sections.length - 1 && entry ? to - entry : i < plan.sections.length - 1 ? to + joint : to) - centre, back: (z) => z + centre,
   };
 }
 /** A finished section. The windows of the cab, where `cab` says so by z, are clearer than the tinted ones of the saloon. `tint`: panes inside, that let no daylight in, with so much (`much`) of the tint of a window. */

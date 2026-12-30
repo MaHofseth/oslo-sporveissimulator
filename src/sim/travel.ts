@@ -1,7 +1,8 @@
 import type { DepotData, EdgeData, Link, StopSite, NetworkData } from '../map';
 import type { Network } from './network';
 import { RailPath } from './railpath';
-import { STOP_MARGIN, type Service } from './service';
+import { STOP_MARGIN, Service } from './service';
+import type { Drive } from './tram';
 import type { Street } from '../world/traffic/drivers';
 
 /** A place and the way to face there. */
@@ -80,6 +81,20 @@ export function toStop(service: Service, index: number): void {
   // Times are shared between trips, so never change the list itself.
   const shift = service.time - timetable[index];
   service.timetable = timetable.map((t) => t + shift);
+}
+
+/** Another type of tram for the one that is out, in the same place and on the same trip: it stands there with the doors shut, and the score, the stops and the times are as they were. */
+export function exchange(was: Service, type: Drive): Service {
+  const { network, mode, tram, path, loose } = was, service = new Service(network, mode, tram.weather, undefined, type), at = path.locate(tram.s);
+  const { next, score, time, timetable, speeding, rough, redsPassed, travelled } = was;
+  Object.assign(service, { next, score, time, timetable, speeding, rough, redsPassed, travelled });
+  service.results.push(...was.results);
+  if (mode.kind === 'line') for (const r of service.results.splice(next)) service.score -= r.points; // a stop it was serving is served again
+  service.tram.passengers = Math.min(tram.passengers, type.capacity);
+  if (loose) toTrack(service, (back) => loose.pose(back));
+  else if (mode.kind === 'line') service.relocate(service.path.laidOut[0], tram.s, service.path.laidOut);
+  else service.relocate({ edge: at.edge, dir: at.dir }, front(network, at));
+  return service;
 }
 
 /** Rails this close beside the middle of the tram are under it, metres. The other track of a street is some 3.5 m away. */

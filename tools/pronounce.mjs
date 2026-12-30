@@ -5,8 +5,8 @@
  * Written the way espeak writes Bokmål, as the voice has learnt no other signs: ˈ and ˌ before the stressed syllables, ː for long, x for the
  * kj of "Kjelsås", ʃ for skj and rs, ʉ for u, uː and ʊ for o as in "sol" and "rom", ɔ for å when short, and a for the long a and for æ before r.
  * Aftenposten's list from Ruter and Riksmålsforbundet ("Talefeil på buss, trikk og bane") settles Solli, with the o of "sol", and Ensjø,
- * with a short e, which espeak has right. The voice has no word tones, so the ones that list gives
- * cannot be followed. No source was found for Sollerud, Lijordet, Åsjordet, Godlia, Rommen, Romsås, Østhorn and Tullinløkka.
+ * with a short e, which espeak has right. The signs have no word tones, so the ones that list gives
+ * cannot be followed. The loudspeakers' voice cannot read them at all: they are its guide, see tools/speaker.py. No source was found for Sollerud, Lijordet, Åsjordet, Godlia, Rommen, Romsås, Østhorn and Tullinløkka.
  */
 export const SAID = {
   Abbediengen: 'ɑbːədˈiːʲˌɛŋən', Bekkestua: 'bˈɛkːəstˌʉːɑ', Bergkrystallen: 'bˈarɡkrystˌɑllən', Besserud: 'bˈɛssərˌʉːd', 'Biermanns gate': 'bˈiːrmɑns ɡˈata',
@@ -23,4 +23,12 @@ export const SAID = {
   Sørli: 'sˈøːrlˌiː', Thune: 'tˈʉːna', Tinghuset: 'tˈɪŋhˌʉːsə', Torshov: 'tˈɔʃhɔv', Trosterud: 'trˈʊstərˌʉːd', Tullinløkka: 'tʉlˈiːnlˌœkːɑ', Ammerud: 'ˈɑmmərˌʉːd',
   'Ullevål stadion': 'ˈʉlləvˌoːl stˈadiːʲˌuːn', 'Ullevål sykehus': 'ˈʉlləvˌoːl sˈyːkəhˌʉːs', 'Universitetet Blindern': 'ʉnɪvarʃɪtˈeːtə blˈɪnnarn', Veitvet: 'vˈaɪtvˌeːt', Vestli: 'vˈɛstlˌiː',
   Vettakollen: 'vˈɛtːɑkˌɔllən', Vigelandsparken: 'vˈiːɡəlɑnnspˌɑrkən', Vinderen: 'vˈɪnnərən', Vollebekk: 'vˈɔlləbˌɛkː', 'Welhavens gate': 'vˈɛlhˌavəns ɡˈata', Østerås: 'ˈœstərˌoːs', Østhorn: 'ˈœsthˌuːrn', Åsjordet: 'ˈoːsjˌuːrdə',
+};
+/** Spelt nearer to how they are said, for the loudspeakers' voice (tools/speaker.py), which reads letters and no signs. It tries both spellings. */
+export const RESPELT = {
+  Thune: 'Tune', 'Schous plass': 'Skaus plass', Nationaltheatret: 'Nasjonalteatre', Jernbanetorget: 'Jernbanetorge', Kastellet: 'Kastelle',
+  Holtet: 'Holte', Stortinget: 'Stortinge', Stortorvet: 'Stortorve', Tinghuset: 'Tinghuse', Sinsenkrysset: 'Sinsenkrysse',
+  Kontraskjæret: 'Kontraskjære', Åsjordet: 'Åsjorde', Lijordet: 'Lijorde', 'Niels Juels gate': 'Nils Juls gate', Bogstadveien: 'Bokstaveien',
+  'Welhavens gate': 'Velhavens gate', 'John Colletts plass': 'Jon Kolletts plass', Grefsenplatået: 'Grefsenplatåe',
+  'Carl Berners plass': 'Karl Berners plass', Vigelandsparken: 'Vigelansparken', Solli: 'Soli', Sollerud: 'Solerud', Gaustadalléen: 'Gaustadalleen',
 };

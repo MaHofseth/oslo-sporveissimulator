@@ -13,21 +13,22 @@ import type { Lamps } from '../lights';
 import { Mesher, at } from '../mesh';
 import { SIGN } from '../signs';
 import { lampLit } from '../sl18';
-import { band, bellows, bogie, clear, decal, dot, face, fillets, finish, saloonOf, model, parts, plaque, poles, seat, spun, stick, tipUp, wall, weathered, widthAt, type Inside, type Parts, type Skin } from '../old/body';
+import { band, bellows, bogie, clear, decal, dot, face, fillets, finish, saloonOf, model, parts, plaque, spun, stick, wall, weathered, widthAt, type Inside, type Parts, type Skin } from '../old/body';
 import { emblem } from '../old/emblem';
 import { shell } from '../old/shell';
 import { buttons } from './buttons';
 import { LEAF, panel } from './door';
 import { GAP, guard } from './guard';
-import { BOGIES, CEILING, DOORS, FLOOR, HALF, HINGE, LENGTH, OUTER, SECTIONS, SL79, STEP, TAPER, TOP_STEP, TREADS, sideAt } from './plan';
+import { BOGIES, CEILING, DOORS, FLOOR, HALF, HINGE, LENGTH, SECTIONS, SL79, STEP, TAPER, TOP_STEP, sideAt } from './plan';
 import { DESK } from './desk';
-import { pane, saloonSide } from './screen';
+import { C as INNER, cloth, panes, room, WINDOWS } from './room';
+import { pane } from './screen';
 import { BAND, BESIDE, CAB, HEAD, HOPPER, MIRROR, NAVY, NOSE, PANE, RAIL, ROWS, SCREEN, SILL } from './nose';
 
 const LATE = {
   first: false, arm: '#e2e6e9', roofs: '#a3a9ab', strip: '#5fa3da',
   blue: '#5fa3da', skirt: '#4f93cc', white: '#e2e6e9', navy: '#173a86', door: '#23417e', black: '#101315', rubber: '#16191b', roof: '#a3a9ab', grid: '#6b7173', bumper: '#dfe2e1', lamp: '#fffbea', chrome: '#b9bec0',
-  sill: '#8fa9b8', amber: '#f08a1f', red: '#d0281c', tail: '#ff2a1c', low: '#c9ccc6', wall: '#e6e4da', post: '#6d5a48', ceiling: '#efede4', floor: '#8f9a8c', tread: '#6f776c', edge: '#e9c32a', cloth: '#51688c', shell: '#2c5fae', stripe: '#c46a57', panel: '#3b4650',
+  sill: '#8fa9b8', amber: '#f08a1f', red: '#d0281c', tail: '#ff2a1c', floor: INNER.disc, edge: '#e9c32a', panel: '#3b4650',
 };
 type Coat = typeof LATE;
 finished(Finish.Metal, LATE.chrome); finished(Finish.Paint, LATE.black);
@@ -62,7 +63,7 @@ function end(p: Parts, on: THREE.Matrix4, tail: boolean, C: Coat): void {
     return outside(C, there ? 1 : -1, y, a > hole[1] || (tail && a > CORNER + 0.1 && a < hole[0]));
   };
   const half = [0, 0.22, 0.45, 0.66, GAP.s, SCREEN.s, SCREEN.s + 0.05, NOSE.reach[3], NOSE.reach[4], CORNER, CORNER + 0.1, NOSE.round(TAPER.from), hole[0] - 0.05, ...hole, hole[1] + 0.05, ...(tail ? quarter : BESIDE.s).flatMap((v) => [v - 0.04, v, v + 0.04]), END].filter((s) => s <= END);
-  face(p, NOSE, on, [...half, ...half.map((s) => -s)], colour, (_, y) => (tail && y > FLOOR && y < CEILING ? (y < 1.7 ? C.low : C.wall) : undefined));
+  face(p, NOSE, on, [...half, ...half.map((s) => -s)], colour, (s, y) => (tail && y > FLOOR && y < CEILING ? (y > PANE[1] ? INNER.cove : y > PANE[0] && Math.abs(s) < SCREEN.s + 0.1 ? INNER.rubber : INNER.wood) : undefined));
   const skin = (s: number, y: number) => NOSE.skin(s, y, 0.003).applyMatrix4(on);
   fillets(p.paint, skin, [-SCREEN.s, SCREEN.s], screen, 0.09, C.rubber, 4);
   if (tail) fillets(p.paint, skin, [-quarter[1], -quarter[0]], PANE, 0.05, C.rubber); else fillets(p.paint, skin, [-BESIDE.s[1], -BESIDE.s[0]], PANE, 0.07, C.rubber);
@@ -120,11 +121,6 @@ const outside = (C: Coat, side: number, y: number, along = true): string =>
   C.first ? (y < 0.34 ? C.rubber : y < RAIL[0] ? C.skirt : inside(y, RAIL) || inside(y, LINE) || (y > BAND && y < 3.2) ? C.white : y < LINE[0] || y > 3.2 ? C.blue : C.strip)
   : y < 0.34 ? C.rubber : inside(y, RAIL) ? C.white : y > BAND && y < 3.2 ? C.white : y > 3.2 ? (y > 3.31 ? C.roofs : C.blue) : side > 0 && along && inside(y, NAVY) ? C.navy : y < RAIL[0] ? C.skirt : C.blue;
 
-/** The windows along each side of a section. */
-const WINDOWS: Record<number, { right: [number, number][]; left: [number, number][] }> = {
-  0: { right: [[2.3, 3.65], [3.9, 5.6], [8.0, 9.8]], left: [[2.3, 3.9], [4.15, 5.85], [6.1, 7.8], [8.05, 9.75]] },
-  1: { right: [[12.05, 13.95], [16.35, 18.1], [18.45, 20.1]], left: [[12.05, 13.75], [14.0, 15.7], [15.95, 17.65], [17.9, 19.6]] },
-};
 function section(i: 0 | 1, C: Coat): Parts {
   const p = parts(), { from, to, centre } = SECTIONS[i], z = (d: number) => d - centre, w = WINDOWS[i], door = DOORS[i + 1];
   const a = i ? from : CAB, b = i ? LENGTH - CAB : to, on = i ? at(0, 0, z(LENGTH), 0, Math.PI) : at(0, 0, z(0));
@@ -140,7 +136,7 @@ function section(i: 0 | 1, C: Coat): Parts {
       if (panes.some((q) => inside(d, q, 0.04)) && inside(y, PANE, 0.04)) return C.rubber;
       return outside(C, side, y);
     },
-    lining: (_, y) => (y < FLOOR || y > CEILING ? undefined : y < 1.7 ? C.low : inside(y, PANE) ? C.post : C.wall),
+    lining: (_, y) => (y < FLOOR || y > CEILING ? undefined : y < PANE[1] ? INNER.wood : INNER.cove),
   });
   end(p, on, i === 1, C);
   // The corners of the windows are round. A gutter runs along the roof, and a rail along the side, broken by the doors.
@@ -152,38 +148,10 @@ function section(i: 0 | 1, C: Coat): Parts {
     for (const q of side > 0 ? [[a, hole[0] - 0.05], [hole[1] + 0.05, b]] as const : [[a, b]] as const) strip(side, q, (RAIL[0] + RAIL[1]) / 2, RAIL[1] - RAIL[0], C.white, 0.012);
   }
 
-  // Inside: floor, ceiling with its two lines of light, the steps and the walls beside them.
-  const first = i ? from : 2.15, last = i ? LENGTH - 0.38 : to;
-  const doors = DOORS.filter((d) => d.section === i), end0 = i ? from : 0.36, cuts = [...new Set([end0, first, last, ...[0.7, 1.2, 1.85].map((e) => (i ? LENGTH - e : e)), ...doors.flatMap(({ d, leaf }) => [d - leaf - 0.1, d + leaf + 0.1])])].filter((d) => d >= end0 && d <= last).sort((x, y) => x - y);
-  for (let k = 1; k < cuts.length; k++) {
-    const c = cuts[k - 1], d = cuts[k], well = doors.some((q) => Math.abs(q.d - (c + d) / 2) < q.leaf), side = sideAt(Math.min(c, LENGTH - d)) - 0.05, right = well ? Math.min(side, TOP_STEP) : side, left = !i && c < 2.1 ? 0.14 : -side;
-    p.lit.box(right - left, 0.03, d - c, C.floor, (right + left) / 2, FLOOR - 0.015, z((c + d) / 2)).box(side * 2, 0.03, d - c, C.ceiling, 0, CEILING + 0.015, z((c + d) / 2));
-  }
-  for (const { d, leaf, skew } of doors) {
-    const out = skew ? sideAt(0.36) - 0.05 : OUTER, // straight steps stay clear of the side where it leans in
-       deep = 0.18, long = leaf * 2 + (skew ? 0.06 : 0.16), mid = z(d) + (skew ? (i ? -0.05 : 0.05) : 0); // and end before the corner of the body
-    for (let k = 0; k < 3; k++) {
-      const y = FLOOR - ((k + 1) * (FLOOR - STEP)) / 3, from = TOP_STEP + (out - TOP_STEP) * TREADS[k], wide = (out - TOP_STEP) * (TREADS[k + 1] - TREADS[k]), x = from + wide / 2;
-      p.lit.box(wide, 0.03, long, C.tread, x, y - 0.015, mid).box(0.03, deep, long, C.low, from, y + deep / 2 - 0.01, mid).box(0.03, 0.006, long, C.edge, x + wide / 2 - 0.02, y + 0.004, mid);
-    }
-    if (skew) p.lit.box(0.14, 0.03, long, C.tread, skew.x - 0.14, STEP - 0.015, mid, 0, skew.yaw);
-    for (const e of [-1, 1]) {
-      {
-        const far = skew && (i ? e > 0 : e < 0) ? out - 0.1 : out + 0.02; // Less far out at the bottom, where the side goes in: its end stood out through it there.
-        for (const [y0, y1, x] of [[0.3, 0.64, Math.min(far, OUTER - 0.04)], [0.64, FLOOR, far]] as const) p.lit.box(x - TOP_STEP + 0.02, y1 - y0, 0.03, C.low, (x + TOP_STEP - 0.02) / 2, (y0 + y1) / 2, z(d + e * (leaf + 0.09)));
-      }
-      if (skew && (i ? e > 0 : e < 0)) continue; // there the end of the body closes it
-      p.lit.box(0.56, 0.86, 0.04, C.shell, 0.92, FLOOR + 0.45, z(d + e * (leaf + 0.11))).rod([0.64, FLOOR + 0.95, z(d + e * (leaf + 0.11))], [1.18, FLOOR + 0.95, z(d + e * (leaf + 0.11))], 0.018, C.edge, 6);
-    }
-  }
-  const mid = z((first + last) / 2), long = last - first;
-  for (const s of [1, -1]) p.lit.box(0.16, 0.03, long - 0.4, '#ffffff', s * 0.5, CEILING - 0.015, mid).rod([s * 0.3, 2.72, z(first + 0.5)], [s * 0.3, 2.72, z(last - 0.6)], 0.016, C.edge, 6);
-  for (const s of SL79.seats) if (s.section === i) (s.tip ? tipUp : seat)(p.lit, s, FLOOR, C.cloth, C.shell, C.stripe);
-  poles(p.lit, SL79, i, CEILING);
-  if (!i) saloonSide(p.lit, z); // the wall behind the driver
+  room(p.lit, i); // all that is inside
 
   // Underneath and on the roof: resistors in their grids, and cables over the joint.
-  const under = [i ? from + 0.8 : 4.9, i ? 17.3 : to - 0.8] as const;
+  const doors = DOORS.filter((d) => d.section === i), under = [i ? from + 0.8 : 4.9, i ? 17.3 : to - 0.8] as const;
   if (!i) p.paint.box(1.0, 0.09, 1.5, C.rubber, 0, 0.665, z(10.75)); else p.paint.box(0.9, 0.08, 1.4, C.rubber, 0, 0.8, z(11.6)); // both halves reach out over the bogie they share
   p.paint.box(1.68, 0.5, under[1] - under[0], C.rubber, -0.25, 0.56, z((under[0] + under[1]) / 2)).box(1.6, 0.14, to - from - 0.9, C.rubber, -0.21, 0.78, z((from + to) / 2));
   bogie(p.paint, z(BOGIES[i * 2]), 0.71);
@@ -274,7 +242,7 @@ export const flash = (): THREE.Matrix4[] => [-ROUND.s, ROUND.s].map((s) => NOSE.
 /** Its lamplight, by photographs: old tubes behind yellowed lenses, warm, and well short of the light in the newer trams. The lenses themselves are pure white here (roomlight.ts) and get this colour. */
 export const LIGHT = new THREE.Color('#ffdcb0').multiplyScalar(0.7);
 /** For the light in its saloon. The room begins behind the nose, as one gets on beside the driver. */
-export const ROOM: Inside = { ceiling: CEILING, wall: HALF - 0.04, lamp: 0.5, door: LEAF, entry: 0.35, light: LIGHT, stern: 0.02, steps: { out: TOP_STEP, low: STEP - 0.1 } };
+export const ROOM: Inside = { ceiling: CEILING, wall: HALF - 0.04, lamp: 0.5, door: LEAF, entry: 0.35, light: LIGHT, stern: 0.02, steps: { out: TOP_STEP, low: STEP - 0.1 }, joint: 0.6, grain: cloth };
 let warm: ReturnType<typeof lampLit> | undefined;
 /** How much of the tint of a window the screen beside the driver has. */
 const CLEAR = 0.3;
@@ -283,9 +251,10 @@ const paint = (C: Coat): Model => made.get(C) ?? atOnce(painting(C));
 function* painting(C: Coat): Pieces<Model> {
   const known = made.get(C);
   if (known) return known;
-  const screen = new Mesher(); pane(screen, (d) => d - SECTIONS[0].centre);
-  const front = yield* finish(section(0, C), (z) => z < CAB - SECTIONS[0].centre, weathered, saloonOf(SL79, 0, ROOM), screen, CLEAR); yield;
-  const rear = yield* finish(section(1, C), undefined, weathered, saloonOf(SL79, 1, ROOM)); yield;
+  // The screen beside the driver, and the panes by the doors.
+  const screen = new Mesher(), clears = SECTIONS.map(({ centre }, i) => { const m = new Mesher(), z = (d: number) => d - centre; if (!i) pane(m, z); panes(m, z, i as 0 | 1); return m; }); pane(screen, (d) => d - SECTIONS[0].centre);
+  const front = yield* finish(section(0, C), (z) => z < CAB - SECTIONS[0].centre, weathered, saloonOf(SL79, 0, ROOM), clears[0], CLEAR); yield;
+  const rear = yield* finish(section(1, C), undefined, weathered, saloonOf(SL79, 1, ROOM), clears[1], CLEAR); yield;
   const m = made.get(C) ?? model([front, rear], bellows(SL79, ROWS, CEILING, { fold: '#4a5054', groove: '#15181a', floor: C.floor }, 11),
     [panel(0, -1, C), panel(0, 1, C), panel(1, -1, C), panel(1, 1, C)], shell(DESK), weathered, DESK);
   m.tint ??= clear(screen.build(), undefined, 0, CLEAR); Object.assign(m.material, (warm ??= lampLit(LIGHT)));

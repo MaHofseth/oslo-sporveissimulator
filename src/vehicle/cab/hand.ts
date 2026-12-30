@@ -16,6 +16,12 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 /** Fingers and thumb over a ball of 24 mm, found by closing them until they touched it; and round a grip of 16. */
 const BALL = { fingers: [[78, 50, 30, 2], [74, 52, 31, -1], [72, 50, 30, -2], [78, 60, 37, -4]], thumb: [[-0.035, -0.0244, -0.0506], [-0.042, -0.0434, -0.078], [-0.0245, -0.066, -0.0875]] } as const;
 const FIST = { fingers: [[66, 62, 37, 2], [72, 68, 46, 0], [66, 66, 40, -2], [50, 50, 34, -4]], thumb: [[-0.0294, -0.009, -0.0563], [-0.0443, -0.0044, -0.0865], [-0.0374, -0.0227, -0.1099]] } as const;
+/** Laid over the ball of a lever so short that fingers round it would go into the panel. */
+const OVER = { fingers: [[12, 36, 21, 3], [13, 37, 22, 0], [13, 37, 22, -2], [12, 34, 20, -5]], thumb: [[-0.0357, -0.0206, -0.0516], [-0.05, -0.0285, -0.0808], [-0.0405, -0.035, -0.1085]] } as const;
+/** Metres: a lever shorter than this is taken that way. */
+const SHORT = 0.1;
+/** How much of such a lever's way forward the hand goes with it. The rest it slips back over the ball, as the raised lid of the desk is close ahead. */
+const SLIPS = 0.6;
 /** Metres: the arm from the shoulder to the elbow and on to the wrist. The shoulder comes along when that is not enough. */
 export const UPPER = 0.31, FORE = 0.28;
 /** The rest of this file is worked out in a mirror, x to the left, as the hand is made as a right one. The shoulder, below the eyes at (0, 2.2, 0); the wrist when the hand is down, out of sight; and where the elbow tends to. */
@@ -60,20 +66,20 @@ export class LeverHand {
     const { there } = this; this.mesh.visible = there > 0; if (!there) return;
     const key = `${there.toFixed(3)} ${angle.toFixed(4)}`; if (key === this.drawn) return; this.drawn = key;
     this.place(angle);
-    if (!this.holding) { this.holding = new Holding(this.lever.stick ? FIST : BALL); this.mesh.geometry = this.holding.geometry; }
+    if (!this.holding) { this.holding = new Holding(this.lever.stick ? FIST : this.lever.reach < SHORT ? OVER : BALL); this.mesh.geometry = this.holding.geometry; }
     this.holding.shape(1 - smooth((there - 0.65) / 0.35), this.turn, this.wrist, this.elbow, this.shoulder);
   }
 
   /** Where the wrist, the elbow and the shoulder are. */
   place(angle: number): void {
-    const { hinge, r, reach, stick } = this.lever, { wrist, elbow, shoulder, turn } = this, on = smooth(this.there);
-    // The way the controller stands, and what is ahead for it. The hand only goes half the way round with a ball, which turns in it.
+    const { hinge, r, reach, stick } = this.lever, short = !stick && reach < SHORT, { wrist, elbow, shoulder, turn } = this, on = smooth(this.there);
+    // The way the controller stands, and what is ahead for it. The hand only goes half the way round with a ball, which turns in it, and stays level with the panel over a short one.
     const along = (a: number, y: number, z: number, out: THREE.Vector3) => mirror(out.set(0, y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)).transformDirection(hinge));
-    const a = stick ? angle : angle * 0.5, up = along(a, 1, 0, UP), ahead = along(a, 0, -1, AHEAD), top = mirror(TOP.set(0, Math.cos(angle), Math.sin(angle)).multiplyScalar(stick ? reach * 0.72 : reach).applyMatrix4(hinge));
+    const a = stick ? angle : short ? 0 : angle * 0.5, up = along(a, 1, 0, UP), ahead = along(a, 0, -1, AHEAD), top = mirror(TOP.set(0, Math.cos(angle), Math.sin(angle) * (short && angle < 0 ? SLIPS : 1)).multiplyScalar(stick ? reach * 0.72 : reach).applyMatrix4(hinge));
     // The fingers go on from the forearm, more or less.
     const line = LINE.subVectors(top, SHOULDER); line.addScaledVector(up, -line.dot(up)).normalize(); ahead.lerp(line, 0.5).normalize();
     if (stick) turn.copy(facing(arr(ahead), arr(SIDE.crossVectors(ahead, up).negate()))); // the thumb is on top, and the palm to the side
-    else turn.copy(facing(arr(ahead.addScaledVector(up, 0.12)), arr(up.negate())));
+    else turn.copy(facing(arr(ahead.addScaledVector(up, short ? 0.24 : 0.12)), arr(up.negate())));
     const grip = stick ? GRIP.set(0.002, -0.0335, -0.08) : GRIP.set(-0.004, -0.0135 - r, -0.072);
     wrist.copy(top).sub(grip.applyQuaternion(turn));
     // It comes from below, over the top of the ball, and down on it.

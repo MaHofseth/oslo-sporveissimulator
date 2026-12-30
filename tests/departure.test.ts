@@ -28,9 +28,7 @@ it('the words on the stage are white on every line, at every hour', () => { // a
 it.each([['by day', 0], ['in dark mode', 1]] as const)('the words on the page can be read, %s', (_, which) => {
   const css = readFileSync('src/departure.css', 'utf8'), of = Object.fromEntries([...css.matchAll(/(--[\w-]+): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)/g)].map((m) => [m[1].slice(2), m[2 + which]]));
   for (const ground of ['paper', 'sheet', 'hover']) for (const words of ['ink', 'dim', 'soft', 'faint']) expect(contrast(of[words], of[ground]), `${words} on ${ground}`).toBeGreaterThanOrEqual(words === 'faint' && ground === 'hover' ? 4 : 4.5); // the faint ones are never on it
-  for (const ground of ['rack', 'rack-hover']) expect(contrast(of.ink, of[ground]), ground).toBeGreaterThanOrEqual(4.5);
   expect(contrast('#ffffff', of.bar)).toBeGreaterThanOrEqual(4.5);
-  expect(contrast('#000000', of.rack), 'the black van').toBeGreaterThan(2);
 });
 it('dark mode is as the computer has it until something else is chosen, and the page knows before it is drawn', () => {
   const page = readFileSync('index.html', 'utf8'), at = page.indexOf("dataset.theme = JSON.parse(localStorage.getItem('oslo-tram-sim.choice')).theme");

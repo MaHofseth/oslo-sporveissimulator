@@ -10,8 +10,8 @@ type Listed = readonly (readonly [keys: string, does: string, norwegian: string]
 const LOOK = ['[N]', 'First person, where the mouse looks around and a click uses what is in the middle, or mouse mode, with a free cursor and dragging to look',
   'Førsteperson, der musa ser seg rundt og et klikk bruker det som er i midten, eller musemodus, med fri peker og dra for å se deg rundt'] as const;
 const STOP: Listed = [
-  ['[Esc]', 'Pause, then [Esc] again for the menu',
-    'Pause, og [Esc] igjen for menyen'],
+  ['[Esc]', 'Pause, with a menu: settings, teleport, another tram. [Esc] again quits',
+    'Pause, med en meny: innstillinger, teleportering, en annen trikk. [Esc] igjen avslutter'],
   ['[P]', 'Pause, and carry on',
     'Pause, og kjør videre'],
 ];

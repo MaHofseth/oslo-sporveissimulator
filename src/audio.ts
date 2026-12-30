@@ -256,7 +256,7 @@ export class Sound {
     glide(this.metro.bus.gain, metro && !quiet ? 1 : 0, t, 0.05);
     glide(this.metro.signals.gain, near, t, 0.05);
     if (metro) this.metro.update(this.heard(tram, third, within, raining, loose), quiet);
-    this.speakers!.update({ place: ear.place, near, open: tram.doors }, quiet, metro && this.metro.saying, voiceOf(tram.type).speaker, spoken(tram.v, within));
+    this.speakers!.update({ place: ear.place, airy: ear.airy, near, open: tram.doors }, quiet, metro && this.metro.saying, voiceOf(tram.type).speaker, spoken(tram.v, within));
     this.driven = tram.type;
     this.ridden.update({ ...this.moving(tram), curvature, wet: raining, snow: !!at.snow, loose, within, ground: at.ground ?? (within > 0.5 ? 'tunnel' : 'street'), gaps: at.gaps ?? [], ear }, quiet);
     // Standing: the last jolt, and on the older ones the air of the brakes letting go.

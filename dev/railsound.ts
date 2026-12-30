@@ -1,6 +1,6 @@
 /**
  * Bench for the sound of the trams and the metro: a whole drive through the game's own Sound, made in memory without a sound, drawn
- * (time across, 40 Hz to 10 kHz upwards), measured, and there to be played. `?kind=sl18|sl95|sl79|mx3000|mx6`, `?ear=cab|saloon|out`,
+ * (time across, 40 Hz to 10 kHz upwards), measured, and there to be played. `?kind=sl18|sl95|sl79|mx3000|mx6`, `?ear=cab|saloon|out`, `&airy` for a cab open to the saloon,
  * `?steady=30` for ten seconds at one speed, `?tunnel`, `?hall`, `?town`, `?curve=25` (metres of radius), `?weather=rain`, `?pass=mx3000` for one that goes by at 50 km/h while this one stands.
  * `?say=Røa` has the loudspeakers call that stop after two seconds, with `&last` and `&gap` as at the last one and at a curved platform, or, with `&line=2`, tell the
  * platform the line and where it goes; `&stand` keeps the train at the stop with its doors open.
@@ -41,7 +41,7 @@ for (let i = 1; i < length * 60; i++) {
     }
     if (!told && t >= 2) { told = true; void sound.call({ where: q.has('line') ? 'platform' : 'inside', chime: !q.has('line'), pieces }); }
     if (steady) { tram.v = steady / 3.6; tram.effort = 0.15; tram.s += tram.v / 60; } else tram.step(1 / 60);
-    sound.update(tram, track.curvature(tram.s), weather === 'rain', false, false, tunnel ? 1 : 0, kind.startsWith('mx'), { ear: { place: ear, away: 12 }, ground: tunnel ? 'tunnel' : kind.startsWith('mx') ? 'ballast' : 'street', gaps: [tram.s > 5060 ? 5060 : -1], snow: weather === 'snow', hall: q.has('hall') ? 1 : 0, town: q.has('town') ? 1 : 0 });
+    sound.update(tram, track.curvature(tram.s), weather === 'rain', false, false, tunnel ? 1 : 0, kind.startsWith('mx'), { ear: { place: ear, airy: q.has('airy'), away: 12 }, ground: tunnel ? 'tunnel' : kind.startsWith('mx') ? 'ballast' : 'street', gaps: [tram.s > 5060 ? 5060 : -1], snow: weather === 'snow', hall: q.has('hall') ? 1 : 0, town: q.has('town') ? 1 : 0 });
     if (pass) { const x = (t - 6) * 13.9, far = Math.max(0, Math.abs(x) - pass.length / 2), away = Math.hypot(far, 4); sound.passes([{ id: by, type: pass, v: 13.9, work: 0.3, away, side: Math.sign(x) * far / Math.max(6, away) }], false, ear !== 'out'); }
     trace.push({ t, v: tram.v });
     void go();

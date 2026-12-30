@@ -81,7 +81,9 @@ npm run dev
 
 ## Credits
 
-Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Terrain, houses and property lines © Kartverket (CC BY 4.0). Timetable from Entur (NLOD). Stop announcements made with the Piper voice `no_NO-nvcc-medium`, trained on data from the National Library of Norway (CC0).
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Terrain, houses and property lines © Kartverket (CC BY 4.0). Timetable from Entur (NLOD).
+
+The voice of the loudspeakers is synthetic. It is made with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) ([Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)), belongs to nobody real, and is not Ruter's own. People in the shop speak with the Piper voice `no_NO-nvcc-medium`, trained on data from the National Library of Norway (CC0).
 
 The letters on the start page are [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk), under the [SIL Open Font License 1.1](src/fonts/OFL.txt).
 

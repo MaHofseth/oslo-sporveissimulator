@@ -1,7 +1,7 @@
 /**
  * The MX3000's own sounds: the tones of its Siemens inverters and motors, the shoes on the third rail and the sparks at its gaps, the
  * compressor, the electric brake handing over to the air brake, and the doors with their chime, the recorded "Dørene lukkes" (the stop
- * announcements' Piper voice, see tools/voice.mjs) and the beeps while they shut. Its rolling and its fans are recordings, see voice.ts.
+ * announcements' voice, see tools/voice.mjs) and the beeps while they shut. Its rolling and its fans are recordings, see voice.ts.
  *
  * The tones are measured from three free recordings (sound/shelf.ts): from the platform at Jernbanetorget, and on board from Blindern and
  * from Nationaltheatret to Majorstuen. Pulling away it sings at 1100 Hz, twice the 550 Hz its inverters switch at, with 2200 Hz over it and
@@ -201,7 +201,7 @@ export class MetroSound {
     this.heard.words++;
     if (!this.warning) return;
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
-    src.buffer = this.warning; g.gain.value = this.ceiling ? 0.6 : 1.2; // as loud as the stops' names, which are recorded softer
+    src.buffer = this.warning; g.gain.value = this.ceiling ? 1 : 1.6; // as loud as the stops' names
     src.connect(g).connect(this.ceiling ?? this.signals); src.start(t); src.stop(t + this.warning.duration + 0.05);
   }
   private beep(t: number): void {

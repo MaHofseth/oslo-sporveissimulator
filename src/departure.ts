@@ -167,7 +167,7 @@ export class Departure {
 
   // --- what the game asks of it ---
 
-  get choosing(): boolean { return !this.root.hidden && !this.away; }
+  get choosing(): boolean { return !this.root.hidden && !this.away && !this.root.classList.contains('over'); }
   get streets() { return { mode: this.mode(), weather: this.choice.weather, reach: this.choice.reach }; }
 
   show(): void {
@@ -230,6 +230,15 @@ export class Departure {
   /** The cars the train will have, and why, if not as many as asked for. */
   private train(): { cars: Cars; note?: string } { const m = this.mode(); return this.vehicle === 'mx3000' && m.kind !== 'car' ? carsFor(this.net, m, this.choice.cars) : { cars: 3 }; }
 
+  /** How many cars the player would like the MX3000 to have. */
+  get cars(): Cars { return this.choice.cars; }
+  /** The settings alone, over a drive that is paused. */
+  adjust(): void {
+    const { root, prefs } = this;
+    root.classList.add('over'); root.hidden = false; this.settings();
+    prefs.showModal(); prefs.scrollTop = 0;
+    prefs.addEventListener('close', () => { root.classList.remove('over'); root.hidden = true; document.body.style.background = ''; }, { once: true });
+  }
   /** Chosen with a key during the drive: kept, and shown in the settings, as if chosen there. */
   setPixels(p: Pixelated): void { this.onPixels(this.choice.pixels = p); this.save(); this.settings(); }
   /** `call` is the place along the line, where it calls at the stop twice; null is the first time. Without it, it stays what it last was there. */
@@ -396,8 +405,8 @@ export class Departure {
       <div class="plan"><div class="rail" role="radiogroup" aria-label="Lines or free roam">${RAILS.filter(([v]) => v !== 'metro' || this.stations.length).map(([v, text]) => radio('rail', v, `<span>${text}</span>`)).join('')}</div>
       <section class="lines" role="radiogroup" aria-label="Line" style="--n:${Math.max(tramLines(net).length, metroLines(net).length)}">${tramLines(net).map((l) => line(l, 'tram')).join('')}${metroLines(net).map((l) => line(l, 'metro')).join('')}</section>
       <section class="where"><div class="how"><button type="button" class="big">Bigger map</button></div>
-        <div class="slide"><div class="strip"></div></div><div class="map" style="--line:var(--ink)"></div></section></div></div></div>
-      <button class="go"></button>
+        <div class="slide"><div class="strip"></div></div><div class="map" style="--line:var(--ink)"></div></section></div>
+      <button class="go"></button></div></div>
     </form><p class="told" role="status"></p>
     <dialog class="sheet prefs" aria-label="Settings"><header><h2>Settings</h2><button type="button" class="shut">Done</button></header>
       ${group('Time', hours)}${group('Weather', skies)}${setting('Graphics', 'graphics', GRAPHICS)}${setting('Pixels', 'pixels', PIXELATED)}${setting('Distance', 'reach', REACHES)}${setting('Dark mode', 'theme', THEMES)}

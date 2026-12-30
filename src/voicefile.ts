@@ -15,6 +15,6 @@ export const PHRASES = {
 } as const;
 export type Phrase = keyof typeof PHRASES;
 
-/** Stops with no recording yet, so only the chime plays there. Record new ones with `PIPER=<folder> npm run voice` and take them off this
+/** Stops with no recording yet, so only the chime plays there. Record new ones with tools/voice.mjs and take them off this
  *  list (the tests fail once the file exists). */
 export const UNRECORDED: readonly string[] = [];

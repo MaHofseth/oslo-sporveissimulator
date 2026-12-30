@@ -22,6 +22,7 @@ class FakeContext {
   createStereoPanner() { return Object.assign(new FakeNode(), { pan: new Param() }); }
   createConvolver() { return new FakeNode(); }
   createWaveShaper() { return new FakeNode(); }
+  createDynamicsCompressor() { return Object.assign(new FakeNode(), { threshold: new Param(), knee: new Param(), ratio: new Param(), attack: new Param(), release: new Param() }); }
   createOscillator() { const n = new FakeNode(); this.sources.push(n); return n; }
   createBufferSource() { return this.createOscillator(); }
   createBuffer(_: number, n: number) { return { getChannelData: () => new Float32Array(n) }; }

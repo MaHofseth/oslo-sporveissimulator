@@ -14,6 +14,8 @@ export interface TravelHost {
   car(): Spot | undefined;
   /** The map just opened: let go of everything held down. */
   opened(): void;
+  /** And shut again, whether or not anybody went anywhere. */
+  closed(): void;
   /** Behind the curtain: the tram is at the new place already, a car is for the host to move. Resolves when the city there is loaded. */
   moved(to: Spot, told: Told): void | Promise<void>;
   /** When nothing is missing from the picture. */
@@ -83,6 +85,7 @@ export class Travel {
 
     close.addEventListener('click', () => this.hide());
     back.addEventListener('click', () => this.unpick());
+    root.addEventListener('close', () => this.host.closed());
     root.addEventListener('cancel', (e) => { e.preventDefault(); this.hide(); });
     input.addEventListener('input', () => this.filter());
     list.addEventListener('click', (e) => this.choose(this.row(e)));

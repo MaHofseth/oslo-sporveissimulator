@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Network, pointsKey } from '../src/sim/network';
-import { MX3000, MX6 } from '../src/sim/drives';
+import { MX3000, MX6, SL79, SL95 } from '../src/sim/drives';
 import { withMetro } from '../src/sim/metrolines';
 import { STOP_WINDOW, Service } from '../src/sim/service';
 import { TRAM } from '../src/sim/tram';
-import { extent, fold, nearestStreet, places, search, spotOf, toPlace, toStop, toTrack } from '../src/sim/travel';
+import { exchange, extent, fold, nearestStreet, places, search, spotOf, toPlace, toStop, toTrack } from '../src/sim/travel';
 import { drive, hasMap, jumps, loadMap, toyNetwork } from './sim-shared';
 
 /** Standing still, in order, with the doors beside the platform. */
@@ -66,6 +66,36 @@ describe('on a small network', () => {
     expect(service.delay).toBeCloseTo(0);
     expect(drive(service, () => service.finished)).toEqual([]);
     expect(service.results).toHaveLength(6);
+  });
+
+  it('goes on with another tram from where the first one stood', () => {
+    const was = start();
+    drive(was, () => was.next === 2 && was.tram.v > 3);
+    was.tram.passengers = 999;
+    const at = was.path.pose(was.tram.s), service = exchange(was, SL79);
+    expect(service.tram).toMatchObject({ type: SL79, v: 0, passengers: SL79.capacity, doorsOpen: false });
+    expect(service.path.pose(service.tram.s)).toMatchObject({ x: at.x, z: at.z, dx: at.dx, dz: at.dz });
+    expect(service).toMatchObject({ next: 2, score: was.score, time: was.time, timetable: was.timetable });
+    expect(drive(service, () => service.finished)).toEqual([]);
+    expect(service.results).toHaveLength(6);
+  });
+
+  it('serves a stop again with another tram, and counts it once', () => {
+    const was = start();
+    drive(was, () => was.results.length === 2);
+    const service = exchange(was, SL95);
+    expect(service.score).toBe(was.score - was.results[1].points);
+    expect(service.results).toHaveLength(1);
+    expect(drive(service, () => service.finished)).toEqual([]);
+    expect(service.results.map((r) => r.name)).toEqual(['West', 'Middle', 'East', 'East', 'Middle', 'West']);
+  });
+
+  it('changes a tram that roams, too, facing the same way', () => {
+    const was = new Service(toyNetwork(), { kind: 'free', depot: 'holtet' });
+    toPlace(was, was.network.data.stops[6]);
+    const service = exchange(was, SL95);
+    standsAt(service, 'South');
+    expect(service.path.pose(service.tram.s)).toEqual(was.path.pose(was.tram.s));
   });
 
   it('moves the timetable of this trip only', () => {

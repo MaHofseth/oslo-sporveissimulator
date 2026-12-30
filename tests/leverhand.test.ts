@@ -5,7 +5,7 @@ import { COMES, FORE, LeverHand, STAYS, UPPER, type Lever } from '../src/vehicle
 import { LEVER } from '../src/vehicle/cab/model';
 import { ballOf, lever, type DeskPlan } from '../src/vehicle/old/desk';
 import { DESK as SL79 } from '../src/vehicle/sl79/desk';
-import { SHUNT_DESK } from '../src/vehicle/sl79/rear';
+import { lidAt, SHUNT_DESK } from '../src/vehicle/sl79/rear';
 import { DESK as SL95 } from '../src/vehicle/sl95/desk';
 import { DESK as MX3000 } from '../src/vehicle/mx3000/desk';
 
@@ -55,6 +55,22 @@ describe("the driver's hand on the controller", () => {
       top.set(0, l.stick ? l.reach * 0.72 : l.reach, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), angle).applyMatrix4(l.hinge);
       let near = Infinity; for (let i = 0; i < at.count; i++) near = Math.min(near, p.fromBufferAttribute(at, i).distanceTo(top));
       expect(near - l.r, `at ${angle.toFixed(2)}`).toBeGreaterThan(-0.006); expect(near - l.r, `at ${angle.toFixed(2)}`).toBeLessThan(0.004);
+    }
+  });
+  it("keeps clear of the panel at the SL79's rear, where the controller is only a stub", () => {
+    const l = of(SHUNT_DESK), { hand, mesh } = holding(l), { m, w, h } = SHUNT_DESK.faces.lever, back = m.clone().invert(), p = new THREE.Vector3();
+    for (const angle of [-0.7, -0.35, 0, 0.35, 0.7, 0.95].map((a) => a * goes(SHUNT_DESK))) {
+      hand.follow(angle); const at = mesh.geometry.attributes.position; let low = Infinity;
+      for (let i = 0; i < at.count; i++) { p.fromBufferAttribute(at, i).applyMatrix4(back); if (Math.abs(p.x) < w / 2 && Math.abs(p.y) < h / 2) low = Math.min(low, p.z); }
+      expect(low, `at ${angle.toFixed(2)}`).toBeGreaterThan(0);
+    }
+  });
+  it("keeps clear of the raised lid at the SL79's rear", () => {
+    const { hand, mesh } = holding(of(SHUNT_DESK)), flap = SHUNT_DESK.shapes!.flap.m!.clone().multiply(lidAt(1).flap).invert(), p = new THREE.Vector3();
+    for (const angle of [-0.7, -0.35, 0, 0.35, 0.7, 0.95].map((a) => a * goes(SHUNT_DESK))) {
+      hand.follow(angle); const at = mesh.geometry.attributes.position, side = Math.sign(p.copy(hand.wrist).setX(-hand.wrist.x).applyMatrix4(flap).z); let near = Infinity;
+      for (let i = 0; i < at.count; i++) { p.fromBufferAttribute(at, i).applyMatrix4(flap); if (p.y > -0.162 && p.y < 0) near = Math.min(near, p.z * side); }
+      expect(near, `at ${angle.toFixed(2)}`).toBeGreaterThan(0.003); // half as thick as the lid's front
     }
   });
   it('is a left hand, with its skin facing outwards', () => {

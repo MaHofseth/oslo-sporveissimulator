@@ -12,7 +12,7 @@ import { withMetro } from '../src/sim/metrolines';
 import { Network } from '../src/sim/network';
 import { Service } from '../src/sim/service';
 import type { Drive } from '../src/sim/tram';
-import { heardAt, Speakers, type Message } from '../src/sound/speaker';
+import { cone, heardAt, Speakers, type Message } from '../src/sound/speaker';
 import { voiceFile } from '../src/voicefile';
 
 const files = (m: { pieces: readonly { file: string }[] }) => m.pieces.map((p) => p.file.replace('.m4a', ''));
@@ -86,14 +86,14 @@ describe('the loudspeakers', () => {
   /** Just enough of Web Audio to see what is said when. */
   class Param { value = 0; setValueAtTime() {} linearRampToValueAtTime() {} exponentialRampToValueAtTime() {} setTargetAtTime(v: number) { this.value = v; } }
   let ctx: { currentTime: number }, heard: { from: number; to: number; file: string }[], speakers: Speakers;
-  const LONG = 1, node = () => ({ gain: new Param(), frequency: new Param(), Q: new Param(), connect: (n: unknown) => n });
+  const LONG = 1, node = () => ({ gain: new Param(), frequency: new Param(), Q: new Param(), threshold: new Param(), knee: new Param(), ratio: new Param(), attack: new Param(), release: new Param(), connect: (n: unknown) => n });
   const pass = async (seconds: number, busy = () => false, quiet = false) => { for (let i = 0; i < seconds * 30; i++) { ctx.currentTime += 1 / 30; speakers.update({ place: 'saloon', near: 1, open: 0 }, quiet, busy()); await Promise.resolve(); if (i % 5 === 0) await new Promise((r) => setTimeout(r)); } };
   beforeEach(() => {
     heard = [];
     vi.stubGlobal('fetch', async (url: string) => ({ ok: !url.includes('nowhere'), status: 404, arrayBuffer: async () => url }));
     const source = () => { const s = { ...node(), buffer: undefined as { duration: number; file: string } | undefined, start: (t: number) => { if (s.buffer) heard.push(s.it = { from: t, to: t + s.buffer.duration, file: s.buffer.file }); }, stop: (t?: number) => { if (s.it && t === undefined) s.it.to = Math.min(s.it.to, ctx.currentTime); }, it: undefined as undefined | (typeof heard)[number] }; return s; };
     ctx = Object.assign({ currentTime: 0 }, {
-      sampleRate: 100, createGain: node, createBiquadFilter: node, createConvolver: node, createOscillator: () => ({ ...node(), start() {}, stop() {} }), createBufferSource: source,
+      sampleRate: 100, createGain: node, createBiquadFilter: node, createConvolver: node, createDynamicsCompressor: node, createWaveShaper: node, createOscillator: () => ({ ...node(), start() {}, stop() {} }), createBufferSource: source,
       createBuffer: (_: number, n: number) => ({ getChannelData: () => new Float32Array(n) }), decodeAudioData: async (url: unknown) => ({ duration: LONG, file: String(url).split('/').at(-1)!.replace('.m4a', '') }),
     });
     speakers = new Speakers(ctx as unknown as BaseAudioContext, node() as unknown as AudioNode, node() as unknown as AudioNode);
@@ -136,10 +136,19 @@ describe('the loudspeakers', () => {
     await pass(1.5); speakers.hush(); const now = ctx.currentTime; await pass(4);
     expect(heard.map((h) => h.file)).toEqual(['jar']); expect(heard[0].to).toBeLessThanOrEqual(now);
   });
+  it('have a cone that gives way to loud sounds, without a jump or a hum of its own', () => {
+    const c = cone(), mid = (c.length - 1) / 2, rise = (i: number) => c[i + 1] - c[i];
+    expect(c[mid]).toBeCloseTo(0, 6); expect(c.at(-1)).toBeCloseTo(1, 6); expect(Math.min(...c)).toBeGreaterThan(-1.3);
+    for (let i = 0; i < c.length - 1; i++) expect(rise(i)).toBeGreaterThan(0);
+    expect(rise(mid)).toBeGreaterThan(3 * rise(c.length - 2));
+  });
   it('are clear in the saloon, softer in the cab, and muffled outside, less so with the doors open', () => {
     const at = (place: 'cab' | 'saloon' | 'out', open = 0, near = 1) => heardAt('inside', { place, near, open }), out = heardAt('platform', { place: 'out', near: 1, open: 1 });
     for (const k of ['level', 'cut'] as const) { expect(at('saloon')[k]).toBeGreaterThan(at('cab')[k]); expect(at('cab')[k]).toBeGreaterThan(at('out', 1)[k]); expect(at('out', 1)[k]).toBeGreaterThan(at('out')[k]); }
     expect(at('out', 1, 0.2).level).toBeLessThan(at('out', 1).level);
+    const airy = heardAt('inside', { place: 'cab', airy: true, near: 1, open: 0 });
+    for (const k of ['level', 'cut', 'straight'] as const) { expect(airy[k]).toBeGreaterThan(at('cab')[k]); expect(airy[k]).toBeLessThan(at('saloon')[k]); }
+    expect(at('cab').straight).toBeLessThan(at('saloon').straight); // the room more than the voice
     expect(out.level).toBe(1); expect(heardAt('platform', { place: 'saloon', near: 1, open: 0 }).level).toBeLessThan(0.1);
   });
 });

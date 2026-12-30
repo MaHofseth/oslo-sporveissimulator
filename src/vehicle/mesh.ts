@@ -18,7 +18,7 @@ export class Mesher {
   private nor: number[] = [];
   private col: number[] = [];
   private uvs: number[] = [];
-  /** While a round bar is being added. */
+  /** While something that shines a little is being added, as round bars do. */
   private bar = false;
 
   /** `baked` multiplies in a fixed light from above, for parts drawn unlit; what is white shines itself. */
@@ -53,6 +53,9 @@ export class Mesher {
     this.bar = true; this.add(new THREE.CylinderGeometry(r, r, l, sides, 1), hex, m); this.bar = false;
     return this;
   }
+
+  /** What is added in here is lacquered or polished: in a room it mirrors the lamps and the windows a little, as the bars do. Not for round bars, which do so anyway. */
+  gloss(add: () => void): this { this.bar = true; add(); this.bar = false; return this; }
 
   /** A round bar along a path that bends, smooth all the way. */
   tube(path: readonly THREE.Vector3[], r: number, hex: string, sides = 8): this {
