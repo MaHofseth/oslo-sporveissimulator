@@ -105,7 +105,7 @@ describe('the right hand on the buttons of the cab', () => {
       });
     });
     expect(wrong).toEqual([]);
-  }, 60000);
+  });
   it('goes there in the middle of any wave with no more of a jerk than the wave has itself, and the wave goes on from where it was', () => {
     const c = cab('sl18'), touch = c.vehicle.touch('horn')!, step = 1 / 120, p = new THREE.Vector3(), rough: string[] = [];
     look(c, c.actions.get('horn')!);
@@ -132,7 +132,7 @@ describe('the right hand on the buttons of the cab', () => {
       if (pushed > Math.max(1, own * 1.25)) rough.push(`${wave.name}: ${pushed.toFixed(2)} m/s, by itself ${own.toFixed(2)}`);
     });
     expect(rough).toEqual([]);
-  }, 60000);
+  });
   it('comes up from below the picture when it holds nothing, and is gone again afterwards', () => {
     const c = cab('sl79'), touch = c.vehicle.touch('horn')!, hands = holding(undefined, c.camera), seen = () => hands.group.children.some((g) => g.visible && !g.matrixAutoUpdate);
     look(c, c.actions.get('horn')!); expect(seen()).toBe(false); expect(hands.busy).toBe(false);

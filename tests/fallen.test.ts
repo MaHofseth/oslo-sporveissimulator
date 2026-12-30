@@ -91,5 +91,5 @@ describe.skipIf(!hasMap)('at a stop, with the doors open', () => {
     run(25); const { cabin } = v.riders; expect(service.toBoard).toBe(0); expect(cabin.due).toBe(0); expect(cabin.staying).toBe(tram.passengers); expect(cabin.riders.filter((r) => r.state === 'fallen').length + fallen.list.length).toBe(4);
     for (const r of cabin.riders) if (r.fell) expect(Math.abs(r.x)).toBeLessThan(0.3); // in the aisle, clear of the doors
     service.toggleDoors(); run(5); expect(tram.doors).toBe(0); expect(tram.passengers).toBe(waiting - 4); expect(cabin.staying).toBe(tram.passengers);
-  }, 30000);
+  });
 });

@@ -60,7 +60,7 @@ describe('the road from Vækerø through Røa to Bogstad', () => {
       for (let k = 4; k + 4 < ys.length; k++) if (Math.abs(ys[k + 4] - 2 * ys[k] + ys[k - 4]) > 0.4) bad.push(`${Math.round(ax + ((bx - ax) * k) / n)}, ${Math.round(az + ((bz - az) * k) / n)}: fold`);
     }
     expect(off.length).toBeGreaterThan(400); expect(bad).toEqual([]); expect(ramps.length, ramps.join('; ')).toBeLessThan(6); // where a level street meets it on a slope
-  }, 60_000);
+  });
   it('runs on over the motorway at Vækerø without a dip, on a deck as high as the laser saw it', () => {
     const d = DECKS.find((q) => /^Vækerøveien at -40\d\d, 2\d\d$/.test(q.plan.name))!, last = d.at(d.length), way = last.z < d.at(0).z ? 1 : -1, end = way > 0 ? last : d.at(0), road = bed(end.x, end.z)!;
     expect(end.y).toBeGreaterThan(21.85); expect(end.y).toBeLessThan(22.4); expect(road.d).toBeLessThan(1); expect(Math.abs(road.y - end.y)).toBeLessThan(0.15);
@@ -89,7 +89,7 @@ describe('Bogstadvannet and the smaller waters', () => {
   it('let nobody walk out on them', async () => {
     const t = await place([-5900, -6000, -5700, -5700]), walls = shores(); expect(walls.every((w) => w.length % 9 === 0 && w.length > 0)).toBe(true);
     const from = at(28, -40), end = walk([from, [-5850, -5600]], t.g, walls, []); expect(end.done).toBe(false); expect(inside(...(end.at as [number, number]), LAKES[0].p as number[])).toBe(false); expect(t.g(...(end.at as [number, number]))).toBeGreaterThan(LAKES[0].y - 0.6);
-  }, 30_000);
+  });
 });
 
 describe('the manor of Bogstad', () => {

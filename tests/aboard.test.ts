@@ -154,5 +154,5 @@ describe('walking in the tram', () => {
       if (i % 500 === 499) { w.step(1, still); const x = tram.back > 17 ? 4 : 30; expect(to(w, tram, 0, x), `stuck at ${tram.x.toFixed(2)} ${tram.back.toFixed(2)}`).toBe(true); }
     }
     expect(been[1] - been[0]).toBeGreaterThan(20);
-  }, 20_000);
+  });
 });

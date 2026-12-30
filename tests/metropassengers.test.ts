@@ -88,7 +88,7 @@ describe('people on the metro', () => {
       // Off by every door, and on by every door.
       for (let d = 0; d < 9; d++) expect([used.has(d), used.has(d + 100)], `door ${d}`).toEqual([true, true]);
     }
-  }, 30_000);
+  });
 });
 
 describe.skipIf(!hasMap)('people on the metro\'s platforms', () => {
@@ -166,5 +166,5 @@ describe.skipIf(!hasMap)('people on the metro\'s platforms', () => {
     expect(worst).toBeLessThan(0.06);
     expect(inLevel).toBeGreaterThan(100);
     expect(most).toBeGreaterThan(60);
-  }, 60_000);
+  });
 });

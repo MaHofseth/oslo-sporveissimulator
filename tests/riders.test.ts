@@ -132,7 +132,7 @@ describe('people in the tram', () => {
       expect([...s.faults]).toEqual([]);
       expect(s.shownOff).toBeGreaterThan(s.off * 0.6);
     }
-  }, 30_000);
+  });
 
   it('lets everybody off onto the platform in the time the doors are open', () => {
     for (const side of [1, -1]) for (const count of [8, 30, 70]) {
@@ -212,7 +212,7 @@ describe('people in the tram', () => {
     for (let i = 0; i < 250; i++) frame(0.1, false);
     expect([tram.passengers, cabin.riders.length]).toEqual([0, 0]);
     expect(off).toBeGreaterThan(60);
-  }, 30_000);
+  });
 });
 
 describe('somebody in a fright on board', () => {

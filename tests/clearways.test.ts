@@ -10,11 +10,8 @@ const MOUTH = 'the road runs over the very mouth, and the land there falls to th
 const LEFT: readonly { name: string; x: number; z: number; r: number; most: number; why: string }[] = [
   { name: 'Lindeberg', x: 8783, z: -1758, r: 25, most: 18, why: LOW }, { name: 'Kalbakken', x: 7831, z: -4184, r: 25, most: 16, why: LOW }, { name: 'Grorud', x: 8604, z: -4782, r: 20, most: 9, why: LOW },
   { name: 'Skullerud, towards Mortensrud', x: 6252, z: 6089, r: 20, most: 15, why: LOW }, { name: 'Tveita, towards Hellerud', x: 6540, z: 302, r: 20, most: 13, why: LOW },
-  { name: 'Rødtvet', x: 7122, z: -3474, r: 20, most: 1, why: MOUTH }, { name: 'Helsfyr', x: 4202, z: 685, r: 15, most: 2, why: MOUTH }, { name: 'Tveita', x: 6289, z: 620, r: 15, most: 1, why: MOUTH },
+  { name: 'Rødtvet', x: 7122, z: -3474, r: 20, most: 1, why: MOUTH }, { name: 'Helsfyr', x: 4202, z: 685, r: 15, most: 2, why: MOUTH },
 ];
-
-/** Where the ground of a road is drawn more than 0.6 m off, and why. Nothing may be added here to make a test pass either. */
-const OFF: readonly { x: number; z: number; r: number; why: string }[] = [{ x: 5186, z: 1427, r: 5, why: 'the road ends where a tunnel begins under the street above, and no mouth is drawn there yet' }];
 
 const the = town(); // loaded once for all of these
 
@@ -32,7 +29,7 @@ describe('the roads', () => {
   it('are drawn as high as wheels drive on them, over the whole map', async () => {
     const { looked, off } = strays(await the, 3);
     expect(looked).toBeGreaterThan(400_000);
-    expect(off.filter((q) => Math.abs(q.by) > 0.6 && !OFF.some((l) => Math.hypot(q.x - l.x, q.z - l.z) < l.r)).map((q) => `${Math.round(q.x)}, ${Math.round(q.z)}: ${q.by.toFixed(2)} m off`)).toEqual([]);
+    expect(off.filter((q) => Math.abs(q.by) > 0.6).map((q) => `${Math.round(q.x)}, ${Math.round(q.z)}: ${q.by.toFixed(2)} m off`)).toEqual([]);
     expect(off.length / looked).toBeLessThan(1 / 8000); // those more than 0.2 m off
   }, 600_000);
 });

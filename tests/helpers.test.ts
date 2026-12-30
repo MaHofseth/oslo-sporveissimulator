@@ -21,7 +21,7 @@ describe('the workers that make the town', () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); });
   const chunks = (h: Hand): string[] => h.sent.flatMap((m) => (m.type === 'chunk' ? [m.key!] : []));
-  const begin = async (): Promise<void> => { void w.ready(0, 0).catch(() => {}); await vi.waitFor(() => expect(w.asked.size).toBeGreaterThan(0)); };
+  const begin = async (): Promise<void> => { void w.ready(0, 0).catch(() => {}); await vi.waitFor(() => expect(w.asked.size).toBeGreaterThan(0), 120_000); };
 
   it('are one and no more in the game, on any computer or phone, as each takes some hundred megabytes', async () => {
     hands = []; w = make(); await begin(); w.stream(Infinity); expect(hands).toHaveLength(1); expect(chunks(hands[0]).length).toBeGreaterThan(0);

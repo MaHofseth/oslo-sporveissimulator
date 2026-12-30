@@ -9,7 +9,7 @@ import { Walls } from '../src/car/walls';
 import { Damage, HURT, MOST } from '../src/world/damage';
 import { MANY } from '../src/world/damage/bits';
 import { dent, measure, pierce, skin, type Hole } from '../src/world/damage/cut';
-import { gate, round } from '../src/world/damage/shell';
+import { breach, crater, gate, round } from '../src/world/damage/shell';
 import { strike } from '../src/world/struck';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -28,6 +28,12 @@ describe('cutting', () => {
       const p = g.attributes.position, uv = g.attributes.uv; for (let i = 24; i < p.count; i++) { expect(p.getZ(i)).toBeCloseTo(0.5, 5); expect(uv.getX(i)).toBeCloseTo(p.getX(i) / 10 + 0.5, 5); expect(uv.getY(i)).toBeCloseTo(p.getY(i) / 8 + 0.5, 5); }
     }
   });
+  it('leaves nothing standing in the hole, not even a sliver as thin as a hair that reaches in from outside', () => {
+    for (let k = 0; k < 60; k++) for (const wide of [2e-6, 5e-6, 1e-5, 1e-3]) {
+      const a = (k / 60) * Math.PI * 2, [x, y] = [Math.cos(a) * 5.4, Math.sin(a) * 5.4], g = new THREE.BufferGeometry(), ring = round(2, 0.38); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, x, y, 0, x - Math.sin(a) * wide, y + Math.cos(a) * wide, 0], 3)); g.setIndex([0, 1, 2]);
+      const p = pierce(g, new THREE.Matrix4(), { frame: new THREE.Matrix4(), ring, out: 0.35, inn: 0.3 })!, near = Math.min(...ring.map(([u, v]) => Math.hypot(u, v))); expect(p, `${k} ${wide}`).toBeDefined(); for (const i of p.index!.array) expect(Math.hypot(p.attributes.position.getX(i), p.attributes.position.getY(i)), `${k} ${wide}`).toBeGreaterThan(near * 0.9);
+    }
+  });
   it('leaves meshes alone that it does not reach', () => {
     const wall = box(10, 8, 1, 30, 0, -0.5); expect(pierce(wall.geometry, wall.matrixWorld, { frame: new THREE.Matrix4(), ring: round(1, 0.1), out: 0.2, inn: 0.5 })).toBeUndefined();
     expect(measure([wall], { frame: new THREE.Matrix4(), ring: round(1, 0.1), out: 0.2, inn: 0.5 }).front).toBe(0);
@@ -36,6 +42,12 @@ describe('cutting', () => {
     const wall = box(6, 3, 0.1, 0, 0, 0), g = dent(wall.geometry, wall.matrixWorld, { at: V(0, 0, 0.05), way: V(0, 0, -1), r: 0.8, deep: 0.3, seed: 0.4 })!, p = g.attributes.position; let most = 0;
     for (let i = 0; i < p.count; i++) { const from = p.getZ(i) > -0.049 || i >= 24 ? 0.05 : p.getZ(i), off = Math.abs(from - p.getZ(i)); if (Math.hypot(p.getX(i), p.getY(i)) > 0.81) expect(Math.min(Math.abs(p.getZ(i) - 0.05), Math.abs(p.getZ(i) + 0.05), Math.abs(p.getZ(i)))).toBeLessThan(0.051); most = Math.max(most, off); }
     expect(most).toBeGreaterThan(0.2); expect(most).toBeLessThan(0.55);
+  });
+  it('has nothing at the edge of a hole that reaches further than the hole, as the house may end there', () => {
+    for (let k = 1; k < 400; k++) {
+      const ring = round(0.5 + (k % 7) * 0.2, k / 400), all = [crater(ring, 0.4, k / 400), breach(ring, 0.3, undefined, k / 400, 0)];
+      for (const g of all) { g.computeBoundingBox(); const { min, max } = g.boundingBox!; for (const i of [0, 1] as const) { expect(max.getComponent(i), `${k}`).toBeLessThan(Math.max(...ring.map((p) => p[i])) + 1e-5); expect(min.getComponent(i), `${k}`).toBeGreaterThan(Math.min(...ring.map((p) => p[i])) - 1e-5); } }
+    }
   });
 });
 
@@ -121,15 +133,27 @@ describe('a tram that runs into a house', () => {
 describe('what breaks off', () => {
   const rest = (s: ReturnType<typeof street>, seconds = 8) => { for (let t = 0; t < seconds; t += 1 / 60) { s.damage.update(V(0, 2, 12), 1 / 60); for (const p of s.damage.bits.each()) expect(p.low).toBeGreaterThan(-1e-3); } };
   it('falls down in front of the wall, more of it the more has gone, and lies there', () => {
-    const s = street(); shoot(s, 0, 5); const one = s.damage.bits.count; expect(one).toBeGreaterThan(9); const high = [...s.damage.bits.each()].map((p) => p.y); expect(Math.min(...high)).toBeGreaterThan(4);
-    for (let i = 0; i < 4; i++) shoot(s, 0, 5); expect(s.damage.bits.count).toBeGreaterThan(one * 4);
-    rest(s); const all = [...s.damage.bits.each()]; expect(s.damage.bits.moving).toBe(0); expect(all.every((p) => p.lies && p.z > 0 && p.z < 9)).toBe(true); expect(all.every((p) => p.low < 0.45)).toBe(true); // on the ground, or on the heap
-    expect(all.filter((p) => p.z < 3 && Math.abs(p.x) < 3).length).toBeGreaterThan(all.length * 0.6); // most of it right under the hole
-    s.damage.clear(); expect(s.damage.bits.count).toBe(0); expect(s.damage.bits.mesh.count).toBe(0);
+    let below = 0, sum = 0;
+    for (let k = 0; k < 8; k++) {
+      const s = street(), whole = area(s.house.geometry); let gone = 0, there = 0;
+      for (let i = 0; i < 5; i++) {
+        shoot(s, 0, 5); const more = whole - area(s.house.geometry) - gone, fell = s.damage.bits.count - there; gone += more; there += fell;
+        if (!i) expect(Math.min(...[...s.damage.bits.each()].map((p) => p.y))).toBeGreaterThan(4);
+        if (i === 4) { expect(fell).toBe(0); expect(more).toBeCloseTo(0, 6); continue; } // through the hole into the room
+        expect(more, `${i}`).toBeGreaterThan(0); expect(Math.abs(fell - 12 - 75 * Math.min(1, more / 1.2) - (i === 3 ? 18 : 0)), `${i}: ${fell} for ${more}`).toBeLessThan(0.51); // a dozen at least, then as much as has gone, and some more when it is through
+      }
+      rest(s); const all = [...s.damage.bits.each()]; expect(s.damage.bits.moving).toBe(0); expect(all.every((p) => p.lies && p.z > 0 && p.z < 9)).toBe(true); expect(all.every((p) => p.low < 0.45)).toBe(true); // on the ground, or on the heap
+      sum += all.length; below += all.filter((p) => p.z < 3 && Math.abs(p.x) < 3).length;
+      s.damage.clear(); expect(s.damage.bits.count).toBe(0); expect(s.damage.bits.mesh.count).toBe(0);
+    }
+    expect(below).toBeGreaterThan(sum * 0.6); // most of it right under the holes: 0.71 of it, and 0.04 more or less at a single one
   });
   it('lands on what sticks out of the wall', () => {
-    const s = street(), sill = box(6, 0.1, 1.6, 0, 3, 0.8); s.house.parent!.add(sill); for (let i = 0; i < 4; i++) shoot(s, 0, 5); rest(s);
-    const all = [...s.damage.bits.each()], up = all.filter((p) => p.low > 3.04); expect(up.length).toBeGreaterThan(all.length * 0.3); for (const p of all) if (p.z < 1.5 && Math.abs(p.x) < 2.9) expect(p.low).toBeGreaterThan(3.04);
+    const s = street(), sill = box(6, 0.1, 1.6, 0, 3, 0.8); s.house.parent!.add(sill); for (let i = 0; i < 4; i++) shoot(s, 0, 5);
+    let was = [...s.damage.bits.each()]; expect(was.every((p) => p.y > 3.05)).toBe(true);
+    // None goes through it. One that slides over its edge may bounce back below it.
+    for (let t = 0; t < 8; t += 1 / 60) { rest(s, 1 / 60); const now = [...s.damage.bits.each()]; expect(now.length).toBe(was.length); now.forEach((p, i) => { if (was[i].y > 3.05 && p.y <= 3.05) expect(p.z > 1.6 || Math.abs(p.x) > 3, `${p.x} ${p.y} ${p.z}`).toBe(true); }); was = now; }
+    expect(was.filter((p) => p.low > 3.04).length).toBeGreaterThan(was.length * 0.3);
   });
   it('never comes to more than there may be, however much one shoots', () => {
     const s = street(); for (let i = 0; i < 120; i++) { shoot(s, -8 + (i % 9) * 2, 3 + (i % 4) * 2); for (let k = 0; k < 8; k++) s.damage.update(V(0, 2, 12), 1 / 60); expect(s.damage.bits.count).toBeLessThanOrEqual(MANY.all); expect(s.damage.bits.moving).toBeLessThanOrEqual(MANY.moving); }

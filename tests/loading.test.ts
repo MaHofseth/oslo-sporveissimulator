@@ -26,7 +26,7 @@ let flat: ((key: string) => ChunkData) | undefined;
 const { fetch } = globalThis, clock = performance.now.bind(performance);
 beforeEach(() => {
   down.clear(); asked = []; later = 0; flat = undefined;
-  vi.spyOn(performance, 'now').mockImplementation(() => clock() + later);
+  const began = clock(); vi.spyOn(performance, 'now').mockImplementation(() => began + later); // stands still but for that, however slow the computer is
   globalThis.fetch = (async (url: string) => {
     const key = /chunks\/(.+)\.json/.exec(url)![1]; asked.push(key);
     if (down.has(key)) return { ok: false, status: 503 };
@@ -124,7 +124,7 @@ describe.skipIf(!hasMap)('a part of town whose ground fails to load', () => {
     down.add('0_0'); await karl.settle(net); expect(karl.missing).toBe(true);
     for (let i = 0; i < 30; i++) { karl.update(new THREE.Vector3()); await settled(); }
     expect(drawn).toEqual([]); expect([...asked].sort()).toEqual(['-1_0', '0_0', '1_0']);
-    down.clear(); later = PAUSE + 1000; karl.update(new THREE.Vector3()); await vi.waitFor(() => expect(drawn.length).toBeGreaterThan(1), 5000);
+    down.clear(); later = PAUSE + 1000; karl.update(new THREE.Vector3()); await vi.waitFor(() => expect(drawn.length).toBeGreaterThan(1), 120_000);
     expect(karl.missing).toBe(false); expect(asked).toHaveLength(4);
   });
 

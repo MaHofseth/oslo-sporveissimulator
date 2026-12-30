@@ -12,6 +12,7 @@ export const JOINS: Readonly<Record<string, readonly (readonly [side: 0 | 1, fro
   '-2269,35': [[0, 0, 7.6], [1, 0, 4.3]], // Skøyen, east bridge
   '-3919,-603': [[0, 23.5, 27.2]], // Ullernveien over Lilleakerbanen
   '-3922,-597': [[0, 27.9, 30.7], [1, 27.9, 30.7]], // Cycle path over Lilleakerbanen at Ullern
+  '3410,7762': [[1, 1.5, 9.3]], // Herregårdsveien
   '4261,7728': [[0, 0, 2.7], [0, 35.4, 40.2], [1, 35.1, 39.9]], // Ljabruveien
   '5671,7647': [[1, 0, 4.8]], // Mortensrudveien
   '5743,6202': [[1, 0, 12.1]], // Enebakkveien
@@ -68,6 +69,7 @@ export const JOINS: Readonly<Record<string, readonly (readonly [side: 0 | 1, fro
   '7095,-1934': [[1, 52.1, 59.5]], // Service
   '7742,-1356': [[0, 125.5, 131.5]], // Motorway link
   '7690,-1067': [[0, 42.7, 51]], // Tvetenveien
+  '11018,-1803': [[0, 20.3, 25.1]], // Service
   '2285,-2541': [[1, 0, 7.8]], // Treschows gate
   '4538,-2719': [[0, 7, 12.9], [0, 65.4, 71.3]], // Årvollveien
   '4588,-2660': [[0, 5.9, 12], [0, 64.2, 70.7], [1, 72.2, 77.6]], // Årvollveien
@@ -100,7 +102,17 @@ export const JOINS: Readonly<Record<string, readonly (readonly [side: 0 | 1, fro
   '10114,-5027': [[1, 38.9, 43.9]], // Fossumveien
   '10129,-5020': [[0, 20.4, 26]], // Fossumveien
   '11439,-4727': [[0, 43.4, 48.2]], // Fossumberget
+  '3072,10628': [[0, 39.9, 47.2]], // 152
+  '3020,9862': [[0, 56, 60]], // Nordåsveien
+  '6183,8805': [[0, 20.3, 34.7], [1, 10.8, 17.2], [1, 105.3, 110.5]], // E 6
+  '6030,9324': [[1, 7.4, 14.9]], // Service
+  '3799,8473': [[0, 4.2, 9.9], [1, 2.7, 8.3]], // Holmliaveien
+  '3822,8520': [[0, 44.3, 50], [1, 42.6, 48.3]], // Holmliaveien
+  '-5685,1976': [[0, 0, 4.4], [1, 76.1, 80.9]], // Snarøyveien
+  '-5728,2006': [[1, 82.8, 88.2]], // Snarøyveien bru
+  '-5691,1898': [[0, 47, 51.9]], // Snarøyveien
   '2077,4308': [[1, 91, 98.8]], // Ormsundveien
+  '1762,4897': [[1, 0, 5.6]], // Sundveien
   '5193,4396': [[1, 134.1, 139.9]], // Lambertseterveien
   '-12195,2842': [[0, 71.1, 78.5], [1, 1.3, 6.6]], // Brynsveien
   '-12183,2852': [[0, 0, 6]], // Brynsveien
@@ -114,21 +126,31 @@ export const JOINS: Readonly<Record<string, readonly (readonly [side: 0 | 1, fro
   '-10277,1957': [[0, 8.9, 16.8]], // Halvorsens vei
   '-8246,1932': [[0, 84.7, 89.1]], // Høvik bru
   '-8200,2008': [[0, 0, 4.3]], // Høviksvingen
-  '-5685,1976': [[0, 0, 4.4], [1, 76.1, 80.9]], // Snarøyveien
-  '-5728,2006': [[1, 82.8, 88.2]], // Snarøyveien bru
-  '-5691,1898': [[0, 47, 51.9]], // Snarøyveien
   '-6666,1066': [[0, 54.7, 59.7]], // Stabekk bru
   '-5685,784': [[0, 7.9, 16]], // Granfosstun bru
   '-5663,1016': [[0, 48.5, 54.6]], // Lysaker bru
+  '11507,-1826': [[0, 8.1, 12.9], [1, 7.9, 12.7]], // Service
+  '11543,-1767': [[0, 29, 34.8]], // Service
   '4933,663': [[0, 69.9, 74.7]], // Tvetenveien
   '5009,650': [[0, 1.8, 6.6], [1, 3, 8.9]], // Tvetenveien
   '-9590,-584': [[0, 2, 10], [1, 29.1, 35.9]], // Åsterudveien
   '6427,-545': [[0, 0, 6.2]], // Smalvollveien
   '-8365,-2597': [[0, 26.1, 30.9], [1, 25.3, 33.1]], // Griniveien
+  '11642,-2058': [[0, 0.7, 10.6], [0, 77.7, 88]], // Lørenskogveien
+  '11590,-1983': [[0, 3.3, 13.5], [0, 82.5, 93.1]], // Lørenskogveien
+  '12295,-2746': [[0, 26.9, 30.8]], // Skårerveien
+  '11815,-3077': [[0, 34.8, 39.7], [1, 34.2, 39]], // Stovnerbrua
+  '11768,-3494': [[1, 60.8, 65.3]], // Stovnerveien
+  '12325,-3117': [[1, 0, 15.6]], // Lørenskogveien
   '9414,-4057': [[0, 63.9, 72]], // Jernkroken
   '10400,-3814': [[1, 42, 46.8]], // Garver Ytteborgs vei
   '10838,-3813': [[0, 83.4, 88.2]], // Fossumveien
   '3328,-5652': [[1, 47.6, 52.7]], // Service
+  '-6298,-11143': [[0, 0, 6.4]], // Zinoberveien
+  '-5481,-10165': [[1, 4, 8.8]], // Zinoberveien
+  '3228,-11013': [[1, 42.4, 46.6]], // Maridalsveien
+  '3056,-11860': [[0, 40.3, 46.1]], // Maridalsveien
+  '4168,-11468': [[1, 30, 35.7]], // Sørbråtveien
   '4612,-1167': [[0, 56, 60.4]], // Risløkkveien over the metro
   '5550,-1712': [[0, 0, 6.3], [0, 50, 58.3], [1, 2.1, 7]], // Brobekkveien over the metro
   '6215,-2575': [[1, 0, 4.4]], // Linderudveien over the metro

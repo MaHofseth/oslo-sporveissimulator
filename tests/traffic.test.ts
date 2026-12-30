@@ -132,5 +132,5 @@ describe('traffic', () => {
     expect(busy.score).toBe(empty.score);
     expect(busy.results).toEqual(empty.results);
     expect(busy.seen.moving / busy.seen.samples).toBeGreaterThan(0.6);
-  }, 60_000);
+  });
 });

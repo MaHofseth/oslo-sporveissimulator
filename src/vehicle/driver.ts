@@ -71,7 +71,7 @@ export class Driver {
   constructor(private readonly of?: Pick<TramKind, 'flash' | 'plan'>) {
     const { root, all } = bones();
     this.root = root; this.all = all;
-    this.mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), material());
+    this.mesh = new THREE.SkinnedMesh(made.get(ME) ?? new THREE.BufferGeometry(), material()); // unseen until it is somebody's own, but the shader is made for what a body has (src/ahead.ts)
     this.mesh.bindMode = THREE.DetachedBindMode; // the bones stay in the figure's own frame
     this.mesh.bind(new THREE.Skeleton(all), new THREE.Matrix4());
     this.mesh.boundingSphere = new THREE.Sphere(V(0, 1.8, 0.2), 1);

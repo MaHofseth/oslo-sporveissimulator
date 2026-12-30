@@ -76,6 +76,7 @@ export interface Station { s: number; x: number; y: number; z: number; dx: numbe
 export interface Found { /** Metres along. */ s: number; /** To the right of the line. */ side: number; y: number; dx: number; dz: number }
 
 const STEP = 3; // metres between stations
+const EIGHT = 8; // and how many of them share a box in `find`
 /** Height of the kerb along the edges, as decks/model.ts draws it. */
 export const KERB = 0.14;
 /** How much above or below its surface something still counts as being on a deck. */
@@ -96,6 +97,8 @@ export class Deck {
   readonly isle?: { rim: Spot3[]; middle: Spot3 };
   /** Metres from each station to the next, for `find`, which is asked hundreds of thousands of times. */
   private readonly steps: Float64Array;
+  /** Boxes round every EIGHT of those, and how far off a place on it can be from the line: most of a long line is ruled out by them. */
+  private readonly parts: Float64Array; private readonly far: number;
 
   constructor(readonly plan: DeckPlan) {
     for (const [side, a, b] of [...(plan.openings ?? []), ...(JOINS[`${Math.round(plan.line[0][0])},${Math.round(plan.line[0][1])}`] ?? [])]) this.gaps[side].push([a, b]);
@@ -122,6 +125,9 @@ export class Deck {
     this.steps = Float64Array.from({ length: Math.max(0, this.stations.length - 1) }, (_, i) => Math.hypot(this.stations[i + 1].x - this.stations[i].x, this.stations[i + 1].z - this.stations[i].z));
     const xs = this.stations.map((q) => q.x), zs = this.stations.map((q) => q.z), w = Math.max(...this.stations.map((q) => Math.max(q.l, q.r))) + this.beam + 1;
     this.box = [Math.min(...xs) - w, Math.min(...zs) - w, Math.max(...xs) + w, Math.max(...zs) + w];
+    this.far = xs.some((x, i) => i > 0 && i + 1 < xs.length && (x - xs[i - 1]) * (xs[i + 1] - x) + (zs[i] - zs[i - 1]) * (zs[i + 1] - zs[i]) < 0.51 * this.steps[i - 1] * this.steps[i]) ? Infinity : 2 * (w - this.beam - 1); // twice its width, but no end to it where it turns by more than 60 degrees
+    this.parts = new Float64Array(Math.ceil(this.steps.length / EIGHT) * 4);
+    for (let i = 0; i < this.parts.length; i += 4) { const m = i / 4 * EIGHT, X = xs.slice(m, m + EIGHT + 1), Z = zs.slice(m, m + EIGHT + 1); this.parts.set([Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)], i); }
     if (closed && plan.island !== undefined) {
       const rim = this.stations.map((q): Spot3 => { const [x, y, z] = out(q, -q.l - this.beam, KERB); return [x, z, y]; }), m = (k: 0 | 1 | 2): number => rim.reduce((t, p) => t + p[k], 0) / rim.length;
       this.isle = { rim, middle: [m(0), m(1), m(2) + plan.island] };
@@ -179,9 +185,10 @@ export class Deck {
   find(x: number, z: number, more = 0): Found | undefined {
     const b = this.box;
     if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) return undefined;
-    let best: Found | undefined, near = Infinity, wide = 0, beyond = 0, most = Infinity;
-    const { stations, steps } = this;
+    let best: Found | undefined, near = this.far + 2 * more + 0.2, wide = 0, beyond = 0, most = near * near;
+    const { stations, steps, parts } = this;
     for (let i = 1; i < stations.length; i++) {
+      if (i % EIGHT === 1) { const m = (i - 1) / EIGHT * 4, ax = Math.max(parts[m] - x, 0, x - parts[m + 2]), az = Math.max(parts[m + 1] - z, 0, z - parts[m + 3]); if (ax * ax + az * az > most) { i += EIGHT - 1; continue; } }
       const p = stations[i - 1], q = stations[i], ux = q.x - p.x, uz = q.z - p.z, l = steps[i - 1], raw = ((x - p.x) * ux + (z - p.z) * uz) / (l * l), t = raw > 0 ? (raw < 1 ? raw : 1) : raw <= 0 ? 0 : raw, ox = x - p.x - ux * t, oz = z - p.z - uz * t;
       if (ox * ox + oz * oz > most) continue; // surely further off: spares the slow Math.hypot
       const d = Math.hypot(ox, oz);

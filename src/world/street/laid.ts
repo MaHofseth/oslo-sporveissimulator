@@ -28,6 +28,8 @@ const DEPTH = 3;
 const CUTS = 6, LOOK = 10 / 3;
 /** STOPS: a piece still so many metres off may be cut on, as many times again: where a wall holds a road up behind a platform (stops/shelf.ts). */
 const GROSS = 0.5;
+/** Metres between the lowest and the highest corner of a square from which it is looked at three times as closely: a street under a wall may lie in it. */
+const CLIFF = 4;
 /** Metres beside an edge of the grid within which rails hold it down. */
 const SIDE = 0.5;
 /** Twice the area in square metres under which a triangle is let be. */
@@ -267,9 +269,10 @@ const middle = (p: P[]): P => { const m: P = [0, 0, 0]; for (const q of p) { m[0
  */
 function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[]) => void, base: (x: number, z: number) => number, probe: (x: number, z: number) => readonly [number, number], knife: number[] = [], /** STOPS: looked at more closely, beside a platform. */ close = false, /** Places along rails it must stay under (Bed.tops). */ tops: readonly number[] = [], /** Cut from corner to corner first, as the grid is. */ fold = false): P[][] {
   // Where to look: along the lines, every few metres, and over a grid.
-  const test: number[] = [], dev: number[] = [], slack: number[] = [], [x0, z0, x1, z1] = box;
-  for (let i = 0; i < l.length; i += 4) clip(l, i, x0, z0, x1, z1, 0, (px, pz) => test.push(px, pz, i), close ? LOOK / 6 : LOOK);
-  const nx = Math.max(1, Math.round((x1 - x0) / LOOK)), nz = Math.max(1, Math.round((z1 - z0) / LOOK));
+  const test: number[] = [], dev: number[] = [], slack: number[] = [], [x0, z0, x1, z1] = box; height(ring);
+  let low = Infinity, high = -Infinity; for (const p of ring) { low = Math.min(low, p[2]); high = Math.max(high, p[2]); } const steep = high - low > CLIFF, look = steep ? LOOK / 3 : LOOK;
+  for (let i = 0; i < l.length; i += 4) clip(l, i, x0, z0, x1, z1, 0, (px, pz) => test.push(px, pz, i), close ? LOOK / 6 : look);
+  const nx = Math.max(1, Math.round((x1 - x0) / look)), nz = Math.max(1, Math.round((z1 - z0) / look));
   for (let a = 0.5; a < nx; a++) for (let b = 0.5; b < nz; b++) test.push(x0 + ((x1 - x0) * a) / nx, z0 + ((z1 - z0) * b) / nz, -1);
   for (let i = 0; i < test.length; i += 3) { const [d, t] = probe(test[i], test[i + 1]); dev.push(d); slack.push(t); }
   const first = test.length; for (let i = 0; i < tops.length; i += 6) { test.push(tops[i], tops[i + 1], -2); dev.push(tops[i + 2]); slack.push(0); }
@@ -277,22 +280,21 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
   // The pieces so far, and those to look at. Where a cut makes a point on an edge that another piece has too, that piece gets it as well, at
   // its own height, so none of them meet at a point the other does not have.
   const all: P[][] = [ring], work: [P[], number, number[]][] = [[ring, 0, test.map((_, i) => i).filter((i) => i % 3 === 0)]];
-  height(ring);
   if (fold) {
     const two = halve(ring, x1, z0, x0, z1, x0, z0, x1, z1);
-    if (two.length > 1) { knife.push(x1, z0, x0, z1); all.splice(0, 1, ...two); const [, d, look] = work.pop()!; for (const q of two) work.push([q, d, look]); }
+    if (two.length > 1) { knife.push(x1, z0, x0, z1); all.splice(0, 1, ...two); const [, d, seen] = work.pop()!; for (const q of two) work.push([q, d, seen]); }
   }
   /** STOPS: the pieces found good, with what they were looked at with: a point put on the edge of one turns its triangles, so it is looked at again. */
   const good = new Map<P[], [number, number[]]>();
   while (work.length) {
-    const [p, d, look] = work.pop()!;
+    const [p, d, seen] = work.pop()!;
     if (d >= CUTS * 2) continue;
     const f = fan(p), v = p.map((q) => [q[0], q[1], q[2] - base(q[0], q[1])] as P); if (f.includes(p.length)) v.push(middle(v));
     const w = f.includes(p.length) ? [...p, middle(p)] : p; // as drawn, for the rails: the land under a piece may be two planes
     let worst = -1, most = 0, bend = -1, sharp = 0, lx = Infinity, lz = Infinity, hx = -Infinity, hz = -Infinity;
     for (const q of p) { lx = Math.min(lx, q[0]); lz = Math.min(lz, q[1]); hx = Math.max(hx, q[0]); hz = Math.max(hz, q[1]); }
     const mine: number[] = []; // the places within it, for its pieces
-    for (const i of look) {
+    for (const i of seen) {
       const px = test[i], pz = test[i + 1]; if (px < lx || px > hx || pz < lz || pz > hz) continue;
       for (let q = 0; q < f.length; q += 3) { const y = within(...(land(i) ? [v[f[q]], v[f[q + 1]], v[f[q + 2]]] : [w[f[q]], w[f[q + 1]], w[f[q + 2]]]) as [P, P, P], px, pz); if (y === undefined) continue; mine.push(i); const miss = land(i) ? Math.abs(dev[i / 3] - y) - slack[i / 3] : (y - dev[i / 3]) * BURIED; if (miss > most) { most = miss; worst = i; } if (test[i + 2] >= 0 && miss > sharp) { sharp = miss; bend = i; } break; }
     }
@@ -304,7 +306,7 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
       const m = middle([a, b, c]), [lift, may] = probe(m[0], m[1]), miss = Math.abs(lift - m[2]) - may; if (miss <= Math.max(most, may)) continue; // in a street half as far off as down its banks is far too much
       most = miss; worst = test.length; test.push(m[0], m[1], -1); dev.push(lift); slack.push(may); mine.push(worst);
     }
-    if (worst < 0 || (d >= CUTS && most < GROSS && land(worst))) { if (close || tops.length) good.set(p, [d, mine]); continue; }
+    if (worst < 0 || (d >= CUTS && most < GROSS && land(worst))) { if (close || steep || tops.length) good.set(p, [d, mine]); continue; }
     const at = test[worst + 2], px = test[worst], pz = test[worst + 1], made: [P, P, P][] = [];
     let two = at === -2 ? strip(p, tops, (worst - first) * 2, [x0, z0, x1, z1], knife, made) : at >= 0 ? halve(p, l[at], l[at + 1], l[at + 2], l[at + 3], x0, z0, x1, z1, made) : [p];
     if (two.length > 1) { if (at >= 0) knife.push(l[at], l[at + 1], l[at + 2], l[at + 3]); }
@@ -315,7 +317,7 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
       two = halve(p, px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]), x0, z0, x1, z1, made);
       if (two.length > 1) knife.push(px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]));
     }
-    if (two.length < 2) { if ((close || at === -2) && mine.length > 1) work.push([p, d, mine.filter((i) => i !== worst)]); continue; } // STOPS: a sliver there, but maybe not at the next place
+    if (two.length < 2) { if ((close || steep || at === -2) && mine.length > 1) work.push([p, d, mine.filter((i) => i !== worst)]); continue; } // STOPS: a sliver there, but maybe not at the next place
     for (const q of two) height(q);
     all.splice(all.indexOf(p), 1, ...two);
     for (const [q, r, m] of made) for (const o of all) {

@@ -29,5 +29,5 @@ describe.skipIf(!existsSync('public/map/timetable.json'))('other trams', () => {
     expect([...touching]).toEqual([]);
     expect(jammed).toBe(0);
     expect(late[Math.floor(late.length / 2)]).toBeLessThan(120);
-  }, 60000);
+  });
 });

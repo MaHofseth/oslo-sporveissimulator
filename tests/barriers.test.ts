@@ -46,4 +46,4 @@ it('nobody drives over a level crossing that is closed, on the real streets', ()
   });
   expect(over).toEqual([]);
   expect(passed).toBeGreaterThan(20); expect(waiting).toBeGreaterThan(5); // so there was somebody to stop
-}, 120000);
+});

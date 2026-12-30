@@ -55,7 +55,7 @@ describe('the fences along the tracks', () => {
     const { left, right, bare } = await fenced(stretch), [on, of] = [left[0] + right[0], left[1] + right[1]];
     console.log(stretch[0], 'left', left.join('/'), 'right', right.join('/'), bare.join('; ').slice(0, 700));
     expect(of).toBeGreaterThan(20); expect(on / of, bare.slice(0, 12).join('; ')).toBeGreaterThan(0.9);
-  }, 60_000);
+  });
   it('leave the grass inside the loop at Ljabru open', async () => {
     const [x, z] = LOOP, all = (await Promise.all([[x - 40, z - 40], [x + 40, z - 40], [x - 40, z + 40], [x + 40, z + 40]].map(([u, v]) => chunk(keyOf(u, v))))).flatMap((c) => c.tram); let least = Infinity;
     for (const p of all) least = Math.min(least, near(p, x, z)); expect(least).toBeGreaterThan(near(net.edges[66].p, x, z) + 2.8);
@@ -75,5 +75,5 @@ describe('the fences along the tracks', () => {
     } }
     console.log('tram fences', metres.toFixed(0), 'm;', wrong.length, 'wrong');
     expect(metres).toBeGreaterThan(5000); expect(wrong.slice(0, 12)).toEqual([]);
-  }, 120_000);
+  });
 });

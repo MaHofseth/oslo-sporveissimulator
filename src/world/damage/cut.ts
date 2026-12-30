@@ -11,6 +11,7 @@ type Corner = readonly [x: number, y: number, z: number, a: number, b: number, c
 type Piece = readonly Corner[];
 type Plane = readonly [x: number, y: number, z: number, d: number];
 const SPECK = 1e-6; // m2, pieces smaller than this are left out
+const HAIR = 1e-4; // but one that is all but a line may reach into a hole with less than a speck: this share of it counts, too
 
 const height = (p: Plane, c: Corner): number => p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3];
 /** The two sides of a piece cut by a plane: what lies over it, and what lies under. */
@@ -35,11 +36,11 @@ function outside(t: Piece, { ring, out, inn }: Hole): Piece[] {
     for (const p of left) {
       let rest: Piece = p; const off: Piece[] = [];
       for (const s of sides) { if (!rest.length) break; const [over, under] = split(rest, s); if (under.length) off.push(under); rest = over; }
-      if (rest.length && size(rest) > SPECK) next.push(...off); else next.push(p); // it does not reach into this slice
+      const part = rest.length ? size(rest) : 0; if (part > SPECK || part > size(p) * HAIR) next.push(...off); else next.push(p); // it does not reach into this slice
     }
     left = next;
   }
-  return [...kept, ...left].filter((p) => size(p) > SPECK);
+  return [...kept, ...left];
 }
 
 type Plain = Float32Array | Int8Array | Uint8Array | Int16Array | Uint16Array | Uint32Array;
@@ -162,8 +163,8 @@ export function pierce(g: THREE.BufferGeometry, place: THREE.Matrix4, hole: Hole
     for (let k = 0; k < 3; k++) { const x = p.getX(v[k]), y = p.getY(v[k]), z = p.getZ(v[k]); q[k * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; q[k * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; q[k * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
     if (apart(q, 0, x0, x1) || apart(q, 1, y0, y1) || apart(q, 2, -hole.inn, hole.out)) return undefined;
     if (hole.street !== undefined && Math.max(q[1], q[4], q[7]) < hole.street && Math.abs(N.set(q[3] - q[0], q[4] - q[1], q[5] - q[2]).cross(P.set(q[6] - q[0], q[7] - q[1], q[8] - q[2])).normalize().y) > 0.6) return undefined;
-    const t: Piece = [[q[0], q[1], q[2], 1, 0, 0], [q[3], q[4], q[5], 0, 1, 0], [q[6], q[7], q[8], 0, 0, 1]], left = outside(t, hole);
-    return Math.abs(left.reduce((s, o) => s + size(o), 0) - size(t)) < SPECK * 4 ? undefined : left;
+    const t: Piece = [[q[0], q[1], q[2], 1, 0, 0], [q[3], q[4], q[5], 0, 1, 0], [q[6], q[7], q[8], 0, 0, 1]], left = outside(t, hole), all = size(t), gone = Math.abs(left.reduce((s, o) => s + size(o), 0) - all);
+    return gone < SPECK * 4 && gone <= all * HAIR ? undefined : left.filter((o) => size(o) > SPECK);
   });
 }
 const apart = (q: ArrayLike<number>, k: number, low: number, high: number): boolean => Math.min(q[k], q[k + 3], q[k + 6]) > high || Math.max(q[k], q[k + 3], q[k + 6]) < low;

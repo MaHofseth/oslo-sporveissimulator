@@ -22,7 +22,7 @@ const inside = (p: readonly number[], x: number, z: number): boolean => { let hi
 
 beforeAll(async () => {
   for (const key of net.chunks) { const l = await laid(key); all.set(key, l); places.push(...along(key, l)); }
-}, 120_000);
+});
 
 describe('sidewalks', () => {
   it('lie along the streets of the town, and not in the woods', () => {
@@ -54,7 +54,7 @@ describe('sidewalks', () => {
       }
     }
     expect(bad).toEqual([]);
-  }, 60_000);
+  });
 
   it('end before platforms', async () => {
     const { platforms: outlines } = await town(LOKKA), bad: string[] = [];

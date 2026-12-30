@@ -1,7 +1,7 @@
 /** Portals where the wide streets go down into tunnels that are not modelled: a dark opening in a concrete front, with the ground sloping down behind it. */
 import { Mesher, rgb, type Vec } from './mesh';
 
-const CLEAR = 4.7, TOP = 5.8, PIER = 0.7, LONG = 24, DEEP = 1.2, ROUND = 6, LEAST = 8; // the opening, the front and its sides, how far back the slope goes, and how far in the dark begins
+const CLEAR = 4.7, TOP = 5.8, PIER = 0.7, LONG = 24, DEEP = 1.2, ROUND = 6, LEAST = 8, BANK = 16, BESIDE = 4, RIM = 0.35, OUT = 8; // the opening, the front and its sides, how far back the slope goes, how far in the dark begins, within how far a bank is one it goes in under, and how much higher than the road the land at its sides may be and still count as what it stands on, and the edge on top
 const CONCRETE = rgb('#a9a69d'), EDGE = rgb('#c3c0b6'), DARK = rgb('#0b0c0e'), SHADE = rgb('#4b4a47'), GRASS = rgb('#869663'), PAVING = rgb('#a39d92');
 
 export interface Mouth { x: number; z: number; dx: number; dz: number; w: number; /** How long the tunnel is. */ run: number }
@@ -10,33 +10,55 @@ export interface Place { height(x: number, z: number): number; /** A house, a tr
 export const mouthsOf = (rows: readonly number[] = []): Mouth[] =>
   Array.from({ length: rows.length / 6 }, (_, i) => { const [x, z, dx, dz, w, run] = rows.slice(i * 6, i * 6 + 6); return { x, z, dx, dz, w, run }; });
 
-/** How far back from the mouth there is room, in metres: 0 where something else stands there. */
-export function room(m: Mouth, { taken, street }: Pick<Place, 'taken' | 'street'>): number {
-  const half = m.w / 2 + PIER, most = Math.min(LONG, m.run / 2);
-  for (let a = 1; a <= most; a++) for (let b = -half; b <= half + 0.01; b += half / 6) {
-    const x = m.x + m.dx * a - m.dz * b, z = m.z + m.dz * a + m.dx * b;
-    if (taken(x, z) || (a > ROUND && street(x, z))) return a - 1; // the street that goes in has a round end, which lies under the portal
-  }
-  return most;
+/**
+ * How far back from the mouth there is room, in metres: 0 where something else stands there. Where the land rises over its front close behind, streets are not in the way:
+ * they are its own street's round end, and the one it goes in under. It then goes as far back as that slope.
+ */
+export function room(m: Mouth, { taken, street, height }: Pick<Place, 'taken' | 'street' | 'height'>): number {
+  const half = m.w / 2 + PIER, most = Math.min(LONG, m.run / 2), at = (a: number, b: number): [number, number] => [m.x + m.dx * a - m.dz * b, m.z + m.dz * a + m.dx * b];
+  const free = (a: number, streets: boolean): boolean => { for (let b = -half; b <= half + 0.01; b += half / 6) { const [x, z] = at(a, b); if (taken(x, z) || (streets && a > ROUND && street(x, z))) return false; } return true; }; // the street that goes in has a round end, which lies under the portal
+  let a = 1; while (a <= most && free(a, true)) a++;
+  if (a > LEAST) return Math.min(a - 1, most);
+  const top = height(...at(-1, 0)) + TOP - 0.5; /* its edge may stand up a little, as a parapet */ let slope = 1; while (slope <= BANK && [-half, 0, half].some((b) => height(...at(slope, b)) < top)) slope++;
+  const long = Math.max(LEAST, slope); if (slope > BANK || long > m.run / 2) return a - 1;
+  for (let k = a; k <= long; k++) if (!free(k, false) && [-half, 0, half].some((b) => height(...at(k, b)) < top)) return a - 1;
+  return long;
+}
+
+/**
+ * The mouth where its opening is clear. Where the wall of the street above runs slantwise over the road's end it would stand in the opening, so the front comes out
+ * along the road, by OUT metres at most, to where the road is level over its whole width.
+ */
+export function clear(m: Mouth, height: Place['height']): Mouth {
+  const road = height(m.x - m.dx, m.z - m.dz), high = (a: number, by: number): boolean => { for (let b = -m.w / 2; b <= m.w / 2 + 0.01; b += m.w / 12) if (height(m.x + m.dx * a - m.dz * b, m.z + m.dz * a + m.dx * b) > road + by) return true; return false; };
+  const shut = (back: number, by: number): boolean => { for (let a = DEEP + 0.8; a > 0; a -= 0.5) if (high(a - back, by)) return true; return false; };
+  if (!shut(0, BESIDE)) return m;
+  for (let back = 0.5; back <= OUT; back += 0.5) if (!shut(back, 1)) return { ...m, x: m.x - m.dx * back, z: m.z - m.dz * back };
+  return m;
 }
 
 /** Draws one portal; false where there is no room for it. */
-export function portal(to: Mesher, m: Mouth, place: Place): boolean {
+export function portal(to: Mesher, mouth: Mouth, place: Place): boolean {
+  const m = clear(mouth, place.height);
   const long = room(m, place);
   if (long < LEAST) return false;
-  const half = m.w / 2, out = half + PIER, g = Math.max(...[-half, 0, half].map((b) => place.height(m.x - m.dz * b, m.z + m.dx * b)));
+  const half = m.w / 2, out = half + PIER, road = place.height(m.x - m.dx, m.z - m.dz);
+  // It stands on the road that goes in (or the higher one of two side by side); beside that the land may already be the street above, held up by a wall.
+  const g = Math.max(road, ...[-half, 0, half].map((b) => place.height(m.x - m.dz * b, m.z + m.dx * b)).filter((h) => h < road + BESIDE));
+  // Its top, with the edge on it, is level with a street close above, or that edge would stand up in it.
+  const back = Math.min(...[-half, 0, half].map((b) => place.height(m.x + m.dx * long - m.dz * b, m.z + m.dz * long + m.dx * b))) - g - RIM, high = back > CLEAR + 0.3 && back < TOP ? back : TOP;
   const at = (a: number, b: number, y: number): Vec => [m.x + m.dx * a - m.dz * b, y, m.z + m.dz * a + m.dx * b];
   const low = (a: number, b: number) => { const p = at(a, b, 0); return place.height(p[0], p[2]) - 0.4; };
-  const sloping = long > 12, end = sloping ? Math.max(low(long, -out), low(long, out)) + 0.3 : g + TOP;
+  const sloping = long > 12, end = sloping ? Math.max(low(long, -out), low(long, out)) + 0.3 : g + high;
   // The front: two piers and the beam over them, each with the sides that show in the opening.
-  for (const s of [-1, 1]) to.box(...at(DEEP / 2, s * (half + PIER / 2), g - 0.5), m.dx, m.dz, PIER, TOP + 0.5, DEEP, CONCRETE);
-  to.box(...at(DEEP / 2, 0, g + CLEAR), m.dx, m.dz, m.w, TOP - CLEAR, DEEP, CONCRETE);
-  to.box(...at(DEEP / 2 - 0.1, 0, g + TOP), m.dx, m.dz, m.w + PIER * 2 + 0.3, 0.35, DEEP + 0.3, EDGE);
+  for (const s of [-1, 1]) to.box(...at(DEEP / 2, s * (half + PIER / 2), g - 0.5), m.dx, m.dz, PIER, high + 0.5, DEEP, CONCRETE);
+  to.box(...at(DEEP / 2, 0, g + CLEAR), m.dx, m.dz, m.w, high - CLEAR, DEEP, CONCRETE);
+  to.box(...at(DEEP / 2 - 0.1, 0, g + high), m.dx, m.dz, m.w + PIER * 2 + 0.3, RIM, DEEP + 0.3, EDGE);
   to.quad(at(DEEP, -half, g - 0.4), at(DEEP, half, g - 0.4), at(DEEP, half, g + CLEAR), at(DEEP, -half, g + CLEAR), DARK);
   // The ground over it, and walls down to the ground on both sides.
-  to.quad(at(DEEP, -out, g + TOP), at(DEEP, out, g + TOP), at(long, out, end), at(long, -out, end), place.town?.(m.x + m.dx * LEAST, m.z + m.dz * LEAST) ? PAVING : GRASS);
-  to.quad(at(long, -out, low(long, -out)), at(DEEP, -out, low(DEEP, -out)), at(DEEP, -out, g + TOP), at(long, -out, end), SHADE);
-  to.quad(at(DEEP, out, low(DEEP, out)), at(long, out, low(long, out)), at(long, out, end), at(DEEP, out, g + TOP), SHADE);
+  to.quad(at(DEEP, -out, g + high), at(DEEP, out, g + high), at(long, out, end), at(long, -out, end), place.town?.(m.x + m.dx * LEAST, m.z + m.dz * LEAST) ? PAVING : GRASS);
+  to.quad(at(long, -out, low(long, -out)), at(DEEP, -out, low(DEEP, -out)), at(DEEP, -out, g + high), at(long, -out, end), SHADE);
+  to.quad(at(DEEP, out, low(DEEP, out)), at(long, out, low(long, out)), at(long, out, end), at(DEEP, out, g + high), SHADE);
   if (!sloping) to.quad(at(long, out, low(long, out)), at(long, -out, low(long, -out)), at(long, -out, end), at(long, out, end), CONCRETE);
   return true;
 }

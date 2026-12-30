@@ -69,12 +69,17 @@ function rim(o: Pile, ring: Outline, deep: number, seed: number, wide: number, i
   const roll = dice(seed + 0.53), n = ring.length, long = ring.map(([x, y]) => Math.hypot(x, y)), size = long.reduce((s, l) => s + l, 0) / n;
   const step = (far: number, z: number, uneven: number): V[] => ring.map(([x, y], i): V => { const k = Math.max(0.3, 1 - (far * (0.25 + 1.2 * roll())) / Math.max(0.05, long[i])); return [x * k, y * k, -z * (1 - uneven / 2 + uneven * roll())]; });
   const shelf = step(Math.min(0.13, size * wide), Math.min(0.045, deep * 0.25), 0.9), lip = shelf.map(([x, y, z]): V => [x * 0.985, y * 0.985, z - Math.min(0.05, deep * 0.2) * (0.5 + roll())]), back = step(Math.min(0.24, size * wide * 1.7), deep, 0.25);
+  /** No brick reaches further than the hole does, as the house may end there. */
+  const ends = [0, 1].map((k) => [Math.min(...ring.map((p) => p[k])), Math.max(...ring.map((p) => p[k]))]), within = (v: number, half: number, k: number): number => Math.max(ends[k][0] + half, Math.min(ends[k][1] - half, v));
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, a: V = [ring[i][0], ring[i][1], 0], b: V = [ring[j][0], ring[j][1], 0], c = tone(BRICK, 0.8 + roll() * 0.7), d = tone(PLASTER, 0.85 + roll() * 0.4), e = tone(roll() < 0.3 ? CONCRETE : BRICK, 0.55 + roll() * 0.6);
     if (!is((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;
     o.quad(a, b, shelf[j], shelf[i], d); o.quad(shelf[i], shelf[j], lip[j], lip[i], tone(PLASTER, 0.6)); o.quad(lip[i], lip[j], back[j], back[i], c, c, tone(e, 0.5), tone(e, 0.5));
     // Half a brick sticks out here and there.
-    if (size > 0.28 && roll() < 0.3) { const [x, y] = lip[i], a = Math.atan2(y, x); o.block([x * 0.97, y * 0.97, -deep * (0.3 + 0.4 * roll())], [0.1 + 0.1 * roll(), 0.065, 0.11], new THREE.Euler(0, 0, Math.abs(Math.cos(a)) > 0.7 ? 0.1 * (roll() - 0.5) : 0.3 * (roll() - 0.5)), tone(BRICK, 0.8 + roll() * 0.7)); }
+    if (size > 0.28 && roll() < 0.3) {
+      const [x, y] = lip[i], a = Math.atan2(y, x), z = -deep * (0.3 + 0.4 * roll()), long = 0.1 + 0.1 * roll(), turn = (Math.abs(Math.cos(a)) > 0.7 ? 0.1 : 0.3) * (roll() - 0.5), c = Math.abs(Math.cos(turn)) / 2, s = Math.abs(Math.sin(turn)) / 2;
+      o.block([within(x * 0.97, long * c + 0.065 * s, 0), within(y * 0.97, long * s + 0.065 * c, 1), z], [long, 0.065, 0.11], new THREE.Euler(0, 0, turn), tone(BRICK, 0.8 + roll() * 0.7));
+    }
   }
   return back;
 }

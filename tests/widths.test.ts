@@ -106,5 +106,5 @@ describe('widths of streets', () => {
     }
     for (const [name, [room, where]] of worst) expect(room, `${name} at ${where}`).toBeGreaterThan(0.2);
     expect(worst.size).toBe(3);
-  }, 120_000);
+  });
 });

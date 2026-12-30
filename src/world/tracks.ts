@@ -1048,13 +1048,15 @@ export class Tracks {
 }
 
 /** Over a tube with more metres of land than this nothing hangs down into it. */
-const SHALLOW = 3;
+const SHALLOW = 3, /** And with so much of it over the lid all round nothing hangs between. */ WELL = 1;
 /** Whether the ground is drawn within a piece of tube, between its rails and its lid: `p` its corners, `ya` and `yb` its floor at both ends, `ha` and `hb` how high the lid is over that. */
 function hangs([p, q, r, s]: Vec[], ya: number, yb: number, ha: number, hb: number, drawn: Height): boolean {
-  for (let j = 0; j <= 4; j++) for (let i = 0; i <= 6; i++) {
+  // First at nine places: where the land lies well over the lid at all of them it is not looked at more closely, as a place's own land takes long to ask.
+  for (const by of [2, 1]) { let deep = Infinity; for (let j = 0; j <= 4; j += by) for (let i = 0; i <= 6; i += by * 2 - 1) {
     const u = 0.02 + i * 0.16, v = j / 4, at = (k: 0 | 2): number => (p[k] + (q[k] - p[k]) * u) * (1 - v) + (s[k] + (r[k] - s[k]) * u) * v, y = drawn(at(0), at(2)) - (ya + (yb - ya) * v);
     if (y > 0.35 && y < ha + (hb - ha) * v - 0.05) return true;
-  }
+    deep = Math.min(deep, y - ha - (hb - ha) * v);
+  } if (deep > WELL) return false; }
   return false;
 }
 

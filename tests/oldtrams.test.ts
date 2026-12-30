@@ -366,7 +366,7 @@ describe('walking aboard', () => {
         expect(Math.abs(tram.x)).toBeLessThan(plan.half - 0.1);
       }
     }
-  }, 20_000);
+  });
 });
 
 describe('their passengers', () => {
@@ -394,5 +394,5 @@ describe('their passengers', () => {
     }
     expect([...faults]).toEqual([]); expect(off).toBeGreaterThan(80);
     cabin.turn(); run(2, false); expect(cabin.riders.length).toBe(on);
-  }, 30_000);
+  });
 });

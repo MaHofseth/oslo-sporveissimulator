@@ -58,7 +58,7 @@ describe.skipIf(!existsSync('public/map/timetable.json'))('other trams', () => {
       expect(me.finished).toBe(true); expect(late).toBeLessThan(60); expect(me.score).toBeGreaterThan((me.route.length - 1) * 85);
     }
     const fleet = new Fleet(network, table, seeded()); fleet.begin(at(8), { line: '12', dir: 0 }, [0, 60]); expect(fleet.planned).toBeUndefined();
-  }, 60000);
+  });
   it('never hold the player up for long, whether they are early, waiting to leave or at the end of their trip', () => {
     // Where the player once stood for a minute: behind trams with time to spare, and behind one that had arrived at the terminus.
     const held: string[] = [];
@@ -76,7 +76,7 @@ describe.skipIf(!existsSync('public/map/timetable.json'))('other trams', () => {
       if (most > 30) held.push(`${line}/${dir} from stop ${stop} at ${hour}: ${most.toFixed(0)} s`);
     }
     expect(held).toEqual([]);
-  }, 60000);
+  });
   it('are met on the right track by one that roams, also after it has turned round at the buffers', () => {
     const used = new Set(net.lines.flatMap((l) => l.dirs.flatMap((d) => d.path.map((p) => `${p.edge}/${p.dir}`)))), turned: string[] = [];
     for (const name of ['Forskningsparken', 'Skøyen']) for (const site of net.stops.filter((q) => q.name === name)) {
@@ -86,7 +86,7 @@ describe.skipIf(!existsSync('public/map/timetable.json'))('other trams', () => {
       if (ends) turned.push(name); expect(wrong, `${name}, metres against the traffic`).toBeLessThan(60);
     }
     expect(new Set(turned).size).toBe(2);
-  }, 60000);
+  });
   it('do not stand nose to nose with the player for ever', () => {
     const fleet = new Fleet(network, table, seeded()), me = new Service(network, { kind: 'line', line: '12', dir: 0 }), eye = () => me.path.pose(me.tram.s);
     fleet.begin(at(15));
@@ -113,7 +113,7 @@ describe.skipIf(!existsSync('public/map/timetable.json'))('other trams', () => {
       }
     }
     expect(stood).toBeGreaterThan(100); expect(left).toBeGreaterThan(0);
-  }, 60000);
+  });
   it('get a narrow place back that the player held before travelling away', () => {
     const fleet = new Fleet(network, table, seeded()), me = new Service(network, { kind: 'line', line: '12', dir: 0 }, 'clear', seeded()), eye = () => me.path.pose(me.tram.s);
     const { narrows } = fleet as unknown as { narrows: { holder?: Service }[] }, held = () => narrows.some((n) => n.holder === me);
@@ -122,7 +122,7 @@ describe.skipIf(!existsSync('public/map/timetable.json'))('other trams', () => {
     expect(held()).toBe(true);
     toStop(me, Math.max(0, last - 3)); fleet.makeRoom(me);
     expect(held()).toBe(false);
-  }, 60000);
+  });
   it('knows the day and the hour in Oslo, summer and winter', () => {
     expect(inOslo(new Date('2027-01-12T11:00:00Z'))).toEqual({ day: 0, seconds: 12 * 3600 });
     expect(inOslo(new Date('2027-07-17T11:00:00Z'))).toEqual({ day: 1, seconds: 13 * 3600 });
