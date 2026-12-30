@@ -1,4 +1,6 @@
 import type { Models } from '../../district';
+import { sollandet } from './sollandet';
+import { advent, assembly, kurbadet } from './advent';
 import { literature, spektrum } from './arena';
 import { observatory, police, warschool } from './public';
 import { bells, deaf, stenersen, television } from './marienlyst';
@@ -14,6 +16,14 @@ import { american } from './american';
 import { cavalry, schoolhouse } from './barracks';
 import { fritt, skanska, technical } from './schools';
 import { parkveien } from './parkveien';
+import { olav } from './olav';
+import { konserthus } from './konserthus';
+import { nobel } from './nobel';
+import { edmund } from './edmund';
+import { survey } from './survey';
+import { ministry } from './ministry';
+import { bank } from './bank';
+import { grotten, gymnastics, professor } from './university';
 
 /** What stands at each of SITES (plan.ts), by its id. */
 export const MODELS: Models = { spektrum, litteraturhuset: literature, militaerhospitalet: hospital, radmannsgarden: councillor, anatomigarden: anatomy, 'gamle-radhus': townhall, krigsskolen: warschool, 'mollergata-19': police, observatoriet: observatory,
@@ -26,4 +36,6 @@ export const MODELS: Models = { spektrum, litteraturhuset: literature, militaerh
   ibsenmuseet: ibsen,
   'american-lutheran': american,
   kavalerikasernen: cavalry, skolebygningen: schoolhouse, 'tekniske-skole': technical, 'fritt-ord': fritt, skanskahuset: skanska,
-  'parkveien-35': parkveien };
+  'parkveien-35': parkveien, 'st-olavs-domkirke': olav, konserthuset: konserthus, nobelinstituttet: nobel,
+  professorboligen: professor, gymnastikkbygningen: gymnastics, grotten, 'st-edmund': edmund, oppmalingen: survey, finansdepartementet: ministry, 'norges-bank': bank,
+  adventkirken: advent, kurbadet, 'mollergata-40': assembly, studenterhjemmet: sollandet };

@@ -112,7 +112,7 @@ const STOPS = {
   rodelokka: [['Rathkes gate', 2230, -536], ['Verksgata', 2154, -778], ['Dælenenggata', 2224, -1017]],
   dalenenga: [['Fjellgata', 2501, -881], ['Dælenenga', 2340, -1030]],
   'dalenenga-loop': [['Marstrandgata', 2176, -1108]],
-  lilletorget: [['Lilletorget', 1611, 529], ['Hausmanns gate', 1708, 323]],
+  lilletorget: [['Lilletorget', 1611, 529], ['Hausmanns gate', 1702.7, 320.3]],
   pilestredet: [['Universitetsgata', 626, 136], ['Nordahl Bruns gate', 499, -18], ['Homansbakken', 195, -583]],
   homansbyen: [['Homansbyen', 146, -940]],
   riddervold: [['Riddervolds gate', -272, 156]],
@@ -320,7 +320,11 @@ export function oldTracks(index, geo, routes) {
   const close = (p) => { const c = new Course(p), n = Math.ceil(c.length); return Array.from({ length: n + 1 }, (_, i) => { const q = c.at((c.length * i) / n); return [q.x, q.z]; }); };
   /** Whether a curve starts out on one side of its track and then crosses over to the other: which way it leads would be hard to say. `sign`: the way it leaves `q`. */
   const weaves = (q, p, sign) => {
-    const c = new Course(p), [near, far] = [12, 25].map((d) => { const m = c.at(d), e = q.s + sign * d; if (d > c.length || e < 0 || e > q.t.course.length) return 0; const o = q.t.course.at(e, sign); return (o.dx * (m.z - o.z) - o.dz * (m.x - o.x)) / d; });
+    const c = new Course(p), off = [];
+    // Nor may it swing over its track and back again further on: the rails of both would lie in each other.
+    for (let d = 6; d <= Math.min(60, c.length); d += 3) { const m = c.at(d), e = q.s + sign * d; if (e < 0 || e > q.t.course.length) break; const o = q.t.course.at(e, sign); off.push(o.dx * (m.z - o.z) - o.dz * (m.x - o.x)); }
+    if (Math.max(...off) > 0.4 && Math.min(...off) < -0.4) return true;
+    const [near, far] = [12, 25].map((d) => { const m = c.at(d), e = q.s + sign * d; if (d > c.length || e < 0 || e > q.t.course.length) return 0; const o = q.t.course.at(e, sign); return (o.dx * (m.z - o.z) - o.dz * (m.x - o.x)) / d; });
     return near * far < 0 && Math.abs(near) > 0.001;
   };
   /** The best way from any of the places `from` to any of the places `to`: they lie 4 m apart, and the ones between are tried round the best. */
@@ -499,6 +503,42 @@ export function inTheWay(index, geo, laid, room = 1.36) {
 }
 
 /**
+ * Moves old track a little away from houses that stand nearer to it than `room`, over some 16 m to each side, as far as there is room across from them.
+ * Its ends stay where other track goes on, and else take their place in `nodes` along. `gone` are the buildings that are not there. Tells how many places it moved and how many are left.
+ */
+export function wallRoom(edges, nodes, index, geo, gone, room = 1.81, reach = 16) {
+  const C = 10, cells = new Map(), key = (i, j) => `${i},${j}`, wanted = new Set(), each = (x, z, f) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) f(key(Math.floor(x / C) + a, Math.floor(z / C) + b)); };
+  const mine = edges.filter((e) => !e.tunnel && e.segs.some((g) => g.way.tags['x:old'])); for (const e of mine) for (const [x, z] of e.xz) each(x, z, (k) => wanted.add(k));
+  for (const e of index.values()) if (e.tags?.building && !gone.has(e.id) && !underground(e.tags) && (e.type === 'way' || e.type === 'relation')) for (const { outer } of geo.polygons(e)) for (let i = 0, j = outer.length - 1; i < outer.length; j = i++) {
+    const p = outer[j], q = outer[i], n = Math.ceil(dist(p, q) / 0.5) || 1;
+    for (let k = 0; k < n; k++) { const x = p[0] + ((q[0] - p[0]) * k) / n, z = p[1] + ((q[1] - p[1]) * k) / n, c = key(Math.floor(x / C), Math.floor(z / C)); if (wanted.has(c)) (cells.get(c) ?? cells.set(c, []).get(c)).push([x, z]); }
+  }
+  let moved = 0, left = 0;
+  for (const e of mine) {
+    const n = e.xz.length - 1, first = e.next.a.length ? 1 : 0, last = e.next.b.length ? n - 1 : n, step = e.length / n, w = Math.ceil(reach / step), way = e.xz.map((_, k) => { const a = e.xz[Math.max(0, k - 1)], b = e.xz[Math.min(n, k + 1)], l = dist(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; });
+    const at = new Float64Array(n + 1), was = e.xz, walls = was.map(([x, z], k) => { // the walls straight across from each point: how far out, to the right
+      const out = [], [dx, dz] = way[k]; each(x, z, (c) => { for (const [u, v] of cells.get(c) ?? []) { const s = (u - x) * dx + (v - z) * dz, o = (v - z) * dx - (u - x) * dz; if (Math.abs(s) <= step / 2 + 0.05 && Math.abs(o) < 4) out.push(o); } }); return out;
+    });
+    // How far a point has to go to the right to have room, or halfway between two walls.
+    const need = (k) => { let lo = -Infinity, hi = Infinity; for (const o of walls[k]) if (o > 0) hi = Math.min(hi, o - room); else lo = Math.max(lo, o + room); return lo > hi ? (lo + hi) / 2 - at[k] : at[k] < lo ? lo - at[k] : at[k] > hi ? hi - at[k] : 0; };
+    // A dead end is cut short of a wall ahead of its buffers.
+    const near = (p) => { let d = 9; each(...p, (c) => { for (const q of cells.get(c) ?? []) d = Math.min(d, dist(p, q)); }); return d; };
+    const cut = (row) => { let k = 0; while (k < 3 && k < n - 12 && near(row[k]) < room) k++; return k; }, [head, tail] = [first ? 0 : cut(was), last < n ? 0 : cut([...was].reverse())];
+    if (!head && !tail && !was.some((_, k) => Math.abs(need(k)) > 0.01)) continue;
+    for (let round = 0; round < 60; round++) {
+      let most = 0, m = 0; for (let k = first; k <= last; k++) { const d = need(k); if (Math.abs(d) > Math.abs(most)) { most = d; m = k; } } if (Math.abs(most) < 0.01) break;
+      const free = (k) => { const t = Math.min(1, (Math.min(first ? k : n, last < n ? n - k : n) * step) / 10); return t * t * (3 - 2 * t); }, own = Math.max(0.3, free(m)); // ends stay, and nearly so the metres next to them
+      for (let k = Math.max(first, m - w); k <= Math.min(last, m + w); k++) at[k] += (most * 0.8 * (1 + Math.cos((Math.PI * (k - m)) / w))) / 2 * Math.min(1, free(k) / own);
+    }
+    const bad = was.filter((_, k) => Math.abs(need(k)) > 0.05).length; if (bad) left++; moved++;
+    const line = new Course(was.map(([x, z], k) => [x - way[k][1] * at[k], z + way[k][0] * at[k]]).slice(head, n + 1 - tail)), m = Math.max(1, Math.round(line.length / step));
+    e.xz = Array.from({ length: m + 1 }, (_, k) => (k === 0 ? line.p[0] : k === m ? line.p.at(-1) : (({ x, z }) => [x, z])(line.at((line.length * k) / m)))); e.length = line.length;
+    if (!first) nodes[e.a] = [...e.xz[0]]; if (last === n) nodes[e.b] = [...e.xz[m]];
+  }
+  return { moved, left };
+}
+
+/**
  * The old lines, as they ran in one year (tools/old/lines.json, from Oslos spor too): each finds its way through the track as built, by the
  * course it had. Gives routes with their stops, as the relations of OpenStreetMap have them, and the way of each as edges.
  */
@@ -580,8 +620,8 @@ export function oldHeights(edges, ground, decks, street) {
     const raw = Array.from({ length: n + 1 }, (_, i) => y(Math.min(i, c.length))), near = (i) => [Math.max(0, i - 5), Math.min(n, i + 5)];
     // The highest bump within 5 m, apart from how the bridge itself climbs, or the rails would hang over every slope.
     const climb = raw.map((_, i) => { const [p, q] = near(i); return (raw[q] - raw[p]) / (q - p || 1); }), flat = (l, i, f) => { const [p, q] = near(i); return f(l.slice(p, q + 1).map((v, j) => v - climb[i] * (p + j - i))); };
-    const mean = (l) => l.reduce((a, v) => a + v, 0) / l.length, high = raw.map((_, i) => flat(raw, i, (l) => Math.max(...l))), top = high.map((_, i) => flat(high, i, mean)), plain = raw.map((_, i) => flat(raw, i, mean));
-    const at = (l) => (s) => l[Math.max(0, Math.min(n, Math.round(s)))]; return { c, at: at(top), deck: at(plain) };
+    const mean = (l) => l.reduce((a, v) => a + v, 0) / l.length, high = raw.map((_, i) => flat(raw, i, (l) => Math.max(...l))), top = high.map((_, i) => flat(high, i, mean));
+    const at = (l) => (s) => l[Math.max(0, Math.min(n, Math.round(s)))]; return { c, at: at(top), deck: at(raw) };
   });
   const points = [], open = [], on = [];
   edges.forEach((e, i) => {
@@ -614,24 +654,29 @@ export function oldHeights(edges, ground, decks, street) {
     return false;
   };
   /** Where both rails, which bend less than a street does, came to lie under a deck: points that much higher for another go. */
-  const sunk = () => on.flatMap((q) => { const under = q.deck - edges[q.i].y[q.k]; if (!(under > 0.02)) return []; q.y += under; return [[q.x, q.z, q.y, true, 400]]; });
+  const sunk = () => on.flatMap((q) => { const under = q.deck - edges[q.i].y[q.k]; if (!(under > 0.02)) return []; q.y += under; return [[q.x, q.z, q.y, true, 400, 0.01]]; });
   return { points, stays, sunk };
 }
 
 /**
  * Where old rails that cross on the level, or lie side by side, came to different heights: points between them for another go, or today's own height
- * where one of them is there today. The land cannot meet both.
+ * where one of them is there today. The land cannot meet both. They are compared where they cross, or straight across from each other, as on a hill the
+ * points along them lie at different heights anyway.
  */
 export function level(edges) {
-  const old = edges.map((e) => e.segs.some((g) => g.way.tags['x:old'])), cells = new Map(), key = (x, z) => `${Math.floor(x / 6)},${Math.floor(z / 6)}`, points = [];
-  edges.forEach((e, i) => { if (!e.tunnel && !e.bridge && !e.third) e.xz.forEach(([x, z], k) => { const a = e.xz[Math.max(0, k - 1)], b = e.xz[Math.min(e.xz.length - 1, k + 1)], l = dist(a, b) || 1, c = key(x, z); (cells.get(c) ?? cells.set(c, []).get(c)).push({ i, k, x, z, y: e.y[k], dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l }); }); });
+  const FALL = 0.02, old = edges.map((e) => e.segs.some((g) => g.way.tags['x:old'])), cells = new Map(), key = (x, z) => `${Math.floor(x / 6)},${Math.floor(z / 6)}`, points = [];
+  edges.forEach((e, i) => { if (!e.tunnel && !e.bridge && !e.third) e.xz.forEach(([x, z], k) => { const p = Math.max(0, k - 1), q = Math.min(e.xz.length - 1, k + 1), a = e.xz[p], b = e.xz[q], l = dist(a, b) || 1, c = key(x, z); (cells.get(c) ?? cells.set(c, []).get(c)).push({ i, k, x, z, y: e.y[k], dx: (b[0] - a[0]) / l, dz: (b[1] - a[1]) / l, up: (e.y[q] - e.y[p]) / l }); }); });
   for (const list of cells.values()) for (const p of list) if (old[p.i]) {
-    const step = edges[p.i].length / (edges[p.i].xz.length - 1); let best;
+    const step = edges[p.i].length / (edges[p.i].xz.length - 1), others = new Map();
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of cells.get(key(p.x + a * 6, p.z + b * 6)) ?? []) {
       if (q.i === p.i && Math.abs(q.k - p.k) * step < 25) continue;
-      const d = Math.hypot(q.x - p.x, q.z - p.z), along = Math.abs(p.dx * q.dx + p.dz * q.dz) > 0.9, by = Math.abs(q.y - p.y); if (d < (along ? 5.2 : 1.5) && by < 1 && (!best || d < best.d)) best = { d, q, by };
+      const x = p.x - q.x, z = p.z - q.z, d = Math.hypot(x, z), along = Math.abs(p.dx * q.dx + p.dz * q.dz) > 0.9; if (d >= (along ? 5.2 : 1.5) || d >= (others.get(q.i)?.d ?? 99)) continue;
+      const turn = q.dx * p.dz - q.dz * p.dx, s = along ? 0 : (x * q.dz - z * q.dx) / turn, by = q.y + q.up * ((x + p.dx * s) * q.dx + (z + p.dz * s) * q.dz) - (p.y + p.up * s);
+      if (Math.abs(by) < 1) others.set(q.i, { d, by: along ? Math.sign(by) * Math.max(0, Math.abs(by) - FALL * d) : by, now: !old[q.i], along });
     }
-    if (best && best.by > 0.05) points.push([p.x, p.z, old[best.q.i] ? (p.y + best.q.y) / 2 : best.q.y, true, 400]);
+    // Where several meet, each goes to the middle of them all, or they would only agree two and two. Where some cross, those beside may lie as the street falls.
+    const near = [...others.values()], cross = near.filter((q) => !q.along), all = cross.length ? cross : near, now = all.filter((q) => q.now).sort((a, b) => a.d - b.d)[0];
+    if (now ? Math.abs(now.by) > 0.03 : all.some((q) => Math.abs(q.by) > 0.03)) points.push([p.x, p.z, p.y + (now ? now.by : all.reduce((t, q) => t + q.by, 0) / (all.length + 1)), true, 4000, 0.01]); // for this point alone: other track near it climbs its own way
   }
   return points;
 }
@@ -649,9 +694,9 @@ export function settle(chunks, size, edges, stops, decks, town, made) {
   /** How wide a bridge is at its narrowest, to each side: at its ends it spreads out over the ground beside it. */
   const half = new Map(decks.map((d) => [d, Math.min(...d.stations.map((q) => Math.min(q.l, q.r)))]));
   const onDeck = (x, z) => decks.some((d) => town.has(d) && Math.abs(d.find(x, z, 0.6)?.side ?? 99) <= half.get(d) + 0.6);
-  const rules = [], cells = new Set(), beside = [], rule = (x, z, y, lo, hi) => {
+  const rules = [], cells = new Set(), beside = [], rule = (x, z, y, lo, hi, rail = false) => {
     const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j, c = (u + v < 1 ? [[0, 0, 1 - u - v], [1, 0, u], [0, 1, v]] : [[1, 1, u + v - 1], [0, 1, 1 - u], [1, 0, 1 - v]]).map(([a, b, w]) => ({ c: corner(i + a, j + b), w }));
-    if (c.every((q) => q.c.h >= 0)) rules.push({ c, y, lo, hi, sum: c.reduce((t, q) => t + q.w * q.w, 0) });
+    if (c.every((q) => q.c.h >= 0)) rules.push({ c, y, lo, hi, rail, sum: c.reduce((t, q) => t + q.w * q.w, 0) });
   };
   /** The land as it is now. */
   const now = (x, z) => { const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j, h = (a, b) => corner(i + a, j + b).h; return u + v < 1 ? h(0, 0) * (1 - u - v) + h(1, 0) * u + h(0, 1) * v : h(1, 1) * (u + v - 1) + h(0, 1) * (1 - u) + h(1, 0) * (1 - v); };
@@ -665,7 +710,7 @@ export function settle(chunks, size, edges, stops, decks, town, made) {
     for (const side of [-2, -0.75, 0, 0.75, 2]) {
       const px = x - dz * side, pz = z + dx * side, low = mine ? -0.16 : -0.19;
       if (under && !onDeck(px, pz) && now(px, pz) > e.y[k] - 0.6) beside.push([px, pz, e.y[k] + low]);
-      rule(px, pz, e.y[k], under ? -99 : low, Math.abs(side) === 2 ? (mine ? 0.05 : 0.11) : mine ? 0.02 : 0.04);
+      rule(px, pz, e.y[k], under ? -99 : low, Math.abs(side) === 2 ? (mine ? 0.05 : 0.11) : mine ? 0.02 : 0.04, Math.abs(side) === 0.75);
     }
   });
   for (const s of stops) {
@@ -695,8 +740,21 @@ export function settle(chunks, size, edges, stops, decks, town, made) {
       const up = free(c, 1, Math.min(need, c.was + 0.5 - c.h)); if (up > 0) c.h += up;
     }
   }
+  // Last of all nothing may cover a rail, if the land beside has to lie a few centimetres lower than it should for that.
+  const rails = rules.filter((r) => r.rail);
+  for (let n = 0; n < 40; n++) { let left = 0; for (const r of rails) { const d = r.c.reduce((t, q) => t + q.w * q.c.h, 0) - r.y - 0.03; if (d < 0.003) continue; left++; for (const q of r.c) q.c.h = Math.max(0, q.c.h - (d * q.w) / r.sum); } if (!left) break; }
   let moved = 0, most = 0; for (const { i, j, h, was } of land.values()) if (h !== undefined && Math.abs(h - was) > 0.005) { moved++; most = Math.max(most, Math.abs(h - was)); each(i, j, (l, q) => { l[q] = Math.round(h * 100); }); }
   return `the land by the old rails: ${before} places of ${rules.length} off, ${count()} after moving ${moved} corners, ${most.toFixed(2)} m at most`;
+}
+
+/** Takes in the awnings, and leaves out the shop fronts, that would stand over old track: the houses there were drawn for streets without it. */
+export function shopRoom(edges, chunks) {
+  const rails = pieces(edges.filter((e) => e.segs.some((g) => g.way.tags['x:old']))); let n = 0;
+  for (const c of chunks.values()) for (const b of c.buildings) if (b.s) b.s = b.s.flatMap((s) => {
+    const [, x0, z0, x1, z1] = s, l = Math.hypot(x1 - x0, z1 - z0) || 1, near = (out) => Math.min(...[0, 0.25, 0.5, 0.75, 1].map((t) => rails.off(x0 + (x1 - x0) * t + ((z1 - z0) / l) * out, z0 + (z1 - z0) * t - ((x1 - x0) / l) * out))) < 1.75;
+    if (!near(s[8] ? 1.3 : 0.4)) return [s]; n++; return s[8] && !near(0.4) ? [s.slice(0, 8)] : [];
+  });
+  return n;
 }
 
 /**
@@ -748,7 +806,7 @@ function pieces(edges) {
   const cells = new Map(), C = 10, key = (x, z) => `${Math.floor(x / C)},${Math.floor(z / C)}`;
   edges.forEach((e, i) => { if (!e.tunnel) for (let k = 1; k < e.xz.length; k++) { const c = key(...e.xz[k]); (cells.get(c) ?? cells.set(c, []).get(c)).push({ i, a: e.xz[k - 1], b: e.xz[k], y: e.y[k] }); } });
   return { off(x, z, y, but) {
-    let d = 9; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of cells.get(key(x + a * C, z + b * C)) ?? []) if (q.i !== but && Math.abs(q.y - y) < 3) { const ux = q.b[0] - q.a[0], uz = q.b[1] - q.a[1], t = Math.max(0, Math.min(1, ((x - q.a[0]) * ux + (z - q.a[1]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(q.a[0] + ux * t - x, q.a[1] + uz * t - z)); }
+    let d = 9; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of cells.get(key(x + a * C, z + b * C)) ?? []) if (q.i !== but && (y === undefined || Math.abs(q.y - y) < 3)) { const ux = q.b[0] - q.a[0], uz = q.b[1] - q.a[1], t = Math.max(0, Math.min(1, ((x - q.a[0]) * ux + (z - q.a[1]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(q.a[0] + ux * t - x, q.a[1] + uz * t - z)); }
     return d;
   } };
 }

@@ -32,6 +32,9 @@ export function lay(flights: readonly Flight[], landings: readonly Landing[] = [
   for (const l of landings) { const k = `${l.y.toFixed(2)}:${l.p.map((v) => v.toFixed(1)).join()}`; if (!known.has(k)) { known.add(k); put(l); } }
 }
 
+/** Takes those of Jernbanetorget away again, where the upper level is not drawn: old trams ran there (tools/oldtracks.mjs). */
+export function noUpperLevel(): void { const gone = new Set<Flight | Landing>([...FLIGHTS, ...LANDINGS]); for (const [k, l] of cells) cells.set(k, l.filter((o) => !gone.has(o))); }
+
 /** CLEAN2: flights and floors drawn in a model's own frame, where u, v stands at u, -v, as the model is placed at x, z and turned. */
 export function placed(at: { x: number; z: number; turn: number }, flights: readonly Flight[], landings: readonly Landing[] = []): { flights: Flight[]; landings: Landing[] } {
   const c = Math.cos(at.turn), s = Math.sin(at.turn), to = ([u, v]: Spot2): Spot2 => [at.x + u * c - v * s, at.z - u * s - v * c];

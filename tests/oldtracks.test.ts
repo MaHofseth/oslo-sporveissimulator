@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ChunkData, EdgeData, Link, NetworkData } from '../src/map';
 import { numberOf, yearOf } from '../src/oldlines';
+import { noUpperLevel, stepped } from '../src/world/steps';
 
 const read = (f: string) => JSON.parse(readFileSync(f, 'utf8'));
 const net: NetworkData = read('public/old/network.json'), today: NetworkData = read('public/map/network.json');
@@ -38,6 +39,26 @@ describe('track', () => {
     });
     for (const l of links) for (const n of ahead(l)) { const t = degrees(heading(entry(n, 0), entry(n, 1)) - heading(exit(l, 1), exit(l, 0))); if (t > (edges[l.edge].lines.length && edges[n.edge].lines.length ? 8.5 : 14)) bad.push(`joint at ${spot(exit(l, 0))}: ${t.toFixed(1)} degrees`); }
     none('places too sharp or too steep');
+  });
+  it('has nothing left to stand on where the upper level outside Oslo S is away', () => {
+    expect(stepped(1285, 775)).toBeDefined(); noUpperLevel(); expect(stepped(1285, 775)).toBeUndefined(); expect(stepped(1262, 800)).toBeUndefined();
+    expect(net.landmarks!.some((l) => l.id === 'byporten')).toBe(false); expect(today.landmarks!.some((l) => l.id === 'byporten')).toBe(true);
+  });
+  it('stays clear of the houses', () => {
+    const C = 10, cells = new Map<string, number[]>(), key = (x: number, z: number) => `${Math.floor(x / C)},${Math.floor(z / C)}`, squares = new Set<string>();
+    for (const e of edges) if (e.old && !e.tunnel) for (let k = 1; k < e.y.length; k++) {
+      const [x, z] = at(e, k), l = cells.get(key(x, z)) ?? [], [u, v] = at(e, k - 1); if (!l.length) cells.set(key(x, z), l); l.push(u, v, x, z); squares.add(`${Math.floor(x / net.chunkSize)}_${Math.floor(z / net.chunkSize)}`);
+    }
+    const off = (x: number, z: number): number => {
+      let d = 9; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = cells.get(key(x + a * C, z + b * C)) ?? []; for (let i = 0; i < l.length; i += 4) { const ux = l[i + 2] - l[i], uz = l[i + 3] - l[i + 1], t = Math.max(0, Math.min(1, ((x - l[i]) * ux + (z - l[i + 1]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(l[i] + ux * t - x, l[i + 1] + uz * t - z)); } }
+      return d;
+    };
+    // Half a tram is 1.33 m wide, and a little more in curves.
+    for (const k of squares) if (existsSync(`public/${changed.has(k) ? 'old' : 'map'}/chunks/${k}.json`)) for (const { p } of chunk(k).buildings) for (let i = 0; i < p.length; i += 2) {
+      const x = p[i], z = p[i + 1], ux = p[(i + 2) % p.length] - x, uz = p[(i + 3) % p.length] - z, n = Math.ceil(Math.hypot(ux, uz)); let least = 9; for (let q = 0; q < n; q++) least = Math.min(least, off(x + (ux * q) / n, z + (uz * q) / n));
+      if (least < 1.55) bad.push(`house at ${spot([x, z])}: ${least.toFixed(2)} m`);
+    }
+    none('walls too near');
   });
 });
 

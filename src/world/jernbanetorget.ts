@@ -6,6 +6,7 @@ import type { Weather } from '../sim/tram';
 import { stone } from './landmarks/textures';
 import { amerikalinjen } from './areas/amerikalinjen';
 import { byporten, central, hall, ostbane } from './jernbanetorget/buildings';
+import { noUpperLevel } from './steps';
 import { Kit, ORIGIN } from './jernbanetorget/kit';
 import { DECK, canopies, deck, flagpole, furniture, tiger, tower } from './jernbanetorget/square';
 import { signs, windows } from './jernbanetorget/textures';
@@ -26,6 +27,7 @@ export class Jernbanetorget {
   constructor(net: NetworkData) {
     const places = new Map((net.landmarks ?? []).map((l) => [l.id, l])), get = (id: Parameters<typeof places.get>[0]) => places.get(id);
     const clock = get('trafikanten'), old = get('ostbanestasjon'), shed = get('ostbanehallen'), shops = get('byporten'), station = get('oslo-s');
+    if (net.changed && !shops) noUpperLevel(); // the historical map
     if (!clock && !old && !shed && !shops && !station) return;
 
     const k = new Kit();

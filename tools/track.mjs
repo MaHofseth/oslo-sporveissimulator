@@ -349,7 +349,7 @@ function plane(points) {
 /**
  * Rail heights: follows the measured ground smoothly, spans bridges and tunnels, keeps gradients drivable.
  * `indoors(x, z)` marks depot halls, where ground measurements mean nothing. Each depot yard is laid on one sloping plane.
- * `points` are heights measured on the track itself ([x, z, h], and `true` where they hold on a bridge too, and how hard if not as the others); `terrain` is the coarse grid, used where there are none.
+ * `points` are heights measured on the track itself ([x, z, h], and `true` where they hold on a bridge too, how hard if not as the others, and within how many metres if not 1.3); `terrain` is the coarse grid, used where there are none.
  * With `deep`, tunnels lie that far below the ground once they are `slope` metres in, instead of only spanning between their mouths.
  */
 export function smoothHeights(edges, nodeCount, terrain, points, indoors, { reach = 20, maxGrade = 0.07, deep = 0, slope = 150 } = {}) {
@@ -373,8 +373,8 @@ export function smoothHeights(edges, nodeCount, terrain, points, indoors, { reac
   // further off too, as curves are laid up to 1.6 m from the lines they were measured along.
   const nearest = new Map();
   const firm = new Map(); // where a point says how hard it holds
-  for (const [a, b, h, known, hold] of points) if (!indoors(a, b)) for (const v of around(a, b)) {
-    const d = Math.hypot(px[v] - a, pz[v] - b), open = known === 'open'; if (!(d < (open ? 2 : 1.3)) || (open && (inside[v] || d >= (nearest.get(v) ?? Infinity) || (d >= 1.3 && sure.has(v) && !nearest.has(v))))) continue;
+  for (const [a, b, h, known, hold, within] of points) if (!indoors(a, b)) for (const v of around(a, b)) {
+    const d = Math.hypot(px[v] - a, pz[v] - b), open = known === 'open'; if (!(d < (within ?? (open ? 2 : 1.3))) || (open && (inside[v] || d >= (nearest.get(v) ?? Infinity) || (d >= 1.3 && sure.has(v) && !nearest.has(v))))) continue;
     if (open) nearest.set(v, d);
     target[v] = h; measured.add(v); if (known) sure.add(v); if (hold) firm.set(v, hold);
   }

@@ -27,6 +27,8 @@ export const SITES: readonly Site[] = [
   { id: 'sondre-skoyen-kapell', x: 5709.43, z: 1579.89, ux: 0.0077, uz: 1, ground: 140, in: [5709.4, 1579.9] }, // way 575896567
   { id: 'golia-velhus', x: 6070.68, z: 1276.61, ux: 0.0979, uz: 0.9952, ground: 130, in: [6070.7, 1276.6] }, // way 571968320
   { id: 'hellige-nikolai', x: 4865.52, z: 631.32, ux: 0.1939, uz: -0.981, ground: 93.4, in: [4865.5, 631.3] }, // way 158017118
+  { id: 'ostmarkskapellet', x: 8540.11, z: 7525.52, ux: 0.1104, uz: -0.9939, ground: 268, in: [8540.1, 7525.5] }, // way 150774519
+  { id: 'betlehem', x: 5544.37, z: 4324.27, ux: 0.3237, uz: 0.9462, ground: 126, in: [5544.4, 4324.3] }, // way 140689749
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

@@ -93,7 +93,7 @@ const STEEL = rgb('#4b5157'), DARK = rgb('#15181a'), RUST = rgb('#5d4a3e'), SHIN
 export const CONCRETE = rgb('#9b978f');
 const SHADE = rgb('#6f6c67'), DECK = rgb('#77746f'), LAMP = rgb('#fff1cf'), BLADE_ON = rgb('#f1f4f6'), BLADE_OFF = rgb('#7d858b');
 /** The metro's own track: ballast, the sleepers seen as one band, the yellow cover of the third rail, and the tiled walls of its stations. */
-const BALLAST = rgb('#7d756a'), SLEEPERS = rgb('#6a645b'), COVER = rgb('#bfae6c'), TILES = rgb('#cfcabd'), BAND = rgb('#2f5a8a');
+const BALLAST = rgb('#7d756a'), SLAB = rgb('#6b6863'), SLEEPERS = rgb('#6a645b'), COVER = rgb('#bfae6c'), TILES = rgb('#cfcabd'), BAND = rgb('#2f5a8a');
 /** The top of the ballast under the metro's rails, just over the ground beside them (BED in tools/world.mjs), and the floor of its tunnels. */
 const BED = 0.015, FLOOR = -0.35;
 /** The ballast on a tram's deck, over the track's height, metres from one sleeper to the next as they are painted on the ground, and how many samples it goes on past the deck. */
@@ -398,6 +398,7 @@ export class Tracks {
     for (const whole of runs) for (const r of this.drawn(whole)) {
       const e = this.net.edges[r.edge];
       this.rail(rails, r);
+      if (e.old && !e.tunnel && (!e.bridge || this.borne(r.edge))) this.slab(props, r, near);
       if (e.third) this.bed(props, r); // the metro has a third rail and no wire, but where line 13 runs on its track, from Jar to Bekkestua, it has both
       if (!e.third || e.wire) for (let i = r.from; i < r.to; i += 4) { const a = this.at(r.edge, i), b = this.at(r.edge, Math.min(r.to, i + 4)); line(beside(a, 0, wireOver(a, this.rise(r.edge, i))), beside(b, 0, wireOver(b, this.rise(r.edge, Math.min(r.to, i + 4))))); }
       if (e.tunnel) { if (!sinsen(e.p[0], e.p[1]) && !lidded(e.p[0], e.p[1])) this.tunnel(props, lights, r, lamps, near, roof); } // those have a model of their own
@@ -499,6 +500,21 @@ export class Tracks {
     const out: Run[] = [], mine = (i: number) => { for (let k = 0; k < own.length; k += 2) if (i - 1 >= own[k] && i <= own[k + 1]) return false; return true; };
     for (let i = r.from + 1; i <= r.to; i++) if (mine(i)) { const last = out[out.length - 1]; if (last && last.to === i - 1) last.to = i; else out.push({ edge: r.edge, from: i - 1, to: i }); }
     return out;
+  }
+
+  /**
+   * What carries old track where it stands above the street: a low slab down to that, as on and before some of today's bridges, which are more uneven
+   * than rails can be.
+   */
+  private slab(out: Mesher, r: Run, near: Surroundings): void {
+    const W = 1.3, UNDER = 0.012, top = (x: number, z: number, y: number): number => Math.max(deckHeight(x, z, y + 0.3) ?? -Infinity, near.height(x, z));
+    const rows = Array.from({ length: r.to - r.from + 1 }, (_, i) => { const p = this.at(r.edge, r.from + i), low = [-W, 0, W].map((o) => { const [x, , z] = beside(p, o); return Math.min(0, top(x, z, p.y) - p.y); }); return { p, low, off: Math.min(...low) < -0.05 && Math.min(...low) > -1.5 }; });
+    for (let i = 1; i < rows.length; i++) if (rows[i - 1].off || rows[i].off) {
+      const [a, b] = [rows[i - 1], rows[i]], q = (c: typeof a, o: number, u: number): Vec => beside(c.p, o, u), foot = (c: typeof a, side: 0 | 2): number => Math.min(c.low[side], -UNDER) - 0.06;
+      out.quad(q(a, -W, -UNDER), q(a, W, -UNDER), q(b, W, -UNDER), q(b, -W, -UNDER), SLAB);
+      out.quad(q(a, W, foot(a, 2)), q(b, W, foot(b, 2)), q(b, W, -UNDER), q(a, W, -UNDER), SLAB);
+      out.quad(q(b, -W, foot(b, 0)), q(a, -W, foot(a, 0)), q(a, -W, -UNDER), q(b, -W, -UNDER), SLAB);
+    }
   }
 
   /**

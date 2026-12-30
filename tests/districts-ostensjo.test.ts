@@ -24,5 +24,8 @@ const ALL: Known[] = [
   { site: at('sondre-skoyen-kapell'), tall: 16.5, laser: [[0, 0, 9.7], [12, -9, 4.3], [-12, -8, 4.4], [-7, 9, 6.3], [4, 9, 6.3], [2, -9, 4.4], [-8, -1, 6.1], [8, -2, 4.3], [-5, -8, 4.2]] },
   { site: at('golia-velhus'), tall: 9.2, laser: [[0, 0, 9.5], [11, 4, 8.7], [-11, -3, 10.1], [8, -4, 9.1], [-7, 3, 9.2], [-5, -4, 9], [5, 3, 9.2], [2, -5, 9.1], [-11, 2, 9.1]] },
   { site: at('hellige-nikolai'), tall: 18, laser: [[-1, 1, 8.5], [8, 4, 10.2], [-6, -7, 6.4], [-8, 5, 9.9], [0, 6, 8.7], [-6, -2, 6.4], [-5, 2, 9.6], [3, 0, 7.6], [-4, 6, 8.6]] },
+  // The laser saw no roof on the chapel's hall, only the ground: its new tiles are too black. So all these spots are on the wing.
+  { site: at('ostmarkskapellet'), tall: 8.8, laser: [[-8, -4, 6], [0, -4, 6], [4, -4, 6], [-6, -2, 5], [-6, -6, 5], [8, -4, 5], [14, -4, 4], [20, -4, 4], [-1, 2, 4]] },
+  { site: at('betlehem'), tall: 12.3, laser: [[-4, 0, 12], [2, 0, 11], [14, 0, 9], [-2, 8, 10], [4, -14, 9], [6, 12, 8], [0, -18, 6], [-8, 14, 6], [-10, 0, 8], [-16, -12, 6]] },
 ];
 checkPlaces('ostensjo', SITES, MODELS, OWN, ALL);

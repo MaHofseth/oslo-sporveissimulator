@@ -44,6 +44,7 @@ export const SITES: readonly Site[] = [
   { id: 'nor-moske', x: -1234.31, z: -379.83, ux: 0.7594, uz: 0.6506, ground: 37.2, in: [-1234.3, -379.8] }, // way 133307944
   { id: 'diakonissekapellet', x: 1122.01, z: -1670.57, ux: 0.8732, uz: 0.4873, ground: 64.1, in: [1122, -1670.6] }, // way 673225194
   { id: 'nordre-sinsen', x: 3365.24, z: -2068.96, ux: 0.8579, uz: 0.5138, ground: 124.4, in: [3365.2, -2069] }, // way 96260011
+  { id: 'lilleborg-kirke', x: 2144.34, z: -1424.40, ux: 0.3712, uz: -0.9286, ground: 55.2, in: [2144.3, -1424.4] }, // relation 13807548
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [2153, -1403]]; // and the bell tower of Lilleborg kirke

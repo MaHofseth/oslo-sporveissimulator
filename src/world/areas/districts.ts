@@ -13,6 +13,7 @@ import { SITES as BLINDERN } from './districts/blindern/plan';
 import { SITES as CENTRE } from './districts/centre/plan';
 import { SITES as BAERUM } from './districts/baerum/plan';
 import { SITES as OLDTOWN } from './districts/oldtown/plan';
+import { SITES as ASYLUM } from './districts/asylum/plan';
 
 /** The districts of the town, one by one: where their buildings stand is in `plan.ts` in each folder, how they are made in `models.ts`. */
 export const DISTRICTS: readonly ((net: NetworkData) => Area)[] = [
@@ -28,4 +29,5 @@ export const DISTRICTS: readonly ((net: NetworkData) => Area)[] = [
   (net) => new District('centre', CENTRE, () => import('./districts/centre/models'), net),
   (net) => new District('baerum', BAERUM, () => import('./districts/baerum/models'), net),
   (net) => new District('oldtown', OLDTOWN, () => import('./districts/oldtown/models'), net),
+  (net) => new District('asylum', ASYLUM, () => import('./districts/asylum/models'), net),
 ];

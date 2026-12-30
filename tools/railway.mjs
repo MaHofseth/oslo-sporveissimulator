@@ -73,7 +73,8 @@ export function buildStops({ index, routes }, geo, graph, own = new Map()) {
       const hit = run.locate(q.at, last - 5);
       if (hit.d > 3) notes.push(`${r.tags.name}: ${q.name} is ${hit.d.toFixed(1)} m from the path`);
       last = hit.s;
-      const found = q.outline ? undefined : findPlatform(q.name, q.at, run, hit.s);
+      let found = q.outline ? undefined : findPlatform(q.name, q.at, run, hit.s);
+      if (r.old && found && placeStop(run, hit.s, found.p).side < 0) found = undefined; // today's platform for buses, on the wrong side of the old tram
       return add({ name: q.name, ...placeStop(run, hit.s, q.outline ?? found?.p), shelter: q.shelter || found?.e.tags.shelter === 'yes' || undefined }, r.old ? undefined : r.tags.ref); // the signs show the lines of today
     });
     if (!lines.has(r.tags.ref)) lines.set(r.tags.ref, { id: r.tags.ref, dirs: [], old: r.old });

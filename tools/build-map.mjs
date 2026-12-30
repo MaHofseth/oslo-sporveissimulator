@@ -3,7 +3,7 @@ import { handmade as byHand } from './handmade.mjs';
 import { mouths } from './mouths.mjs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { area, geometry, inside, loadOsm, underground } from './osm.mjs';
-import { inTheWay, leftToRight, level, oldHeights, oldLines, oldTracks, platformWalls, signalRoom } from './oldtracks.mjs';
+import { inTheWay, leftToRight, level, oldHeights, oldLines, oldTracks, platformWalls, shopRoom, signalRoom, wallRoom } from './oldtracks.mjs';
 import { fitLand } from './oldland.mjs';
 import { ahead, buildChains, buildGraph, smoothHeights, smoothPlan } from './track.mjs';
 import { DEPOT_WAYS, JAR, SIDINGS, TRAMLINE, addLimits, buildDepots, buildSignals, buildStops, depotSites } from './railway.mjs';
@@ -292,13 +292,16 @@ const T = edges.some((e) => e.third) ? edges.findIndex((e) => e.third) : edges.l
 if (edges.slice(T).some((e) => !e.third || e.a < N || e.b < N || [...e.next.a, ...e.next.b].some((l) => l.edge < T))) throw new Error('metro track mixed in with the trams\'');
 const tram = edges.slice(0, T), metro = edges.slice(T).map((e) => ({ ...e, a: e.a - N, b: e.b - N, next: Object.fromEntries(['a', 'b'].map((end) => [end, e.next[end].map((l) => ({ ...l, edge: l.edge - T }))])) }));
 const back = () => metro.forEach((m, i) => Object.assign(edges[T + i], { xz: m.xz, length: m.length, y: m.y }));
-const plan = smoothPlan(tram, N), metroPlan = smoothPlan(metro, nodeIds.length - N); if (historical) leftToRight(tram);
+const plan = smoothPlan(tram, N), metroPlan = smoothPlan(metro, nodeIds.length - N); if (historical) { const w = wallRoom(tram, plan.nodes, osm.index, geo, cleared); log(`${w.moved} old tracks moved a little away from houses, ${w.left} of them still near one`); leftToRight(tram); }
 plan.nodes.push(...metroPlan.nodes); plan.moved = Math.max(plan.moved, metroPlan.moved); volvatMouths(metro, plan.nodes, N); back();
 const by = historical ? oldHeights(tram, surveyedGround(), townDecks(), streetHeights(osm.index, geo)) : { points: [] }; if (historical) log(`${by.points.length} heights of old track from the streets, their bridges and the ground round those`);
 // On to Jar the rails lie on Kartverket's floor of the cutting (tools/jar.mjs), not on the land of the 50 m grid.
 const railsY = (more) => smoothHeights(tram, N, measured.at, [...measured.track, ...jarRails(), ...bekkestuaRails(), ...by.points, ...more], (x, z) => halls.some((h) => inside([x, z], h)));
 let nodeY = railsY([]);
-if (historical) for (let i = 0, held = []; i < 6; i++) { const low = by.sunk(), more = i < 3 ? level(tram) : []; if (!more.length && !low.length) break; held = [...held, ...more, ...low]; nodeY = railsY(held); log(`${more.length} places where old rails side by side or crossing were not level, ${low.length} where they lay under the deck of a bridge`); }
+if (historical) for (let i = 0, held = new Map(); i < 12; i++) { // the latest height for each place counts
+  const low = by.sunk(), more = i < 9 ? level(tram) : []; if (!more.length && !low.length) break; for (const q of [...more, ...low]) held.set(`${q[0]},${q[1]}`, q); nodeY = railsY([...held.values()]);
+  log(`${more.length} places where old rails side by side or crossing were not level, ${low.length} where they lay under the deck of a bridge`);
+}
 log(dive(tram, nodeY)); // under Kolsåsbanen in the Øraker tunnel (tools/jar.mjs)
 // Ground heights near the metro are only those of the 50 m grid; the tunnels lie well under the streets, and gradients are kept gentle. Where
 // the scenery has the metro's rails by hand, they lie at its heights, and it draws them.
@@ -444,7 +447,7 @@ for (const k of world.bare) { if (city.has(k)) continue; const c = world.chunks.
 }
 if (historical) {
   const p = platformWalls(stops, edges, world.chunks, world.chunkSize), g = signalRoom(signals, edges, world.chunks, world.chunkSize);
-  log(`${p.moved} old stops moved to where there is room, ${p.n} old platforms made narrower for the houses beside them; ${g.moved} signals moved from between the rails, ${g.gone} taken away`);
+  log(`${p.moved} old stops moved to where there is room, ${p.n} old platforms made narrower for the houses beside them; ${g.moved} signals moved from between the rails, ${g.gone} taken away; ${shopRoom(edges, world.chunks)} shop fronts or awnings taken from over the rails`);
   log(await fitLand(network, edges, stops, world.chunks));
 }
 await mkdir(`${OUT}/chunks`, { recursive: true });

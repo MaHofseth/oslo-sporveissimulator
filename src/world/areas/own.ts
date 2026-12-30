@@ -28,10 +28,11 @@ import { OWN as BLINDERN } from './districts/blindern/plan';
 import { OWN as CENTRE } from './districts/centre/plan';
 import { OWN as BAERUM } from './districts/baerum/plan';
 import { OWN as OLDTOWN } from './districts/oldtown/plan';
+import { OWN as ASYLUM } from './districts/asylum/plan';
 import { SHEDS } from '../stops/stations';
 
 /** Houses of the map that an area draws itself, each known by a spot inside its outline. The chunk worker leaves them out. */
-const OWN: readonly (readonly [number, number])[] = [...BOGSTAD, ...STEAST, ...FROGNERPARKEN, ...GRAVLUND, ...GRONLAND, ...ENERHAUGEN, ...CHURCHES, ...LMWEST, ...LIABAKKEN, ...ROA, ...STWEST, ...YOUNGSTORGET, ...AMERIKALINJEN, ...LMEAST, ...LIDS, ...STHANSHAUGEN, ...STOVNER, ...SHEDS, ...WEST, ...NORTH, ...GRORUD, ...ALNA, ...OSTENSJO, ...SOUTH, ...FJORD, ...RING, ...BLINDERN, ...CENTRE, ...BAERUM, ...OLDTOWN];
+const OWN: readonly (readonly [number, number])[] = [...BOGSTAD, ...STEAST, ...FROGNERPARKEN, ...GRAVLUND, ...GRONLAND, ...ENERHAUGEN, ...CHURCHES, ...LMWEST, ...LIABAKKEN, ...ROA, ...STWEST, ...YOUNGSTORGET, ...AMERIKALINJEN, ...LMEAST, ...LIDS, ...STHANSHAUGEN, ...STOVNER, ...SHEDS, ...WEST, ...NORTH, ...GRORUD, ...ALNA, ...OSTENSJO, ...SOUTH, ...FJORD, ...RING, ...BLINDERN, ...CENTRE, ...BAERUM, ...OLDTOWN, ...ASYLUM];
 export const owned = (p: number[]): boolean => OWN.some(([x, z]) => inside(x, z, p));
 /** Those of them that nothing stands on as high as the map has it, only stands and steel above the ground, so that it is not dark there as inside a house. */
 export const open = (p: readonly number[]): boolean => KOLLEN.in.some(([x, z]) => inside(x, z, p as number[]));

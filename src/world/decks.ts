@@ -4,6 +4,7 @@
  * from it (decks/model.ts), and whatever drives or walks asks here how high the road is. No graphics.
  */
 import type { Walls } from '../car/walls';
+import type { NetworkData } from '../map';
 import { JOINS } from './decks/joins';
 import { PLANS as AKERSELVA } from './areas/akerselva/plan';
 import { FORSKNINGSPARKEN } from './areas/forskningsparken/plan';
@@ -277,6 +278,20 @@ export function stairFloor(x: number, z: number): number | undefined {
   for (const d of STAIR_DECKS) { const f = d.find(x, z); if (f && (y === undefined || f.y > y)) y = f.y; }
   return y;
 }
+/** On the map with the old tracks: leaves the railings of the bridges out where an old track runs through them. */
+export function openForTracks(edges: NetworkData['edges']): void {
+  const cut = new Map<number[][], number[]>();
+  for (const e of edges) if (e.old && !e.tunnel) for (let k = 1; k < e.y.length; k++) for (const t of [0, 0.5]) {
+    const x = e.p[k * 2 - 2] * (1 - t) + e.p[k * 2] * t, z = e.p[k * 2 - 1] * (1 - t) + e.p[k * 2 + 1] * t;
+    for (const d of here(x, z)) {
+      const q = d.find(x, z, HALF_TRAM); if (!q || Math.abs(q.y - e.y[k]) > SEAM) continue;
+      const a = d.at(q.s); for (const side of [0, 1] as const) if (Math.abs(q.side - (side ? a.r : -a.l)) < HALF_TRAM) cut.get(d.gaps[side])?.push(q.s) ?? cut.set(d.gaps[side], [q.s]);
+    }
+  }
+  for (const [gaps, at] of cut) for (const s of at.sort((p, q) => p - q)) { const last = gaps[gaps.length - 1]; if (last && s - 1 <= last[1] && s > last[0]) last[1] = Math.max(last[1], s + 1); else gaps.push([s - 1, s + 1]); }
+}
+/** Metres from the middle of a track that a railing has to keep. */
+const HALF_TRAM = 1.6;
 const NONE: readonly Deck[] = [], here = (x: number, z: number): readonly Deck[] => grid.get(cell(x, z)) ?? NONE;
 for (const d of DECKS) d.meet(here);
 

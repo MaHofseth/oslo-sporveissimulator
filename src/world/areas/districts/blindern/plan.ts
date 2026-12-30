@@ -30,6 +30,13 @@ export const SITES: readonly Site[] = [
   { id: 'meteorologisk', x: -417.59, z: -2694.33, ux: 0.784, uz: 0.6208, ground: 95.6, in: [-417.6, -2694.3] }, // way 5012038
   { id: 'tallhall', x: -375.09, z: -2725.64, ux: 0.7791, uz: 0.6269, ground: 95.6, in: [-375.1, -2725.6] }, // way 221612008
   { id: 'harald-schjelderup', x: -825.38, z: -2808.79, ux: 0.0969, uz: -0.9953, ground: 96.3, in: [-825.3, -2828.4] }, // way 94991712
+  { id: 'kjemibygningen', x: -525.39, z: -2063.56, ux: 0.6190, uz: -0.7854, ground: 79.7, in: [-525.4, -2063.6] }, // relation 9329984
+  { id: 'kjemibygningen-north', x: -611.32, z: -2109.11, ux: 0.6234, uz: -0.7819, ground: 76.2, in: [-611.3, -2109.1] }, // relation 9329983
+  { id: 'kjemibygningen-low', x: -650.85, z: -2081.70, ux: 0.6218, uz: -0.7832, ground: 72.2, in: [-650.8, -2081.7] }, // way 670789083
+  { id: 'fysikkbygningen', x: -520.67, z: -2146.86, ux: 0.6155, uz: -0.7881, ground: 80.4, in: [-529.6, -2165.7] }, // relation 9329985
+  { id: 'forskningsparken', x: -640.24, z: -2634.31, ux: 0.6082, uz: -0.7940, ground: 80.6, in: [-619.8, -2618.3] }, // ways 747877982 and 1023063007
+  { id: 'forskningsparken-white', x: -589.75, z: -2654.67, ux: 0.6110, uz: -0.7916, ground: 82.7, in: [-589.7, -2654.7] }, // way 1023061296
+  { id: 'forskningsparken-brick', x: -633.70, z: -2687.25, ux: 0.6082, uz: -0.7940, ground: 86.6, in: [-633.7, -2687.3] }, // relation 13698998
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-657, -2647.3]]; // and the second laboratory of the science park

@@ -18,6 +18,9 @@ export const SITES: readonly Site[] = [
   { id: 'grefsen-kapell', x: 2411.64, z: -4107.85, ux: 0.0284, uz: 0.9996, ground: 170.6, in: [2411.6, -4107.9] }, // way 107063803
   { id: 'nordre-gravlund-kapell', x: 1118.92, z: -2131.82, ux: 0.3093, uz: -0.9510, ground: 76.6, in: [1118.9,-2131.8] }, // way 119507587
   { id: 'nasjonalarkivet', x: 423.26, z: -5371.64, ux: 0.0355, uz: 0.9994, ground: 211.4, in: [423.3, -5371.6] }, // way/76780295
+  { id: 'hammeren', x: 1230.67, z: -8709.44, ux: 0.2907, uz: 0.9568, ground: 155.2, in: [1227.8, -8719.1] }, // way 101311620
+  { id: 'hammeren-valves', x: 1248.82, z: -8661.41, ux: 0.1878, uz: 0.9822, ground: 153.8, in: [1248.8, -8661.4] }, // way 1216582779
+  { id: 'lilloseter', x: 7538.22, z: -8844.61, ux: 0.9995, uz: -0.0314, ground: 361.4, in: [7538.2, -8844.6] }, // way 27679638
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [1237.3, -8693.1]]; // and the low rooms at Hammeren

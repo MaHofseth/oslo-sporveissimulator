@@ -19,7 +19,7 @@ import { Index2d, inside, Near } from './index2d';
 import { canopies } from './canopies';
 import { plainOf } from './plain';
 import { gates } from './crossings';
-import { decked } from './decks';
+import { decked, openForTracks } from './decks';
 import { placeLineSignals } from './linesignals';
 import { COARSE, Mesher, PLAIN, SHARP, TILE, type ChunkResult, type Part, type Result } from './mesh';
 import { water } from './lakes';
@@ -227,6 +227,7 @@ function transferables(r: ChunkResult): Transferable[] {
 async function handle(m: Request): Promise<void> {
   if (m.type === 'init') {
     known(m.net, JSON.parse(platformRooms));
+    if (m.net.changed) openForTracks(m.net.edges);
     terrain = new Terrain(m.net, m.base, dress); // the houses and yards of Grünerløkka
     scenery = new Scenery(m.net, terrain);
     const network = new Network(m.net), platforms = layout(m.net);

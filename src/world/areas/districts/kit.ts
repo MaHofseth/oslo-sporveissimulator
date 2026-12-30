@@ -123,13 +123,13 @@ export class House extends Church {
     const p = (d: number, h: number, r: number): { p: [number, number, number]; r: number } => ({ p: [u + du * d * size, this.h(y + h * size), v + dv * d * size], r: r * size });
     this.tube([p(-0.5, 0, 0.16), p(0.1, 0.35, 0.15), p(0.35, 0.95, 0.13), p(0.3, 1.45, 0.12), p(0.65, 1.8, 0.13), p(1.15, 1.75, 0.05)], css, 5); this.tube([p(0.45, 1.7, 0.07), p(0.05, 2.05, 0.03)], css, 4);
   }
-  /** Letters `size` high standing on a wall, from x on, or about it. */
-  sign(f: Face, x: number, y: number, size: number, text: string, css: string, o: { out?: number; middle?: boolean; bold?: number } = {}): void {
+  /** Letters `size` high standing on a wall, from x on, or about it. `turn`: the line climbs (1) or falls (-1) from there instead. */
+  sign(f: Face, x: number, y: number, size: number, text: string, css: string, o: { out?: number; middle?: boolean; bold?: number; turn?: 1 | -1 } = {}): void {
     const e = size / 6, t = e * (o.bold ?? 0.42), step = e * 5.4, narrow = (c: string): number => (c === ' ' ? 0.6 : c === 'I' || c === '.' ? 0.5 : 1), out = o.out ?? 0.09; let at = x - (o.middle ? ([...text].reduce((s, c) => s + narrow(c), 0) * step - e * 1.4) / 2 : 0);
     for (const c of text.toUpperCase()) {
       const left = at - (narrow(c) < 1 ? e * 1.35 : 0);
       for (const line of (STROKES[c] ?? '').replaceAll(' ', '').split('|')) for (let i = 0; i + 3 < line.length; i += 2) {
-        const [a, b, p, q] = [...line.slice(i, i + 4)].map((n) => Number(n) * e), l = Math.hypot(p - a, q - b) || 1, du = ((p - a) / l) * t, dv = ((q - b) / l) * t, w = (u: number, v: number) => this.at(f, left + u, this.h(y) + v, out);
+        const [a, b, p, q] = [...line.slice(i, i + 4)].map((n) => Number(n) * e), l = Math.hypot(p - a, q - b) || 1, du = ((p - a) / l) * t, dv = ((q - b) / l) * t, w = (u: number, v: number) => (o.turn ? this.at(f, x - o.turn * v, this.h(y) + o.turn * (left + u - x), out) : this.at(f, left + u, this.h(y) + v, out));
         this.quad('stone', w(a - du + dv, b - dv - du), w(p + du + dv, q + dv - du), w(p + du - dv, q + dv + du), w(a - du - dv, b - dv + du), css, PLAIN);
       }
       at += step * narrow(c);

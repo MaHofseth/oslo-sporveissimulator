@@ -13,6 +13,7 @@ import { castle, saints } from './rose';
 import { clinic, theology } from './clinic';
 import { dominicus, polish, yellow } from './embassy';
 import { deaconess, noor, sinsenFarm } from './quiet';
+import { lilleborg } from './lilleborg';
 
 /** What stands at each of SITES (plan.ts), by its id. */
 export const MODELS: Models = { 'sagene-kirke': sagene, 'sinsen-kirke': sinsen, 'hasle-kirke': hasle, salemkirken: salem, 'zoologisk-museum': zoology, 'geologisk-museum': geology, 'lids-hus': botany, 'toyen-hovedgard': farm, palmehuset: palms, vallhall, 'jordal-amfi': jordal, 'teknisk-museum': teknisk, 'kunstnernes-hus': artists,
@@ -24,4 +25,4 @@ export const MODELS: Models = { 'sagene-kirke': sagene, 'sinsen-kirke': sinsen, 
   'sonja-henie': henieRink,
   'majorstuen-politi': police, 'bjolsen-misjonskirke': missionChurch,
   'drammensveien-slott': castle, 'jesu-kristi-kirke': saints, 'rode-kors-klinikk': clinic, menighetsfakultetet: theology,
-  'polens-ambassade': polish, 'st-dominicus': dominicus, 'drammensveien-102b': yellow, 'nor-moske': noor, diakonissekapellet: deaconess, 'nordre-sinsen': sinsenFarm };
+  'polens-ambassade': polish, 'st-dominicus': dominicus, 'drammensveien-102b': yellow, 'nor-moske': noor, diakonissekapellet: deaconess, 'nordre-sinsen': sinsenFarm, 'lilleborg-kirke': lilleborg };

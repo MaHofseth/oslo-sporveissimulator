@@ -65,7 +65,7 @@ export function onPlatform(network: Network): (x: number, z: number, y?: number)
 export const placePointSignals = (network: Network): PointSignal[] => atOnce(pointSignalsSoon(network));
 export function* pointSignalsSoon(network: Network): Pieces<PointSignal[]> {
   const platform = onPlatform(network), gap = toTrack(network), { edges, signals } = network.data;
-  const taken = signals.map((s) => { const p = network.pose(s.edge, s.s, s.dir); return [p.x - p.dz * 2.15, p.z + p.dx * 2.15]; });
+  const old = edges.some((e) => e.old), taken = signals.map((s) => { const p = network.pose(s.edge, s.s, s.dir); return [p.x - p.dz * 2.15, p.z + p.dx * 2.15]; });
   const out: PointSignal[] = [];
   for (const [edge, e] of edges.entries()) {
     for (const dir of [1, -1] as const) {
@@ -77,6 +77,14 @@ export function* pointSignalsSoon(network: Network): Pieces<PointSignal[]> {
       const spots = [BEFORE, 12, 14, 17, 20, 8, 6].filter((d) => d < e.length - 0.5);
       if (!spots.length) spots.push(e.length / 2);
       let best: { free: number; x: number; z: number; p: ReturnType<Network['pose']> } | undefined;
+      // On the map with the old tracks, where there are many more of both, it rather stands further out than on a platform.
+      const further = (): boolean => {
+        for (const d of spots) {
+          const p = network.pose(edge, dir === 1 ? e.length - d : d, dir);
+          for (const side of FAR) { const x = p.x - p.dz * side, z = p.z + p.dx * side, free = gap(x, z, p.y); if (free >= CLEAR && !platform(x, z, p.y) && taken.every((t) => Math.hypot(t[0] - x, t[1] - z) >= 1)) { best = { free, x, z, p }; return true; } }
+        }
+        return false;
+      };
       // First without platforms; only where nothing else is free may one stand on them.
       search: for (const anywhere of [false, true]) for (const d of anywhere && best && best.free > 1.6 ? [] : spots) {
         const p = network.pose(edge, dir === 1 ? e.length - d : d, dir);
@@ -87,11 +95,7 @@ export function* pointSignalsSoon(network: Network): Pieces<PointSignal[]> {
           if (free >= CLEAR) { best = { free, x, z, p }; break search; }
         }
       }
-      // Where tracks lie close on both sides, as many old ones do, it stands on the far side of them.
-      if (best!.free < 1.6) wide: for (const d of spots) {
-        const p = network.pose(edge, dir === 1 ? e.length - d : d, dir);
-        for (const side of FAR) { const x = p.x - p.dz * side, z = p.z + p.dx * side, free = gap(x, z, p.y); if (free >= CLEAR && !platform(x, z, p.y) && taken.every((t) => Math.hypot(t[0] - x, t[1] - z) >= 1)) { best = { free, x, z, p }; break wide; } }
-      }
+      if (old && (best!.free < 1.6 || platform(best!.x, best!.z, best!.p.y))) further();
       const { x, z, p } = best!;
       taken.push([x, z]);
       out.push({ approach, x, y: p.y, z, dx: p.dx, dz: p.dz });
