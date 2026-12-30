@@ -98,6 +98,19 @@ describe.skipIf(!existsSync('public/map/timetable.json'))('other trams', () => {
     const { key } = other.trip; let still = 0;
     for (let i = 0; i < 3000; i++) { autopilot(me, fleet.ahead(me)); me.step(0.1); fleet.step(0.1, me, eye()); if (me.tram.v === 0 && !me.tram.doorsOpen) still += 0.1; else still = 0; expect(still, key).toBeLessThan(60); }
   });
+  it('do not wait for ever behind one that has fallen with a part of it still on the track, whether anybody looks or not', () => {
+    for (const sees of [true, false]) {
+      const fleet = new Fleet(network, table, seeded()), me = new Service(network, { kind: 'line', line: '12', dir: 0 }), eye = () => ({ ...me.path.pose(me.tram.s), sees: () => sees });
+      fleet.begin(at(15)); for (let i = 0; i < 50; i++) fleet.step(0.1, me, eye());
+      // Across the track 80 m before another tram, nose down over an edge.
+      const other = fleet.runners.find((r) => !r.over && r.service.tram.s > 300)!, { path, tram } = other.service, p = path.pose(tram.s + 80);
+      me.derail({ pose: (back) => ({ x: p.x - p.dz * (24 - back), y: p.y - Math.max(0, 20 - back) * 0.3, z: p.z + p.dx * (24 - back), dx: -p.dz, dz: p.dx, pitch: -0.3, roll: 0.1 }) });
+      let longest = 0, waited = false; const s = tram.s;
+      for (let i = 0; i < 6000; i++) { fleet.step(0.1, me, eye()); for (const r of fleet.runners) longest = Math.max(longest, r.stuck); if (other.stuck > 5) waited = true; }
+      expect(waited).toBe(true); expect(longest, `seen: ${sees}`).toBeLessThan(90);
+      if (sees) expect(other.leaving || !fleet.runners.includes(other)).toBe(true); else expect(fleet.runners).not.toContain(other); expect(s).toBeGreaterThan(0);
+    }
+  });
   it('open their doors all the way at the end of their trip, and shut them before they drive off', () => {
     const fleet = new Fleet(network, table, seeded()), me = new Service(network, { kind: 'free', depot: 'holtet' }, 'clear', seeded());
     fleet.begin(at(15));

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import type { ChunkData, NetworkData } from '../map';
 import { clear as storo } from './areas/storo/land';
-import { height as fortress } from './areas/akershus/ground';
+import { clearStreet, height as fortress } from './areas/akershus/ground';
 import { Network } from '../sim/network';
 import { stands } from '../ride/stands';
 import type { Weather } from '../sim/tram';
@@ -228,7 +228,7 @@ function transferables(r: ChunkResult): Transferable[] {
 async function handle(m: Request): Promise<void> {
   if (m.type === 'init') {
     known(m.net, JSON.parse(platformRooms));
-    if (m.net.changed) openForTracks(m.net.edges);
+    if (m.net.changed) { openForTracks(m.net.edges); clearStreet(); }
     terrain = new Terrain(m.net, m.base, dress); // the houses and yards of Grünerløkka
     scenery = new Scenery(m.net, terrain);
     const network = new Network(m.net), platforms = layout(m.net);

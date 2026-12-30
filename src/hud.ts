@@ -201,7 +201,8 @@ export class Hud {
         b.disabled = p.locked;
         b.setAttribute('aria-pressed', String(i === p.chosen));
         const arrow = document.createElement('b'), to = document.createElement('span'), lines = document.createElement('small');
-        arrow.textContent = ARROW[o.turn]; to.textContent = o.towards; lines.textContent = i === p.plan ? 'Your line' : o.lines.length ? `Line ${o.lines.join(', ')}` : 'No service';
+        arrow.textContent = o.bend === undefined ? ARROW[o.turn] : ARROW.straight; if (o.bend !== undefined) arrow.style.rotate = `${o.bend.toFixed(2)}rad`; // on the old tracks it points where the way leads
+        to.textContent = o.towards; lines.textContent = i === p.plan ? 'Your line' : o.lines.length ? `Line ${o.lines.join(', ')}` : 'No service';
         b.append(arrow, to, lines);
         return b;
       });

@@ -8,6 +8,8 @@ export type Kind = 'grass' | 'cobble' | 'gravel' | 'asphalt' | 'rock';
 export type Spot2 = readonly [x: number, z: number];
 export interface Zone {
   name: string; kind: Kind; p: Spot2[]; hole?: Spot2[]; box: [number, number, number, number];
+  /** The wall round it goes down at least this far, where the land outside is the map's. */
+  foot?: number;
   at(x: number, z: number): number;
 }
 
@@ -141,6 +143,17 @@ export const ZONES: readonly Zone[] = [
     `672,1160,6.8 661,1172,6.8 655,1190,7.9 646,1205,8.9 636,1230,8.9 630,1250,9.1 616,1280,9 604,1318,8.9 640,1270,9 620,1295,8.9 612,1318,8.9 604,1326,9.2 598,1333,10 606,1336,9.9 614,1339,9.2 622,1342,8.7 600,1343,9.8 594,1351,8.1 604,1351,8.2 600,1362,7.6 588,1370,7 590,1400,7.2 588,1450,7 588,1490,6.6 600,1400,7.4 600,1450,7.2 600,1495,6.9 620,1370,7.6 630,1400,7.7 620,1450,7.5 620,1500,7.5 640,1450,8.2 640,1500,8.2 650,1290,8.3 640,1335,8.4 660,1310,8 660,1330,8.3 680,1300,7.7 690,1330,8.1 680,1345,8.4 660,1375,8.2 680,1380,8.7 700,1380,8.9 680,1400,9 700,1400,9.5 720,1400,8.8 660,1440,9 680,1440,10 700,1460,10.1 662,1462,9.4 685,1480,9.2 720,1440,8.2
      660,1240,8.7 680,1240,8.3 690,1260,7.6 700,1250,7.5 710,1240,7.2 720,1250,6.8 740,1240,6.1 755,1250,5.8 760,1290,6.2 740,1300,6.7 720,1290,6.8 705,1280,6.9 660,1210,9.1 680,1195,9.3 700,1195,9.2 690,1180,9 670,1180,8.4 660,1190,8.4 680,1165,7.2 710,1180,6.8 720,1200,7.2 740,1200,5.8 740,1180,5.8 755,1180,5.2 700,1215,8 720,1220,6.8 700,1310,7.5 720,1330,7.6 740,1330,7.3 760,1330,7 780,1340,7.3 780,1290,5.7 790,1250,5 790,1200,4.5 720,1370,8.2 740,1380,7.8 760,1380,7.5 740,1420,8.2 760,1420,7.5 775,1400,5.8 780,1440,5.6 760,1460,7.2 740,1480,8.1 720,1500,8.4 760,1500,6.8 790,1490,5.6 660,1520,8 680,1540,8.1 700,1520,8.2 740,1540,8.3 600,1540,7.1 604,1565,6.7 620,1560,7.5 650,1570,7.5 680,1580,7.2 720,1580,7.4 750,1580,6 755,1595,5.4 620,1580,7 700,1595,6.9 765,1530,8.6 790,1525,7`, { seam: true }),
 ];
+
+/**
+ * Festningsplassen really ends in a wall over the street to Vippetangen, along these points, after the survey by Kartverket. Today's map has no street there, and
+ * the square reaches out over the place where it is. On the map with the old tracks the trams run there, so it is cut back to the wall. The street lies at 4 m.
+ */
+const WALL = '743,1599 748,1580 755,1566 764,1556 772,1548 778,1536 781,1529 783,1520 785,1508 790,1492 800,1470', STREET = 3.3;
+/** To be called before anything asks about the ground, by the game and by the worker. */
+export function clearStreet(): void {
+  const o = ZONES.find((q) => q.name === 'plass')!;
+  o.p = line(`${TERRACE} 598,1588 ${WALL} 800,1150`); o.foot = STREET; lattices.clear();
+}
 
 const box = ([a, b, c, d]: Zone['box'], x: number, z: number): boolean => x >= a && x <= c && z >= b && z <= d;
 export const covers = (o: Zone, x: number, z: number): boolean => box(o.box, x, z) && within(o.p, x, z) && !(o.hole && within(o.hole, x, z));

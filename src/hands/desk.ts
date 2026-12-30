@@ -12,14 +12,15 @@ const SAME: Readonly<Record<string, readonly string[]>> = {
   KeyB: ['KeyB'], KeyH: ['horn'], KeyZ: ['sand'], KeyR: ['KeyR'], KeyT: ['KeyT'], KeyM: ['KeyM'], Space: ['Space'], Shift: ['boost'], ArrowLeft: ['ArrowLeft', 'points'], ArrowRight: ['ArrowRight', 'points'],
 };
 /** The keys that open and close the doors, also off the rails, for which some desks have one button both ways as well, and those that move the stick for them a step up or down. */
-const DOORS = /^Key[DO]$/, STEPS: Readonly<Record<string, number>> = { KeyI: -1, KeyK: 1 };
+export const DOORS = /^Key[DO]$/;
+const STEPS: Readonly<Record<string, number>> = { KeyI: -1, KeyK: 1 };
 
 /** A step up or down for that stick. */
 export const stepped = (mode: DoorMode, by: number): DoorMode => DOOR_MODES[Math.max(0, Math.min(DOOR_MODES.length - 1, DOOR_MODES.indexOf(mode) + by))];
 
 /** The controls that do what this key does now, the best one first. */
 export function controlsFor(key: string, { open, stick }: DoorsNow): readonly string[] {
-  if (DOORS.test(key)) return [open ? 'doors:close' : 'doors:open', 'KeyD', ...(stick ? [`doors:${stick.name}:${open ? 'off' : 'asked'}`] : [])];
+  if (DOORS.test(key)) return [...(stick ? [`doors:${stick.name}:${open ? 'off' : 'all'}`] : []), open ? 'doors:close' : 'doors:open', 'KeyD']; // the lever: up for shut, down for open
   if (key in STEPS) return stick ? [`doors:${stick.name}:${stepped(stick.mode, STEPS[key])}`] : [];
   return SAME[key] ?? [];
 }

@@ -152,7 +152,7 @@ export class Fort extends Site {
       const f = face([a[0], -a[1]], [b[0], -b[1]]);
       let last: [number, number] | undefined;
       for (let k = 0; k <= m; k++) {
-        const t = (k / m) * len, e = Math.max(0.05, Math.min(len - 0.05, t)), x = a[0] + dx * e, z = a[1] + dz * e, y = o.at(x, z), best = height(x - nx * 0.06, z - nz * 0.06) ?? -99, low = height(x + nx * 0.25, z + nz * 0.25) ?? (o.name === 'strand' && z > 1379 ? -0.3 : y - 0.4);
+        const t = (k / m) * len, e = Math.max(0.05, Math.min(len - 0.05, t)), x = a[0] + dx * e, z = a[1] + dz * e, y = o.at(x, z), best = height(x - nx * 0.06, z - nz * 0.06) ?? -99, low = height(x + nx * 0.25, z + nz * 0.25) ?? (o.name === 'strand' && z > 1379 ? -0.3 : Math.min(y - 0.4, o.foot ?? Infinity));
         const now: [number, number] | undefined = best > y + 0.3 || low > y - 0.06 ? undefined : [y, low < 3.2 && y > 10 && x < 480 ? y - 12 : low + DOWN];
         if (now && last) {
           const t0 = ((k - 1) / m) * len, high = Math.max(now[0] - now[1], last[0] - last[1]) + DOWN > 0.75;

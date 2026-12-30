@@ -112,7 +112,8 @@ export class Vehicle {
   private readonly dents: Dents;
 
   private readonly doorLamps?: DoorLamps;
-  constructor(private readonly track: Pick<RailView, 'pose'>, readonly kind: TramKind = KINDS.sl18) {
+  /** `track` is another one when the player and a driver of the fleet change trams. */
+  constructor(public track: Pick<RailView, 'pose'>, readonly kind: TramKind = KINDS.sl18) {
     const m = kind.model(), { material } = m, { plan } = kind, { sections, eye } = plan, last = sections.length - 1;
     this.sections = sections.map(() => new THREE.Bone()); this.lies = frames(plan); this.wide = m.wide;
     ALL.set(this.group, this);
@@ -311,6 +312,8 @@ export class Vehicle {
     pilot.place(this.rear ? REAR : undefined);
     pilot.greeter.step(dt, undefined, tram.doorsOpen ? this.side : 0, tram.v); pilot.update(dt, tram.notch, tram.v === 0);
   }
+  /** Somebody of the fleet still drives it, with the player on board. */
+  driven(tram: Tram, dt: number): void { const { pilot } = this; pilot.greeter.step(dt, undefined, tram.doorsOpen ? this.side : 0, tram.v); pilot.update(dt, tram.notch, tram.v === 0); }
   /** Nobody is to be seen there: too far off, or it is the player who looks out from the seat or has left it. */
   vacate(): void { this.atDesk?.hide(); }
 

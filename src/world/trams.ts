@@ -56,14 +56,26 @@ export class Trams {
   clear(): void { for (const c of this.cars) if (c.wreck) this.sweep(c); else c.vehicle.mend(); }
   private sweep(car: Car): void { car.wreck = undefined; car.vehicle.mend(); car.vehicle.group.userData.who = undefined; car.vehicle.strew(); car.vehicle.group.visible = false; }
 
+  /** The player changes trams: `own` is drawn here from now on, as that of `out`, and they get what `into` was drawn as, or another of that kind if it was out of sight. */
+  trade(own: Vehicle, out: Runner, into: Runner, kind = kindOf(into.service.tram.type)): Vehicle {
+    const car = this.cars.find((c) => c.runner === into) ?? this.make(kind), { vehicle } = car;
+    car.vehicle = own; car.runner = own.group.userData.who = out; car.sign = undefined; vehicle.group.userData.who = undefined;
+    own.track = { pose: (s) => car.runner!.service.path.pose(s) }; own.furnish(false);
+    this.group.add(own.group);
+    return vehicle;
+  }
+  /** The model of one of them, if it is near enough to have one. */
+  drawn(runner: Runner): Vehicle | undefined { return this.cars.find((c) => c.runner === runner)?.vehicle; }
+
   fly(dt: number, ground: (x: number, z: number, y: number) => number | undefined, onExplode: (p: Piece) => void): void {
     if (dt) for (const c of this.cars) if (c.wreck) { c.wreck.step(dt, ground, onExplode); if (c.wreck.over) this.sweep(c); else c.vehicle.strew(c.wreck.pieces); }
   }
 
-  /** The player waves, or shows the middle finger: the drivers who can see it answer. */
-  greet(kind: 'wave' | 'rude', from: THREE.Vector3): void {
-    const me = this.player;
-    for (const c of this.cars) if (c.runner && c.vehicle.pilot.group.visible) c.vehicle.pilot.greeter.answer(kind, this.seen(c, from, me ? me.dx : 0, me ? me.dz : 0, me?.kind ?? 'foot'));
+  /** The player waves, or shows the middle finger: the drivers who can see it answer. Gives those, the nearest first. */
+  greet(kind: 'wave' | 'rude', from: THREE.Vector3): Runner[] {
+    const me = this.player, seen: { runner: Runner; away: number }[] = [];
+    for (const c of this.cars) if (c.runner && c.vehicle.pilot.group.visible && c.vehicle.pilot.greeter.answer(kind, this.seen(c, from, me ? me.dx : 0, me ? me.dz : 0, me?.kind ?? 'foot'))) seen.push({ runner: c.runner, away: Math.hypot(EYES.ahead, EYES.side) });
+    return seen.sort((a, b) => a.away - b.away).map((s) => s.runner);
   }
   /** Somebody as seen from the driver's seat in another tram. */
   private seen({ vehicle: { cab } }: Car, p: { x: number; y: number; z: number }, dx: number, dz: number, kind: Who): Seen {
@@ -88,7 +100,7 @@ export class Trams {
     this.player = player;
     const near = runners.map((runner) => { const { path, tram } = runner.service, p = path.pose(tram.s - tram.type.length / 2); return { runner, away: Math.hypot(p.x - camera.x, p.z - camera.z) }; })
       .filter((r) => r.away < fog + SEEN).sort((a, b) => a.away - b.away).slice(0, MOST);
-    for (const c of this.cars) if (c.runner && !near.some((r) => r.runner === c.runner)) { c.runner = c.vehicle.group.userData.who = undefined; c.vehicle.group.visible = false; c.vehicle.mend(); }
+    for (const c of this.cars) if (c.runner && !near.some((r) => r.runner === c.runner)) { c.runner = c.vehicle.group.userData.who = undefined; c.vehicle.group.visible = false; c.vehicle.mend(); c.vehicle.setLivery('standard'); c.vehicle.furnish(false); }
     let made = false;
     for (const { runner, away } of near) {
       let car = this.cars.find((c) => c.runner === runner);
@@ -102,10 +114,10 @@ export class Trams {
       const sign = `${runner.leaving ? '' : runner.trip.line} ${runner.to}`;
       if (car.sign !== sign) { car.sign = sign; car.vehicle.setDestination(runner.leaving ? '' : runner.trip.line, runner.to); }
       const { service } = runner, stop = service.current;
-      if (service.tram.doorsOpen && stop) car.vehicle.doorSide = stop.site.side;
+      if (runner.side) car.vehicle.doorSide = runner.side; else if (service.tram.doorsOpen && stop) car.vehicle.doorSide = stop.site.side;
       car.vehicle.update(service.tram, service.limit, false, dt);
-      car.vehicle.seat(service, away < FACES);
-      if (away < FACES) this.man(car, runner, dt); else car.vehicle.vacate();
+      if (!runner.parked) car.vehicle.seat(service, away < FACES);
+      if (away < FACES && !runner.parked) this.man(car, runner, dt); else car.vehicle.vacate();
     }
   }
 }

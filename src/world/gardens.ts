@@ -5,20 +5,21 @@ import { Mesher, rgb, type Part, type RGB, type Vec } from './mesh';
 /** What stands round a place, asked of the map as it is now: streets may get another width, and the hedges then move. */
 export interface Round { height(x: number, z: number): number; /** Street or sidewalk. */ street(x: number, z: number): boolean; house(x: number, z: number): boolean; rails(x: number, z: number): number; platform(x: number, z: number): number }
 
-const GREEN = ['#4d6a35', '#56733c', '#45602f', '#5f7a41', '#4a6638'], PLAIN = 3, ROOF = 4, STEP = 2.5, HALF = 0.45, MOVE = 4, DROP = 1.3;
+const GREEN = ['#4d6a35', '#56733c', '#45602f', '#5f7a41', '#4a6638'], PLAIN = 3, ROOF = 4, STEP = 2.5, HALF = 0.45, MOVE = 4, DROP = 1.3, RAILS = 1.5;
 /** What stands in place of a row of windows on a hedge's sides, so that materials.ts gives them leaves. */
 export const HEDGE = -50;
 const LEAFY = [0, HEDGE, 0, HEDGE] as const;
 const hash = (a: number, b: number): number => { const v = Math.sin(a * 41.7 + b * 93.1) * 43758.5453; return v - Math.floor(v); };
 
-/** The places along a hedge, moved away from the tracks until they are clear of street, sidewalk and platform. There is an opening where that takes too far, as at a side street. */
-export function placed(p: readonly number[], at: Round): ([number, number] | undefined)[] {
+/** The places along a hedge, moved away from the tracks until they are clear of street, sidewalk and platform. There is an opening where that takes too far, as at a side street. One set by hand, half `w` wide, stays where it is, open where something is in its way. */
+export function placed(p: readonly number[], at: Round, w?: number): ([number, number] | undefined)[] {
   const out: ([number, number] | undefined)[] = [];
   for (let i = 2; i < p.length; i += 2) {
     const dx = p[i] - p[i - 2], dz = p[i + 1] - p[i - 1], l = Math.hypot(dx, dz), n = Math.max(1, Math.round(l / STEP)); if (l < 0.1) continue;
     const s = at.rails(p[i] - (dz / l) * 2, p[i + 1] + (dx / l) * 2) > at.rails(p[i] + (dz / l) * 2, p[i + 1] - (dx / l) * 2) ? 1 : -1, ox = (-dz / l) * s, oz = (dx / l) * s;
     for (let k = i > 2 ? 1 : 0; k <= n; k++) {
       const x = p[i - 2] + (dx * k) / n, z = p[i - 1] + (dz * k) / n; let spot: [number, number] | undefined;
+      if (w) { out.push(at.street(x, z) || at.house(x, z) || at.rails(x, z) < RAILS + w || at.platform(x, z) < 0.3 + w ? undefined : [x, z]); continue; }
       for (let o = 0; o <= MOVE && !spot; o += 0.5) {
         const u = x + ox * o, v = z + oz * o;
         if (![0, -HALF - 0.15].some((b) => at.street(u + ox * b, v + oz * b)) && !at.house(u, v) && at.rails(u, v) > 2.4 && at.platform(u, v) > 0.9) spot = [u, v];
@@ -34,16 +35,16 @@ type Cut = { l: Vec; r: Vec; tl: Vec; tr: Vec; sl?: Vec; sr?: Vec };
 /** What a fence looks like by default: a wall, pickets with gaps between them, boards, wire mesh. The last is dark, or one does not see it before grass in the sun. */
 const EDGE = { 1: '#96918a', 2: '#e9e7e1', 3: '#6b4a39', 4: '#1f2523' } as const;
 /** The hedges of one chunk: as walls of leaves, a little uneven and round at the top, which nobody gets through. Walls and fences (`k`) are straight. Only what lies within the chunk, as its neighbour draws the rest. */
-export function hedges(list: readonly { p: number[]; h: number; k?: 1 | 2 | 3 | 4; c?: string }[], x0: number, z0: number, size: number, at: Round, notes?: Notes): Part | undefined {
+export function hedges(list: readonly { p: number[]; h: number; w?: number; k?: 1 | 2 | 3 | 4; c?: string }[], x0: number, z0: number, size: number, at: Round, notes?: Notes): Part | undefined {
   const out = new Mesher(x0, z0, true), own = (x: number, z: number): boolean => x >= x0 && z >= z0 && x < x0 + size && z < z0 + size;
-  for (const { p, h, k, c: css } of list) {
-    const spots = placed(p, at);
+  for (const { p, h, w: half, k, c: css } of list) {
+    const spots = placed(p, at, half);
     // A bush or two left over between openings would look like a block somebody forgot there.
     if (!k) for (let i = 0, from = 0; i <= spots.length; i++) if (!spots[i]) { if (i - from < Math.min(4, spots.length)) spots.fill(undefined, from, i); from = i + 1; }
-    const tone = css ?? (k ? EDGE[k] : GREEN[Math.floor(hash(p[0], p[1]) * GREEN.length)]), thick = k ? (k === 1 ? 0.17 : 0.035) : HALF, rough = k ? 0 : 1, sides = k ? PLAIN : ROOF; // leaves hold the snow on their sides too, as trees do
+    const tone = css ?? (k ? EDGE[k] : GREEN[Math.floor(hash(p[0], p[1]) * GREEN.length)]), thick = k ? (k === 1 ? 0.17 : 0.035) : half ?? HALF, rough = k ? 0 : 1, sides = k ? PLAIN : ROOF; // leaves hold the snow on their sides too, as trees do
     const cut = (i: number): Cut | undefined => {
       const a = spots[i]; if (!a) return undefined;
-      const b = spots[i + 1] ?? a, c = spots[i - 1] ?? a, ux = b[0] - c[0], uz = b[1] - c[1], l = Math.hypot(ux, uz) || 1, nx = -uz / l, nz = ux / l, w = thick + hash(a[0], a[1]) * 0.18 * rough, y = at.height(a[0], a[1]), t = y + h + (hash(a[1], a[0]) - 0.5) * 0.22 * rough;
+      const b = spots[i + 1] ?? a, c = spots[i - 1] ?? a, ux = b[0] - c[0], uz = b[1] - c[1], l = Math.hypot(ux, uz) || 1, nx = -uz / l, nz = ux / l, w = thick + hash(a[0], a[1]) * Math.min(0.18, thick * 0.4) * rough, y = at.height(a[0], a[1]), t = y + h + (hash(a[1], a[0]) - 0.5) * 0.22 * rough;
       const off = (o: number, up: number): Vec => [a[0] + nx * o, up, a[1] + nz * o];
       if (k) return { l: off(-w, y - 0.5), r: off(w, y - 0.5), tl: off(-w, t), tr: off(w, t) };
       const lean = (hash(a[0] * 1.3, a[1]) - 0.5) * 0.12, s = t - Math.min(0.3, h * 0.24); // it is clipped by hand

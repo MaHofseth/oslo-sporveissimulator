@@ -201,6 +201,10 @@ export class Service {
     return Math.min(w.full, w.left + Math.floor((this.time - w.since) / 20));
   }
 
+  /** The player goes over from one tram to another: the same people wait at the stops. */
+  meets(was: Service): void { this.crowds = was.crowds; }
+  /** Nobody is told of what it does any more. */
+  hush(): void { this.onNotice = this.onDoors = this.onStop = this.onStopRequest = this.onPoints = this.onLeftLine = this.onTurned = () => {}; this.bold = false; if (this.tram.doorSwitch) this.tram.doorSwitch.away = false; }
   /** One of those at a stop is gone: from those who wait, or from those of them who have been counted as on board as the doors are open. */
   lose(site: number, counted = false): void {
     const { tram } = this;
@@ -386,7 +390,8 @@ export class Service {
     const { tram } = this;
     if (tram.doorsOpen) {
       tram.doorsOpen = false; this.opened = undefined;
-      if (tram.doorSwitch instanceof DoorHandles) tram.doorSwitch.mode = 'asked';
+      if (tram.doorSwitch && (tram.doorSwitch instanceof DoorHandles || (this.pulled && tram.doorSwitch.mode === 'all'))) tram.doorSwitch.mode = 'asked';
+      this.pulled = false;
       return this.leaveStop(() => this.onDoors(false));
     }
     if (this.refuses) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
@@ -460,11 +465,25 @@ export class Service {
   workDoors(side: 1 | -1, door?: number): void {
     const { tram } = this, sw = tram.doorSwitch, shut = !tram.doorsOpen;
     if (sw instanceof DoorHandles && shut && !this.refuses) sw.side = side;
+    if (sw && shut && sw.mode === 'off') sw.mode = 'asked'; // the lever was up
     this.toggleDoors();
     if (shut && tram.wild) this.opened = tram.backing ? (side > 0 ? -1 : 1) : side;
     if (!sw || !shut || !tram.doorsOpen) return;
     this.keepOpen(sw, door);
   }
+  /**
+   * The same with the lever on the desk, on the trams that have one: down for open, so all doors on that side open and stay open, and up for shut.
+   * On the SL79 it stays up until it is used again, or until a door is opened in another way.
+   */
+  pullDoors(side: 1 | -1): void {
+    const { tram } = this, sw = tram.doorSwitch, shut = !tram.doorsOpen;
+    if (sw && shut && !this.refuses) sw.mode = 'all';
+    this.workDoors(side);
+    if (!sw || sw instanceof DoorHandles) return;
+    if (shut) this.pulled = tram.doorsOpen; else sw.mode = 'off';
+  }
+  /** The SL79's lever is down only because the doors were opened by it: when they are shut in another way it goes back to the middle. */
+  private pulled = false;
   private keepOpen(sw: DoorSwitch, door?: number): void {
     sw.kept = true;
     if (door !== undefined) sw.hold(door);

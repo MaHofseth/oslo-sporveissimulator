@@ -43,9 +43,11 @@ export function change(was: Service, type: Drive, to: Spot, others: readonly Ser
   return service;
 }
 
+/** Whether it is on a line that others of its network run on too, so that it can go on there by itself. */
+export function suits({ mode, network: { data }, tram }: Service): boolean { return mode.kind === 'line' && isMetroLine(data, data.lines.find((l) => l.id === mode.line)!) === isMX(tram.type); }
 /** The tram one gets out of, for the autopilot to go on with on its line. Nothing if it roams. */
 export function leave(was: Service): Service | undefined {
-  if (was.mode.kind !== 'line' || isMetroLine(was.network.data, was.network.data.lines.find((l) => was.mode.kind === 'line' && l.id === was.mode.line)!) !== isMX(was.tram.type)) return undefined;
+  if (!suits(was)) return undefined;
   const service = exchange(was, was.tram.type);
   return service.mode.kind === 'line' ? service : undefined; // off its rails it may have been over others than the line's
 }

@@ -6,7 +6,7 @@ import { openForTracks } from './decks';
 import { hire } from '../crew';
 import { Materials, paved } from './materials';
 import { COARSE, TILE, type ChunkResult, type Forest, type Part, type Result, type SignalPost, type Switch } from './mesh';
-import { height as fortress } from './areas/akershus/ground';
+import { clearStreet, height as fortress } from './areas/akershus/ground';
 import { bilinear, faceted, PAUSE } from './terrain';
 import { exact } from './areas/majorstuen/plan';
 import { harbour, onPaving } from './areas/vestbanen/plan';
@@ -176,7 +176,7 @@ export class World {
   }
 
   constructor(private readonly net: NetworkData, private readonly opts: Options, paveNow = true) {
-    this.size = net.chunkSize; if (net.changed) openForTracks(net.edges);
+    this.size = net.chunkSize; if (net.changed) { openForTracks(net.edges); clearStreet(); }
     this.known = new Set(net.chunks);
     this.worker.onmessage = (e: MessageEvent<Result>) => { const t0 = performance.now(), r = e.data; this.receive(r); this.received += performance.now() - t0; };
     const broken = (why: string): void => this.receive({ kind: 'broken', message: why });

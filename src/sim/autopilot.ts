@@ -9,6 +9,15 @@ export interface Traffic { room: number; wait: boolean }
 const FREE: Traffic = { room: Infinity, wait: false };
 
 /**
+ * What it brakes with, m/s2. Gentler than the tram can do, so that the timetable built from this leaves a person room. Downhill in snow
+ * there is hardly any braking to spare, so look at the steepest part just ahead.
+ */
+export function braking({ tram, path }: Service): number {
+  const { type } = tram, down = 9.81 * Math.min(0, ...[-type.length / 2, 0, 30, 60].map((d) => path.grade(tram.s + d)));
+  return Math.max(0.1, Math.min(GENTLE, Math.min(0.85 * type.maxBrake, 0.7 * ADHESION[tram.weather] * 9.81) + down));
+}
+
+/**
  * Drives a Service through the same controls a person has. On a line it drives the timetable; roaming, it
  * follows the points as they lie, calls at stops, and changes ends at the buffers.
  */
@@ -26,10 +35,7 @@ export function autopilot(service: Service, traffic: Traffic = FREE): void {
   const buffers = path.deadEnd && path.end - tram.s - 0.2; // close up to them: at Gaustadalléen the rear is only just off the points then
   if (buffers !== false && tram.v === 0 && buffers < 2.5 && service.changeEnds()) return service.ownTrack();
 
-  // Gentler than the tram can do, so that the timetable built from this leaves a person room. Downhill in snow
-  // there is hardly any braking to spare, so look at the steepest part just ahead.
-  const down = 9.81 * Math.min(0, ...[-type.length / 2, 0, 30, 60].map((d) => path.grade(tram.s + d)));
-  const brake = Math.max(0.1, Math.min(GENTLE, Math.min(0.85 * type.maxBrake, 0.7 * ADHESION[tram.weather] * 9.81) + down));
+  const brake = braking(service);
   /** Fastest speed now that still allows slowing to `v` in `d` metres. */
   const reach = (d: number, v: number) => Math.sqrt(v * v + 2 * brake * Math.max(0, d));
 

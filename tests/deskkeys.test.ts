@@ -29,14 +29,14 @@ const both = (key: string, control: string | undefined): Row => [key, SHUT, cont
 /** What each desk has for a key, written out: undefined is a pedal, or nothing at all. */
 const PLAIN: readonly Row[] = [['KeyD', SHUT, 'doors:open'], ['KeyD', OPEN, 'doors:close'], ['KeyO', SHUT, 'doors:open'], both('KeyH', 'horn'), both('Space', 'Space'), both('KeyR', 'KeyR')];
 const GAME: readonly Row[] = [both('KeyT', 'KeyT'), both('KeyM', 'KeyM'), both('Shift', 'boost')], POINTS: readonly Row[] = [both('ArrowLeft', 'ArrowLeft'), both('ArrowRight', 'ArrowRight')];
-const SL79: readonly Row[] = [...PLAIN, ...GAME, ...POINTS, both('KeyB', undefined), both('KeyZ', undefined), ['KeyI', stick('mode', true), 'doors:mode:off'], ['KeyK', stick('mode', true), 'doors:mode:all'], ['KeyD', stick('mode', false), 'doors:open']];
+const SL79: readonly Row[] = [...PLAIN, ...GAME, ...POINTS, both('KeyB', undefined), both('KeyZ', undefined), ['KeyI', stick('mode', true), 'doors:mode:off'], ['KeyK', stick('mode', true), 'doors:mode:all'], ['KeyD', stick('mode', false), 'doors:mode:all'], ['KeyD', stick('mode', true), 'doors:mode:off'], ['KeyO', stick('mode', false), 'doors:mode:all']];
 const MX: readonly Row[] = [...PLAIN, ...GAME, ...POINTS, both('KeyB', 'KeyB'), both('KeyZ', 'sand'), both('KeyI', undefined), both('KeyK', undefined)];
 const DESKS: Record<string, readonly [kind: () => TramKind, rows: readonly Row[], rear?: true]> = {
   SL18: [() => KINDS.sl18, MX],
   SL79: [() => KINDS.sl79, SL79], 'SL79 as new': [() => drawnAs('original79'), SL79],
   'SL79 at the back': [() => KINDS.sl79, [...PLAIN, both('KeyB', 'KeyB'), ...['KeyT', 'KeyM', 'Shift', 'ArrowLeft', 'ArrowRight', 'KeyZ'].map((k) => both(k, undefined)), ['KeyI', stick('mode', true), undefined]], true],
   SL95: [() => KINDS.sl95, [
-    ...(['left', 'right'] as const).flatMap((s): Row[] => [['KeyD', stick(s, false), `doors:${s}:asked`], ['KeyD', stick(s, true), `doors:${s}:off`], ['KeyI', stick(s, true), `doors:${s}:off`], ['KeyK', stick(s, true), `doors:${s}:all`], ['KeyK', stick(s, false), `doors:${s}:asked`]]),
+    ...(['left', 'right'] as const).flatMap((s): Row[] => [['KeyD', stick(s, false), `doors:${s}:all`], ['KeyD', stick(s, true), `doors:${s}:off`], ['KeyI', stick(s, true), `doors:${s}:off`], ['KeyK', stick(s, true), `doors:${s}:all`], ['KeyK', stick(s, false), `doors:${s}:asked`]]),
     ...PLAIN.slice(3), ...GAME, both('ArrowLeft', 'points'), both('ArrowRight', 'points'), both('KeyB', undefined), both('KeyZ', undefined),
   ]],
   'MX3000, 3 cars': [() => KINDS.mx3000, MX], 'MX3000, 6 cars': [() => drawnAs('mx3000', 6), MX],

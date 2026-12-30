@@ -190,6 +190,6 @@ export interface ChunkData {
   plain?: { c: string[]; h: number[][]; o?: number[][]; r: number[][]; k?: number[][]; y?: number[][] };
   /** Streams as wide as `w`, which are painted on the land. */
   streams?: { w: number; p: number[] }[];
-  /** Hedges between a street and the gardens beside it, so many metres high; or (`k`) 1 a wall, 2 a picket fence, 3 a fence of boards, 4 wire mesh on posts, and what colour it has. */
-  hedges?: { p: number[]; h: number; k?: 1 | 2 | 3 | 4; c?: string }[];
+  /** Hedges between a street and the gardens beside it, so many metres high; or (`k`) 1 a wall, 2 a picket fence, 3 a fence of boards, 4 wire mesh on posts, and what colour it has. With `w`, half as wide, a hedge was set by hand and is not moved. */
+  hedges?: { p: number[]; h: number; w?: number; k?: 1 | 2 | 3 | 4; c?: string }[];
 }

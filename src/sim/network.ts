@@ -4,12 +4,17 @@ import type { Pose, Turn } from './types';
 /** A route shorter than this before the buffers counts as "a dead end nearby". */
 const DEAD_END = 400;
 
-export interface PointsOption { turn: Turn; edge: number; dir: 1 | -1; lines: string[]; towards: string }
+/** On the map with the old tracks: two ways count as two streets where they are this far apart, metres, looked for this far out; and the arrows for them differ by at least so much, radians. */
+const STREET = 8, OUT = [25, 100] as const, SPREAD = 0.5;
+
+export interface PointsOption { turn: Turn; edge: number; dir: 1 | -1; lines: string[]; towards: string; /** Where the way leads, radians to the right of straight on: only on the map with the old tracks. */ bend?: number }
 
 export const flip = (l: Link): Link => ({ edge: l.edge, dir: -l.dir as 1 | -1 });
 export const same = (a: Link, b: Link): boolean => a.edge === b.edge && a.dir === b.dir;
 export const key = (l: Link): number => l.edge * 2 + (l.dir < 0 ? 1 : 0);
 /** Signed angle between two directions, positive to the right (x east, z south). */
+/** From one of those to another, the short way round. */
+const angleTo = (a: number, b: number): number => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const angle = (ax: number, az: number, bx: number, bz: number): number => Math.atan2(ax * bz - az * bx, ax * bx + az * bz);
 
 /** The whole track graph, looked at one directed edge (Link) at a time. */
@@ -26,6 +31,8 @@ export class Network {
   private readonly run: Float64Array;
   private readonly preferred: (number | undefined)[] = [];
   private called?: Set<StopSite>;
+  /** The ways on in another order than in the map, by link (`sorted`). */
+  private readonly ways = new Map<number, Link[]>();
 
   constructor(readonly data: NetworkData) {
     const links = data.edges.length * 2;
@@ -52,11 +59,12 @@ export class Network {
         if (run > this.run[k] + 1e-6) { this.run[k] = run; changed = true; }
       }
     }
+    if (data.changed) for (const from of this.splits()) this.ways.set(key(from), this.sorted(from));
   }
 
   edge(l: { edge: number }): EdgeData { return this.data.edges[l.edge]; }
   /** Where a tram can go on to after this link, left to right. */
-  exits(l: Link): Link[] { const { next } = this.edge(l); return l.dir === 1 ? next.b : next.a; }
+  exits(l: Link): Link[] { const ways = this.ways?.get(key(l)); if (ways) return ways; const { next } = this.edge(l); return l.dir === 1 ? next.b : next.a; }
   /** Stops and signals that apply to this direction, in the order they are met. `s` is from node a. */
   stopsOn(l: Link): StopSite[] { return this.stopsBy[key(l)]; }
   signalsOn(l: Link): { index: number; s: number }[] { return this.signalsBy[key(l)]; }
@@ -127,9 +135,13 @@ export class Network {
   }
 
   /** How far to the side a way on leads, judged 25 m out because all ways start out in line at the points. */
-  veer(from: Link, to: Link): number {
-    const start = this.exit(from);
-    let at = to, left = 25;
+  veer(from: Link, to: Link, out = 25): number {
+    const start = this.exit(from), p = this.further(to, out);
+    return angle(start.dx, start.dz, p.x - start.x, p.z - start.z);
+  }
+  /** Where a way on is `left` metres further on, as straight on as it gets at the next points. */
+  private further(to: Link, left: number): Pose {
+    let at = to;
     for (let i = 0; i < 20 && left > this.edge(at).length; i++) {
       const on = this.exits(at);
       if (!on.length) break;
@@ -138,8 +150,37 @@ export class Network {
       at = on.reduce((a, b) => (Math.abs(this.kink(here, b)) < Math.abs(this.kink(here, a)) ? b : a));
     }
     const { length } = this.edge(at), d = Math.min(left, length);
-    const p = this.pose(at.edge, at.dir === 1 ? d : length - d);
-    return angle(start.dx, start.dz, p.x - start.x, p.z - start.z);
+    return this.pose(at.edge, at.dir === 1 ? d : length - d);
+  }
+  /** How far out two ways are a street apart, or else as far apart as they get. */
+  private parting(a: Link, b: Link): number {
+    const end = Math.min(OUT[1], this.run[key(a)], this.run[key(b)]); // no further than both go
+    let best = OUT[0], most = 0;
+    for (let d = OUT[0]; d <= end; d += 5) {
+      const p = this.further(a, d), q = this.further(b, d), gap = Math.hypot(p.x - q.x, p.z - q.z);
+      if (gap >= STREET) return d;
+      if (gap > most + 0.5) [best, most] = [d, gap];
+    }
+    return best;
+  }
+  /** The ways on by where they lead, left to right: in the old streets the track that sets out on the left often crosses the other and goes off to the right. */
+  private sorted(from: Link): Link[] {
+    const ways = [...this.exits(from)];
+    for (let n = 1; n < ways.length; n++) for (let i = n; i > 0; i--) {
+      const [a, b] = [ways[i - 1], ways[i]], out = this.parting(a, b);
+      if (angleTo(this.veer(from, a, out), this.veer(from, b, out)) >= 0) break;
+      [ways[i - 1], ways[i]] = [b, a];
+    }
+    return ways;
+  }
+  /** Which way the arrow for each way on points: where it leads once they have parted, and always clearly apart. */
+  private bends(from: Link): number[] {
+    const ways = this.exits(from), out = ways.map((a, i) => Math.min(...ways.flatMap((b, j) => (i === j ? [] : [this.parting(a, b)])))), bends = ways.map((l, i) => this.veer(from, l, out[i]));
+    for (let n = 0; n < ways.length; n++) for (let i = 1; i < ways.length; i++) {
+      const short = SPREAD - (bends[i] - bends[i - 1]);
+      if (short > 0) { bends[i - 1] -= short / 2; bends[i] += short / 2; }
+    }
+    return bends;
   }
 
   /** The way points lie until someone moves them: index into exits(). */
@@ -164,6 +205,10 @@ export class Network {
 
   /** Description of each way on from a set of facing points. `lie` tells how other points on the way are set. */
   options(from: Link, lie: (at: Link) => number): PointsOption[] {
+    if (this.data.changed) {
+      const bends = this.bends(from);
+      return this.exits(from).map((l, i) => ({ turn: Math.abs(bends[i]) < 0.26 ? 'straight' : bends[i] < 0 ? 'left' : 'right', edge: l.edge, dir: l.dir, lines: this.linesOn(l), towards: this.towards(from, l, lie), bend: bends[i] }));
+    }
     const exits = this.exits(from), veers = exits.map((l) => this.veer(from, l));
     const k = veers.reduce((best, v, i) => (Math.abs(v) < Math.abs(veers[best]) ? i : best), 0);
     const fork = Math.abs(veers[k]) > 0.2 && Math.min(...veers) < 0 && Math.max(...veers) > 0;

@@ -24,7 +24,7 @@ export type Turn = 'left' | 'straight' | 'right';
 /** The next set of facing points: where the driver has a choice. */
 export interface PointsAhead {
   s: number;
-  options: { turn: Turn; edge: number; dir: 1 | -1; lines: string[]; /** Next stop's name that way. */ towards: string }[];
+  options: { turn: Turn; edge: number; dir: 1 | -1; lines: string[]; /** Next stop's name that way. */ towards: string; /** Where the way leads, radians to the right of straight on: only on the map with the old tracks. */ bend?: number }[];
   chosen: number;
   /** The option the line being driven takes. */
   plan?: number;

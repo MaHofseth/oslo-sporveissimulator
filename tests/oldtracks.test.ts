@@ -3,6 +3,8 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ChunkData, EdgeData, Link, NetworkData } from '../src/map';
 import { numberOf, yearOf } from '../src/oldlines';
+import { Network } from '../src/sim/network';
+import { clearStreet, height as fortress } from '../src/world/areas/akershus/ground';
 import { noUpperLevel, stepped } from '../src/world/steps';
 
 const read = (f: string) => JSON.parse(readFileSync(f, 'utf8'));
@@ -31,6 +33,25 @@ describe('track', () => {
       for (let i = 1; i < turn.length; i++) if (turn[i] < turn[i - 1] - 0.01) bad.push(`${spot(o)}: ${turn.map((t) => t.toFixed(3))}`);
     }
     none('points out of order');
+  });
+  it('leads to the left with the points to the left, also where the tracks cross right after them', () => {
+    const net2 = new Network(net), goes = (l: Link, most = 100): number => { const n = edges[l.edge].length; return n >= most ? most : n + Math.max(0, ...ahead(l).map((q) => goes(q, most - n))); }; let crossed = 0;
+    for (const from of net2.splits()) {
+      const ways = net2.exits(from), options = net2.options(from, (l) => net2.prefer(l)), o = net2.exit(from);
+      expect(new Set(ways.map((l) => l.edge * l.dir))).toEqual(new Set(ahead(from).map((l) => l.edge * l.dir))); if (ways[0].edge !== ahead(from)[0].edge) crossed++;
+      options.forEach((p, i) => { if (p.edge !== ways[i].edge) bad.push(`${from.edge}: the options are not the ways`); if (i && !(p.bend! - options[i - 1].bend! > 0.45)) bad.push(`${spot([o.x, o.z])}: arrows ${options.map((q) => q.bend!.toFixed(2))}`); });
+      for (let i = 1; i < ways.length; i++) for (let d = 25; d <= Math.min(goes(ways[i - 1]), goes(ways[i])); d += 5) { // the first place where they are a street apart
+        const [a, b] = [net2.veer(from, ways[i - 1], d), net2.veer(from, ways[i], d)], apart = Math.atan2(Math.sin(b - a), Math.cos(b - a)); if (Math.abs(apart) * d < 9) continue;
+        if (apart < 0) bad.push(`${spot([o.x, o.z])}: ${options[i - 1].towards} is to the right of ${options[i].towards}`); break;
+      }
+    }
+    none('points that lead the other way'); expect(crossed).toBeGreaterThan(8);
+    const plain = new Network(today); for (const from of plain.splits()) expect(plain.exits(from)).toEqual(from.dir === 1 ? today.edges[from.edge].next.b : today.edges[from.edge].next.a); // today's as they are
+  });
+  it('is clear of the square of the fortress at Vippetangen', () => {
+    const under = () => edges.flatMap((e, i) => (!e.old || e.tunnel ? [] : e.y.flatMap((y, k) => { const [x, z] = at(e, k); return [[0, 0], [3.5, 0], [-3.5, 0], [0, 3.5], [0, -3.5]].some(([a, b]) => (fortress(x + a, z + b) ?? -99) > y - 0.2) ? [`${i} at ${spot([x, z])}`] : []; })));
+    expect(fortress(790, 1530)).toBeGreaterThan(6); expect(under().length).toBeGreaterThan(20); // as on today's map
+    clearStreet(); expect(under()).toEqual([]); expect(fortress(770, 1530)).toBeGreaterThan(7);
   });
   it('bends no harder than a tram can take, and climbs no steeper', () => {
     edges.forEach((e) => {

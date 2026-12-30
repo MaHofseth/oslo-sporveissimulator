@@ -124,6 +124,8 @@ export class Riders {
     this.under ??= underAll(this.mesh, 0.26, 0.3, 0.22); // the shade at their feet, for the one who is in here with them
     this.draw();
   }
+  /** The player has got on, and from here on they walk about: everybody stays where they are. */
+  wake(service: Service): void { if (this.service !== service) return; Object.assign(this.seen, service.flow); this.ends[0].copy(this.sections[0].position); this.ends[1].copy(this.sections[this.sections.length - 1].position); }
   /** Another tram: some of its passengers sit in it and stay there. */
   sit(service: Service): void {
     if (service !== this.service) { this.lost = 0; this.service = service; this.weather = service.tram.weather; this.cabin.clear(); }

@@ -6,11 +6,15 @@
 import { atOnce, type Pieces } from '../breath';
 import { autopilot, type Traffic } from './autopilot';
 import { otherStarts } from './berths';
+import { closest, suits } from './change';
+import { hailed, waits, type Hail, type Lane, type Place } from './hail';
 import { metroBlocks } from './metroblocks';
 import type { Network } from './network';
-import { Service, type Aspect } from './service';
+import { Service, startOf, type Aspect } from './service';
 import { TRAM, type Drive, type Weather } from './tram';
+import { exchange } from './travel';
 import type { StopSite } from '../map';
+import type { DoorPlan } from '../vehicle/plan';
 
 /** Minutes. A run is a set of running times, starting at stop `from` of the line; a trip is a departure and its run. */
 interface Dir { runs: { from: number; t: number[] }[]; trips: [start: number, run: number][] }
@@ -28,6 +32,10 @@ export interface Runner {
   /** Seconds held up by another tram, at a standstill. */ stuck: number;
   traffic: Traffic; look: number;
   /** Rockets that have hit it, and seconds that it stands still after the last. */ hits?: number; held?: number;
+  /** It stops for somebody who has waved. */ hail?: Hail;
+  /** The side its doors were opened on away from a stop, until they are shut. */ side?: 1 | -1;
+  /** The player has only got out of it, and it stands as it was left. */ parked?: boolean;
+  /** So many stops of its line are not on its route, as the player began further on. */ skip?: number;
 }
 interface Eye { x: number; z: number; /** Whether somebody looking from there would notice a tram come or go. */ sees?: (x: number, z: number) => boolean }
 /** Places along a tram, front first, and along the track it is about to take. Triples of x, y, z. */
@@ -68,6 +76,9 @@ export class Fleet {
   private by?: Service;
   /** Those in front of the player, and in front of them. They do not wait for their timetable, so that nobody has to stand behind them for it. */
   private pressed: Service[] = [];
+  /** The player's own, if it was one of these before (`trade`), and how many have been made up for trams without a trip. */
+  private mine?: Runner;
+  private made = 0;
 
   constructor(private readonly network: Network, private readonly table: Timetable, private readonly random: () => number = Math.random, private readonly near = NEAR, narrow = atOnce(narrowsSoon(network))) { this.narrows = narrow; }
 
@@ -115,7 +126,7 @@ export class Fleet {
   }
   /** Whether a line has trams of its own in the timetable. Without a timetable nobody knows, so they all do. */
   runs(line: string): boolean { const has = this.table.days.some((d) => Object.keys(d).length); return !has || this.table.days.some((d) => d[line]?.some((dir) => dir.trips.length)); }
-  clear(): void { this.runners.length = 0; this.shapes.length = 0; this.pressed = []; this.finished.clear(); for (const n of this.narrows) n.holder = undefined; this.scan = 0; this.last = undefined; }
+  clear(): void { this.runners.length = 0; this.shapes.length = 0; this.pressed = []; this.mine = undefined; this.finished.clear(); for (const n of this.narrows) n.holder = undefined; this.scan = 0; this.last = undefined; }
 
   /** `me` is the tram that is not the fleet's own: the player's, or the one the fagleder looks after. */
   step(dt: number, me: Service, eye: Eye): void {
@@ -131,19 +142,80 @@ export class Fleet {
 
     metroBlocks(this.network).watch([me, ...this.runners.map((r) => r.service)]);
     for (const r of this.runners) {
-      const { service: s, trip } = r, { tram } = s, i = s.next - trip.from;
-      if (!r.leaving && (r.over || (tram.doorsOpen && i >= trip.at.length - 1))) { r.over += dt; tram.moveDoors(dt); continue; }
+      const { service: s, trip } = r, { tram } = s, i = s.next + (r.skip ?? 0) - trip.from;
+      if (r.parked) { if (s.loose) s.drift(dt, 0, 0); else { tram.setNotch(-5); s.step(dt); } continue; }
+      if (!r.leaving && (r.over || (tram.doorsOpen && i >= trip.at.length - 1))) { r.over = this.waits(r, dt) ? Math.min(LINGER, r.over + dt) : r.over + dt; tram.moveDoors(dt); continue; }
       if (r.held) { r.held = Math.max(0, r.held - dt); r.traffic = { room: 0, wait: true }; r.look = r.stuck = 0; autopilot(s, r.traffic); s.step(dt); continue; }
-      r.look -= dt;
-      if (r.look <= 0) {
-        r.look = THINK;
-        const room = this.room(s);
-        r.traffic = { room, wait: (this.clock < trip.at[i] - 4 && !this.pressed.includes(s)) || room < 3 };
-      } else if (r.traffic.room < Infinity) r.traffic.room -= tram.v * dt;
-      r.stuck = tram.v === 0 && (!tram.doorsOpen || r.service.boarding <= 0) && r.traffic.room < 3 ? r.stuck + dt : 0;
-      autopilot(s, r.traffic);
+      autopilot(s, this.guide(r, dt));
       s.step(dt);
     }
+  }
+  /** What the driver of one of them goes by just now: the way ahead, the timetable, and whoever has waved. */
+  guide(r: Runner, dt: number): Traffic {
+    const { service: s, trip } = r, { tram } = s;
+    if (r.side && !tram.doorsOpen && !tram.doors) r.side = undefined;
+    r.look -= dt;
+    if (r.look <= 0) {
+      r.look = THINK;
+      const room = this.room(s);
+      r.traffic = { room, wait: (!r.side && this.clock < trip.at[s.next + (r.skip ?? 0) - trip.from] - 4 && !this.pressed.includes(s)) || room < 3 }; // out on the line nobody waits for the timetable
+    } else if (r.traffic.room < Infinity) r.traffic.room -= tram.v * dt;
+    r.stuck = tram.v === 0 && (!tram.doorsOpen || s.boarding <= 0) && r.traffic.room < 3 ? r.stuck + dt : 0;
+    const to = this.waits(r, dt);
+    return to ? { room: Math.min(r.traffic.room, to.room), wait: true } : r.traffic;
+  }
+  private waits(r: Runner, dt: number): Traffic | undefined { const to = r.hail && waits(r.hail, r.service, dt, (side) => { r.side = side; }); if (!to) r.hail = undefined; return to; }
+  /** Somebody on foot waves at one whose driver sees it. Says whether it lets them on, through one of its `doors`. */
+  hail(r: Runner, who: Place, doors: readonly DoorPlan[]): boolean {
+    if (r.hail?.who === who) { if (r.hail.open) r.hail.waited = 0; return true; }
+    if (r.held || !this.runners.includes(r)) return false;
+    r.hail = hailed(r.service, who, doors, this.room(r.service, undefined, true), this.streets); r.look = 0;
+    return !!r.hail;
+  }
+  /** Those round a place, for a tram that stops away from its stops to keep off. */
+  streets?: (x: number, z: number) => readonly Lane[];
+
+  // ---------- the player gets on one of them, or takes it over (car/lift.ts) ----------
+
+  /** The player's own tram, or the one they look after, as one of these: on its trip if it is on a line. `side` is that of its open doors. */
+  runner(service: Service, side?: 1 | -1): Runner {
+    const { mode, tram, next } = service, { mine, clock } = this, base = { service, over: 0, stuck: 0, look: 0, traffic: { room: 0, wait: true }, side: tram.doorsOpen || tram.doors ? side : undefined };
+    if (mode.kind !== 'line') return { ...base, trip: { key: `roam/${this.made++}`, line: '', dir: 0, from: 0, at: [clock] }, to: 'Ikke i trafikk' };
+    if (mine?.service === service) return Object.assign(mine, base);
+    const { stops, to } = this.network.data.lines.find((l) => l.id === mode.line)!.dirs[mode.dir], skip = startOf(mode, stops.length), known = this.trips.find((t) => t.key === this.own && t.line === mode.line && t.dir === mode.dir);
+    const { timetable, time } = service, trip = known ?? { key: `own/${this.made++}`, line: mode.line, dir: mode.dir, from: 0, at: stops.map((_, i) => (i < skip + next ? clock : Math.max(clock, clock + (timetable[i - skip] ?? time) - time))) };
+    return { ...base, trip, skip, to: known ? this.network.data.stops[stops[known.from + known.at.length - 1]].name : to };
+  }
+  /** `into` is the player's from now on, and `out` one of these. It stands as it is until it is let go of. */
+  trade(out: Runner, into: Runner): void {
+    const { runners } = this, at = runners.indexOf(into);
+    out.parked = true; into.parked = false; out.look = into.look = 0;
+    if (at >= 0) runners[at] = out; else runners.push(out);
+    this.mine = into; this.own = into.trip.key; this.pressed = [];
+    into.service.meets(out.service); this.note(into.service);
+  }
+  private note(me: Service): void { this.shapes = [shape(me), ...this.runners.map((r) => shape(r.service))]; }
+  /** Somebody else drives it on: on its trip, or out of service if it has none. One off its rails is put back on them, where there is room. */
+  release(r: Runner): void {
+    const { type } = r.service.tram, me = this.shapes[0].service;
+    r.service.hush(); r.parked = false; r.look = r.stuck = 0;
+    if (r.service.loose) {
+      const service = exchange(r.service, type), line = service.mode.kind === 'line', mine = () => shape(service), taken = () => this.shapes.some((o) => o.service !== r.service && clash(mine(), o)); service.hush();
+      for (let back = 12; line && back <= 240 && taken() && service.tram.s - 12 > type.length; back += 12) { service.relocate(service.path.laidOut[0], service.tram.s - 12, service.path.laidOut); service.next = Math.max(0, service.route.findIndex((s) => s.s > service.tram.s - 2)); }
+      if (taken()) { const at = r.service.path.pose(0); if (line) service.leaveLine(); closest(service, at, this.shapes.filter((o) => o.service !== r.service).map((o) => o.service)); }
+      Object.assign(r, { service, side: undefined });
+    }
+    const { service } = r, { tram } = service;
+    tram.emergency = tram.farebrems = tram.superbrake = tram.boost = tram.cut = tram.released = tram.creeps = false; tram.armUp = true;
+    if (tram.rear && service.changeEnds(true)) tram.rear = false;
+    if (!suits(service)) this.retire(r); else if (service.finished) r.over = Math.max(r.over, 0.1);
+    this.note(me);
+  }
+  /** When one of them is to be at each stop of its route, by its own clock, as the player's timetable has it. */
+  times({ service: { route, time }, trip: { from, at }, skip = 0 }: Runner): number[] {
+    const out: number[] = [];
+    route.forEach(({ s }, i) => { const k = i + skip - from; out.push(k < at.length ? time + at[Math.max(0, k)] - this.clock - (k > 0 ? DWELL : 0) : out[i - 1] + (s - route[i - 1].s) / 8 + DWELL); });
+    return out;
   }
 
   /** What the player's own autopilot should know. */
@@ -160,7 +232,7 @@ export class Fleet {
   }
 
   /** A rocket has hit it: it brakes as hard as it can and stands there for a while. True if that was one too many. */
-  struck(r: Runner): boolean { r.held = HELD; if (r.service.tram.v > 0) r.service.tram.emergency = true; return (r.hits = (r.hits ?? 0) + 1) >= TOUGH; }
+  struck(r: Runner): boolean { if (r.parked) return false; r.held = HELD; if (r.service.tram.v > 0) r.service.tram.emergency = true; return (r.hits = (r.hits ?? 0) + 1) >= TOUGH; }
 
   /** Gone for good, and out of everybody's way at once. */
   remove(runner: Runner): void {
@@ -212,16 +284,18 @@ export class Fleet {
 
   /** Who is near enough to be real, and who no longer is. */
   private muster(me: Service, eye: Eye, jumped: boolean): void {
+    const lies = me.loose?.pose(0).roll !== undefined; // it has fallen over an edge, and drives nowhere any more: nobody waits for it for ever
     const { runners } = this, away = (x: number, z: number) => Math.hypot(x - eye.x, z - eye.z), seen = (x: number, z: number) => !jumped && away(x, z) < 450 && (eye.sees?.(x, z) ?? true);
     for (let i = runners.length - 1; i >= 0; i--) {
+      if (runners[i].parked) continue;
       const next = runners[i].over > LINGER && (!runners[i].leaving || this.round(runners[i])) ? this.back(runners[i]) : undefined;
       if (next) { this.turn(runners[i], next); continue; }
       const r = runners[i], { tram, path } = r.service, p = path.pose(tram.s - tram.type.length / 2), far = away(p.x, p.z), due = r.over ? undefined : this.due(r.trip);
-      const unseen = !seen(p.x, p.z), done = r.over > LINGER && unseen, jam = r.stuck > JAM && (unseen || r.stuck > JAM * 3) && this.behindFleet(r, me);
+      const unseen = !seen(p.x, p.z), done = r.over > LINGER && unseen, jam = r.stuck > JAM && (unseen || r.stuck > JAM * 3) && (lies || this.behindFleet(r, me));
       // Before the eyes of the player nobody vanishes: one at the end of its trip drives on, and one that stands nose to nose with the player, or with one that has turned round already, goes back.
       if (!unseen && !jam) {
         const front = r.stuck > JAM / 3 ? this.queue(r.service)[0] : undefined;
-        if (front && (front === me ? me.tram.v === 0 && this.pressed[0] === r.service : runners.some((o) => o.leaving && o.service === front) && this.queue(front)[0] === r.service)) { this.retire(r); if (r.service.changeEnds()) r.service.ownTrack(); r.stuck = 0; }
+        if (front && (front === me ? lies || (me.tram.v === 0 && this.pressed[0] === r.service) : runners.some((o) => o.leaving && o.service === front) && this.queue(front)[0] === r.service)) { this.retire(r); if (r.service.changeEnds()) r.service.ownTrack(); r.stuck = 0; }
         else if (r.over > LINGER && !r.leaving) this.retire(r);
       }
       if (done || jam || (far > this.near * (GONE / NEAR) && !(due && away(due.x, due.z) < this.near))) { runners.splice(i, 1); if (done || jam) this.finished.add(r.trip.key); }
@@ -236,6 +310,7 @@ export class Fleet {
   }
   /** The track beyond the last stop of a trip on which it changes ends, if it has one that leads back to where the other way begins (Frognerseteren). */
   private turning({ line, dir }: Trip): boolean {
+    if (!line) return false;
     const key = `${line}/${dir}`, known = this.tails.get(key);
     if (known !== undefined) return known;
     const { network } = this, { stops } = network.data, { dirs } = network.data.lines.find((l) => l.id === line)!, last = stops[dirs[dir].stops.at(-1)!], first = dirs[1 - dir] && stops[dirs[1 - dir].stops[0]];

@@ -36,6 +36,19 @@ describe.skipIf(!hasMap)('the doors that the driver opens', () => {
   it.each(KINDS.filter((k) => k[4]))('of the %s open at the door whose button is pressed, too, and on the side it is on', (_, type, line) => {
     const { service, side, open } = start(type, line), door = type === SL95 ? 3 : 2; service.workDoors(side, door); run(service, 40); expect(open()).toContain(door);
   });
+  it.each(KINDS.filter((k) => k[4]))('of the %s go with the lever: down for open, all of them, and up for shut, time after time', (_, type, line, doors) => {
+    const { service, tram, sw, side, open } = start(type, line), at = () => service.doorMode;
+    for (let i = 0; i < 3; i++) {
+      service.pullDoors(side); run(service, 6); expect([tram.doorsOpen, at(), open().length]).toEqual([true, 'all', doors]); run(service, 40); expect(open()).toHaveLength(doors);
+      service.pullDoors(side); run(service, 6); expect([tram.doorsOpen, tram.doors, at(), open()]).toEqual([false, 0, 'off', []]);
+    }
+    // Up, the lever is in nobody's way: the button at a door opens, and so does the autopilot.
+    service.workDoors(side); expect([tram.doorsOpen, sw!.mode]).toEqual([true, 'asked']); service.workDoors(side); expect(tram.doorsOpen).toBe(false);
+    // Opened by the lever and shut in another way, it does not stay down.
+    service.pullDoors(side); service.toggleDoors(); expect([tram.doorsOpen, sw!.mode]).toEqual([false, 'asked']);
+    // Too fast to open: nothing moves.
+    tram.v = 5; service.pullDoors(side); expect([tram.doorsOpen, sw!.mode]).toEqual([false, 'asked']);
+  });
   it.each(KINDS.filter((k) => k[4]))('of the %s take no more time at a stop than when the passengers open them, and give the same points', (_, type, line) => {
     const [a, b] = [start(type, line), start(type, line)]; a.service.workDoors(a.side); b.service.toggleDoors();
     expect(a.service.boarding).toBe(b.service.boarding); expect(a.service.boarding).toBeGreaterThan(0);

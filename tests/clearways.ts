@@ -97,7 +97,7 @@ export const TUBE = 'a tube or the earth on it';
 /** And the kerb of a street that ends over one, which is part of that street: only `gone`, where it lies on the very edge, is no fault of it. */
 export const KERB = 'a kerb over a tunnel';
 /** The town, loaded: what the chunk worker knows. */
-export async function town(): Promise<{ net: NetworkData; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number }> {
+export async function town(): Promise<{ net: NetworkData; /** The ground of a square, as its triangles. */ ground: (key: string) => Part; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number }> {
   const net: NetworkData = withMetro(JSON.parse(readFileSync('public/map/network.json', 'utf8'))), /* as the game has it: without its lines the metro has no platforms, nor the land round them */ terrain = new Terrain(net, ''), size = net.chunkSize, real = globalThis.fetch;
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
@@ -201,7 +201,8 @@ export async function town(): Promise<{ net: NetworkData; survey: (keys: readonl
     }
     return out;
   };
-  return { net, survey, pile, height, drawn };
+  const ground = (key: string): Part => { const c = terrain.cells.get(key)! as Cell; return patch(terrain, c, c.i * size, c.j * size, size); };
+  return { net, ground, survey, pile, height, drawn };
 }
 
 /** Faults close to each other as one place, the worst first. */
@@ -278,6 +279,37 @@ export function lesser(t: Town, step: number): { looked: number; off: { x: numbe
         const g = pile.through(x, z, hits).filter((h) => h.what === 'the ground').map((h) => h.y); if (!g.length) continue;
         out.looked++; const top = Math.max(...g), by = top - y;
         if (Math.abs(by) >= 0.2 && ![[0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([u, v]) => Math.abs(t.height(x + u, z + v) - top) < 0.2)) out.off.push({ x, z, by });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Places on car roads where the ground is lit more than so many degrees aslant though the road lies level there: seen as splinters in the asphalt, however little
+ * the ground itself is off. In the squares given, `step` metres apart along each road.
+ */
+export function splinters(t: Town, keys: readonly string[], step: number, degrees = 14): { looked: number; off: { x: number; z: number; by: number }[] } {
+  const out: ReturnType<typeof splinters> = { looked: 0, off: [] }, S = t.net.chunkSize, C = 5, W = Math.ceil(S / C);
+  for (const k of keys) {
+    const [x0, z0] = k.split('_').map((v) => Number(v) * S), ways = (JSON.parse(readFileSync(`public/map/chunks/${k}.json`, 'utf8')) as ChunkData).roads.filter((r) => r.h && driven(r)); if (!ways.length) continue;
+    const { pos, nor = [], idx = [] } = t.ground(k), cells = new Map<number, number[]>();
+    for (let i = 0; i < idx.length; i += 3) {
+      const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3], to = (v: number): number => Math.floor(v / C);
+      for (let u = to(Math.min(pos[a], pos[b], pos[c])); u <= to(Math.max(pos[a], pos[b], pos[c])); u++) for (let v = to(Math.min(pos[a + 2], pos[b + 2], pos[c + 2])); v <= to(Math.max(pos[a + 2], pos[b + 2], pos[c + 2])); v++) { const l = cells.get(u * W + v); if (l) l.push(i); else cells.set(u * W + v, [i]); }
+    }
+    for (const r of ways) for (let i = 2; i < r.p.length; i += 2) {
+      const [ax, az, bx, bz] = r.p.slice(i - 2, i + 2), dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+      for (let s = Math.min(1, l / 2); s < l; s += step) for (const o of [-0.96, -0.7, -0.35, 0, 0.35, 0.7, 0.96]) {
+        const w = (o * r.w) / 2, x = ax + (dx * s - dz * w) / l + 0.013, z = az + (dz * s + dx * w) / l + 0.017, u = x - x0, v = z - z0; if (u < 0 || v < 0 || u >= S || v >= S) continue;
+        const y = t.height(x, z); if ([[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].some(([a, b]) => Math.abs(t.height(x + a, z + b) - y) > 0.08)) continue; // a wall, or a kerb
+        for (const q of cells.get(Math.floor(u / C) * W + Math.floor(v / C)) ?? []) {
+          const [a, b, c] = [idx[q], idx[q + 1], idx[q + 2]], d = (pos[b * 3 + 2] - pos[c * 3 + 2]) * (pos[a * 3] - pos[c * 3]) + (pos[c * 3] - pos[b * 3]) * (pos[a * 3 + 2] - pos[c * 3 + 2]); if (Math.abs(d) < 1e-9) continue;
+          const f = ((pos[b * 3 + 2] - pos[c * 3 + 2]) * (u - pos[c * 3]) + (pos[c * 3] - pos[b * 3]) * (v - pos[c * 3 + 2])) / d, g = ((pos[c * 3 + 2] - pos[a * 3 + 2]) * (u - pos[c * 3]) + (pos[a * 3] - pos[c * 3]) * (v - pos[c * 3 + 2])) / d; if (f < 0 || g < 0 || f + g > 1) continue;
+          if (Math.abs(pos[a * 3 + 1] * f + pos[b * 3 + 1] * g + pos[c * 3 + 1] * (1 - f - g) - y) > 1) continue; // another road, over or under it
+          const n = [0, 1, 2].map((e) => nor[a * 4 + e] * f + nor[b * 4 + e] * g + nor[c * 4 + e] * (1 - f - g)), by = (Math.acos(Math.min(1, n[1] / Math.hypot(n[0], n[1], n[2]))) * 180) / Math.PI;
+          out.looked++; if (by > degrees) out.off.push({ x, z, by }); break;
+        }
       }
     }
   }

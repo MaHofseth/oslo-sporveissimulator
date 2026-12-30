@@ -406,7 +406,7 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
   for (const [x, z] of moved) square(more, x, z, roads, cx, cz, x0, z0, span); // cut along the roads (ROAD2)
   for (const [x, z] of flat) {
     const at = (a: number, b: number): [number, number, number] => [x + a * step, z + b * step, roads.corner(x + a * step, z + b * step)];
-    lay(more, [at(0, 0), at(0, 1), at(1, 0)], cx, cz, x0, z0, span); lay(more, [at(1, 0), at(0, 1), at(1, 1)], cx, cz, x0, z0, span);
+    lay(more, [at(0, 0), at(0, 1), at(1, 0)], cx, cz, x0, z0, span, roads); lay(more, [at(1, 0), at(0, 1), at(1, 1)], cx, cz, x0, z0, span, roads);
   }
   // Where two places overlap the land is the first one's (land.ts), with its cuttings. Along the first one's edges, where it goes over into the
   // map's, the other's comes down just under it, and further in it is left out.

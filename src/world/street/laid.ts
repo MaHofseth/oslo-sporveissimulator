@@ -58,6 +58,9 @@ export interface Finer {
   rim(x: number, z: number): number;
   /** The land without the roads. */
   land(x: number, z: number): number;
+  /** The slope of the road itself at a place, a unit up; and whether a place lies on a road's own level. */
+  tilt(x: number, z: number): readonly [number, number, number];
+  level(x: number, z: number): boolean;
   /** Whether the square of the grid a place is in is drawn as the grid's, not by a place with land of its own. */
   open(x: number, z: number): boolean;
   /** The points the squares have on a line of the grid between (ax, az) and (bx, bz), from a to b, ends left out. */
@@ -228,7 +231,19 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
     }
     return (dir ? az > bz : ax > bx) ? out.reverse() : out;
   };
-  return { size, way, moved, corner, drawn, split, pieces, rim: along, land: g, between, open: (x, z) => !own(floor(x), floor(z)) };
+  const tilts = new Map<number, readonly [number, number, number]>();
+  const tilt = (x: number, z: number): readonly [number, number, number] => {
+    const k = key(x, z); let t = tilts.get(k);
+    if (!t) {
+      // On whichever side it changes less, as on the other a wall may begin; on a wall itself, where it does on both, level.
+      const h = bed(x, z), one = (a: number, b: number): number => { const s = Math.abs(a) < Math.abs(b) ? a : b; return Math.abs(s) > STEEP * FELT ? 0 : s / FELT; };
+      const u = one(bed(x + FELT, z) - h, h - bed(x - FELT, z)), v = one(bed(x, z + FELT) - h, h - bed(x, z - FELT)), l = Math.hypot(u, 1, v);
+      tilts.set(k, t = [-u / l, 1 / l, -v / l]);
+    }
+    return t;
+  };
+  const level = (x: number, z: number): boolean => { bed(x, z); return inside; };
+  return { size, way, tilt, level, moved, corner, drawn, split, pieces, rim: along, land: g, between, open: (x, z) => !own(floor(x), floor(z)) };
 }
 
 /** The places along the rails in a box (Bed.tops) but those where the road itself lies over them, as where it crosses. `land` is the land under the roads. */
@@ -387,16 +402,39 @@ function holds(p: readonly P[], x: number, z: number): boolean { let a = false, 
 function bent(e: readonly number[], t: number): number { let i = 2; while (i < e.length - 2 && e[i] < t) i += 2; return e[i - 1] + ((e[i + 1] - e[i - 1]) * (t - e[i - 2])) / (e[i] - e[i - 2]); }
 
 /** Where the geometry of the ground goes: positions relative to (cx, cz), normals as bytes, and uv over the patch. */
-export interface Mesh { pos: number[]; nor: number[]; uv: number[]; idx: number[] }
+export interface Mesh { pos: number[]; nor: number[]; uv: number[]; idx: number[]; /** Points whose light is that of the road itself, and is not evened out with what is beside. */ lit?: Set<number> }
 
+/**
+ * Metres over which the slope of a road is felt for its light, the steepest that is still a road, and how level a triangle must be to be a road's at all (the cosine). The ground
+ * is drawn up to TOL off a road, which nobody sees, but a triangle lying so much aslant would shine as a splinter in it, and one that goes a little way up a wall too.
+ */
+const FELT = 0.3, STEEP = 0.25, LEVEL = 0.9, /** One that is no higher than this from corner to corner may be steeper: a step between two roadways side by side. */ STEP = 0.6, STEPS = 0.5;
 /** Adds the flat pieces of an outline to `out`, facing up. (cx, cz) is the chunk's corner, (x0, z0) and span the patch's, for uv. */
-export function lay(out: Mesh, p: P[], cx: number, cz: number, x0: number, z0: number, span: number): void {
+export function lay(out: Mesh, p: P[], cx: number, cz: number, x0: number, z0: number, span: number, road?: Finer): void {
   // Its slope, from the whole outline (Newell's method), the same for all its points.
   let nx = 0, ny = 0, nz = 0;
   for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; nx += (a[2] - b[2]) * (a[1] + b[1]); ny += (a[1] - b[1]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[2] + b[2]); }
   if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
   let turn = 0; for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; turn += q[0] * r[1] - r[0] * q[1]; }
   const l = Math.hypot(nx, ny, nz) / 127 || 1, t = fan(p), first = out.pos.length / 3, a = Math.round(nx / l), b = Math.round(ny / l), c = Math.round(nz / l);
+  if (road) {
+    // Each triangle of it that lies on a road is lit as the road is, and the others, as those up a wall, by their own slope if it has both.
+    const q = t.includes(p.length) ? [...p, middle(p)] : p, own: ([number, number, number] | undefined)[] = []; let on = 0;
+    for (let i = 0; i < t.length; i += 3) {
+      const [u, v, w] = [q[t[i]], q[t[i + 1]], q[t[i + 2]]], ex = v[0] - u[0], ey = v[2] - u[2], ez = v[1] - u[1], fx = w[0] - u[0], fy = w[2] - u[2], fz = w[1] - u[1];
+      const x = ey * fz - ez * fy, y = ez * fx - ex * fz, z = ex * fy - ey * fx, k = Math.hypot(x, y, z) * (y < 0 ? -1 : 1) || 1;
+      if ((y / k > LEVEL || (y / k > STEPS && Math.max(u[2], v[2], w[2]) - Math.min(u[2], v[2], w[2]) < STEP)) && road.level((u[0] + v[0] + w[0]) / 3, (u[1] + v[1] + w[1]) / 3)) { own.push(undefined); on++; } else own.push(Math.abs(y) < 1e-3 ? [a, b, c] : [Math.round((x / k) * 127), Math.round((y / k) * 127), Math.round((z / k) * 127)]);
+    }
+    if (on) {
+      const lit = (out.lit ??= new Set()), put = ([x, z, y]: P, n: readonly [number, number, number] | undefined): number => {
+        const at = out.pos.length / 3; let o = n; if (!o) { const l = road.tilt(x, z); o = [Math.round(l[0] * 127), Math.round(l[1] * 127), Math.round(l[2] * 127)]; lit.add(at); }
+        out.pos.push(x - cx, y, z - cz); out.nor.push(o[0], o[1], o[2], 0); out.uv.push((x - x0) / span, (z - z0) / span); return at;
+      };
+      const had = new Map<number, number>(), of = (k: number): number => { let v = had.get(k); if (v === undefined) had.set(k, v = put(q[k], undefined)); return v; };
+      for (let i = 0; i < t.length; i += 3) { const n = own[i / 3], l = turn > 0 ? [t[i], t[i + 2], t[i + 1]] : [t[i], t[i + 1], t[i + 2]]; for (const k of l) out.idx.push(n ? put(q[k], n) : of(k)); }
+      return;
+    }
+  }
   for (const [x, z, y] of t.includes(p.length) ? [...p, middle(p)] : p) { out.pos.push(x - cx, y, z - cz); out.nor.push(a, b, c, 0); out.uv.push((x - x0) / span, (z - z0) / span); }
   for (let i = 0; i < t.length; i += 3) if (turn > 0) out.idx.push(first + t[i], first + t[i + 2], first + t[i + 1]); else out.idx.push(first + t[i], first + t[i + 1], first + t[i + 2]);
 }
@@ -407,7 +445,7 @@ const ALIKE = Math.cos((14 * Math.PI) / 180), POINTS = 50;
  * Lets the light run on from piece to piece from the point `from` on: each point gets the slope of all triangles there that lie much like its own piece, by their size.
  * By itself each piece is lit as one flat face, and a street of pieces a hair's breadth off each other looks laid with glass.
  */
-export function smooth({ pos, nor, idx }: Mesh, from: number): void {
+export function smooth({ pos, nor, idx, lit }: Mesh, from: number): void {
   const key = (v: number): number => Math.round(pos[v * 3] * POINTS + 1000) * 65536 + Math.round(pos[v * 3 + 2] * POINTS + 1000), at = new Map<number, number[]>();
   for (let i = 0; i < idx.length; i += 3) {
     const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3]; if (idx[i] < from) continue;
@@ -416,6 +454,7 @@ export function smooth({ pos, nor, idx }: Mesh, from: number): void {
     for (let q = 0; q < 3; q++) { const k = key(idx[i + q]), o = at.get(k); if (o) o.push(x, y, z, l); else at.set(k, [x, y, z, l]); }
   }
   for (let v = from; v < pos.length / 3; v++) {
+    if (lit?.has(v)) continue;
     const o = at.get(key(v)); if (!o || o.length < 8) continue;
     const a = nor[v * 4], b = nor[v * 4 + 1], c = nor[v * 4 + 2], own = Math.hypot(a, b, c) * ALIKE; let x = 0, y = 0, z = 0;
     for (let i = 0; i < o.length; i += 4) if (o[i] * a + o[i + 1] * b + o[i + 2] * c >= own * o[i + 3]) { x += o[i]; y += o[i + 1]; z += o[i + 2]; }
@@ -425,7 +464,7 @@ export function smooth({ pos, nor, idx }: Mesh, from: number): void {
 
 /** Adds a square of the grid cut along the roads, its corner nearest the origin at (x, z). */
 export function square(out: Mesh, x: number, z: number, f: Finer, cx: number, cz: number, x0: number, z0: number, span: number): void {
-  for (const p of f.pieces(x, z)) lay(out, p, cx, cz, x0, z0, span);
+  for (const p of f.pieces(x, z)) lay(out, p, cx, cz, x0, z0, span, f);
 }
 
 /**
@@ -546,6 +585,6 @@ export function piece(out: Mesh, p: readonly P[], box: readonly number[], f: Fin
     }
   };
   const probe = (x: number, z: number): [number, number] => { const h = roadbed(x, z, plane(x, z)); return [h - plane(x, z), bedAt(x, z)?.inside ? TOL : f.way(x, z) ? WAY : LOOSE]; };
-  for (const q of refine(ring, b.creases(lx, lz, hx, hz, f.land, LEAST), [lx, lz, hx, hz], height, plane, probe, [], b.station((lx + hx) / 2, (lz + hz) / 2), rails(lx, lz, hx, hz, plane))) lay(out, q, cx, cz, x0, z0, span);
+  for (const q of refine(ring, b.creases(lx, lz, hx, hz, f.land, LEAST), [lx, lz, hx, hz], height, plane, probe, [], b.station((lx + hx) / 2, (lz + hz) / 2), rails(lx, lz, hx, hz, plane))) lay(out, q, cx, cz, x0, z0, span, f);
   return true;
 }
