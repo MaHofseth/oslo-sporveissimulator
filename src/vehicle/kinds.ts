@@ -11,6 +11,7 @@ import type { Tram } from '../sim/tram';
 import type { CabControl, Shown, Trip } from './cab';
 import { SL18_LAMPS, type Lamps } from './lights';
 import { SL18_VIEW, type MirrorView } from './mirrors';
+import type { RoomPlan } from './roommirror';
 import { SL18_ARM, armOver, type ArmPlace } from './pantograph';
 import { CAB_END, FLOOR, SL18, type Plan } from './plan';
 import { AMBER, BLIND, GREEN, LIME, WHITE, type Ink } from './signs';
@@ -22,6 +23,7 @@ import { SL95_INSIDE } from './sl95/inside';
 import * as sl95 from './sl95/model';
 import { SL95 as SL95_PLAN } from './sl95/plan';
 import { DESK as SL95_DESK } from './sl95/desk';
+import { ROOM as SL95_ROOM } from './sl95/cab';
 import { Sl95Desk } from './sl95/controls';
 import { sl18Dress, type Dress } from './christmas';
 import { sl79Dress } from './sl79/christmas';
@@ -72,6 +74,8 @@ export interface TramKind {
   /** Fleet numbers: the first, and how many. */
   numbers: readonly [first: number, count: number];
   model(): Model; /** The same in pieces, after which model() has it at once. */ soon(): Pieces<Model>; lamps: Lamps; view: MirrorView; ink: Ink;
+  /** The mirror inside in which the driver sees the passengers, where there is one. */
+  room?: RoomPlan;
   /** The pantograph on its roof. The metro train has none. */
   arm?: ArmPlace;
   /** Where its lamps shine in the dark, if not where the SL18's do. */
@@ -100,7 +104,7 @@ export const KINDS: Record<Kind, TramKind> = {
   sl18: { kind: 'sl18', plan: SL18, drive: TRAM, numbers: [401, 87], model, soon, lamps: SL18_LAMPS, view: SL18_VIEW, arm: SL18_ARM, ink: GREEN, christmas: sl18Dress },
   sl95: {
     kind: 'sl95', plan: SL95_PLAN, drive: SL95, numbers: [141, 32], model: sl95.build, soon: sl95.soon, lamps: sl95.LAMPS, flash: sl95.flash, glow: { front: [0.4, 1.13], rear: [0.68, 1.16] }, arm: armOver(0, SL95_PLAN.sections[0].centre, 4.6), ink: WHITE,
-    view: { x: 1.46, y: 2.3, d: 0.6, down: 0.09, out: 0.05, angle: 42, sections: SL95_PLAN.sections }, desk: (mirror) => new Sl95Desk(SL95_DESK, mirror), inside: (sections) => new Cosy(SL95_INSIDE, sections, sl95.build().parts),
+    view: { x: 1.46, y: 2.3, d: 0.6, down: 0.09, out: 0.05, angle: 42, sections: SL95_PLAN.sections }, desk: (mirror) => new Sl95Desk(SL95_DESK, mirror), room: SL95_ROOM, inside: (sections) => new Cosy(SL95_INSIDE, sections, sl95.build().parts),
   },
   sl79: {
     kind: 'sl79', plan: SL79_PLAN, drive: SL79, numbers: [101, 40], model: sl79.build, soon: sl79.soon, lamps: sl79.LAMPS, flash: sl79.flash, glow: { front: [0.625, 1.1], rear: [0.8, 1.1] }, swings: true, christmas: sl79Dress, arm: armOver(0, SL79_PLAN.sections[0].centre, 4.1), ink: AMBER,

@@ -8,6 +8,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { at, flat, type Mesher } from '../mesh';
 import { plate, spot, type DeskPlan, type Plate } from '../old/desk';
 import { filled, within } from '../old/shell';
+import type { RoomPlan } from '../roommirror';
 
 type P3 = [number, number, number];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -29,6 +30,13 @@ export const AIM = [['up', 0, -1], ['right', 1, 0], ['down', 0, 1], ['left', -1,
 export const FOOT = [
   { id: 'pedalSand', action: 'sand', label: 'Pedal: sand on the rails (Z)', x: -0.15, w: 0.08 }, { id: 'pedalDead', action: 'cab:dead man', label: "Dødmannspedal: the dead man's pedal, held down for you", x: 0.03, w: 0.18 }, { id: 'pedalBell', action: 'KeyB', label: 'Fotklokke: the bell (B)', x: 0.2, w: 0.07 },
 ].map((f) => ({ hold: undefined as boolean | undefined, ...f }));
+/**
+ * The mirror under the ceiling, to the driver's right behind the top of the windscreen: measured in the photograph of 2016 (cabwall.ts),
+ * where it is turned to show whoever sits here the way in and the first seats, and them the driver. It bulges a little, as the
+ * driver's head is smaller in it than in a flat one. `FOOT_AT` is where its arm hangs from the ceiling.
+ */
+export const ROOM: RoomPlan = { m: at(0.655, 2.59, -0.75, 0.275, -0.32), w: 0.35, h: 0.18, r: 0.014, bulge: 0.4 };
+const FOOT_AT = [0.776, -0.815] as const;
 const BOARD = at(0.03, FLOOR + 0.09, -0.6, 0.32);
 
 /** Width, height, depth, colour and middle: what the shelf and the armrest lie on, the cupboards under them, and what is behind the knees. */
@@ -87,6 +95,16 @@ function bright(to: Mesher, a: THREE.Vector3, b: THREE.Vector3, r: number): void
   const p = (o: THREE.Vector3, k: number) => { const q = (k / bands.length) * 2 * Math.PI; return o.clone().addScaledVector(up, Math.cos(q) * r).addScaledVector(side, Math.sin(q) * r); };
   bands.forEach((hex, k) => flat(to, [p(a, k), p(b, k), p(b, k + 1), p(a, k + 1)], hex, p(a, k + 0.5).sub(a)));
 }
+/** The mirror inside: a flat black case with a rim round the glass, on a short arm from a plate on the ceiling. */
+function mirror(to: Mesher, ceiling: number): void {
+  const { m, w, h, r } = ROOM, [x, z] = FOOT_AT, a = w / 2 + 0.006, b = h / 2 + 0.006, q = r + 0.006, held = V(0.1, 0.03, -0.034).applyMatrix4(m), rim: THREE.Vector3[] = [];
+  pad(to, w + 0.024, h + 0.024, 0.02, r + 0.012, BLACK, m.clone().multiply(at(0, 0, -0.0205)), 0.006);
+  for (const [sx, sy, from] of [[1, -1, -90], [1, 1, 0], [-1, 1, 90], [-1, -1, 180]]) for (let k = 0; k <= 4; k++) { const t = ((from + k * 22.5) * Math.PI) / 180; rim.push(V(sx * (a - q) + Math.cos(t) * q, sy * (b - q) + Math.sin(t) * q, 0.001).applyMatrix4(m)); }
+  to.tube([...rim, rim[0]], 0.0055, '#202325', 6);
+  to.add(new THREE.CylinderGeometry(0.044, 0.047, 0.012, 24), '#25292b', at(x, ceiling - 0.006, z));
+  for (const k of [0.4, 2.5, 4.6]) to.add(new THREE.CylinderGeometry(0.0055, 0.005, 0.003, 10), STEEL, at(x + Math.cos(k) * 0.031, ceiling - 0.013, z + Math.sin(k) * 0.031));
+  to.tube(new THREE.CatmullRomCurve3([V(x, ceiling, z), V(x, ceiling - 0.05, z), V(x - 0.008, held.y + 0.02, z + 0.012), held]).getPoints(8), 0.0095, BLACK, 8).add(new THREE.SphereGeometry(0.017, 12, 8), BLACK, at(...held.toArray()));
+}
 /** Standing on a panel: a round piece whose axis points out of it. */
 const drum = (r0: number, r1: number, h: number, n = 20) => new THREE.CylinderGeometry(r1, r0, h, n).rotateX(Math.PI / 2).translate(0, 0, h / 2);
 const mm = (f: Plate, from: readonly [number, number], x: number, y: number, out = 0) => spot(f, (x - from[0]) / 1000 / f.w, (y - from[1]) / 1000 / f.h, out);
@@ -134,7 +152,7 @@ export function furnish(to: Mesher, p: DeskPlan): void {
     bright(to, c, t, 0.0158); to.rod(P(t), P(t.clone().addScaledVector(along, 0.001)), 0.0125, '#0b0c0c', 14);
     to.add(drum(0.006, 0.0055, 0.003, 12), '#3b3e40', at(e.x - 0.012, e.y - 0.004, e.z + 0.032, 0, -0.3));
     const key = face([0.294, 1.588, -0.598]); to.add(drum(0.0085, 0.008, 0.004, 14), STEEL, key).add(new THREE.BoxGeometry(0.0025, 0.009, 0.002), BLACK, on(key, 0, 0, 0.0045)); }
-  bag(to);
+  bag(to); mirror(to, p.ceiling);
   // A strip of terminals on the dash beside the right console.
   box(0.07, 0.014, 0.028, 0.003, BLACK, at(0.62, 1.508, -0.86, 0, -0.9)); for (let i = 0; i < 4; i++) to.add(new THREE.CylinderGeometry(0.004, 0.004, 0.003, 8), STEEL, at(0.62, 1.508, -0.86, 0, -0.9).multiply(at(-0.022 + i * 0.015, 0.0085, 0)));
 

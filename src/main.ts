@@ -1462,6 +1462,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     sky.update(camera.position, c, still ? 0 : dt, roofed(), running ? dt * Math.min(1, (limit.fps || 60) / 60) : 0); // a picture held back on purpose is not a slow one
     if (walker) {
       const { u, v } = toPlace(camera.position.x, camera.position.z);
+      if (inTram()) vehicle.renderMirrors(renderer, scene);
       sound.walk(visit.inside ? -1 : Math.hypot(u - 6.5, v), weather, still, driving ? undefined : { tram, inside: inTram(), near: inTram() || awayFrom(walker) < 30 }, heard);
       sound.ride(ride && { make: ride.make, v: ride.v, work: ride.work, pedalling: ride.pedalling, braking: ride.braking, airborne: ride.airborne, slide: ride.slide, rough: ride.rough }, weather, still);
       // Again every frame, as it is the player who moves and not only the mouse.

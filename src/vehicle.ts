@@ -16,6 +16,7 @@ import { CabDoor } from './vehicle/door';
 import { Driver } from './vehicle/driver';
 import { Lights } from './vehicle/lights';
 import { Mirrors } from './vehicle/mirrors';
+import { RoomMirror } from './vehicle/roommirror';
 import { Pantograph } from './vehicle/pantograph';
 import { Saloon } from './vehicle/saloon';
 import { Signs } from './vehicle/signs';
@@ -50,7 +51,9 @@ export class Vehicle {
   /** None on a train that takes its power from a third rail. */
   private readonly pantograph?: Pantograph;
   /** Only the tram being driven needs working controls and mirrors. */
-  private driver?: { controls: Controls; mirrors: Mirrors; lights: Lights };
+  private driver?: { controls: Controls; mirrors: Mirrors; lights: Lights; room?: RoomMirror };
+  /** Counts the mirrors' pictures, which take turns. */
+  private turn = 0;
   /** The desk at the back (`plan.shunt`). It stands in its corner of the last section, and is there whenever the inside is shown. */
   private shunt?: Controls;
   private readonly trim: THREE.Mesh;
@@ -255,15 +258,33 @@ export class Vehicle {
   /** Too far off for the driver to be seen. */
   vacate(): void { this.atDesk?.hide(); }
 
-  /** Draws the next of the mirror screen's two pictures. Call once a frame in the cab, before drawing the scene. */
+  /**
+   * Draws the next of the mirrors' pictures. Call once a frame in the cab or the saloon, before drawing the scene. The two outside take
+   * turns, and the one inside has every third while it is seen, so that it costs nothing more. Whoever is on their feet only sees that one.
+   */
   renderMirrors(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
     if (!this.driver || this.rear) return; // there are none at the back
+    const turn = (this.turn = (this.turn + 1) % 6);
+    if (this.seated ? turn % 3 === 0 && this.renderRoom(renderer, scene) : (turn % 2 === 0 && this.renderRoom(renderer, scene), true)) return;
     if (this.saloonBehind && this.eyes && !this.warm) { this.warm = true; void renderer.compileAsync(this.saloonBehind, this.eyes, scene).catch(() => {}); } // before anybody looks round
     const front = this.sections[0], shown = front.visible, cab = this.cab.visible;
     front.visible = true; this.cab.visible = false; this.people?.whole(true);
     this.group.updateWorldMatrix(true, true);
     this.driver.mirrors.render(renderer, scene);
     front.visible = shown; this.cab.visible = cab; this.people?.whole(false);
+  }
+
+  /** What the mirror inside shows: the same as when one looks round from the seat. False if nobody sees it. */
+  private renderRoom(renderer: THREE.WebGLRenderer, scene: THREE.Scene): boolean {
+    const { eyes, saloonBehind: back } = this, { controls, room } = this.driver!; if (!room || !eyes || !controls.group.visible) return false;
+    this.group.updateWorldMatrix(true, true);
+    if (!room.look(eyes)) return false;
+    const shown = back?.visible; if (back && this.seated) back.visible = true;
+    this.people?.whole(true);
+    room.render(renderer, scene);
+    if (back) back.visible = shown!;
+    this.people?.whole(false);
+    return true;
   }
 
   /** Its sections as they lie, for blowing it up. */
@@ -314,10 +335,10 @@ export class Vehicle {
     this.placeDoors();
 
     if (insideCab && !this.driver) {
-      const mirrors = new Mirrors(s[0], s[s.length - 1], this.kind.view), controls = this.kind.desk?.(mirrors.material) ?? new CabControls(mirrors.material), lights = new Lights(this.skeleton, this.kind.lamps);
-      this.cab.add(controls.group);
+      const mirrors = new Mirrors(s[0], s[s.length - 1], this.kind.view), controls = this.kind.desk?.(mirrors.material) ?? new CabControls(mirrors.material), lights = new Lights(this.skeleton, this.kind.lamps), room = this.kind.room && new RoomMirror(this.kind.room);
+      this.cab.add(controls.group); if (room) controls.group.add(room.glass);
       this.group.add(lights.group);
-      this.driver = { controls, mirrors, lights };
+      this.driver = { controls, mirrors, lights, room };
       this.backView();
     }
     // At the back what the desk shows stays as it was when one leaves it; while the tram is driven from the front it is dead.

@@ -37,7 +37,8 @@ The SL95's cab is laid out after a photograph of a real one, and its switches an
 - **Door handles**, one grey stick for each side. Up, the doors are shut. In the middle they are released: passengers open the ones they want, and these shut by themselves, but for the front door, which waits for you. Down, all doors on that side open. Click above, on or below the stick, drag it, or use I and K. The left side is locked until you turn on the safety switch (Sikkerhetsbryter) on the right panel.
 - **Tvangsåpne** and **Tvangslukke** force all doors of a side open, where they stay, or shut. The yellow button opens and shuts the front door alone, and three switches take doors 2 to 4 on the right out of the passengers' hands. The yellow lamps show every door that is not quite shut.
 - **Løse holdebrems** lets go of the holding brake for as long as you hold it. **Vekselomlegger**, a white button on either side, sets the points ahead the other way.
-- The mirrors can be aimed and folded in, the wipers have two lengths of interval and two speeds, and the footboard goes up and down. The horn is at the end of the long handle.
+- The mirror under the ceiling, up to the right, shows the way in and the passengers behind you.
+- The mirrors outside can be aimed and folded in, the wipers have two lengths of interval and two speeds, and the footboard goes up and down. The horn is at the end of the long handle.
 
 The dead man's pedal is held down for you. The alarm button by the knee does nothing: the real one was never connected. What the real tram has not got, such as the autopilot and the boost, is on the small box to the right.
 

@@ -9,6 +9,24 @@ export interface MirrorView { x: number; y: number; d: number; down: number; out
 /** The SL18's rear door camera sits just behind the last bellows, looking back at the last doors. */
 export const SL18_VIEW: MirrorView = { x: 1.52, y: 2.86, d: 2.2, down: 0.2, out: 0.13, angle: 50, rear: 27.1, sections: SL18.sections };
 
+const clear = new THREE.Color();
+/** Draws what a mirror shows into its picture, or into a part of that if it has set one. */
+export function picture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, to: THREE.WebGLRenderTarget): void {
+  const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, matrices = scene.matrixWorldAutoUpdate, alpha = renderer.getClearAlpha(), autoClear = renderer.autoClear;
+  renderer.getClearColor(clear);
+  renderer.shadowMap.autoUpdate = false;
+  scene.matrixWorldAutoUpdate = false; // last frame's will do for everything but the tram
+  renderer.autoClear = true;
+  if (scene.fog) renderer.setClearColor(scene.fog.color, 1); // the sky is beyond the range of these cameras
+  renderer.setRenderTarget(to);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(target);
+  renderer.setClearColor(clear, alpha);
+  renderer.autoClear = autoClear;
+  scene.matrixWorldAutoUpdate = matrices;
+  renderer.shadowMap.autoUpdate = shadows;
+}
+
 /**
  * Two pictures side by side. Driving, they come from the cameras on the arms behind the windscreen, looking back along
  * both sides. With the doors open, the one away from the platform gives way to a camera at the rear doors.
@@ -23,7 +41,6 @@ export class Mirrors {
   private next = 0;
   /** The side with open doors, or 0. */
   private open = 0;
-  private readonly clear = new THREE.Color();
 
   /** `first` and `last` are the end sections, which carry the cameras. */
   constructor(first: THREE.Object3D, last: THREE.Object3D, private readonly view: MirrorView = SL18_VIEW) {
@@ -58,19 +75,7 @@ export class Mirrors {
   render(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
     const i = this.next, t = this.target, camera = this.open && i === (this.open > 0 ? 0 : 1) ? this.rear : this.front[i];
     this.next = 1 - i;
-    const target = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, matrices = scene.matrixWorldAutoUpdate, alpha = renderer.getClearAlpha(), autoClear = renderer.autoClear;
-    renderer.getClearColor(this.clear);
-    renderer.shadowMap.autoUpdate = false;
-    scene.matrixWorldAutoUpdate = false; // last frame's will do for everything but the tram
-    renderer.autoClear = true;
-    if (scene.fog) renderer.setClearColor(scene.fog.color, 1); // the sky is beyond the range of these cameras
     t.viewport.set(i * W, 0, W, H); t.scissor.copy(t.viewport); t.scissorTest = true;
-    renderer.setRenderTarget(t);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(target);
-    renderer.setClearColor(this.clear, alpha);
-    renderer.autoClear = autoClear;
-    scene.matrixWorldAutoUpdate = matrices;
-    renderer.shadowMap.autoUpdate = shadows;
+    picture(renderer, scene, camera, t);
   }
 }
