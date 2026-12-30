@@ -25,7 +25,7 @@ import { language, reword, say, speak, written } from './words';
 const FONT = '"Schibsted Grotesk", "Avenir Next", "Segoe UI", sans-serif';
 /** What everything stands on when no line gives it a colour. */
 /** The ground when no line gives it its colour: dark enough for the white words on it. */
-export const PLAIN = '#6b7277';
+export const PLAIN = '#2b78be';
 const INK = '#16181a';
 /** Every paint from the side, nose to the right, 40 pixels a metre (the van 72). ARCHITECTURE.md says how they are made. */
 const PICTURES = import.meta.glob<string>(['./pictures/*.png', './pictures/dark/*.png'], { eager: true, query: '?url', import: 'default' });

@@ -160,10 +160,14 @@ describe('what breaks off', () => {
     expect(s.damage.bits.count).toBeGreaterThan(MANY.all * 0.6); rest(s, 4); expect(s.damage.bits.count).toBeLessThanOrEqual(MANY.all);
   });
   it('of a tram goes with it into the room, not through its walls, and is pushed aside by what drives there', () => {
-    const s = street(); expect(s.damage.open({ x: 0, y: 0, z: 0, nx: 0, nz: 1 }, 14, 0, -1, s.walls, 0.4)).toBe(true); s.damage.settle(); rest(s); const all = [...s.damage.bits.each()];
-    expect(all.some((p) => p.z < -1)).toBe(true); expect(all.some((p) => p.z > 0.5)).toBe(true); expect(all.every((p) => p.z > -15.9)).toBe(true); expect(s.damage.bits.moving).toBe(0);
-    const by = (l: typeof all) => l.filter((p) => Math.abs(p.x) < 0.8 && p.z > 0 && p.z < 4).length, before = by(all); expect(before).toBeGreaterThan(4);
-    for (let z = 6; z > -1; z -= 0.1) { s.damage.under = { ground: () => 0, movers: [0, 0, z, 1.4, 0, -6], many: 1 }; s.damage.update(V(0, 2, 12), 1 / 60); } s.damage.under = { ground: () => 0 }; rest(s, 5); expect(by([...s.damage.bits.each()])).toBeLessThan(before / 2);
+    let before = 0, after = 0; const HOUSES = 5; // some 12 pieces lie in the way at each, but at a single one it may be 3
+    for (let k = 0; k < HOUSES; k++) {
+      const s = street(); expect(s.damage.open({ x: 0, y: 0, z: 0, nx: 0, nz: 1 }, 14, 0, -1, s.walls, 0.4)).toBe(true); s.damage.settle(); rest(s); const all = [...s.damage.bits.each()];
+      expect(all.some((p) => p.z < -1)).toBe(true); expect(all.some((p) => p.z > 0.5)).toBe(true); expect(all.every((p) => p.z > -15.9)).toBe(true); expect(s.damage.bits.moving).toBe(0);
+      const by = (l: typeof all) => l.filter((p) => Math.abs(p.x) < 0.8 && p.z > 0 && p.z < 4).length; before += by(all);
+      for (let z = 6; z > -1; z -= 0.1) { s.damage.under = { ground: () => 0, movers: [0, 0, z, 1.4, 0, -6], many: 1 }; s.damage.update(V(0, 2, 12), 1 / 60); } s.damage.under = { ground: () => 0 }; rest(s, 5); after += by([...s.damage.bits.each()]);
+    }
+    expect(before).toBeGreaterThan(4 * HOUSES); expect(after).toBeLessThan(before / 2);
   });
 });
 

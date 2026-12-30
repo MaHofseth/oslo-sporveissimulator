@@ -35,6 +35,13 @@ const G = 9.81;
 export const HULL = { r: 0.97, at: [-1.6, 0, 1.6] } as const;
 /** Bumps start this far above the road, so kerbs and steps are driven over. */
 const BUMPER = 0.4;
+/**
+ * `at` going to `goal` softly, as on a spring that never swings past, with `by` how fast it goes now: the ground is flat triangles, and over the crease between
+ * two of them not even the speed of it may jump. `quick` is as for a plain approach, per second. Exact, so it does the same at any frame rate.
+ */
+export function follow(at: number, by: number, goal: number, quick: number, dt: number): [at: number, by: number] {
+  const w = quick * 2, off = at - goal, k = (by + w * off) * dt, d = Math.exp(-w * dt); return [goal + (off + k) * d, (by - w * k) * d];
+}
 const turned = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a)), within = (v: number, most: number): number => Math.max(-most, Math.min(most, v));
 
 export interface Contact { /** Out of the wall, unit length. */ nx: number; nz: number; depth: number }
@@ -64,6 +71,8 @@ export class Car {
   private bounce = 0;
   /** How the road rises ahead and to the right, metres for each metre. */
   private rise = 0; private cant = 0;
+  /** How fast it pitches and rolls, rad/s. */
+  private pitching = 0; private rolling = 0;
   /** Distance rolled, for the wheels. */
   rolled = 0;
   /** Acceleration along and to the right, for leaning. */
@@ -150,7 +159,7 @@ export class Car {
     this.bump();
 
     // Down: along with the road, or falling if that drops away.
-    const road = this.settle(Math.min(1, dt * 14));
+    const road = this.settle(dt);
     const fell = this.vy;
     this.vy -= G * dt;
     this.y += this.vy * dt;
@@ -218,7 +227,7 @@ export class Car {
   }
 
   /** Turns the body to lie on the road under its wheels, slowly and not too far while in the air. Returns the height there. */
-  private settle(k: number): number {
+  private settle(dt: number): number {
     const { dx, dz } = this, a = CAR.wheelbase / 2, b = CAR.track / 2;
     // Each wheel looks for the road from its own height on the tilted body. From the middle's, the land under the upper wheels on a steep bank is out of reach, and threw the van up when it was found again.
     const up = Math.tan(this.pitch), over = Math.tan(this.roll);
@@ -228,10 +237,10 @@ export class Car {
     };
     const front = at(a, 0), rear = at(-a, 0), left = at(0, -b), right = at(0, b);
     this.rise = (front - rear) / CAR.wheelbase; this.cant = (right - left) / CAR.track;
-    const most = this.airborne ? AIR.tilt : Math.PI, quick = this.airborne ? k * (AIR.level / 14) : k; // on the road k is 14 a second
+    const most = this.airborne ? AIR.tilt : Math.PI, quick = this.airborne ? AIR.level : 14;
     const lie = (rise: number, over: number) => Math.max(-most, Math.min(most, Math.atan2(rise, over)));
-    this.pitch += (lie(front - rear, CAR.wheelbase) - this.pitch) * quick;
-    this.roll += (lie(left - right, CAR.track) - this.roll) * quick;
+    [this.pitch, this.pitching] = follow(this.pitch, this.pitching, lie(front - rear, CAR.wheelbase), quick, dt);
+    [this.roll, this.rolling] = follow(this.roll, this.rolling, lie(left - right, CAR.track), quick, dt);
     return (front + rear + left + right) / 4;
   }
 

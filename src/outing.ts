@@ -208,7 +208,7 @@ export class Outing {
     for (const kind of TALL) { put(this.caps[kind], p.cap); this.caps[kind].visible = weather === 'snow'; }
     for (const { bed, ties, rails } of this.ways) { put(bed, van ? p.road : p.bed); put(ties, van ? p.line : p.sleeper); put(rails, van ? p.line : p.rail); }
     this.wire.material.color.set(p.pole); this.wet = wet;
-    this.bright = weather === 'clear' ? 1 : time === 'night' ? 0.85 : 0.3; this.sun.material.map = this.disc(time);
+    this.bright = weather === 'clear' ? 1 : time === 'night' ? 0.85 : 0.3; this.sun.material.map = this.disc(time, weather !== 'clear' && time !== 'night');
   }
   /** How much from above it is seen, from 0 to 1. Wet ground then mirrors hardly any of the vehicle, the hills are coloured as the land, or they would lie round it as a ring, and the rails are seen further off. */
   dull(steep: number): void {
@@ -216,10 +216,11 @@ export class Outing {
     const through = this.wet ? 1 - 0.85 * steep : 0; this.land.material.opacity = this.stock.field.material.opacity = 1 - 0.2 * through;
     for (const { bed } of this.ways) bed.material.opacity = 1 - 0.15 * through;
   }
-  private disc(time: Time): THREE.Texture {
-    let t = this.suns.get(time); if (t) return t;
-    const [disc, glow] = SUNS[time];
-    this.suns.set(time, t = drawn(256, 256, (g) => {
+  /** `veiled`, behind snow or rain, it is white: its yellow, thin over a blue sky, turned green. */
+  private disc(time: Time, veiled: boolean): THREE.Texture {
+    const kind = veiled ? 'veiled' : time; let t = this.suns.get(kind); if (t) return t;
+    const [disc, glow] = veiled ? ['255 252 246', '255 250 240'] : SUNS[time];
+    this.suns.set(kind, t = drawn(256, 256, (g) => {
       soft(g, 128, 128, 128, time === 'night' ? 0.28 : 0.5, glow); g.fillStyle = `rgb(${disc})`; g.beginPath();
       // By night a crescent, as in the menu's own picture of a dry night: a whole one, pale behind snow, looks like a sun.
       if (time === 'night') { g.arc(128, 128, 44, 0.12, 4.59); g.arc(146, 110, 36.4, 3.94, 0.77, true); } else g.arc(128, 128, 44, 0, 7);

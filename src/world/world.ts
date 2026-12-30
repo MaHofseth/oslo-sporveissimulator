@@ -212,11 +212,12 @@ export class World {
     for (const t of this.tiles.values()) t.weather = LOST;
   }
 
+  /** How high the ground is where one stands: as it is drawn (terrain.ts). */
   height(x: number, z: number): number | undefined {
     const fort = fortress(x, z), stone = onPaving(x, z) || exact(x, z); if (fort !== undefined && !stone) return fort;
     const i = Math.floor(x / this.size), j = Math.floor(z / this.size), c = this.chunks.get(`${i}_${j}`);
     if (!c) return fort;
-    const y = land(x, z, harbour(x, z, (stone ? faceted : bilinear)(c.heights, c.n, this.size, x - i * this.size, z - j * this.size)));
+    const y = land(x, z, harbour(x, z, faceted(c.heights, c.n, this.size, x - i * this.size, z - j * this.size)));
     return fort === undefined ? y : Math.max(fort, y); // where the fortress and the paving of the quay lie over each other, on the upper one
   }
 

@@ -87,14 +87,14 @@ export class Hud {
     this.tip.style.translate = `${Math.min(x + 14, innerWidth - 220)}px ${Math.max(8, y - 38)}px`;
   }
 
-  updateCar(car: { kmh: number; near: { name: string; away: number }; tram: { line: string; to: string; away: number; note: string } }, paused: boolean): void {
+  updateCar(car: { kmh: number; near: { name: string; away: number }; tram: { line: string; to: string; away: number; note: string; sort: string } }, paused: boolean): void {
     const e = this.el, round = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`), [line, away] = this.company.children;
     text(e.kmh, String(Math.round(car.kmh)));
     e.speed.classList.remove('over');
     text(e.name, car.near.name);
     text(e.info, paused ? 'Paused' : car.near.away < 45 ? 'At the stop' : `${round(car.near.away)} to the stop`);
     e.next.classList.remove('here');
-    text(line.children[0] as HTMLElement, car.tram.line ? `Line ${numberOf(car.tram.line)}` : 'Your tram'); text(line.children[1] as HTMLElement, car.tram.to && `to ${car.tram.to}`);
+    text(line.children[0] as HTMLElement, car.tram.line ? `Line ${numberOf(car.tram.line)}` : `Your ${car.tram.sort}`); text(line.children[1] as HTMLElement, car.tram.to && `to ${car.tram.to}`);
     text(away.children[0] as HTMLElement, car.tram.away ? round(car.tram.away) : 'On board'); text(away.children[1] as HTMLElement, car.tram.note);
   }
 

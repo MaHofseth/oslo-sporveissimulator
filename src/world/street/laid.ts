@@ -22,6 +22,8 @@ const FOLD = 0.1;
 export const TOL = 0.04;
 /** The same off the roads and their shoulders, down their banks. */
 export const LOOSE = 0.25;
+/** The same down there where a small street runs, one without heights of its own: wheels are on the land itself, and nothing of it may stand up in the street. */
+export const WAY = 0.08;
 /** How many times an edge of the grid is halved, at most, to follow the roads. */
 const DEPTH = 3;
 /** How many times a piece of a square may be cut, and every how many metres it is looked at. */
@@ -39,6 +41,8 @@ const BURIED = 6;
 
 type P = [x: number, z: number, y: number];
 export interface Finer {
+  /** Whether a street without heights of its own runs there. */
+  way(x: number, z: number): boolean;
   readonly size: number;
   /** Whether the square of the grid with its corner nearest the origin at (x, z) is cut along the roads. */
   moved(x: number, z: number): boolean;
@@ -64,14 +68,16 @@ export interface Finer {
  * For squares of `size` metres. `grid(x, z)` is the height of the land as the grid draws it; `own(x, z)` says whether the square at (x, z) is
  * drawn by somebody else (land.ts's places with finer land).
  */
-export function finer(size: number, grid: (x: number, z: number) => number | undefined, own: (x: number, z: number) => boolean): Finer {
+export function finer(size: number, grid: (x: number, z: number) => number | undefined, own: (x: number, z: number) => boolean, /** Whether a small street runs there. */ way: (x: number, z: number) => boolean = () => false): Finer {
   const g = (x: number, z: number): number => grid(x, z) ?? 0, key = (x: number, z: number): number => (Math.round(x * 64) + 2e7) * 4e7 + Math.round(z * 64) + 2e7;
   const knives = new Map<number, number[]>(), corners = new Map<number, number>(), edges = new Map<number, number[]>(), lines = new Map<number, number[]>(), cut = new Map<number, P[][]>();
-  let inside = false;
+  let inside = false, ax = 0, az = 0;
   /** The land with the roads in it. */
-  const bed = (x: number, z: number): number => { const h = roadbed(x, z, g(x, z)); inside = !!bedAt(x, z)?.inside; return h; };
+  const bed = (x: number, z: number): number => { const h = roadbed(x, z, g(x, z)); inside = !!bedAt(x, z)?.inside; ax = x; az = z; return h; };
   /** How far off the ground may be drawn at the place bed() was last asked about. */
-  const slack = (): number => (inside ? TOL : LOOSE);
+  const slack = (): number => (inside ? TOL : way(ax, az) ? WAY : LOOSE);
+  /** Whether a small street runs through a square of the grid. */
+  const crossed = (x: number, z: number): boolean => { for (let a = 1; a < 6; a += 2) for (let b = 1; b < 6; b += 2) if (way(x + (a * size) / 6, z + (b * size) / 6)) return true; return false; };
   /** The same at a corner of the grid, kept. */
   const corner = (x: number, z: number): number => {
     const i = Math.round(x / size), j = Math.round(z / size), k = (i + 1e5) * 2e5 + j + 1e5; let h = corners.get(k);
@@ -156,6 +162,7 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
         m = edge(x, z, 0).length > 4 || edge(x, z, 1).length > 4 || edge(x + size, z, 1).length > 4 || edge(x, z + size, 0).length > 4;
         // Or the roads bend it within, where the grid's two triangles would miss them: looked for along the lines across it, and in its middle.
         const test: number[] = l.length ? [x + size / 3, z + size / 3, x + (size * 2) / 3, z + (size * 2) / 3, x + size / 2, z + size / 2] : [];
+        if (!m && crossed(x, z)) for (let a = 1; a < 6; a += 2) for (let b = 1; b < 6; b += 2) test.push(x + (a * size) / 6, z + (b * size) / 6);
         for (let i = 0; i < l.length; i += 4) clip(l, i, x, z, x + size, z + size, 4, (px, pz) => test.push(px, pz));
         for (let i = 0; i < test.length && !m; i += 2) {
           const px = test[i], pz = test[i + 1], d = bed(px, pz) - g(px, pz), t = slack(), u = (px - x) / size, v = (pz - z) / size;
@@ -187,7 +194,7 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
       // By a track first from corner to corner, where the map's two triangles meet at an angle there: a piece on both would leave a hole beside the
       // track where a bank falls away in one of them.
       const fold = !close && Math.abs(g(x, z) + g(x + size, z + size) - g(x + size, z) - g(x, z + size)) > FOLD && !!bedAt(x + size / 2, z + size / 2)?.track(x, z, x + size, z + size);
-      out = refine(ring, across(x, z), [x, z, x + size, z + size], height, under, (px, pz) => [bed(px, pz) - under(px, pz), slack()], knife, close, rails(x, z, x + size, z + size, g), fold);
+      out = refine(ring, across(x, z), [x, z, x + size, z + size], height, under, (px, pz) => [bed(px, pz) - under(px, pz), slack()], knife, close, rails(x, z, x + size, z + size, g), fold, crossed(x, z));
       knives.set(k, knife);
       cut.set(k, out);
     }
@@ -221,7 +228,7 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
     }
     return (dir ? az > bz : ax > bx) ? out.reverse() : out;
   };
-  return { size, moved, corner, drawn, split, pieces, rim: along, land: g, between, open: (x, z) => !own(floor(x), floor(z)) };
+  return { size, way, moved, corner, drawn, split, pieces, rim: along, land: g, between, open: (x, z) => !own(floor(x), floor(z)) };
 }
 
 /** The places along the rails in a box (Bed.tops) but those where the road itself lies over them, as where it crosses. `land` is the land under the roads. */
@@ -267,10 +274,10 @@ const middle = (p: P[]): P => { const m: P = [0, 0, 0]; for (const q of p) { m[0
  * of a piece; `base` is the land under the roads, and `probe(x, z)` how far the roads lift it at a place and how far off that may be drawn.
  * The lines it was cut along go in `knife`.
  */
-function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[]) => void, base: (x: number, z: number) => number, probe: (x: number, z: number) => readonly [number, number], knife: number[] = [], /** STOPS: looked at more closely, beside a platform. */ close = false, /** Places along rails it must stay under (Bed.tops). */ tops: readonly number[] = [], /** Cut from corner to corner first, as the grid is. */ fold = false): P[][] {
+function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[]) => void, base: (x: number, z: number) => number, probe: (x: number, z: number) => readonly [number, number], knife: number[] = [], /** STOPS: looked at more closely, beside a platform. */ close = false, /** Places along rails it must stay under (Bed.tops). */ tops: readonly number[] = [], /** Cut from corner to corner first, as the grid is. */ fold = false, /** A small street runs through it. */ street = false): P[][] {
   // Where to look: along the lines, every few metres, and over a grid.
   const test: number[] = [], dev: number[] = [], slack: number[] = [], [x0, z0, x1, z1] = box; height(ring);
-  let low = Infinity, high = -Infinity; for (const p of ring) { low = Math.min(low, p[2]); high = Math.max(high, p[2]); } const steep = high - low > CLIFF, look = steep ? LOOK / 3 : LOOK;
+  let low = Infinity, high = -Infinity; for (const p of ring) { low = Math.min(low, p[2]); high = Math.max(high, p[2]); } const steep = high - low > CLIFF, look = steep ? LOOK / 3 : street ? LOOK / 2 : LOOK;
   for (let i = 0; i < l.length; i += 4) clip(l, i, x0, z0, x1, z1, 0, (px, pz) => test.push(px, pz, i), close ? LOOK / 6 : look);
   const nx = Math.max(1, Math.round((x1 - x0) / look)), nz = Math.max(1, Math.round((z1 - z0) / look));
   for (let a = 0.5; a < nx; a++) for (let b = 0.5; b < nz; b++) test.push(x0 + ((x1 - x0) * a) / nx, z0 + ((z1 - z0) * b) / nz, -1);
@@ -306,7 +313,7 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
       const m = middle([a, b, c]), [lift, may] = probe(m[0], m[1]), miss = Math.abs(lift - m[2]) - may; if (miss <= Math.max(most, may)) continue; // in a street half as far off as down its banks is far too much
       most = miss; worst = test.length; test.push(m[0], m[1], -1); dev.push(lift); slack.push(may); mine.push(worst);
     }
-    if (worst < 0 || (d >= CUTS && most < GROSS && land(worst))) { if (close || steep || tops.length) good.set(p, [d, mine]); continue; }
+    if (worst < 0 || (d >= CUTS && most < GROSS && land(worst))) { if (close || steep || street || tops.length) good.set(p, [d, mine]); continue; }
     const at = test[worst + 2], px = test[worst], pz = test[worst + 1], made: [P, P, P][] = [];
     let two = at === -2 ? strip(p, tops, (worst - first) * 2, [x0, z0, x1, z1], knife, made) : at >= 0 ? halve(p, l[at], l[at + 1], l[at + 2], l[at + 3], x0, z0, x1, z1, made) : [p];
     if (two.length > 1) { if (at >= 0) knife.push(l[at], l[at + 1], l[at + 2], l[at + 3]); }
@@ -317,7 +324,7 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
       two = halve(p, px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]), x0, z0, x1, z1, made);
       if (two.length > 1) knife.push(px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]));
     }
-    if (two.length < 2) { if ((close || steep || at === -2) && mine.length > 1) work.push([p, d, mine.filter((i) => i !== worst)]); continue; } // STOPS: a sliver there, but maybe not at the next place
+    if (two.length < 2) { if ((close || steep || street || at === -2) && mine.length > 1) work.push([p, d, mine.filter((i) => i !== worst)]); continue; } // STOPS: a sliver there, but maybe not at the next place
     for (const q of two) height(q);
     all.splice(all.indexOf(p), 1, ...two);
     for (const [q, r, m] of made) for (const o of all) {
@@ -482,7 +489,7 @@ export function piece(out: Mesh, p: readonly P[], box: readonly number[], f: Fin
     if (!e) {
       const dx = bx - ax, dz = bz - az, bed = bedAt((ax + bx) / 2, (az + bz) / 2), lo: [number, number] = [Math.min(ax, bx), Math.min(az, bz)], hi: [number, number] = [Math.max(ax, bx), Math.max(az, bz)], put: [number, number, number][] = [];
       const l = bed ? [...bed.creases(...lo, ...hi, f.land, LEAST), ...bed.flanks(...lo, ...hi)] : [];
-      const look = (t: number): [t: number, y: number, slack: number] => { const x = ax + dx * t, z = az + dz * t, y = at(x, z); return [t, y, bedAt(x, z)?.inside ? TOL : LOOSE]; };
+      const look = (t: number): [t: number, y: number, slack: number] => { const x = ax + dx * t, z = az + dz * t, y = at(x, z); return [t, y, bedAt(x, z)?.inside ? TOL : f.way(x, z) ? WAY : LOOSE]; };
       e = [0, at(ax, az), 1, at(bx, bz)];
       for (let i = 0; i < l.length; i += 4) {
         const cx = l[i + 2] - l[i], cz = l[i + 3] - l[i + 1], n = dx * cz - dz * cx; if (Math.abs(n) < 1e-9) continue;
@@ -538,7 +545,7 @@ export function piece(out: Mesh, p: readonly P[], box: readonly number[], f: Fin
       if (Number.isNaN(v[2])) v[2] = sheer(v) ?? line(v) ?? at(v[0], v[1]);
     }
   };
-  const probe = (x: number, z: number): [number, number] => { const h = roadbed(x, z, plane(x, z)); return [h - plane(x, z), bedAt(x, z)?.inside ? TOL : LOOSE]; };
+  const probe = (x: number, z: number): [number, number] => { const h = roadbed(x, z, plane(x, z)); return [h - plane(x, z), bedAt(x, z)?.inside ? TOL : f.way(x, z) ? WAY : LOOSE]; };
   for (const q of refine(ring, b.creases(lx, lz, hx, hz, f.land, LEAST), [lx, lz, hx, hz], height, plane, probe, [], b.station((lx + hx) / 2, (lz + hz) / 2), rails(lx, lz, hx, hz, plane))) lay(out, q, cx, cz, x0, z0, span);
   return true;
 }

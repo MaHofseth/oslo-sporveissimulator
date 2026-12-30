@@ -7,7 +7,7 @@ import { alloy, backLamps, beacons, clearGlass, covers, darkGlass, dayLamps, dul
 import { bases } from '../src/car/bases';
 import { Company } from '../src/car/company';
 import { CityGround } from '../src/car/ground';
-import { AIR, CAR, Car, DRIFT, HULL, IDLE, type Contact, type Controls, type Ground } from '../src/car/physics';
+import { AIR, CAR, Car, DRIFT, follow, HULL, IDLE, type Contact, type Controls, type Ground } from '../src/car/physics';
 import { Walls } from '../src/car/walls';
 import type { NetworkData } from '../src/map';
 import { Network } from '../src/sim/network';
@@ -30,6 +30,16 @@ describe('van', () => {
     expect(run(car, GAS, 90).speed).toBeLessThanOrEqual(CAR.top + 0.2);
     const rest = run(fresh(), IDLE, 5);
     expect([rest.x, rest.z, rest.speed].map(Math.abs)).toEqual([0, 0, 0]);
+  });
+
+  it('pitches softly over the crease between two flat triangles of the ground', () => {
+    // As the ground is drawn: level, and from there on up. Neither how it lies nor how fast it pitches may jump.
+    const car = fresh({ height: (_, z) => Math.max(0, -z - 12) * 0.2, touch: () => undefined }); car.vz = -8; let was = car.pitch, rate = 0, most = 0, y = car.y;
+    for (let i = 0; i < 180; i++) { car.step(1 / 60, GAS); const now = (car.pitch - was) * 60; most = Math.max(most, Math.abs(now - rate)); rate = now; was = car.pitch; expect(car.y - y).toBeLessThan(0.08); y = car.y; }
+    expect(car.pitch).toBeCloseTo(Math.atan(0.2), 2); expect(most).toBeLessThan(0.6);
+    // The same at any frame rate.
+    const go = (n: number) => { let q: [number, number] = [0, 0]; for (let i = 0; i < n; i++) q = follow(q[0], q[1], 1, 14, 0.1 / n); return q[0]; };
+    expect(go(60)).toBeCloseTo(go(3), 6); expect(go(6)).toBeGreaterThan(0.7); expect(go(6)).toBeLessThan(1);
   });
 
   it('brakes to a stop and then reverses, no faster than it should', () => {

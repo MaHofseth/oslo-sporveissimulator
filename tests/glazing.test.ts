@@ -9,10 +9,12 @@ import { strike } from '../src/world/struck';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const P = (s: number): Pose => ({ x: 0, y: 0, z: -s, dx: 0, dz: -1 }), flat: RailView = { pose: P, height: () => 0, grade: () => 0, curvature: () => 0, limit: () => 99, limitOver: () => 99, nextLimit: () => undefined, end: 1e9 };
+/** Milliseconds. It stands still while a picture is made: a pane may take another one to go when the computer is held up just then. */
+let clock = 1000;
 const LIVERIES = ['standard', 'christmas', 'original79', 'sl79', 'sl95', 'mx3000'] as const;
 const stand = (id: (typeof LIVERIES)[number], seated = false) => {
   const kind = drawnAs(id), v = new Vehicle({ pose: P }, kind), tram = new Tram(flat, 'clear', kind.drive), scene = new THREE.Scene(); tram.s = 100; scene.add(v.group); v.furnish(!seated);
-  const go = (n = 1, cab = seated) => { for (let i = 0; i < n; i++) v.update(tram, 50, cab, 0.02); scene.updateMatrixWorld(true); }; go(2);
+  const go = (n = 1, cab = seated) => { for (let i = 0; i < n; i++, clock += 20) v.update(tram, 50, cab, 0.02); scene.updateMatrixWorld(true); }; go(2);
   /** Glass that a shot from there meets, nearest first. */
   const glass = (from: THREE.Vector3, dir: THREE.Vector3, far = 3) => strike(scene, from, dir.normalize(), far).filter((h) => h.stuff === 'glass' && !h.last);
   const shot = (from: THREE.Vector3, dir: THREE.Vector3, far = 3) => { const by = {}, met = glass(from, dir, far); for (const h of met) v.crack(h, by); go(); return met; };
@@ -23,8 +25,8 @@ const windows = ({ kind, glass }: ReturnType<typeof stand>) => { const all: [num
 
 describe('the windows of a tram', () => {
   let fallen: Shattered[] = [];
-  beforeAll(() => { const g = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' || k === 'createImageData' ? (...a: number[]) => ({ data: new Uint8ClampedArray(4 * (a.at(-1) ?? 1) * (a.at(-2) ?? 1)) }) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop: () => {} }) : () => {}), set: () => true }); vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => g }) }); Vehicle.onGlass = (s) => fallen.push(s); });
-  afterAll(() => { vi.unstubAllGlobals(); Vehicle.onGlass = () => {}; });
+  beforeAll(() => { vi.spyOn(performance, 'now').mockImplementation(() => clock); const g = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' || k === 'createImageData' ? (...a: number[]) => ({ data: new Uint8ClampedArray(4 * (a.at(-1) ?? 1) * (a.at(-2) ?? 1)) }) : k === 'createLinearGradient' || k === 'createRadialGradient' ? () => ({ addColorStop: () => {} }) : () => {}), set: () => true }); vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, style: {}, getContext: () => g }) }); Vehicle.onGlass = (s) => fallen.push(s); });
+  afterAll(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); Vehicle.onGlass = () => {}; });
 
   it('crack at the first shot and fall out at the second, wherever that hits the pane, in all kinds and all along them', () => {
     for (const id of LIVERIES) {

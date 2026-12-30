@@ -4,10 +4,10 @@ import { sphereOf, type Part } from './mesh';
 import { asphalt, LIES, slabs, PALETTES, type Palette } from './palette';
 import { shore } from './lakes';
 import { type Plain, plainOf } from './plain';
-import { bilinear, type Cell, faceted, type Terrain } from './terrain';
+import { type Cell, faceted, type Terrain } from './terrain';
 import type { Laid } from './sidewalks';
 import { SITE as ROA } from './areas/roa/land';
-import { kerbed } from './street/roads';
+import { driven, kerbed } from './street/roads';
 import { FALL, STRIDE } from './sidewalks/walks';
 import { reserved } from './street/eufemia';
 import { lawn, lawns } from './street/lawns';
@@ -350,6 +350,22 @@ export function split(r: Run, tracks: Tracks, onRoad: (x: number, z: number) => 
 }
 
 // ---------- the car roads at their own heights (ROAD2: street/laid.ts) ----------
+/** Metres a square of the small map of a chunk's lesser streets is wide. */
+const SPOT = 2.5;
+const spots = new WeakMap<Cell, Uint8Array>();
+/** Whether a street without heights of its own runs at a place: lanes, and the streets of the town away from the lines (plain.ts). From a map of each chunk, so that both sides of its edge get the same answer. */
+const lesser = (terrain: Terrain) => (x: number, z: number): boolean => {
+  const { size } = terrain, i = Math.floor(x / size), j = Math.floor(z / size), c = terrain.cells.get(`${i}_${j}`); if (!c?.data) return false;
+  const n = Math.round(size / SPOT); let m = spots.get(c);
+  if (!m) {
+    spots.set(c, m = new Uint8Array(n * n));
+    for (const r of [...c.data.roads, ...plainOf(c.data, i * size, j * size).roads]) if (r.t === 'r' && !(r.h && driven(r))) for (let k = 2; k < r.p.length; k += 2) {
+      const ax = r.p[k - 2] - i * size, az = r.p[k - 1] - j * size, dx = r.p[k] - r.p[k - 2], dz = r.p[k + 1] - r.p[k - 1], l = Math.hypot(dx, dz) || 1, half = r.w / 2, along = Math.ceil(l / 2), wide = Math.ceil(r.w / 2);
+      for (let a = 0; a <= along; a++) for (let b = 0; b <= wide; b++) { const o = (b / wide) * r.w - half, u = Math.floor((ax + (dx * a) / along - (dz / l) * o) / SPOT), w = Math.floor((az + (dz * a) / along + (dx / l) * o) / SPOT); if (u >= 0 && w >= 0 && u < n && w < n) m[w * n + u] = 1; }
+    }
+  }
+  return !!m[Math.min(n - 1, Math.floor((z - j * size) / SPOT)) * n + Math.min(n - 1, Math.floor((x - i * size) / SPOT))];
+};
 let last: { cell: Cell; f: Finer } | undefined;
 /** How finely each square of a chunk's ground is drawn where the car roads move it, and how high it is drawn: the same for its ground and for the marks laid on it. */
 export function finerFor(terrain: Terrain, cell: Cell): Finer {
@@ -357,7 +373,7 @@ export function finerFor(terrain: Terrain, cell: Cell): Finer {
     const step = terrain.size / cell.n;
     const { size } = terrain, cx = cell.i * size, cz = cell.j * size;
     const grid = (x: number, z: number): number | undefined => (x >= cx && z >= cz && x <= cx + size && z <= cz + size ? faceted(cell.h, cell.n, size, x - cx, z - cz) : terrain.drawn(x, z));
-    last = { cell, f: finer(step, grid, (x, z) => FINE.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01)) };
+    last = { cell, f: finer(step, grid, (x, z) => FINE.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01), lesser(terrain)) };
   }
   return last.f;
 }
@@ -369,7 +385,7 @@ export const drawnFor = (terrain: Terrain, cell: Cell) => (x: number, z: number)
 export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span: number): Part {
   const { size } = terrain, step = size / cell.n, n = Math.round(span / step), cx = cell.i * size, cz = cell.j * size;
   const pos = new Float32Array((n + 1) ** 2 * 3), nor = new Int8Array((n + 1) ** 2 * 4), uv = new Float32Array((n + 1) ** 2 * 2), idx = new Uint16Array(n * n * 6);
-  const own = (x: number, z: number) => bilinear(cell.h, cell.n, size, x - cx, z - cz);
+  const own = (x: number, z: number) => faceted(cell.h, cell.n, size, x - cx, z - cz);
   const high = (x: number, z: number) => (x < cx || z < cz || x > cx + size || z > cz + size ? terrain.height(x, z) : undefined) ?? own(x, z);
   let q = 0;
   // ---------- squares that the car roads move are drawn finer (ROAD2: street/laid.ts) ----------

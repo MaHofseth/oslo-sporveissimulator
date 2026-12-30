@@ -3,7 +3,7 @@
  * asked to, hop off crests and kerbs, and never throw anybody off by themselves. No graphics here, and nothing of the city but what `Ground` and `Rails` answer.
  */
 import { atOnce, type Pieces } from '../breath';
-import type { Contact, Ground } from '../car/physics';
+import { follow, type Contact, type Ground } from '../car/physics';
 import type { NetworkData } from '../map';
 import type { Weather } from '../sim/tram';
 
@@ -70,7 +70,7 @@ export class Ride {
   /** Sliding on purpose, to the right (1) or the left (-1). */
   private side = 0;
   private rate = 0; private way = 0; private vy = 0; /** Upwards off a kerb, m/s, once it is up there. */ private pop = 0; private shake = 0; private hop = 0; private rest = 0;
-  private front = 0; private rear = 0;
+  private front = 0; private rear = 0; /** How fast it pitches, rad/s. */ private pitching = 0;
 
   constructor(readonly make: Make, private readonly ground: Ground, private readonly rails: Tracks | undefined = undefined, public weather: Weather = 'clear') {}
 
@@ -85,7 +85,7 @@ export class Ride {
   get kmh(): number { return this.speed * 3.6; }
 
   place(x: number, y: number, z: number, yaw: number): void {
-    Object.assign(this, { x, z, yaw, way: yaw, v: 0, steer: 0, lean: 0, rate: 0, vy: 0, pop: 0, shake: 0, hop: 0, jolt: 0, wobble: 0, slide: 0, tail: 0, side: 0, airborne: false, braking: false, work: 0 });
+    Object.assign(this, { x, z, yaw, way: yaw, v: 0, steer: 0, lean: 0, rate: 0, vy: 0, pop: 0, shake: 0, hop: 0, jolt: 0, wobble: 0, slide: 0, tail: 0, side: 0, airborne: false, braking: false, work: 0, pitching: 0 });
     this.front = this.rear = this.y = y;
     const { front: a, rear: b } = MAKES[this.make];
     this.front = this.height(x + this.dx * a, z + this.dz * a, y) ?? y; this.rear = this.height(x + this.dx * b, z + this.dz * b, y) ?? y;
@@ -220,7 +220,7 @@ export class Ride {
       this.airborne = false;
     } else if (this.y > road + 0.07) this.airborne = true;
     if (this.airborne && Math.abs(this.front - this.y) > 0.3) { this.front = this.rear = Math.max(road, this.y - 0.3); } // the next ground is looked for from here
-    this.pitch += (Math.atan2(this.front - this.rear, a - b) - this.pitch) * toward(dt, this.airborne ? 3 : 24);
+    [this.pitch, this.pitching] = follow(this.pitch, this.pitching, Math.atan2(this.front - this.rear, a - b), this.airborne ? 3 : 24, dt);
     // Knees and elbows are a spring.
     this.hop += (-this.jolt * 420 - this.hop * 24) * dt; this.jolt = Math.max(-0.07, Math.min(0.07, this.jolt + this.hop * dt));
   }

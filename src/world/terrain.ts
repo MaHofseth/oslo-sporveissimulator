@@ -89,17 +89,14 @@ export class Terrain {
     }
   }
 
+  /** The height of the land as it is drawn: on the two flat triangles of each square of the grid (see patch() in ground.ts). Whoever stands or is placed on the ground asks for this one. */
   height(x: number, z: number): number | undefined {
-    const i = Math.floor(x / this.size), j = Math.floor(z / this.size);
-    const c = this.cells.get(`${i}_${j}`);
-    return c && bilinear(c.h, c.n, this.size, x - i * this.size, z - j * this.size);
-  }
-
-  /** The same on the two triangles that are drawn in each square of the grid (see patch() in ground.ts), a little off from the above where the land bends. */
-  drawn(x: number, z: number): number | undefined {
     const i = Math.floor(x / this.size), j = Math.floor(z / this.size), c = this.cells.get(`${i}_${j}`);
     return c && faceted(c.h, c.n, this.size, x - i * this.size, z - j * this.size);
   }
+
+  /** The same, by the name that those who draw the ground know it by. */
+  drawn(x: number, z: number): number | undefined { return this.height(x, z); }
 
   private async fetch(key: string): Promise<Cell> {
     const res = await fetch(`${this.base}${this.old.has(key) ? 'old' : 'map'}/chunks/${key}.json`);
@@ -143,12 +140,12 @@ export class Terrain {
 
 const gap = (i: number, j: number, a: number, b: number) => Math.hypot(Math.max(0, Math.abs(i - a) - 1), Math.max(0, Math.abs(j - b) - 1));
 
-/** The same as `bilinear` on the two flat triangles that each square is drawn with. */
+/** Height at (x, z) metres from the corner of a square grid of (n + 1)^2 samples, on the two flat triangles that each square is drawn with. */
 export function faceted(h: Float32Array, n: number, size: number, x: number, z: number): number {
   const fx = Math.max(0, Math.min(n - 1e-6, (x / size) * n)), fz = Math.max(0, Math.min(n - 1e-6, (z / size) * n)), a = Math.floor(fx), b = Math.floor(fz), u = fx - a, v = fz - b, k = b * (n + 1) + a;
   return u + v < 1 ? h[k] + (h[k + 1] - h[k]) * u + (h[k + n + 1] - h[k]) * v : h[k + n + 2] + (h[k + n + 1] - h[k + n + 2]) * (1 - u) + (h[k + 1] - h[k + n + 2]) * (1 - v);
 }
-/** Height at (x, z) metres from the corner of a square grid of (n + 1)^2 samples. */
+/** The same, smooth within each square: for light and for what is not ground, as it is up to a quarter of a square's twist off from what is drawn. */
 export function bilinear(h: Float32Array, n: number, size: number, x: number, z: number): number {
   const fx = Math.max(0, Math.min(n - 1e-6, (x / size) * n)), fz = Math.max(0, Math.min(n - 1e-6, (z / size) * n));
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * (n + 1) + i;

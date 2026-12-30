@@ -1,6 +1,6 @@
 /** Nothing is drawn over a road that does not belong there: the measure is in clearways.ts, which follows every road over its whole width. */
 import { describe, expect, it } from 'vitest';
-import { hanging, KERB, places, strays, town, TUBE } from './clearways';
+import { hanging, KERB, lesser, places, strays, town, TUBE } from './clearways';
 
 /**
  * Where a tube still comes up through a street, by the station closest to it: the place, how many metres round it, how many of the places looked at
@@ -31,6 +31,12 @@ describe('the roads', () => {
     expect(looked).toBeGreaterThan(400_000);
     expect(off.filter((q) => Math.abs(q.by) > 0.6).map((q) => `${Math.round(q.x)}, ${Math.round(q.z)}: ${q.by.toFixed(2)} m off`)).toEqual([]);
     expect(off.length / looked).toBeLessThan(1 / 8000); // those more than 0.2 m off
+  }, 600_000);
+
+  it('are drawn as high as wheels are on the smallest of them too', async () => {
+    const { looked, off } = lesser(await the, 6);
+    expect(looked).toBeGreaterThan(1_000_000);
+    expect(off.length / looked).toBeLessThan(1 / 1500); // those more than 0.2 m off: by walls of earth that the land has across a lane
   }, 600_000);
 });
 

@@ -956,6 +956,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const w = walker!, there = visit.inside || inTram() ? undefined : rides?.near(w);
     return there && { key: 'ride', label: rides!.label(there), x: there.x, y: there.y, z: there.z, away: Math.hypot(there.x - w.x, there.z - w.z), use: () => { hands.settle(); rides!.mount(w, there, weather); } };
   }
+  /** What one calls the vehicle that is out. */
+  function sort(): 'metro' | 'tram' { return vehicle.kind.kind === 'mx3000' ? 'metro' : 'tram'; }
   /** In the tram: the driver's seat and the doors. Outside: its doors, and where they cannot open, a way in all the same. */
   function tramNear(): Offer | undefined {
     const w = walker!, { tram } = service;
@@ -972,7 +974,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       return tram.doorsOpen ? { key: 'doors', label: 'Close the doors', use: () => push(door) } : { key: 'doors', label: `Open the doors${way}`, use: () => push(door) };
     }
     if (!tram.doorsOpen && !way && door.away < 2.5 && tram.v === 0) return { key: 'doors', label: 'Open the doors', use: () => push(door) };
-    return { key: 'vehicle', label: 'Get in the tram', use: () => { saloon.climb(w, door); sound.doors(); } };
+    return { key: 'vehicle', label: `Get in the ${sort()}`, use: () => { saloon.climb(w, door); sound.doors(); } };
   }
   /** The button at a door. */
   function push({ side: s, index }: Door): void { side = s; service.workDoors(platformSide() ?? s, index); }
@@ -1088,7 +1090,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   const footKeys: typeof keys = {
     ...handKeys, Space: whileDown('Space', useHand),
     KeyE: () => { const o = offer(); if (o) o.use(); else hud.notice({ text: visit.inside ? 'Nothing in reach: look at a record, or go to the till' : inTram() ? 'Nothing to use here. The doors and the cab are what there is' : `Nothing to use here. Your ${driving ? 'van' : 'tram'} is where you left it`, tone: 'info' }); },
-    KeyV: () => { if (driving) { const o = vehicleNear(); if (o) o.use(); else hud.notice({ text: 'Your van is too far away', tone: 'info' }); } else if (saloon.close(walker!, 3)) sit(); else hud.notice({ text: 'Your tram is too far away', tone: 'info' }); },
+    KeyV: () => { if (driving) { const o = vehicleNear(); if (o) o.use(); else hud.notice({ text: 'Your van is too far away', tone: 'info' }); } else if (saloon.close(walker!, 3)) sit(); else hud.notice({ text: `Your ${sort()} is too far away`, tone: 'info' }); },
     KeyJ: () => { if (inTram()) { board(); handlers().KeyJ?.(); } },
     KeyR: () => visit.putBack(), KeyF: carKeys.KeyF, KeyL: () => { if (driving) carKeys.KeyL(); },
     KeyM: keys.KeyM, KeyN: keys.KeyN, KeyG: keys.KeyG, Digit0: keys.Digit0, Escape: keys.Escape,
@@ -1260,7 +1262,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** The door switch of the SL79 or the handles of the SL95 (sim/doors.ts), by the keys a step up or down, or by the stick on the desk. */
   function doorStep(by: number): void {
     const now = service.doorMode;
-    if (!now) return hud.notice({ text: 'This tram has no door switch: D opens and closes the doors', tone: 'info' });
+    if (!now) return hud.notice({ text: 'This one has no door switch: D opens and closes the doors', tone: 'info' });
     setDoors(DOOR_MODES[Math.max(0, Math.min(DOOR_MODES.length - 1, DOOR_MODES.indexOf(now) + by))]);
   }
   function setDoors(mode: DoorMode): void {
@@ -1328,7 +1330,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (which === 'close') { if (open) keys.KeyD(); return; }
     if (open) { if (which === 'open') service.releaseRest(true); return; }
     const own = vehicle.rear ? -1 : 1; // from the back, the doors on its right are on the left
-    if (which !== 'open' && vehicle.kind.plan.doors.every((d) => d.side === (which === 'left' ? own : -own))) return hud.notice({ text: `This tram has doors on the ${which === 'left' ? 'right' : 'left'} only`, tone: 'info' });
+    if (which !== 'open' && vehicle.kind.plan.doors.every((d) => d.side === (which === 'left' ? own : -own))) return hud.notice({ text: `This ${sort()} has doors on the ${which === 'left' ? 'right' : 'left'} only`, tone: 'info' });
     const want = which === 'left' ? -1 : 1, there = service.atStop ? service.current!.site.side : undefined;
     if (which !== 'open' && there && there !== want) return hud.notice({ text: `The platform is on the ${there > 0 ? 'right' : 'left'}`, tone: 'info' });
     side = which === 'left' ? -1 : 1;
@@ -1349,7 +1351,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (action === 'doors:1' && !sw) { if (service.loose) return; takeOver(); side = 1; return service.workFront(); }
     if (action === 'creep') { if (service.tram.doorsOpen || service.tram.doors > 0) takeOver(); service.tram.creeps = true; return; }
     if (action.startsWith('doors:')) { const [, which, what] = action.split(':'); return sw && (what || which === 'lock' || which === '1') ? ownDoors(sw, which, what) : doorButton(which); }
-    if (action === 'release') { if (service.tram.v > 0) return; service.tram.released = true; return hud.notice({ text: 'Holding brake off while you hold this: the tram rolls if the track slopes', tone: 'info' }); }
+    if (action === 'release') { if (service.tram.v > 0) return; service.tram.released = true; return hud.notice({ text: `Holding brake off while you hold this: the ${sort()} rolls if the track slopes`, tone: 'info' }); }
     if (action === 'points') { const now = service.points; if (now) return service.nudgePoints(now.chosen > 0 ? -1 : 1); return hud.notice({ text: 'No points to set here', tone: 'info' }); }
     if (action === 'announce:out') { if (!caller.outside(service)) hud.notice({ text: 'Not in service on a line: nothing to announce', tone: 'info' }); return; }
     if (action === 'sand') return act('KeyZ');
@@ -1808,7 +1810,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   function drawAbout(vehicle: { x: number; z: number; dx: number; dz: number }, kmh: number): void {
     const who = walker ?? vehicle, { tram, path, mode } = service, trip = mode.kind === 'line' ? { line: mode.line, to: net.lines.find((l) => l.id === mode.line)!.dirs[mode.dir].to } : { line: '', to: '' };
     const note = service.finished ? 'at the terminus' : tram.doorsOpen ? (service.current && Math.abs(service.toStop) < 8 ? 'at a stop' : 'doors open') : tram.v < 0.3 ? 'standing' : 'on its way';
-    hud.updateCar({ kmh: ridden()?.kmh ?? kmh, near: surroundings().near(who), tram: { ...trip, away: inTram() ? 0 : awayFrom(who), note } }, paused);
+    hud.updateCar({ kmh: ridden()?.kmh ?? kmh, near: surroundings().near(who), tram: { ...trip, away: inTram() ? 0 : awayFrom(who), note, sort: sort() } }, paused);
     const body: number[] = [];
     for (let d = 0; d <= tram.type.length; d += 5) { const p = path.pose(tram.s - d); body.push(p.x, p.z); }
     if (walker) {

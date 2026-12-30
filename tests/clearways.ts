@@ -262,3 +262,24 @@ export function strays(t: Town, step: number): { looked: number; off: { x: numbe
   }
   return out;
 }
+
+/** The same along every street without heights of its own, lanes and the streets away from the lines (plain.ts): there wheels are on the land. */
+export function lesser(t: Town, step: number): { looked: number; off: { x: number; z: number; by: number }[] } {
+  const hits: { y: number; what: string }[] = [], out: ReturnType<typeof lesser> = { looked: 0, off: [] }, S = t.net.chunkSize;
+  for (const k of t.net.chunks) {
+    const [x0, z0] = k.split('_').map((v) => Number(v) * S), data = JSON.parse(readFileSync(`public/map/chunks/${k}.json`, 'utf8')) as ChunkData;
+    const ways = [...data.roads.filter((r) => !(r.h && driven(r))), ...plainOf(data, x0, z0).roads].filter((r) => r.t === 'r'); if (!ways.length) continue;
+    const { pile, cut } = t.pile(k);
+    for (const r of ways) for (let i = 2; i < r.p.length; i += 2) {
+      const [ax, az, bx, bz] = r.p.slice(i - 2, i + 2), dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+      for (let s = Math.min(1, l / 2); s < l; s += step) for (const o of [-0.5, 0, 0.5]) {
+        const w = o * (r.w / 2 - 0.4), x = ax + (dx * s - dz * w) / l, z = az + (dz * s + dx * w) / l; if (x < x0 || z < z0 || x >= x0 + S || z >= z0 + S || cut(x, z)) continue;
+        const y = t.height(x, z); if (deckHeight(x, z, y + 1) !== undefined) continue;
+        const g = pile.through(x, z, hits).filter((h) => h.what === 'the ground').map((h) => h.y); if (!g.length) continue;
+        out.looked++; const top = Math.max(...g), by = top - y;
+        if (Math.abs(by) >= 0.2 && ![[0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([u, v]) => Math.abs(t.height(x + u, z + v) - top) < 0.2)) out.off.push({ x, z, by });
+      }
+    }
+  }
+  return out;
+}

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Walls } from '../src/car/walls';
 import { Damage, HURT, MOST } from '../src/world/damage';
 import { MANY } from '../src/world/damage/bits';
@@ -54,6 +54,9 @@ describe('an explosion on a house', () => {
     s.damage.blast(V(0, 7, 0), OUT); s.damage.clear(); s.damage.settle(); expect(s.house.geometry).toBe(whole); expect(s.damage.count).toBe(0); expect(s.damage.bits.count).toBe(0);
   });
   it('spreads its work: nothing is cut in the picture in which it goes off', () => {
-    const s = street(), was = s.house.geometry; s.damage.blast(V(0, 7, 0), OUT); expect(s.house.geometry).toBe(was); let n = 0; for (; s.house.geometry === was && n < 30; n++) s.damage.update(V(0, 2, 20), 1 / 60); expect(n).toBeGreaterThan(0); expect(n).toBeLessThan(12);
+    let ms = 0; const clock = vi.spyOn(performance, 'now').mockImplementation(() => ms++); // each step takes one, however busy the computer is
+    try {
+      const s = street(), was = s.house.geometry; s.damage.blast(V(0, 7, 0), OUT); expect(s.house.geometry).toBe(was); let n = 0; for (; s.house.geometry === was && n < 30; n++) s.damage.update(V(0, 2, 20), 1 / 60); expect(n).toBeGreaterThan(1); expect(n).toBeLessThan(12);
+    } finally { clock.mockRestore(); }
   });
 });

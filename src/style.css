@@ -2,7 +2,7 @@
 :root { color-scheme: dark; --ink: #f2f5f6; --dim: #a8b6be; --panel: rgb(14 22 27 / .82); --solid: #111b21; --field: #1d2b33; --blue: #5aa9e6; --amber: #ffc53d; --red: #ff6a4d; --green: #58c48a;
   font: 16px/1.4 "Avenir Next", "Segoe UI", "Helvetica Neue", sans-serif; color: var(--ink); }
 * { box-sizing: border-box; margin: 0; }
-body { overflow: hidden; background: #6b7277; height: 100dvh; }
+body { overflow: hidden; background: #2b78be; height: 100dvh; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 button { font: inherit; color: var(--ink); background: var(--panel); border: 0; border-radius: 8px; padding: 9px 13px; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
 button:hover { background: #24343d; }
