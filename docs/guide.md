@@ -10,7 +10,7 @@ Drive an SL18, an SL95 or an SL79 tram, or the MX3000 metro train, through Oslo 
 | W, S, X, Space | Power, brake, coast, emergency brake. The first notch of power is cruise control: it keeps the speed you have, uphill and downhill, however fast |
 | Shift (hold) | Super boost, up to 200 km/h. With the brake (S) as well: super brake |
 | J | Leave the tracks, at any speed, and drive the tram like a car; J again and it drives back onto them by itself |
-| D | Doors, at any speed. Those you open stay open until you shut them, also while you are out of the seat |
+| D | Doors, at any speed. Those you open stay open until you shut them, also while you are out of the seat or change ends on the move |
 | I, K | The SL79's door switch or the SL95's door handle, up and down |
 | ← → | Set the points ahead |
 | R | Change ends, also on the move: the tram rolls on the way it was going, power in the new cab slows it, and once it has stopped it drives the way you look. R again before that puts you back. On a line this turns the trip into free roam |

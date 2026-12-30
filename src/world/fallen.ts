@@ -72,17 +72,23 @@ export class Fallen {
 
   /** Whoever is in the way of something that drives. */
   private run(): void {
+    // Everybody in town is gone through once, however many vehicles drive, and only those close to one are looked at.
+    const by: (Near & { h: Hull })[] = [];
     for (const h of this.hulls) {
-      const speed = Math.abs(h.v); if (speed < SLOWEST) continue; const [b] = h.body, long = Math.hypot(b.x - h.body.at(-1)!.x, b.z - h.body.at(-1)!.z) + 4 + speed;
-      each((mesh, copy, x, y, z, tall) => {
-        if (Math.abs(x - b.x) > long || Math.abs(z - b.z) > long || Math.abs(y - b.y) > 6) return;
-        const child = tall < CHILD, vx = h.dx * h.v, vz = h.dz * h.v;
+      const speed = Math.abs(h.v); if (speed < SLOWEST) continue; const a = h.body[0], b = h.body.at(-1)!; let long = 0;
+      for (let i = 1; i < h.body.length; i++) long += Math.hypot(h.body[i].x - h.body[i - 1].x, h.body[i].z - h.body[i - 1].z);
+      by.push({ h, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, r: long / 2 + 4 + speed });
+    }
+    if (by.length) each((mesh, copy, x, y, z, tall) => {
+      for (const { h, x: hx, z: hz, r } of by) {
+        const dx = x - hx, dz = z - hz; if (dx * dx + dz * dz > r * r || Math.abs(y - h.body[0].y) > 6) continue;
+        const speed = Math.abs(h.v), child = tall < CHILD, vx = h.dx * h.v, vz = h.dz * h.v;
         for (const soon of child ? [0, 0.25, 0.5] : [0]) { // children look out, and are gone in time
           const s = sideOf(h, x - vx * soon, y, z - vz * soon); if (!s) continue; const into = (s.nx * s.vx + s.nz * s.vz) / speed; if (s.gap > h.half + (child ? 0.35 : into > 0.35 ? 0.25 : 0.08) || into < -0.35 || (into < 0.35 && speed < 3)) continue;
           this.send(mesh, copy, x, y, z, child, child ? aside(s, h, C) : throwBy(s, Math.random, C), s); this.onHit({ x, y, z }, speed, child); return;
         }
-      });
-    }
+      }
+    }, by);
   }
   /** A bang: everybody on foot within `reach` metres is thrown away from it, `speed` m/s close by and less further off. Nobody inside a vehicle. Says how many. */
   blast(x: number, y: number, z: number, reach: number, speed: number): number {
@@ -92,7 +98,7 @@ export class Fallen {
       const flat = Math.hypot(dx, dz) || 1; if (walls?.meet(x, z, px, pz, py + 1).some((w) => w.t * flat > 0.4)) return; // behind a house
       const k = speed * (1 - 0.75 * (d / reach)), child = tall < CHILD; n++;
       this.send(mesh, copy, px, py, pz, child, child ? C.set((dx / flat) * 3, 2.4, (dz / flat) * 3) : C.set((dx / flat) * k, 1.5 + k * 0.45, (dz / flat) * k), { x, z });
-    });
+    }, [{ x, z, r: reach }]);
     return n;
   }
   /** Somebody who is drawn elsewhere, such as on a bicycle, comes off with this speed. */
@@ -121,12 +127,20 @@ export class Fallen {
   }
   clear(): void { this.list.length = 0; this.flung.clear(); }
 }
-/** Everybody on foot or at a table, but nobody on board. */
-function each(tell: (mesh: THREE.InstancedMesh, copy: number, x: number, y: number, z: number, tall: number) => void): void {
+/** A place, and how far round it. */
+interface Near { x: number; z: number; r: number }
+/** Everybody on foot or at a table near one of these places, but nobody on board. */
+function each(tell: (mesh: THREE.InstancedMesh, copy: number, x: number, y: number, z: number, tall: number) => void, by: readonly Near[]): void {
   for (const mesh of [...crowds, ...sitting]) {
     if (!mesh.count || !mesh.userData.fell || mesh.userData.aboard || !shown(mesh)) continue;
-    const a = mesh.instanceMatrix.array, e = mesh.matrixWorld.elements;
-    for (let copy = 0; copy < mesh.count; copy++) { const i = copy * 16, tall = Math.hypot(a[i + 4], a[i + 5], a[i + 6]); if (tall > 0.3) tell(mesh, copy, a[i + 12] + e[12], a[i + 13] + e[13], a[i + 14] + e[14], tall); }
+    const a = mesh.instanceMatrix.array, e = mesh.matrixWorld.elements, ball = mesh.frustumCulled ? mesh.boundingSphere : null;
+    const here = ball ? by.filter((n) => Math.hypot(n.x - ball.center.x - e[12], n.z - ball.center.z - e[14]) < n.r + ball.radius + 2) : by; if (!here.length) continue; // the whole crowd is far off
+    for (let copy = 0; copy < mesh.count; copy++) {
+      const i = copy * 16, x = a[i + 12] + e[12], z = a[i + 14] + e[14]; let close = false;
+      for (let k = 0; k < here.length && !close; k++) { const dx = x - here[k].x, dz = z - here[k].z; close = dx * dx + dz * dz < here[k].r * here[k].r; }
+      if (!close) continue;
+      const tall = Math.hypot(a[i + 4], a[i + 5], a[i + 6]); if (tall > 0.3) tell(mesh, copy, x, a[i + 13] + e[13], z, tall);
+    }
   }
 }
 /** A child's jump, clear of the vehicle on the side it is on. */

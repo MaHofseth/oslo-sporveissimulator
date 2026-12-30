@@ -239,6 +239,22 @@ function outlineWidth(ring: number[], f: Frame): number | undefined {
 /** Whether an earlier stop has the same platform: on the same edge, the other way, with the platform on the same side of the track. */
 const twinned = (net: NetworkData, site: StopSite): boolean => net.stops.some((o) => o.edge === site.edge && o.id < site.id && o.name === site.name && o.dir === -site.dir && o.side === -site.side);
 
+/**
+ * How far out the edge and the back of each platform were found to lie, section by section: how many steps of 3 cm to the edge, and of 10 cm from there on,
+ * less than nothing where it meets another one. Looking for them is most of the work here, so it is done once when the game is built (src/roompack.ts), for one map.
+ */
+export interface Rooms { map: string; steps: Record<number, number[]> }
+const rooms = new WeakMap<NetworkData, Rooms['steps']>();
+let noted: Rooms['steps'] | undefined;
+/** Tells maps apart by where their tracks and stops lie. */
+const mapOf = (net: NetworkData): string => { let sum = 0; for (const { p, y, length } of net.edges) { sum += length; for (let i = 0; i < p.length; i++) sum += p[i] * ((i % 7) + 1); for (const h of y) sum += h * 3; } for (const { edge, dir, from, to, side } of net.stops) sum += (edge * 5 + from + to * 2 + side) * dir; return `${net.edges.length} ${net.stops.length} ${sum}`; };
+/** Takes what was found for this very map. With any other all of it is looked for here. */
+export function known(net: NetworkData, found: Rooms): void { if (found.map === mapOf(net)) rooms.set(net, found.steps); }
+export function roomsOf(net: NetworkData): Rooms {
+  noted = {};
+  try { atOnce(plots(net)); return { map: mapOf(net), steps: noted }; } finally { noted = undefined; }
+}
+
 const kept = new WeakMap<NetworkData, Platform[]>();
 /** Every platform of a network. The game has them worked out piece by piece behind the menu first (`plot`), and both the land and Stops then use those. */
 export const layout = (net: NetworkData): Platform[] => kept.get(net) ?? atOnce(plots(net));
@@ -268,10 +284,10 @@ function* plots(net: NetworkData): Pieces<Platform[]> {
     /** The inner edge at a section, and how far the platform can reach from there: up to its neighbours. */
     const reach = (f: Frame, want: number): [number, number, boolean] => {
       const near = tracks.near(f.x + f.nx * 4, f.z + f.nz * 4, f.y, 12);
-      let e = metro ? METRO.edge : EDGE;
-      while (e < 4 && near.gap(f.x + f.nx * e, f.z + f.nz * e) < EDGE_GAP) e += 0.03;
+      let e = metro ? METRO.edge : EDGE, n = 0, m = 0;
+      while (e < 4 && near.gap(f.x + f.nx * e, f.z + f.nz * e) < EDGE_GAP) { e += 0.03; n++; }
       let r = e, met = false;
-      for (; r <= want + 1e-6; r += 0.1) {
+      for (; r <= want + 1e-6; r += 0.1, m++) {
         const x = f.x + f.nx * r, z = f.z + f.nz * r;
         let ok = r === e || near.gap(x, z) >= GAP;
         near.each(x, z, (d, g, t) => {
@@ -286,8 +302,12 @@ function* plots(net: NetworkData): Pieces<Platform[]> {
         }, Math.max(CLEAR, r)); // farther tracks cannot touch this section or share its island
         if (!ok) break;
       }
+      steps.push(n, met ? -m - 1 : m);
       return [e, r - 0.1, met];
     };
+    const steps: number[] = [], was = rooms.get(net)?.[site.id];
+    /** The same from what is known, step by step, or the last decimals would be others. */
+    const again = (n: number, m: number): [number, number, boolean] => { let e = metro ? METRO.edge : EDGE; for (; n > 0; n--) e += 0.03; let r = e; for (let k = m < 0 ? -m - 1 : m; k > 0; k--) r += 0.1; return [e, r - 0.1, m < 0]; };
 
     const count = Math.max(2, Math.ceil(length / 1.5));
     const fallback = big ? 4.9 : 4.1;
@@ -297,7 +317,9 @@ function* plots(net: NetworkData): Pieces<Platform[]> {
     const wall = site.wall ?? WALLS[site.name] ?? Infinity, typical = Math.max(site.wall ? 2.7 : 3.1, Math.min(7.5, wall, known.length > count * 0.3 ? known[known.length >> 1] : fallback));
     const wish = raw.map((v) => Math.max(typical - 1, Math.min(typical + 1, v ?? typical)));
     const one = ISLANDS.has(site.name), limit: ReturnType<typeof reach>[] = [];
-    for (const f of frames) { limit.push(reach(f, one ? 7.5 : Math.min(wall, typical + 1))); if (limit.length % 8 === 0) yield; }
+    if (was?.length === frames.length * 2) { for (let i = 0; i < was.length; i += 2) limit.push(again(was[i], was[i + 1])); yield; }
+    else for (const f of frames) { limit.push(reach(f, one ? 7.5 : Math.min(wall, typical + 1))); if (limit.length % 8 === 0) yield; }
+    if (noted) noted[site.id] = steps.slice();
     // Nor does it slope down towards buffers there: one walks round them.
     const end = (q: number): boolean => { const f = at(q); return one && net.nodes.some((n) => n.buffers && Math.hypot(n.x - f.x, n.z - f.z) < 4); }, shut = [end(0), end(length)];
     const sections: Section[] = frames.map((f, i) => {

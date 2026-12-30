@@ -118,6 +118,13 @@ export class DoorHandles extends DoorSwitch {
   work(door: number, released: boolean): boolean { const to = !this.open(door, released); this.own.set(door, to); if (!to) this.calls[door] = 0; return to; }
   /** Whether the driver has left a door open by hand. */
   get worked(): boolean { return [...this.own.values()].some(Boolean); }
+  /** The driver has gone to the other cab while it rolls: counted from there, the doors are the other way round, and so are the sides. What is open stays open. */
+  flip(): void {
+    const last = this.count - 1, open = this.calls.map((_, i) => i).filter((i) => this.open(i, true)), manual = [...this.manual];
+    this.side = this.side < 0 ? 1 : -1; this.calls.reverse(); this.ajar.reverse(); this.manual.clear(); this.own.clear();
+    for (const i of manual) this.manual.add(last - i);
+    for (const i of open) this.own.set(last - i, true);
+  }
   /** A door is given back to the passengers, and shuts unless somebody wants it. */
   giveBack(door: number): void { this.manual.delete(door); this.own.delete(door); }
   override step(dt: number, released: boolean): void {

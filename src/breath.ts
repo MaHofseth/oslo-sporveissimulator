@@ -21,15 +21,17 @@ export const opened = (): void => { opening = false; };
 /** Whether the player has pressed the start button and only waits: then everything goes to what the drive needs. */
 export const hurry = (on: boolean): void => { hurried = on; };
 export const hurrying = (): boolean => hurried;
-const { port1, port2 } = new MessageChannel(), waiting: (() => void)[] = [];
-port1.onmessage = () => waiting.shift()?.();
+const waiting: (() => void)[] = [];
+/** Opened with the first breath: Node would never end while it is open, and the game's build loads this file, too (src/roompack.ts). */
+let port: MessagePort | undefined;
+function open(): MessagePort { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => waiting.shift()?.(); return port2; }
 let since = performance.now();
 
 /** A message to oneself comes at once, but after what the browser has to do; a timer would wait a second in a tab that is not on top. */
 export async function breathe(): Promise<void> {
   const from = performance.now();
   if (from - since < (hurried ? HURRIED : opening ? OPENING : quiet() ? work : LEAST)) return;
-  await new Promise<void>((done) => { waiting.push(done); port2.postMessage(0); });
+  await new Promise<void>((done) => { waiting.push(done); (port ??= open()).postMessage(0); });
   since = performance.now();
   work = Math.max(LEAST, Math.min(MOST, since - from));
 }

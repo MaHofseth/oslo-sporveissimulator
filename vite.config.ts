@@ -34,6 +34,22 @@ function metroTimes(): Plugin {
   };
 }
 
+/** Looks once for how much room each platform has, when the game is built: see src/roompack.ts. */
+function platformRooms(): Plugin {
+  const id = 'virtual:platform-rooms', here = (file: string) => fileURLToPath(new URL(file, import.meta.url)), map = here('./public/map/network.json');
+  return {
+    name: 'platform-rooms',
+    resolveId: (asked) => (asked === id ? `\0${id}` : undefined),
+    async load(asked) {
+      if (asked !== `\0${id}`) return undefined;
+      this.addWatchFile(map);
+      const { module, dependencies } = await runnerImport<typeof import('./src/roompack')>(here('./src/roompack.ts'), { configFile: false });
+      for (const file of dependencies) this.addWatchFile(file); // how platforms are laid out may change
+      return `export default ${JSON.stringify(JSON.stringify(module.platformRooms(JSON.parse(readFileSync(map, 'utf8')))))}`;
+    },
+  };
+}
+
 /** Build the module worker in the game's graph so both can reuse the same cached map and geometry files. */
 function townWorker(): Plugin {
   const id = 'virtual:town-worker';
@@ -111,7 +127,7 @@ function later(): Plugin {
 /** Relative addresses, so that the built game runs from any folder, as on GitHub Pages. */
 export default defineConfig({
   base: './',
-  plugins: [menuNet(), menuNet('virtual:old-menu-net', './public/old/network.json'), metroTimes(), townWorker(), later()],
+  plugins: [menuNet(), menuNet('virtual:old-menu-net', './public/old/network.json'), metroTimes(), platformRooms(), townWorker(), later()],
   // Keep the large, seldom-changing survey and the renderer cached across game updates.
   build: { rolldownOptions: { output: { codeSplitting: {
     includeDependenciesRecursively: false,

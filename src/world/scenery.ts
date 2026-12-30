@@ -47,17 +47,26 @@ function near(p: readonly number[], x: number, z: number, by: number): boolean {
  * strip so that the view does not end in bare ground. The houses it adds are not real, and none are near the track.
  */
 export class Scenery {
-  private readonly distance = new Map<number, number>();
+  /** How far each square of RASTER metres is from the tracks, up to FAR, in rows from (`west`, `north`). */
+  private readonly distance: Float64Array;
+  private readonly west: number; private readonly north: number; private readonly wide: number; private readonly high: number;
   private readonly bins = new WeakMap<Cell, Float32Array>();
   private readonly beyond = new WeakMap<Cell, Float32Array>();
 
   constructor(net: NetworkData, private readonly terrain: Terrain) {
     const r = Math.ceil(FAR / RASTER);
+    let west = Infinity, north = Infinity, east = -Infinity, south = -Infinity;
+    const room = (x: number, z: number, by: number): void => { west = Math.min(west, x - by); east = Math.max(east, x + by); north = Math.min(north, z - by); south = Math.max(south, z + by); };
+    for (const e of net.edges) for (let i = 0; i < e.p.length; i += 20) room(e.p[i], e.p[i + 1], FAR + RASTER);
+    for (const { reach, p } of net.places ?? []) for (let i = 0; i < p.length; i += 2) room(p[i], p[i + 1], reach + 60 + 2 * RASTER);
+    this.west = west = west < east ? Math.floor(west / RASTER) : 0; this.north = north = north < south ? Math.floor(north / RASTER) : 0;
+    const wide = this.wide = east > -Infinity ? Math.ceil(east / RASTER) - west + 1 : 0, high = this.high = south > -Infinity ? Math.ceil(south / RASTER) - north + 1 : 0, distance = this.distance = new Float64Array(wide * high).fill(FAR);
     for (const e of net.edges) for (let i = 0; i < e.p.length; i += 20) {
       const ci = Math.floor(e.p[i] / RASTER), cj = Math.floor(e.p[i + 1] / RASTER);
       for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
-        const d = Math.hypot((ci + a + 0.5) * RASTER - e.p[i], (cj + b + 0.5) * RASTER - e.p[i + 1]), k = (ci + a) * 100003 + cj + b;
-        if (d < (this.distance.get(k) ?? FAR)) this.distance.set(k, d);
+        const dx = (ci + a + 0.5) * RASTER - e.p[i], dz = (cj + b + 0.5) * RASTER - e.p[i + 1], k = (cj + b - north) * wide + ci + a - west, was = distance[k];
+        if (dx * dx + dz * dz > was * was * (1 + 1e-9)) continue; // most squares have been nearer to a point before
+        const d = Math.hypot(dx, dz); if (d < was) distance[k] = d;
       }
     }
     for (const { reach, p } of net.places ?? []) for (let i = 2; i < p.length; i += 2) { // the edge of these strips counts as the edge of the one along the tracks
@@ -65,14 +74,17 @@ export class Scenery {
       for (let t = 0; t <= n; t++) {
         const x = p[i - 2] + ((p[i] - p[i - 2]) * t) / n, z = p[i - 1] + ((p[i + 1] - p[i - 1]) * t) / n, ci = Math.floor(x / RASTER), cj = Math.floor(z / RASTER);
         for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) {
-          const d = Math.hypot((ci + a + 0.5) * RASTER - x, (cj + b + 0.5) * RASTER - z) + REACH - reach, k = (ci + a) * 100003 + cj + b;
-          if (d < (this.distance.get(k) ?? FAR)) this.distance.set(k, d);
+          const d = Math.hypot((ci + a + 0.5) * RASTER - x, (cj + b + 0.5) * RASTER - z) + REACH - reach, k = (cj + b - north) * wide + ci + a - west;
+          if (d < distance[k]) distance[k] = d;
         }
       }
     }
   }
 
-  private toTrack(x: number, z: number): number { return this.distance.get(Math.floor(x / RASTER) * 100003 + Math.floor(z / RASTER)) ?? FAR; }
+  private toTrack(x: number, z: number): number {
+    const i = Math.floor(x / RASTER) - this.west, j = Math.floor(z / RASTER) - this.north;
+    return i < 0 || j < 0 || i >= this.wide || j >= this.high ? FAR : this.distance[j * this.wide + i];
+  }
 
   /** Cubic metres of building per square metre, by 50 m squares; -1 where the map says nothing. */
   private mass(c: Cell): Float32Array {

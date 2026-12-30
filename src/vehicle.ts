@@ -280,6 +280,8 @@ export class Vehicle {
   /** How far behind the front of the tram on the track a place is that lies `back` behind its nose. */
   behind(back: number): number { return this.turned ? this.kind.plan.length - back : back; }
   /** The side of the platform as seen from the nose: from the back, right and left are the other way round. */
+  /** It goes on being drawn from its other end, with its doors open as they are. */
+  flipDoors(): void { this.gaps.reverse(); }
   get side(): 1 | -1 { return (this.turned ? -this.doorSide : this.doorSide) < 0 ? -1 : 1; }
 
   setLivery(l: Livery): void {

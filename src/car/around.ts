@@ -1,5 +1,6 @@
 /** What is about whoever moves freely in the city, on wheels or on foot: ground, walls, trees, and the nearest stop. */
 import * as THREE from 'three';
+import { atOnce, type Pieces } from '../breath';
 import type { NetworkData } from '../map';
 import { TRAM } from '../sim/tram';
 import type { Platform } from '../world/stops/layout';
@@ -20,6 +21,8 @@ export interface Place { x: number; y: number; z: number }
 type At = { x: number; z: number };
 
 const WALLS = 260, TREES = 150; // metres around within which walls and trees count
+/** Enough for people who fall and run about. */
+export const CLOSE = 60;
 const LOOK = 25; // it looks for new ones after so many metres
 export const HALF_TRAM = 1.33;
 const ball = new THREE.Sphere();
@@ -31,17 +34,25 @@ export function street(city: Pick<City, 'height'>, x: number, z: number): number
 
 export class Around {
   readonly ground: CityGround;
-  private looked = { x: Infinity, z: 0, left: 0 };
+  private looked = { x: Infinity, z: 0, left: 0, reach: 0 };
   private readonly stops: { name: string; x: number; z: number }[];
 
   /** `fixed` are shapes to bump into that are always there, next to those the city streams in, and `trams` those parked in the depots. */
-  constructor(net: NetworkData, private readonly city: City, platforms: readonly Platform[], private readonly fixed: readonly THREE.Object3D[], trams: readonly THREE.Matrix4[]) {
+  constructor(net: NetworkData, private readonly city: City, platforms: readonly Platform[], private readonly fixed: readonly THREE.Object3D[], trams: readonly THREE.Matrix4[], later = false) {
     // Steps that areas draw on the terrain are climbed one by one, by feet and by wheels alike.
-    this.ground = new CityGround(net, platforms, (x, z) => street(city, x, z));
+    this.ground = new CityGround(net, platforms, (x, z) => street(city, x, z), true);
+    this.stops = net.stops.map((s) => { const e = net.edges[s.edge], i = Math.round((s.s / e.length) * (e.y.length - 1)) * 2; return { name: s.name, x: e.p[i], z: e.p[i + 1] }; });
+    if (!later) atOnce(this.build(net, platforms, trams));
+  }
+  /** The same in pieces, as it takes some tenths of a second: far too long for one picture. */
+  static *soon(...of: [net: NetworkData, city: City, platforms: readonly Platform[], fixed: readonly THREE.Object3D[], trams: readonly THREE.Matrix4[]]): Pieces<Around> { const a = new Around(...of, true); yield* a.build(of[0], of[2], of[4]); return a; }
+  private *build(net: NetworkData, platforms: readonly Platform[], trams: readonly THREE.Matrix4[]): Pieces<void> {
+    yield* this.ground.lay(net, platforms);
     // Parapets and columns of road bridges, and the walls of cuttings and tunnels, up to the railing on top.
-    for (const d of DECKS) { const low = Math.min(...d.stations.map((q) => q.y)) - 14; d.walls(this.ground.walls, net, () => low); }
-    for (const m of PORTALS) mouthWalls(this.ground.walls, net, m);
-    for (const { cuts } of SITES) for (const c of cuts) c.walls(this.ground.walls, net, (x, z, y) => surface(x, z, y));
+    for (const d of DECKS) { yield; const low = Math.min(...d.stations.map((q) => q.y)) - 14; d.walls(this.ground.walls, net, () => low); }
+    for (const m of PORTALS) { yield; mouthWalls(this.ground.walls, net, m); }
+    for (const { cuts } of SITES) for (const c of cuts) { yield; c.walls(this.ground.walls, net, (x, z, y) => surface(x, z, y)); }
+    yield;
     // The ways down to the metro's halls under the middle of town: on them one stands on their floor and not on the street over them, and
     // their sides are walls. Cars stop at the top.
     const under = laid(net), stop = barriers(under), above = this.ground.height.bind(this.ground);
@@ -52,7 +63,6 @@ export class Around {
       const corner = (x: number, z: number) => new THREE.Vector3(x, 0, z).applyMatrix4(m), ring = [corner(-HALF_TRAM, 0), corner(HALF_TRAM, 0), corner(HALF_TRAM, TRAM.length), corner(-HALF_TRAM, TRAM.length)];
       ring.forEach((a, i) => { const b = ring[(i + 1) % 4]; this.ground.walls.add(net, a.x, a.z, b.x, b.z, a.y, a.y + 3.5); });
     }
-    this.stops = net.stops.map((s) => { const e = net.edges[s.edge], i = Math.round((s.s / e.length) * (e.y.length - 1)) * 2; return { name: s.name, x: e.p[i], z: e.p[i + 1] }; });
   }
 
   /** The same for a whole tram, which ploughs through trees, kerbs and what stands on platforms. */
@@ -68,19 +78,19 @@ export class Around {
     return { name, away };
   }
 
-  /** Takes in the walls of houses and the trees as they come near, and forgets those left behind. `dt` is the time since the last call, `now` after a jump. */
-  gather(at: At, dt: number | 'now'): void {
+  /** Takes in the walls of houses and the trees as they come near, and forgets those left behind. `dt` is the time since the last call, `now` after a jump. `reach` is for whoever needs only the nearest walls. */
+  gather(at: At, dt: number | 'now', reach = WALLS): void {
     const { walls } = this.ground, last = this.looked;
-    if (dt !== 'now' && (last.left -= dt) > 0 && Math.hypot(at.x - last.x, at.z - last.z) < LOOK) return;
-    this.looked = { x: at.x, z: at.z, left: 1 };
+    if (dt !== 'now' && (last.left -= dt) > 0 && reach <= last.reach && Math.hypot(at.x - last.x, at.z - last.z) < LOOK) return;
+    this.looked = { x: at.x, z: at.z, left: 1, reach };
     for (const o of walls.owners()) if (o instanceof THREE.Mesh && this.away(o, at) > WALLS * 2) walls.remove(o);
-    for (const chunk of this.city.group.children) for (const o of chunk.children) if (o instanceof THREE.InstancedMesh && !o.userData.from && !o.userData.near && !walls.has(o) && this.away(o, at) < TREES) { // those with a `from` are the same trees once more, for far away, and those only drawn `near` are grass
+    for (const chunk of this.city.group.children) for (const o of chunk.children) if (o instanceof THREE.InstancedMesh && !o.userData.from && !o.userData.near && !walls.has(o) && this.away(o, at) < Math.min(TREES, reach)) { // those with a `from` are the same trees once more, for far away, and those only drawn `near` are grass
       o.updateWorldMatrix(true, false);
       const m = o.instanceMatrix.array, e = o.matrixWorld.elements;
       for (let i = 0; i < o.count * 16; i += 16) walls.addPost(o, m[i + 12] + e[12], m[i + 14] + e[14], m[i + 13] + e[13], m[i + 13] + e[13] + 3);
     }
     for (const o of [...this.city.solids, ...this.fixed]) {
-      if (!(o instanceof THREE.Mesh) || walls.has(o) || this.away(o, at) > WALLS) continue;
+      if (!(o instanceof THREE.Mesh) || walls.has(o) || this.away(o, at) > reach) continue;
       o.updateWorldMatrix(true, false);
       const g = o.geometry as THREE.BufferGeometry;
       walls.addShape(o, g.getAttribute('position').array, g.index?.array, o.matrixWorld.elements);

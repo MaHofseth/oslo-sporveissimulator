@@ -5,6 +5,7 @@
  */
 import packed from 'virtual:menu-net';
 import { wantsOld } from './choice';
+import { callIn } from './crew';
 import { Departure } from './departure';
 import { download, later, loadNetwork, loadTimetable } from './download';
 import { opened, until } from './breath';
@@ -28,8 +29,8 @@ async function begin(): Promise<void> {
   const wait = () => menu.busy('Loading Oslo…', town * TOWN), told = onward((share) => { town = share; if (wish) wait(); });
   menu.onStart = (...drive) => { wish = drive; openEarly(); wait(); };
   menu.show();
-  // The town's files come behind those, over the network only: nothing of them runs before the first vehicle is there.
-  const fetched = vehicles.then(() => download(files.main, part(told, 0, 0.3)));
+  // The town's files come behind those, over the network only, and its worker: nothing of it runs on this thread before the first vehicle is there.
+  const fetched = vehicles.then(() => download(files.main, part(told, 0, 0.3))).then(callIn);
   fetched.catch(() => {});
   try {
     const { Stage } = await vehicles, stage = new Stage(menu);

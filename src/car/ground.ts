@@ -1,4 +1,5 @@
 /** What the car can drive on and into: the terrain, the decks of tram bridges, tunnels, platforms and house walls. */
+import { atOnce, type Pieces } from '../breath';
 import type { NetworkData } from '../map';
 import { deck as fortress } from '../world/areas/akershus/ground';
 import { ceiling, deckHeight } from '../world/decks';
@@ -21,9 +22,13 @@ export class CityGround implements Ground {
   /** The metro's track in the open, which carries whoever is on it over the paths that cross under it. */
   private readonly tracks = new Map<string, Deck[]>();
 
-  constructor(net: NetworkData, platforms: readonly (Pick<Platform, 'runs'> & Partial<Pick<Platform, 'items'>>)[], private readonly terrain: (x: number, z: number) => number | undefined) {
+  /** With `later` its owner lays the tracks and the platforms, in pieces. */
+  constructor(net: NetworkData, platforms: Parameters<CityGround['lay']>[1], private readonly terrain: (x: number, z: number) => number | undefined, later = false) { if (!later) atOnce(this.lay(net, platforms)); }
+
+  *lay(net: NetworkData, platforms: readonly (Pick<Platform, 'runs'> & Partial<Pick<Platform, 'items'>>)[]): Pieces<void> {
     for (const e of net.edges) {
       if (!e.bridge && !e.tunnel && !e.third) continue;
+      yield;
       const into = e.bridge || e.tunnel ? this.decks : this.tracks;
       for (let i = 1; i < e.y.length; i++) {
         const d: Deck = { ax: e.p[i * 2 - 2], ay: e.y[i - 1], az: e.p[i * 2 - 1], bx: e.p[i * 2], by: e.y[i], bz: e.p[i * 2 + 1], half: 2.5 };
@@ -40,14 +45,14 @@ export class CityGround implements Ground {
       else if (i.kind === 'shelter') this.walls.add(KERBS + i.kind, ...at(i.wall ?? i.r, -long), ...at(i.wall ?? i.r, long), i.y, i.y + 2.2);
       else this.walls.add(KERBS + i.kind, ...at(i.r, -long), ...at(i.r, long), i.y, i.y + 2);
     }
-    for (const { runs } of platforms) for (const run of runs) run.forEach((s, i) => {
+    for (const { runs } of platforms) { yield; for (const run of runs) run.forEach((s, i) => {
       const inner = [s.x + s.nx * s.e, s.z + s.nz * s.e] as const, outer = [s.x + s.nx * s.w, s.z + s.nz * s.w] as const, low = s.y - 1, high = s.y + 1;
       if (i === 0 || i === run.length - 1) this.walls.add(KERBS, ...inner, ...outer, low, high);
       const b = run[i + 1];
       if (!b) return;
       this.walls.add(KERBS, ...inner, b.x + b.nx * b.e, b.z + b.nz * b.e, low, high);
       this.walls.add(KERBS, ...outer, b.x + b.nx * b.w, b.z + b.nz * b.w, low, high);
-    });
+    }); }
   }
 
   /** The deck of a bridge or the floor of a tunnel here, if about as high as y. */

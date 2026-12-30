@@ -68,7 +68,7 @@ describe('knocking it over', () => {
     const { knock, mesh, copies } = setup(), was = Float32Array.from(mesh.geometry.attributes.position.array), stood = Float32Array.from(copies.instanceMatrix.array);
     expect(knock.knock({ x: 0, y: 0, z: 0 }, push)?.what).toBe(What.tree); expect(knock.knock({ x: -10, y: 0, z: 5 }, push)?.what).toBe(What.sign); expect(knock.moving).toBe(2); expect(knock.knock({ x: 0, y: 0, z: 0 }, push)).toBeUndefined();
     expect(crowns(mesh)).toBe(1); expect(copies.instanceMatrix.array[16]).toBe(0); expect(copies.instanceMatrix.array[0]).toBe(1);
-    for (let s = 0; s < 6; s += 1 / 30) knock.update(new THREE.Vector3(0, 2, 0), 1 / 30, () => []); expect(knock.moving).toBe(0); for (const f of knock.flights) { expect(f.p.x).toBeGreaterThan(1 - 10); expect(f.p.y).toBeGreaterThan(-0.2); }
+    for (let s = 0; s < 13; s += 1 / 30) knock.update(new THREE.Vector3(0, 2, 0), 1 / 30, () => []); expect(knock.moving).toBe(0); /* by chance one in ten rolls for more than 6 s; by then all lie (END in flight.ts) */ for (const f of knock.flights) { expect(f.p.x).toBeGreaterThan(1 - 10); expect(f.p.y).toBeGreaterThan(-0.2); }
     knock.clear(); expect(crowns(mesh)).toBeGreaterThan(20); expect(mesh.geometry.attributes.position.array).toEqual(was); expect(copies.instanceMatrix.array).toEqual(stood); expect(knock.count).toBe(0);
   });
   it('stays away from a mesh that is filled anew with the copies that are near', () => {

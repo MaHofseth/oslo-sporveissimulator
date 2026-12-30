@@ -290,7 +290,8 @@ export class Service {
   changeCab(): boolean {
     const { tram } = this;
     if (!tram.v || this.loose || this.finished) return this.changeEnds(true);
-    if (tram.doorsOpen) this.toggleDoors();
+    if (tram.boards) this.toggleDoors(); // but not those the driver has opened on the move
+    else if (tram.doorsOpen && tram.doorSwitch instanceof DoorHandles) tram.doorSwitch.flip();
     if (this.mode.kind === 'line') this.leaveLine();
     this.halt = undefined;
     tram.changeCab();
@@ -379,7 +380,7 @@ export class Service {
 
   /** Opens only at a standstill, but for a player who drives, and then anywhere; closing always works. */
   private get refuses(): boolean { return this.tram.v > 0 && !this.bold; }
-  /** The side they were opened on, on the move. */
+  /** The side they were opened on, on the move, as seen the way it rolls. */
   private opened?: 1 | -1;
   toggleDoors(): void {
     const { tram } = this;
@@ -431,7 +432,7 @@ export class Service {
     const { tram } = this;
     if (!tram.doorsOpen) { this.crept = false; return; }
     if (tram.v > 0) { this.crept = true; if (Math.abs(this.toStop) > STOP_MARGIN) this.leaveStop(() => undefined); }
-    else if (this.crept) { this.crept = false; const { doorSwitch: sw } = tram, side = sw instanceof DoorHandles ? sw.side : this.opened; if (this.atStop && (side ?? this.current!.site.side) === this.current!.site.side) this.arrive(this.current!); }
+    else if (this.crept && !tram.backing) { this.crept = false; const { doorSwitch: sw } = tram, side = sw instanceof DoorHandles ? sw.side : this.opened; if (this.atStop && (side ?? this.current!.site.side) === this.current!.site.side) this.arrive(this.current!); }
   }
   /** The driver opens or shuts the front door of the SL79 by itself, whatever the door switch says. It stays as it is until then. */
   workFront(): void {
@@ -460,7 +461,7 @@ export class Service {
     const { tram } = this, sw = tram.doorSwitch, shut = !tram.doorsOpen;
     if (sw instanceof DoorHandles && shut && !this.refuses) sw.side = side;
     this.toggleDoors();
-    if (shut && tram.wild) this.opened = side;
+    if (shut && tram.wild) this.opened = tram.backing ? (side > 0 ? -1 : 1) : side;
     if (!sw || !shut || !tram.doorsOpen) return;
     this.keepOpen(sw, door);
   }
@@ -599,7 +600,7 @@ export class Service {
     this.stepSignals(dt, from);
     this.stepMetro(from);
     if (tram.backing && !tram.v) {
-      tram.turned(); this.turnPath();
+      tram.turned(); this.turnPath(); if (this.opened) this.opened = this.opened > 0 ? -1 : 1;
       if (path.train) this.ownTrack(); // the metro's points lead a train that has turned out along its own track
       return this.onTurned(tram.s);
     }

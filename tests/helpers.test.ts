@@ -27,6 +27,12 @@ describe('the workers that make the town', () => {
     hands = []; w = make(); await begin(); w.stream(Infinity); expect(hands).toHaveLength(1); expect(chunks(hands[0]).length).toBeGreaterThan(0);
     const main = readFileSync('src/main.ts', 'utf8'), at = main.indexOf('await World.soon('); expect(main.slice(at, main.indexOf(';', at))).not.toContain('helpers');
   });
+  it('takes the worker that was called in while the page still loaded, and says so if that one had failed by then', async () => {
+    const { callIn } = await import('../src/crew'); hands = []; callIn(); callIn(); expect(hands).toHaveLength(1);
+    w = make(); expect(hands).toHaveLength(1); await begin(); expect(chunks(hands[0]).length).toBeGreaterThan(0);
+    hands = []; callIn(); hands[0].onerror!({ message: 'no code' }); w = make(); expect(hands).toHaveLength(1);
+    await expect(w.ready(0, 0)).rejects.toThrow('no code');
+  });
   it('is one until somebody waits for a place, and then they share the squares, each made once', async () => {
     expect(hands).toHaveLength(1);
     await begin(); expect(hands).toHaveLength(3);

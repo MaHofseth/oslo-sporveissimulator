@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { NetworkData } from '../map';
 import type { Weather } from '../sim/tram';
 import type { Request } from './chunk.worker';
-import workerUrl from 'virtual:town-worker';
+import { hire } from '../crew';
 import { Materials, paved } from './materials';
 import { COARSE, TILE, type ChunkResult, type Forest, type Part, type Result, type SignalPost, type Switch } from './mesh';
 import { height as fortress } from './areas/akershus/ground';
@@ -22,7 +22,8 @@ import { walks, type Spot } from './sidewalks/walks';
 import { MARK_RANGE, street } from './street/look';
 import { RAIL } from './tracks';
 import type { Square } from './knock/things';
-import { plot } from './stops/layout';
+import { known, plot } from './stops/layout';
+import platformRooms from 'virtual:platform-rooms';
 import { calmly } from '../breath';
 import { pave, railsSoon } from './street/bed';
 
@@ -79,7 +80,7 @@ export class World {
   readonly group = new THREE.Group();
   /** Meshes of nearby buildings, for keeping cameras out of walls. */
   readonly solids: THREE.Object3D[] = [];
-  private readonly worker = new Worker(workerUrl, { type: 'module' });
+  private readonly worker = hire();
   private helpers?: Worker[];
   /** Who made which chunk, and so knows the ground of its tiles. */
   private readonly makers = new Map<string, Worker>();
@@ -137,6 +138,7 @@ export class World {
       world.help();
       await calmly(world.materials.finish());
       if (first) { world.setReach(first.reach); world.setWeather(first.weather); world.ready(first.x, first.z).catch(() => {}); } // whoever waits for them is told
+      known(net, JSON.parse(platformRooms));
       await plot(net, told);
       await calmly(railsSoon(net)); world.pave(net);
       return world;
@@ -148,7 +150,7 @@ export class World {
     if (!this.net?.chunks.length || !this.opts.helpers) return;
     this.helped = 0;
     this.helpers ??= Array.from({ length: this.opts.helpers }, () => {
-      const w = new Worker(workerUrl, { type: 'module' });
+      const w = hire();
       w.onmessage = (e: MessageEvent<Result>) => { if (e.data.kind === 'broken') this.dismiss(w); else this.worker.onmessage!(e); };
       w.onerror = w.onmessageerror = () => this.dismiss(w);
       w.postMessage(this.first);

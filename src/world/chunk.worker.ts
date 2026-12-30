@@ -37,7 +37,8 @@ import { crosses, driven } from './street/roads';
 import { pave } from './street/bed';
 import { Terrain, type Cell } from './terrain';
 import { Tracks, platformPoints } from './tracks';
-import { layout, Tracks as Rails } from './stops/layout';
+import { known, layout, Tracks as Rails } from './stops/layout';
+import platformRooms from 'virtual:platform-rooms';
 import { shopLight, streetLamps } from './streetlamps';
 import { trees } from './trees';
 import { Brush } from './west/brush';
@@ -221,6 +222,7 @@ function transferables(r: ChunkResult): Transferable[] {
 
 async function handle(m: Request): Promise<void> {
   if (m.type === 'init') {
+    known(m.net, JSON.parse(platformRooms));
     terrain = new Terrain(m.net, m.base, dress); // the houses and yards of Grünerløkka
     scenery = new Scenery(m.net, terrain);
     const network = new Network(m.net), platforms = layout(m.net);

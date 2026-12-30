@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { Aboard } from '../src/car/aboard';
 import { Walls } from '../src/car/walls';
 import { autopilot } from '../src/sim/autopilot';
 import { withMetro } from '../src/sim/metrolines';
 import { Network } from '../src/sim/network';
 import { Service } from '../src/sim/service';
+import { Vehicle } from '../src/vehicle';
 import { KINDS } from '../src/vehicle/kinds';
 import { frames, lay, opens } from '../src/vehicle/plan';
 import { Riders, type Bolter } from '../src/vehicle/riders';
@@ -24,6 +26,8 @@ const rolling = (kind: (typeof ALL)[number][1], line: string, v = 8, bold = true
   service.toggleDoors(); run(3); service.boarding = 0; service.toggleDoors(); run(4); service.bold = bold; tram.passengers = 60; tram.s += 60; service.step(DT); tram.v = v; tram.setNotch(0); said.length = 0;
   return { service, tram, said, side, run };
 };
+
+beforeAll(() => { const pen: object = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : () => pen), set: () => true }); vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen, width: 1, height: 1 }) }); });
 
 describe.skipIf(!hasMap)('doors opened on the move', () => {
   it.each(ALL)('of the %s: the player opens them, drives on, faster too, and they stay open until they are shut; nobody else can', (_, kind, line) => {
@@ -53,6 +57,22 @@ describe.skipIf(!hasMap)('doors opened on the move', () => {
     }
     const past = rolling(KINDS.sl18, '12', 12), was = past.service.next; past.service.workDoors(1); past.tram.s = past.service.current!.s - 5; past.service.path.advance(past.tram.s); past.run(6); expect(past.service.next).toBe(was + 1); expect(past.said.some((t) => t.startsWith('Missed'))).toBe(true);
   });
+  it.each(ALL)('of the %s stay as they are when the driver goes to the other cab or leaves the seat: open, the same ones, on the same side', (_, kind, line) => {
+    const { service, tram, side } = rolling(kind, line, 6), vehicle = new Vehicle({ pose: (s) => service.path.pose(s) }, kind), { plan } = kind, first = kind === KINDS.sl95; vehicle.doorSide = side;
+    // As main.ts does it.
+    service.onTurned = () => { if (tram.doorsOpen || tram.doors > 0) vehicle.doorSide = -vehicle.doorSide; vehicle.turned = vehicle.rear; };
+    const step = (dt = DT) => { if (dt) { service.step(dt); } vehicle.update(tram, 50, false, dt); };
+    /** Where the open doors are in the world. */
+    const spots = () => { const at: string[] = [], hold = new Aboard(plan); hold.stand((b) => service.path.pose(tram.s - vehicle.behind(b)), 1, 0); plan.doors.forEach((d, i) => { for (const s of [1, -1] as const) if (vehicle.open(i, s) > 0.9) { const p = hold.at(s * plan.half, d.d); at.push(`${p.x.toFixed(1)} ${p.z.toFixed(1)}`); } }); return at.sort(); };
+    const near = (a: string[], b: string[]) => { expect(b.length).toBe(a.length); for (const p of a) { const [x, z] = p.split(' ').map(Number); expect(Math.min(...b.map((q) => { const [u, w] = q.split(' ').map(Number); return Math.hypot(u - x, w - z); })), p).toBeLessThan(0.75); } };
+    step(); if (first) service.workDoor(1); else service.workDoors(side); if (tram.doorSwitch) tram.doorSwitch.away = true; for (let i = 0; i < 300; i++) { tram.v = 6; step(); } if (tram.doorSwitch) tram.doorSwitch.away = false;
+    const before = spots(); expect(before.length).toBeGreaterThan(0); if (first) expect(before.length).toBe(1);
+    const swap = () => { expect(service.changeCab()).toBe(true); if (plan.shunt) tram.rear = !tram.rear; else if (tram.wild) vehicle.flipDoors(); step(0); }; swap(); expect([tram.doorsOpen, tram.wild, tram.backing]).toEqual([true, true, true]); near(before, spots());
+    swap(); near(before, spots()); swap(); near(before, spots()); // there and back again
+    tram.setNotch(-5); let was = spots(), n = 0; while (tram.backing && n++ < 2000) { was = spots(); step(); } expect(tram.backing).toBe(false); near(was, spots()); for (let i = 0; i < 240; i++) step(); expect(tram.doorsOpen).toBe(true); near(was, spots());
+    tram.setNotch(4); for (let i = 0; i < 120; i++) step(); expect(tram.v).toBe(0); service.toggleDoors(); for (let i = 0; i < 480; i++) step(); expect(tram.doors).toBe(0); expect(tram.v).toBeGreaterThan(0.5);
+  });
+  it('but R at a standstill shuts them, as before', () => { const { service, tram, side, run } = rolling(KINDS.sl18, '12', 3); service.workDoors(side); tram.setNotch(-5); run(6); expect([tram.v, tram.doorsOpen]).toEqual([0, true]); service.changeCab(); expect(tram.doorsOpen).toBe(false); });
   it('never by the autopilot, which shuts them, nor for a timetable', () => {
     const { service, tram } = rolling(KINDS.sl18, '12'); service.workDoors(1); for (let i = 0; i < 300; i++) { autopilot(service); service.step(DT); } expect(tram.doorsOpen).toBe(false);
     let moved = 0; for (let i = 0; i < 60 * 240; i++) { autopilot(service); service.step(DT); if (tram.doorsOpen && tram.v > 0) moved++; } expect(moved).toBe(0); expect(tram.wild).toBe(false);
