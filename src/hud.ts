@@ -121,7 +121,9 @@ export class Hud {
     this.basket.replaceChildren(...sale.hand.map((r) => row(`${r.artist} – ${r.title}`, kr(r.price))), ...(sale.hand.length ? [row(sale.rung ? 'At the till' : 'To pay at the till', kr(sale.total), 'total')] : []), ...(sale.bought.length ? [row(`In your bag: ${sale.bought.length}`, `${kr(sale.spent)} paid`, 'bag')] : []));
   }
 
-  show(on: boolean): void { this.el.root.hidden = !on; this.el.root.classList.remove('loose'); }
+  show(on: boolean): void { this.el.root.hidden = !on; this.el.root.classList.remove('loose', 'arriving'); }
+  /** While the tram comes in by itself there is nothing to press and nothing to read but the notices. */
+  arriving(on: boolean): void { this.el.root.classList.toggle('arriving', on); }
 
   notice({ text: t, tone }: Notice): void {
     const p = document.createElement('p');

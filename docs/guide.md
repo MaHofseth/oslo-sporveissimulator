@@ -42,7 +42,7 @@ The SL95's cab is laid out after a photograph of a real one, and its switches an
 
 The dead man's pedal is held down for you. The alarm button by the knee does nothing: the real one was never connected. What the real tram has not got, such as the autopilot and the boost, is on the small box to the right.
 
-The other trams follow the real timetable, by the time and day it is in Oslo. On a line you take over its nearest departure. At night, when hardly any are out, it is noon instead. They keep to their own tracks: trams on the tram lines and metro trains on the metro, but for line 13, which shares the metro's track between Jar and Bekkestua as in reality. Only you can take a tram onto the metro, or the metro train out among the trams. They are solid: keep your distance. Their drivers wear the uniform, with the jacket open or closed or in shirt sleeves, and wave when you pass, each in their own way, and answer if you wave to them.
+The other trams follow the real timetable, by the time and day it is in Oslo. On a line you take over its nearest departure: you first see your tram come in to the stop from outside, for some seven seconds, and are in the cab when it stands there. The doors are shut, so open them for those who wait. The clock starts then, too. If your device is set to reduce motion, you begin in the cab. At night, when hardly any are out, it is noon instead. They keep to their own tracks: trams on the tram lines and metro trains on the metro, but for line 13, which shares the metro's track between Jar and Bekkestua as in reality. Only you can take a tram onto the metro, or the metro train out among the trams. They are solid: keep your distance. Their drivers wear the uniform, with the jacket open or closed or in shirt sleeves, and wave when you pass, each in their own way, and answer if you wave to them.
 
 A line started from a stop in the middle runs from there to its end, and only those stops count. Line 11 is closed in real life and has no timetable, so nobody else drives it: you start where there is room between the others, and your times allow for the trams ahead.
 
@@ -139,7 +139,7 @@ npm run build    # static site in dist/
 - `src/sim/` is the simulation: track, tram dynamics, stops, signals, scoring and autopilot. It has no graphics code, so tests can drive whole lines.
 - `src/world/`, `src/vehicle.ts`, `src/audio.ts` and `src/hud.ts` draw and voice what the simulation says.
 
-In dev mode, `__sim` in the console holds the running game: `__sim.begin({ kind: 'line', line: '17', dir: 0 })`, `__sim.auto()` for the autopilot and `__sim.advance(60)` to skip a minute.
+In dev mode, `__sim` in the console holds the running game: `__sim.begin({ kind: 'line', line: '17', dir: 0 })` (at the platform at once; with `, undefined, true` the tram comes in first), `__sim.auto()` for the autopilot and `__sim.advance(60)` to skip a minute.
 
 ## What is real and what is not
 

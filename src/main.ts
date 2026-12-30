@@ -42,6 +42,7 @@ import { Rails, type Wants } from './ride/physics';
 import { Rider } from './ride/rider';
 import { FOV as RIDE_FOV, past, RideView } from './ride/view';
 import { Service, startOf, STOP_MARGIN } from './sim/service';
+import { Arrival } from './sim/arrival';
 import { DOOR_MODES, DoorHandles, SL95_DOORS, type DoorMode } from './sim/doors';
 import { SHUNTING, type Weather } from './sim/tram';
 import { Halls, nearest, townAt } from './sound/ear';
@@ -87,6 +88,8 @@ const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
 const CAMERAS = ['cab', 'orbit', 'lineside', 'free'] as const;
 /** The middle of a metro train's first car, metres behind the nose. */
 const CAR_MIDDLE = 9;
+/** The camera while the tram comes in to its first stop: metres behind its end, to the right and up. Over the track, as no house and no tree stands there. */
+const COMES = { back: 15, side: 1.5, up: 8 };
 /** How high the free camera may fly over the ground below it, in metres. */
 const FLY_CEILING = 800;
 /** And how fast it goes, in metres a second. */
@@ -312,8 +315,10 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   let home = true, loading = false;
   /** What the menu stands at, and the line or the roam being driven, to do it again. */
   let choice: Mode | CarShift | undefined, trip: Mode | undefined;
+  /** While the tram comes in to the stop where a line begins, and the time of the fleet to go back to when it stands there. */
+  let arrival: Arrival | undefined, leftAt = 0;
   function goHome(): void {
-    running = driving = paused = leaving = false;
+    running = driving = paused = leaving = false; arrival = undefined;
     letGo(); board(); hands.drop(); point();
     home = true;
     canvas.style.visibility = 'hidden'; // or the last picture could show through
@@ -340,18 +345,36 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   async function loadStart({ x, z }: Spot, told: Told): Promise<void> {
     await Promise.all([world.ready(x, z, part(told, 0, 0.6)), ahead.ready()]);
   }
-  /** Out from behind the menu, once the first picture is there and nothing is missing from it. */
-  async function reveal(told: Told): Promise<void> {
-    draw(1 / 60); await complete(part(told, 0, 0.8));
+  /** Out from behind the menu, once the first picture is there and nothing is missing from it. `comes`: with the tram on its way in to the stop. */
+  async function reveal(told: Told, comes = false): Promise<void> {
+    draw(1 / 60); await complete(part(told, 0, comes ? 0.6 : 0.8));
     home = false; running = true;
     advance(1 / 60); draw(1 / 60);
-    await ahead.ready(part(told, 0.8, 1)); draw(1 / 60); // the cab is only fitted out once somebody drives
+    await ahead.ready(part(told, comes ? 0.6 : 0.8, comes ? 0.8 : 1)); draw(1 / 60); // the cab is only fitted out once somebody drives
+    if (comes) { running = false; comeIn(); draw(1 / 60); await complete(part(told, 0.8, 1)); running = true; draw(1 / 60); } // the town as seen from out there; the tram waits for it
     canvas.style.visibility = '';
     menu.hide();
   }
 
-  async function begin(mode: Mode, told: Told = unseen): Promise<void> {
-    running = driving = false;
+  /** The tram goes back up the line, to be seen from outside as it comes in to its stop. */
+  function comeIn(): void {
+    leftAt = fleet.clock;
+    arrival = new Arrival(service, vehicle.kind.plan.oneWay); cam = CAMERAS.indexOf('orbit'); hud.arriving(true);
+    fleet.makeRoom(service);
+    for (let i = 0; i < 10; i++) fleet.step(0.1, service, watch(service.path.pose(service.tram.s))); // whoever had to go is back, behind it, before anybody looks
+  }
+  /** One frame of that. When it stands, the player is in the cab, and the trip begins. */
+  function rollIn(dt: number): void {
+    arrival!.step(dt);
+    fleet.step(dt, service, watch(service.path.pose(service.tram.s)));
+    if (!arrival!.done) return;
+    arrival = undefined; fleet.clock = leftAt;
+    hud.arriving(false); letGo(); view(0);
+  }
+
+  /** `comes`: the player first sees the tram come in to the stop, if it is on a line. */
+  async function begin(mode: Mode, told: Told = unseen, comes = false): Promise<void> {
+    running = driving = false; arrival = undefined;
     boost(false); board(); hands.drop();
     sound.start(); // must happen inside the click that got us here
     await loadStart(where(mode), told);
@@ -370,17 +393,17 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     vehicle.setDestination(mode.kind === 'line' ? mode.line : '', line?.to ?? 'Ikke i trafikk');
     side = 1; auto = autoUsed = paused = leaving = false; postAt = -Infinity; cam = 0; look = { yaw: 0, pitch: 0 };
     caller.begin(service); // nobody has to be told where they are
-    if (mode.kind === 'line') { if (vehicle.kind.plan.doors.every((d) => d.side === -service.current!.site.side)) service.embark(); else service.toggleDoors(); }
+    if (mode.kind === 'line' && vehicle.kind.plan.doors.every((d) => d.side === -service.current!.site.side)) service.embark(); // else the doors are the player's to open
     hud.begin(service);
     const leaves = fleet.begin(inOslo(new Date()), mode.kind === 'line' ? { ...mode, from: startOf(mode, line!.stops.length) } : undefined, service.timetable);
     if (fleet.planned) service.timetable = fleet.planned;
-    await reveal(part(told, 0.6, 1));
+    await reveal(part(told, 0.6, 1), comes && mode.kind === 'line');
     if (leaves !== undefined) hud.notice({ text: `You drive the ${new Date(leaves * 1000).toISOString().slice(11, 16)} departure`, tone: 'info' }); // it fades by itself, so not behind the menu
   }
 
   /** A shift for the fagleder: the van is driven, and a tram drives itself, or a train of the metro's from one of its stations. They begin side by side. */
   async function patrol(from: string, site?: number, told: Told = unseen): Promise<void> {
-    running = false;
+    running = false; arrival = undefined;
     boost(false); board(); hands.drop();
     const stop = meetAt({ from, site }), to = where({ kind: 'car', from, site });
     if (!van) {
@@ -418,7 +441,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     loading = true; document.getElementById('failed')?.remove();
     const from = menu.loaded, told = onward((share) => menu.busy('Loading the streets…', from + (1 - from) * share)); // on from where the wait for the town got
     menu.busy('Loading the streets…', from); // or a second click would start all over again
-    try { await (mode.kind === 'car' ? patrol(mode.from, mode.site, told) : begin(mode, told)); } catch (e) { failed(e); } finally { loading = false; menu.busy(); }
+    try { await (mode.kind === 'car' ? patrol(mode.from, mode.site, told) : begin(mode, told, watched())); } catch (e) { failed(e); } finally { loading = false; menu.busy(); }
   }
 
   /** The tram while it is off its rails. */
@@ -748,7 +771,9 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   };
   /** And between the seat and the saloon: the same key again, or E, and one is there. */
   const passKeys: typeof keys = { KeyV: () => arrive(), KeyE: () => arrive(), KeyM: keys.KeyM, KeyN: keys.KeyN, KeyP: keys.KeyP, KeyG: keys.KeyG, Digit0: keys.Digit0, Escape: keys.Escape };
-  const handlers = () => (passage ? passKeys : walker ? (ridden() ? rideKeys : footKeys) : driving ? carKeys : loose() ? looseKeys : keys);
+  /** And while the tram comes in to where the line begins: nothing drives it yet. */
+  const arriveKeys: typeof keys = { KeyM: keys.KeyM, KeyN: keys.KeyN, KeyP: keys.KeyP, Digit0: keys.Digit0, Escape: keys.Escape };
+  const handlers = () => (arrival ? arriveKeys : passage ? passKeys : walker ? (ridden() ? rideKeys : footKeys) : driving ? carKeys : loose() ? looseKeys : keys);
   const ALWAYS = ['KeyP', 'KeyC', 'KeyF', 'KeyM', 'KeyN', 'KeyG', 'Digit0', 'Escape'], LEVER = /^(Key[WS]|Arrow(Up|Down))$/;
   /** Does what a key is for, whether it was pressed, or stands on a button in the HUD or in the cab. */
   function act(code: string): void {
@@ -795,7 +820,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (on && paused) { hud.notice({ text: 'Paused. Press P to carry on', tone: 'info' }); return; }
     kicks.forEach((b) => b.classList.toggle('on', on));
     kicked = on;
-    if (driving || walker || loose()) return;
+    if (driving || walker || arrival || loose()) return;
     if (on && (tram.doorsOpen || tram.doors > 0)) hud.notice({ text: tram.doorsOpen ? 'Close the doors before you boost' : 'The boost starts when the doors are shut', tone: 'info' });
     if (on) { auto = false; tram.emergency = false; tram.setNotch(Math.max(0, tram.notch)); }
     tram.boost = on;
@@ -1071,7 +1096,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       const to = { yaw: fly.y, pitch: fly.x };
       turn(to, dx * eyes, dy * eyes, -1.5, 1.5);
       fly.y = to.yaw; fly.x = to.pitch;
-    } else if (passage) return; // the eyes go where they have to
+    } else if (passage || arrival) return; // the eyes go where they have to
     else if (walker) { rideView.turned = performance.now(); if (running) turn(walker, dx * eyes, dy * eyes, -1.35, 1.35); }
     else {
       trail.turned = performance.now();
@@ -1222,6 +1247,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   function advance(dt: number): void {
     if (!walker) hands.step(dt, using && ownEyes(), waving);
     if (driving) return drive(dt);
+    if (arrival) return rollIn(dt);
     const off = loose();
     if (off) wander(off, dt); else {
       const { tram } = service, hard = clamping() && !walker;
@@ -1324,6 +1350,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       course += Math.atan2(Math.sin(turn), Math.cos(turn)) * (off ? Math.min(1, dt * 4.5) : 1);
       const a = course + orbit.yaw, dist = orbit.dist * (off ? 1 : farther(tram.type.length)), r = Math.cos(pitch) * dist;
       camera.position.set(target.x + Math.sin(a) * r, target.y + Math.sin(pitch) * dist, target.z + Math.cos(a) * r);
+      if (arrival) { const p = track.ride(tram.s - tram.type.length - COMES.back); camera.position.set(p.x - p.dz * COMES.side, p.y + COMES.up, p.z + p.dx * COMES.side); }
       // Pull in front of any building between the tram and the camera.
       eye.copy(camera.position).sub(target);
       sight.set(target, eye.clone().normalize());
@@ -1557,7 +1584,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   if (import.meta.env.DEV) {
     // For checking things from the console: __sim.advance(60) skips a minute, __sim.camera(1) changes camera.
     Object.assign(window, { __sim: {
-      get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get passage() { return passage; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
+      get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
       advance: (t: number) => { for (let i = 0; i < t * 10; i++) advance(0.1); }, draw: (dt = 0.016) => draw(dt),
       auto: (on = true) => { auto = on; autoUsed ||= on; }, camera: (i: number) => { cam = i; postAt = -Infinity; }, aim: (from: number[], to: number[]) => { cam = CAMERAS.indexOf('free'); camera.position.set(from[0], from[1], from[2]); camera.lookAt(to[0], to[1], to[2]); fly.setFromQuaternion(camera.quaternion, 'YXZ'); }, orbit: (o: Partial<typeof orbit>) => { orbit = { ...orbit, ...o }; },
     } });

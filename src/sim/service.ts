@@ -466,6 +466,13 @@ export class Service {
     if (last) this.finished = true;
   }
 
+  /** Somebody who wants off at the next stop asks for it, once it is near. */
+  ring(): void {
+    if (this.stopRequested || !this.current || this.served || this.toStop >= this.alighting.ahead || this.gettingOff <= 0) return;
+    this.stopRequested = true; this.wanted = this.current.site;
+    this.onStopRequest();
+  }
+
   private penalty(text: string, points: number): void {
     this.score -= points;
     this.onNotice({ text, tone: 'bad' });
@@ -496,10 +503,7 @@ export class Service {
 
     // Whoever wanted off at a stop that was passed rings again for the next.
     if (this.stopRequested && !tram.doorsOpen && this.current?.site !== this.wanted) { this.stopRequested = false; this.alighting = this.whoGetsOff(); }
-    if (!this.stopRequested && this.current && !this.served && this.toStop < this.alighting.ahead && this.gettingOff > 0) {
-      this.stopRequested = true; this.wanted = this.current.site;
-      this.onStopRequest();
-    }
+    this.ring();
 
     const { limit } = this;
     this.roughCooldown -= dt;

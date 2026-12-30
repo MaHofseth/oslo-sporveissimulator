@@ -16,6 +16,14 @@ describe('main.ts', () => {
     expect(begin).toContain('await reveal(');
     expect(begin.indexOf('departure`')).toBeGreaterThan(begin.indexOf('await reveal('));
   });
+  it('begins a line with the doors shut, and hands the tram over only once it has come in and stands', () => {
+    const begin = between('async function begin(', 'async function patrol('), rolls = between('function rollIn(', '/** `comes`'), advance = between('function advance(', 'caller.step(service)');
+    expect(begin).not.toContain('toggleDoors');
+    expect(rolls.indexOf('view(0)')).toBeGreaterThan(rolls.indexOf('if (!arrival!.done) return;'));
+    expect(advance.indexOf('if (arrival) return rollIn(dt);')).toBeGreaterThan(-1);
+    expect(advance.indexOf('if (arrival) return rollIn(dt);')).toBeLessThan(advance.indexOf('service.step('));
+    expect(between('const arriveKeys', '};')).not.toMatch(/Key[WSDXTCFGVJR]|Space|Arrow/); // nothing drives it, or moves it elsewhere, until then
+  });
   it('keeps early clicks queued until the initial menu selections have been applied', () => {
     expect(between('export async function play(', 'menu.onStart =')).toContain('menu.tell()');
   });
