@@ -11,6 +11,7 @@ import { Loose } from './car/loose';
 import { isTrain, offRails, Train, type OffRails } from './car/train';
 import { IDLE, type Controls } from './car/physics';
 import { Footing, WALK, Walker } from './car/walker';
+import type { Touch } from './hands/press';
 import { Hands } from './hands';
 import { fleshSoon } from './hands/flesh';
 import { thing } from './hands/kit';
@@ -54,6 +55,7 @@ import type { Mode } from './sim/types';
 import { Travel, type Spot } from './travel';
 import { Vehicle } from './vehicle';
 import { inSwing, looksAt } from './vehicle/gate';
+import { opens } from './vehicle/plan';
 import { drawnAs, KINDS, modelSoon, oldTimes, type TramKind } from './vehicle/kinds';
 import { carsFor, metroDrive, sixCall, type Cars } from './sim/cars';
 import { alongTrain } from './sim/metroblocks';
@@ -79,6 +81,8 @@ import { PointSignals, pointSignalsSoon } from './world/pointsignals';
 import type { Stage } from './stage';
 import { Shelter } from './world/shelter';
 import { REACHES, Shots } from './world/shots';
+import { isButton, within, type Struck } from './world/struck';
+import { withinReach } from './hands/press';
 import { Stops } from './world/stops';
 import { about as peopleNear } from './world/stops/manners';
 import { stairFloor } from './world/decks';
@@ -670,7 +674,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const past = (x: number, y: number, z: number, r: number) => { const dx = x - from.x, dy = y - from.y, dz = z - from.z, t = dx * way.x + dy * way.y + dz * way.z; return t > 0.6 * Math.hypot(dx, dy, dz) && Math.hypot(dx - way.x * t, dy - way.y * t, dz - way.z * t) < r; };
     if (ride && past(ride.x, ride.y + 0.6, ride.z, 0.8)) return ride;
     const o = visit.inside ? undefined : vehicleNear();
-    if (!o) return undefined;
+    if (!o || (hands.held === 'gun' && (o.key === 'vehicle' || o.key === 'doors'))) return undefined; // a click is a shot at it, and E gets one on
     if (o.key === 'gate') return o;
     if (o.key === 'seat') return Math.abs(way.y) < 0.8 ? o : undefined;
     if (driving) { const { x, y, z, dx, dz } = van!; return [-1.4, 0, 1.4].some((d) => past(x + dx * d, y + 1, z + dz * d, 1.2)) ? o : undefined; }
@@ -705,7 +709,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   }
   /** The gun goes off. */
   function fire(): void {
-    const from = camera.position.clone(), dir = camera.getWorldDirection(new THREE.Vector3());
+    const { button, ray: { origin: from, direction: dir } } = aimAt(goal.x, goal.y);
     let { far, car } = shots.fire(from, dir);
     if (far === undefined) { // nothing that is drawn, so it is the ground further off, if anything
       far = REACHES;
@@ -713,6 +717,23 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     }
     sound.shot();
     traffic.shoot(from, dir, far, { car });
+    button?.shot();
+  }
+  /** Where a shot goes, on the picture: the middle, unless it is for a button under the pointer. */
+  const goal = new THREE.Vector2();
+  /** The button, switch or lever at a place on the picture: whether a hand can get at it, and what a shot does, which is what a click does. */
+  function aimAt(x: number, y: number): { ray: THREE.Ray; button?: { near: boolean; push(): void; shot(): void } } {
+    const on = walker ? undefined : reach(x, y); camera.updateMatrixWorld(); pointer.setFromCamera(spot.set(x, y), camera);
+    const ray = pointer.ray.clone(), stands = walker && !visit.inside && !ridden(); if (!on && !stands) return { ray };
+    const hit = shots.look(ray.origin, ray.direction, 40).at(-1), near = !!hit && withinReach(ray.origin, hit.at);
+    if (on) return { ray, button: { near, push: () => take(on, 0), shot: () => { if (grip || on.action === 'notch') return; grip = { action: on.action, y: 0, notch: lever() }; vehicle.press(on.action, true); use(on.action); setTimeout(loosen, 120); } } };
+    const does = hit && doorOf(hit); return { ray, button: does && { near, push: does, shot: does } };
+  }
+  /** What the round button beside a door of one's own tram does, if that is what a shot has gone into: from outside it only opens. */
+  function doorOf(hit: Struck): (() => void) | undefined {
+    const { tram } = service; if (driving || !hit.last || tram.v > 0 || !within(hit.on, vehicle.group) || !isButton(hit)) return undefined;
+    const { doors, half } = saloon.plan, there = platform(), door = doors.flatMap((d, index) => ([1, -1] as const).filter((o) => opens(d, o)).map((o) => { const { x, z } = saloon.at(o * half, d.d); return { index, side: o, away: Math.hypot(x - hit.at.x, z - hit.at.z) }; })).reduce((a, b) => (b.away < a.away ? b : a));
+    return !saloon.inside && (tram.doorsOpen || (there && there !== door.side)) ? undefined : () => push(door);
   }
   function vehicleNear(): Offer | undefined {
     const { x, y, z } = walker!, close = (p: { x: number; y: number; z: number }, d: number) => Math.hypot(p.x - x, p.z - z) < d && Math.abs(p.y - y) < 3;
@@ -853,6 +874,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   function view(i: number): void {
     const to = i % CAMERAS.length;
     if (CAMERAS[to] === 'free' || CAMERAS[cam] === 'free') letGo(); else loosen(); // the free camera is flown with the same keys
+    hands.leave();
     point();
     cam = to; look = { yaw: 0, pitch: 0 }; postAt = -Infinity;
     if (CAMERAS[cam] !== 'free') return;
@@ -950,9 +972,13 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   for (const b of document.querySelectorAll<HTMLElement>('.wave')) holdable(b, waveHand);
   for (const nav of ['#buttons', '#car-buttons', '#loose-buttons', '#foot-buttons', '#ride-buttons']) $(nav).addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
-    if (!b?.dataset.key) return;
-    act(b.dataset.key);
-    if (paused && !ALWAYS.includes(b.dataset.key)) hud.notice({ text: 'Paused. Press P to carry on', tone: 'info', must: true });
+    const key = b?.dataset.key;
+    if (!b || !key) return;
+    // What is on the desk, too, is pushed there.
+    const action = key === 'KeyD' ? (service.tram.doorsOpen ? 'doors:close' : 'doors:open') : key;
+    if (!walker && !driving) reachFor(vehicle.touch(action), action);
+    act(key);
+    if (paused && !ALWAYS.includes(key)) hud.notice({ text: 'Paused. Press P to carry on', tone: 'info', must: true });
     b.blur(); // or Space would press it again
   });
 
@@ -974,7 +1000,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     pointer.setFromCamera(spot.set(x, y), camera);
     return vehicle.pick(pointer);
   }
-  const beneath = (e: PointerEvent) => reach((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
+  const placeOf = (e: PointerEvent): [number, number] => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2], beneath = (e: PointerEvent) => reach(...placeOf(e));
   /** What the mouse is over in the shop. */
   let under: Offer | undefined;
   /** One step beyond full brake is farebrems. */
@@ -1078,6 +1104,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (action === 'announce') caller.next(service);
   }
   function loosen(): void {
+    hands.lift();
     if (!grip) return;
     if (grip.action === 'boost') boost(false);
     if (grip.action === 'horn') horn(false);
@@ -1101,24 +1128,48 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     tell: (text) => hud.notice({ text, tone: 'info' }),
   }, matchMedia('(hover: hover) and (pointer: fine)').matches);
   hud.look(gaze.first, false);
+  /**
+   * The right hand goes there and pushes it, with whatever it holds, and it ticks. The button has done its work by then: this is only what is seen and
+   * heard. `there` is told when the hand is on it and when it leaves. It is a tap, unless it is `held` until `loosen`.
+   */
+  function poke(touch: Touch, id: string, there?: (on: boolean) => void, held = false): void {
+    if (!running || paused || !ownEyes()) return;
+    const tick = (up = false) => sound.tick({ control: touch.sort, tool: hands.tool, id, up });
+    let on = false;
+    if (spotted.setFromMatrixPosition(touch.at(touched)).applyMatrix4(camera.matrixWorldInverse).z > -0.15) return tick(); // it is not in sight
+    hands.press(touch, () => { on = true; there?.(true); tick(); }, () => { there?.(false); if (on) tick(true); });
+    if (!held) hands.lift();
+  }
+  const touched = new THREE.Matrix4(), spotted = new THREE.Vector3();
+  /** The same for a control at the desk, which goes in only when the hand is there. */
+  function reachFor(touch: Touch | undefined, action: string, held = false): void {
+    if (!touch || !running || paused || !ownEyes()) return;
+    poke(touch, action, (on) => (on ? vehicle.finger(action, true) : vehicle.finger()), held);
+    if (hands.pressing) vehicle.finger(action, false);
+  }
   function take(on: CabControl, y: number): void {
+    const touch = vehicle.touch(on.action); // before it moves
     grip = { action: on.action, y, notch: lever() }; pulled = 0; flicked = undefined;
     vehicle.press(on.action, true);
+    reachFor(touch, on.action, true);
     use(on.action);
   }
+  /** With the gun in hand: a button that is too far off to be pushed is shot. */
+  const shoots = (x: number, y: number) => (hands.held === 'gun' ? !aimAt(x, y).button?.near : !!walker);
+  function shootAt(e: PointerEvent): void { goal.set(...placeOf(e)); useHand(true); useHand(false); goal.set(0, 0); }
   canvas.addEventListener('pointerdown', (e) => {
     if (gaze.locked) {
       if (e.button !== 0) return;
       if (hands.wheel.open) return hands.wheel.choose();
       const to = walker ? faced() : undefined, on = walker ? undefined : reach(0, 0);
-      if (to) to.use(); else if (on) take(on, 0); else useHand(true);
+      if (to) to.use(); else if (on && !shoots(0, 0)) take(on, 0); else if (!on && walker && !shoots(0, 0)) aimAt(0, 0).button?.push(); else useHand(true);
       return;
     }
     if (e.button === 0 && e.pointerType === 'mouse' && gaze.click()) return; // it only takes the mouse
     const on = e.button === 0 ? beneath(e) : undefined;
     pressed = { x: e.clientX, y: e.clientY, what: walker && on && under, taken: !walker && !!on };
     if (!on) { if (e.button === 0 && e.pointerType === 'mouse' && hands.held === 'water') useHand(true); }
-    else if (!walker) take(on, e.clientY);
+    else if (!walker) { if (shoots(...placeOf(e))) shootAt(e); else take(on, e.clientY); }
     try { canvas.setPointerCapture(e.pointerId); } catch { /* a very quick tap */ }
   });
   // A drag looks around, wherever it starts on foot, so things are only taken, and what is in the hand only used, with a click. `taken`: it was for a button in the cab.
@@ -1127,7 +1178,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const still = pressed && e.button === 0 && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 6;
     if (still && paused && running) act('KeyP');
     else if (still && pressed && !pressed.taken && running && !paused) {
-      if (pressed.what) pressed.what.use(); else if (!using) { useHand(true); if (hands.held === 'water') setTimeout(() => useHand(false), 350); else useHand(false); return void (pressed = undefined); } // a finger looks around, too, so it squirts by tapping
+      if (pressed.what) pressed.what.use(); else if (hands.held === 'gun' && walker && aimAt(...placeOf(e)).button) { if (shoots(...placeOf(e))) shootAt(e); else aimAt(...placeOf(e)).button?.push(); } else if (!using) { useHand(true); if (hands.held === 'water') setTimeout(() => useHand(false), 350); else useHand(false); return void (pressed = undefined); } // a finger looks around, too, so it squirts by tapping
     }
     useHand(false); pressed = undefined;
   });
@@ -1677,7 +1728,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     // For checking things from the console: __sim.advance(60) skips a minute, __sim.camera(1) changes camera.
     Object.assign(window, { __sim: {
       get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, swap, rests, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, pixels, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
-      fire, shots,
+      fire, shots, aimAt, reach, look: (yaw: number, pitch: number) => { look = { yaw, pitch }; },
       advance: (t: number) => { for (let i = 0; i < t * 10; i++) advance(0.1); }, draw: (dt = 0.016) => draw(dt),
       auto: (on = true) => { auto = on; autoUsed ||= on; }, camera: (i: number) => { cam = i; postAt = -Infinity; }, aim: (from: number[], to: number[]) => { cam = CAMERAS.indexOf('free'); camera.position.set(from[0], from[1], from[2]); camera.lookAt(to[0], to[1], to[2]); fly.setFromQuaternion(camera.quaternion, 'YXZ'); }, orbit: (o: Partial<typeof orbit>) => { orbit = { ...orbit, ...o }; },
     } });

@@ -96,7 +96,8 @@ export class House extends Church {
   /** A window that stands up out of a roof over a wall: `w` wide about x, from y0 to y1, its front `out` metres from the wall (inwards is less than none) and `d` metres deep. */
   dormer(f: Face, x: number, w: number, y0: number, y1: number, out: number, d: number, c: Coat, pane: Cell, frame: string): void {
     const a = this.at(f, x - w / 2, 0, out), b = this.at(f, x + w / 2, 0, out - d), r: Rect = [Math.min(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[0], b[0]), Math.max(a[2], b[2])];
-    for (const g of this.flatted(box(...r), y1, { over: 0.12, ...c }, y0)) if (g.du * f.du + g.dv * f.dv > 0.9) this.lights(g, 0.12, g.len - 0.12, 1, g.len - 0.4, y0 + 0.35, y1 - 0.3, pane, frame);
+    for (const g of this.flatted(box(...r), y1, { ...c, over: 0.08 }, y0)) if (g.du * f.du + g.dv * f.dv > 0.9) this.lights(g, 0.12, g.len - 0.12, 1, g.len - 0.4, y0 + 0.35, y1 - 0.3, pane, frame);
+    this.box('stone', [r[0] - 0.17, r[1] - 0.17, r[2] + 0.17, r[3] + 0.17], this.h(y1 - 0.03), this.h(y1 + 0.07), c.roof ?? '#6a6c6b');
   }
   /** Steps of masonry up along both sides of a gable. */
   steps(f: Face, eaves: number, ridge: number, n: number, c: Coat, thick = 0.5): void {

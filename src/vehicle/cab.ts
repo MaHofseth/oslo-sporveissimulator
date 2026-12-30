@@ -4,13 +4,14 @@
  */
 import * as THREE from 'three';
 import { dark, duskOn, indoors } from '../shade/dark';
+import type { Touch } from '../hands/press';
 import type { Tram } from '../sim/tram';
 import { canvasTexture } from './signs';
 import { LET, plainSky, sl18 } from './sl18';
 import { Glass } from './cab/glass';
 import { legible } from '../pixels';
-import { CONTROLS, FACES, LIVE, PAGE, SLOW, spot, uv, type CabControl, type Control } from './cab/layout';
-import { LEVER, ZONES, blindGeometry, blocked, cabDetail, cabGlass } from './cab/model';
+import { CONTROLS, EYE_AT, FACES, LIVE, PAGE, SLOW, spot, uv, type CabControl, type Control } from './cab/layout';
+import { LEVER, ZONES, blindGeometry, blocked, cabDetail, cabGlass, FEET, sideOf } from './cab/model';
 import { PRINTED, capRect, paintPage } from './cab/print';
 import { LeverHand } from './cab/hand';
 import { danger, paintLive, paintSlow, shut, slowKey, type Extras, type Shown } from './cab/screens';
@@ -36,13 +37,17 @@ export class CabControls {
   private readonly boxes = ZONES.map(({ m, half }) => ({ back: m.clone().invert(), box: new THREE.Box3(half.clone().negate(), half) }));
   /** Ids held down, by the action that did it; the control last picked; and the one under the pointer. */
   private readonly down = new Map<string, string>();
-  private picked?: { id: string; action: string };
+  private picked?: { id: string; action: string; on?: THREE.Vector3 };
+  /** What the right hand sees to, and whether it is there. */
+  private by?: { id: string; there: boolean };
   private over?: string;
   /** What each part shows now, so that only changes are written: how far in, turned or let down, whether lit, how bright. */
   private readonly at = new Map<string, number>();
   private readonly lit = new Map<string, boolean>();
   private readonly bright = new Map<string, number>();
   private clock = 0;
+  /** Which way the bell's stick was last pushed. */
+  private rung = -1;
   private liveKey = '';
   private slowKey = '';
   readonly tells = true;
@@ -80,7 +85,7 @@ export class CabControls {
   pick(world: THREE.Ray): CabControl | undefined {
     this.group.updateWorldMatrix(true, false);
     const ray = world.clone().applyMatrix4(new THREE.Matrix4().copy(this.group.matrixWorld).invert()), wall = blocked(ray) + 0.02, r = new THREE.Ray(), p = new THREE.Vector3();
-    let best = 1, found: { id: string; action: string; label: string; hold?: boolean } | undefined;
+    let best = 1, found: { id: string; action: string; label: string; hold?: boolean; on?: THREE.Vector3 } | undefined;
     this.boxes.forEach(({ back, box }, i) => {
       r.copy(ray);
       if (ZONES[i].action === 'notch') r.applyMatrix4(move.copy(LEVER).multiply(tilt.makeRotationX(-(this.at.get('lever') ?? 0))).multiply(frame.copy(LEVER).invert())); // it moves
@@ -88,7 +93,7 @@ export class CabControls {
       if (!r.intersectBox(box, p) || p.distanceTo(r.origin) > wall) return;
       // The controller stands up in front of what lies beside it, so it is always the one taken.
       const miss = ZONES[i].action === 'notch' ? 0 : Math.hypot(p.x / box.max.x, p.y / box.max.y) / 1.5;
-      if (miss < best) { best = miss; found = { id: `zone${i}`, ...pickOf(ZONES[i]) }; }
+      if (miss < best) { best = miss; found = { id: `zone${i}`, ...pickOf(ZONES[i]), on: p.clone().applyMatrix4(ZONES[i].m) }; }
     });
     CONTROLS.forEach((k, i) => {
       r.copy(ray).applyMatrix4(this.frames[i]);
@@ -101,7 +106,7 @@ export class CabControls {
         if (miss < best && t < wall) { best = miss; found = { id: k.id, ...side(k, p) }; }
       }
     });
-    this.picked = found && { id: found.id, action: found.action };
+    this.picked = found && { id: found.id, action: found.action, on: found.on };
     return found && { action: found.action, label: found.label, ...(found.hold && { hold: true }) };
   }
 
@@ -111,6 +116,19 @@ export class CabControls {
   }
 
   hover(action: string | undefined): void { this.over = action && this.idOf(action); }
+
+  touch(action: string): Touch | undefined {
+    if (action === 'notch' || action === 'KeyX') return undefined;
+    const { knobs, caps } = this.parts, id = this.idOf(action) ?? `zone${ZONES.findIndex((z) => z.action === action)}`, k = CONTROLS.find((c) => c.id === id), zone = ZONES[Number(id.slice(4))];
+    if (k) return { sort: k.kind === 'cap' ? 'button' : k.kind === 'lamp' ? 'glass' : k.kind, at: (m) => (knobs.has(id) ? knobs.seat(id, m, { share: 0.8 }) : caps.seat(id, m)) };
+    if (!zone || zone.m.elements[13] < FEET) return undefined;
+    if (action === 'Space') return { sort: 'stop', at: (m) => knobs.seat('stop', m) };
+    const side = sideOf(zone.m, zone.half, EYE_AT, this.picked?.id === id ? this.picked.on : undefined);
+    return { sort: action === 'cab:call' ? 'button' : 'glass', at: (m) => m.copy(side) };
+  }
+  finger(action?: string, there = false): void { this.by = action === undefined ? undefined : { id: action === 'Space' ? 'stop' : this.idOf(action) ?? '', there }; }
+  /** The hand is still on its way to it, so it does not move yet. */
+  private waits(id: string): boolean { return this.by?.id === id && !this.by.there; }
 
   press(action: string | undefined, down: boolean): void {
     if (action === undefined) { this.down.clear(); return; }
@@ -136,7 +154,7 @@ export class CabControls {
   tick(dt: number): void { this.clock += dt; }
 
   update(tram: Tram, shown: Shown, stopRequest: boolean, dt: number): void {
-    const s = this.set, held = new Set(this.down.values()), test = this.down.has('cab:test'), { knobs, caps } = this.parts, closed = shut(tram);
+    const s = this.set, held = new Set(this.down.values()), inward = (id: string) => (this.by?.id === id ? this.by.there : held.has(id)), test = this.down.has('cab:test'), { knobs, caps } = this.parts, closed = shut(tram);
     this.tick(dt);
     this.glass.update(tram.weather, dt);
 
@@ -157,24 +175,25 @@ export class CabControls {
         this.lit.set(k.id, glow); caps.print(k.id, glow ? c - a : 0, glow ? d - b : 0);
       }
       this.shine(caps, k.id, glow || this.over === k.id ? 1 : day);
-      if (k.kind === 'cap' && this.ease(k.id, held.has(k.id) || (k.id === 'light' && s.light) || (k.id === 'hazard' && s.hazard) ? 1 : 0, dt * 18)) caps.place(k.id, move.makeTranslation(0, 0, -0.0034 * this.at.get(k.id)!));
+      if (k.kind === 'cap' && !this.waits(k.id) && this.ease(k.id, inward(k.id) || (k.id === 'light' && s.light) || (k.id === 'hazard' && s.hazard) ? 1 : 0, dt * 18)) caps.place(k.id, move.makeTranslation(0, 0, -0.0034 * this.at.get(k.id)!));
     });
 
     // Switches and levers.
     const turns: Record<string, number> = {
-      blind: held.has('blind') ? (s.blind ? -0.8 : 0.8) : 0, saloon: [-0.8, 0, 0.8][s.saloon], dim: 2 - s.dim * 1.2, side: shown.doorSide > 0 ? 0 : -0.7, lights: [0, 0.82, 1.47][s.lights],
+      blind: inward('blind') ? (s.blind ? -0.8 : 0.8) : 0, saloon: [-0.8, 0, 0.8][s.saloon], dim: 2 - s.dim * 1.2, side: shown.doorSide > 0 ? 0 : -0.7, lights: [0, 0.82, 1.47][s.lights],
       wiper: [0, 0.8, 1.57, 2.36][this.glass.mode], key: 1.57, direction: 0, heater: 0,
     };
     for (const k of CONTROLS) if (k.kind === 'knob') {
-      if (this.ease(k.id, turns[k.id], dt * 14)) knobs.place(k.id, move.makeRotationZ(-this.at.get(k.id)!));
+      if (!this.waits(k.id) && this.ease(k.id, turns[k.id], dt * 14)) knobs.place(k.id, move.makeRotationZ(-this.at.get(k.id)!));
       this.shine(knobs, k.id, this.over === k.id ? 2.4 : 1);
     }
-    if (this.ease('turn', s.turn, dt * 14)) knobs.place('turn', move.makeRotationY(this.at.get('turn')! * 0.42));
-    if (this.ease('bell', this.down.has('bell:fast') ? 1 : held.has('bell') ? -1 : 0, dt * 18)) knobs.place('bell', move.makeRotationX(this.at.get('bell')! * 0.4));
+    if (!this.waits('turn') && this.ease('turn', s.turn, dt * 14)) knobs.place('turn', move.makeRotationY(this.at.get('turn')! * 0.42));
+    if (inward('bell')) this.rung = this.picked?.action === 'bell:fast' ? 1 : -1;
+    if (this.ease('bell', inward('bell') ? this.rung : 0, dt * 18)) knobs.place('bell', move.makeRotationX(this.at.get('bell')! * 0.4));
     for (const id of ['turn', 'bell']) this.shine(knobs, id, this.over === id ? 2.4 : 1);
     if (this.hand.step(dt, tram, !!shown.auto) && this.ease('lever', tram.farebrems ? 0.95 : tram.notch * -0.14, dt * 14)) knobs.place('lever', move.makeRotationX(this.at.get('lever')!));
     this.hand.follow(this.at.get('lever') ?? 0);
-    if (this.ease('stop', tram.emergency ? 1 : 0, dt * 20)) knobs.place('stop', move.makeTranslation(0, 0, -0.013 * this.at.get('stop')!));
+    if (!this.waits('stop') && this.ease('stop', tram.emergency ? 1 : 0, dt * 20)) knobs.place('stop', move.makeTranslation(0, 0, -0.013 * this.at.get('stop')!));
     ZONES.forEach((z, i) => { if (z.action === 'notch') this.shine(knobs, 'lever', this.over === `zone${i}` ? 1.8 : 1); if (z.action === 'Space') this.shine(knobs, 'stop', this.over === `zone${i}` ? 1.35 : 1); });
     this.shine(knobs, 'lamp', s.light ? 1.6 : 0.7);
     if (this.ease('cloth', s.blind ? 1 : 0, dt * 2.2)) {

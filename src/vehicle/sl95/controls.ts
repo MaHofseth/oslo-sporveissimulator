@@ -62,11 +62,11 @@ export class Sl95Desk extends Desk {
     return by;
   }
   protected override tilted(k: Item, on: boolean): number {
-    const { down } = this; if (down.has(k.action)) return 1.25; if (k.low && down.has(k.low.action)) return -1.25;
+    if (this.inward(k.action)) return 1.25; if (k.low && this.inward(k.low.action)) return -1.25;
     if (k.id === 'forceLeft' || k.id === 'forceRight') return on ? 1.1 : k.rest ?? 0; // held over to "open" until it is taken back
     return super.tilted(k, on);
   }
-  protected override turned(): Record<string, number> { return { sound: this.down.has('KeyM') ? 0.9 : 0 }; }
+  protected override turned(): Record<string, number> { return { sound: this.inward('KeyM') ? 0.9 : 0 }; }
   /** Each handle shows its own side; the other one is up. */
   protected override stands(id: string, tram: Tram): number {
     const sw = handles(tram), side = id === 'handleLeft' ? -1 : 1;

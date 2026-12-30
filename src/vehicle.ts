@@ -7,6 +7,7 @@ import { under } from './shade/under';
 import type { RailView } from './sim/types';
 import { festive, type Livery } from './livery';
 import type { Service } from './sim/service';
+import type { Touch } from './hands/press';
 import type { Tram } from './sim/tram';
 import { CabControls, type CabControl, type Shown, type Trip } from './vehicle/cab';
 import { takes } from './vehicle/gate';
@@ -234,6 +235,13 @@ export class Vehicle {
   /** Pushes a control in or lets it go; without an action, lets go of everything. Does what `cab:` actions do. */
   press(action: string | undefined, down: boolean): void { this.desk?.press(action, down); }
   hover(action: string | undefined): void { this.desk?.hover(action); }
+  /** Where the right hand has to go for a control, in the world, if it is one for a hand. */
+  touch(action: string): Touch | undefined {
+    const desk = this.desk, to = desk?.touch(action);
+    return desk && to && { sort: to.sort, at: (m) => { desk.group.updateWorldMatrix(true, false); return to.at(m).premultiply(desk.group.matrixWorld); } };
+  }
+  /** The hand sees to a control, and is there or still on its way; without an action, it sees to none. */
+  finger(action?: string, there?: boolean): void { this.desk?.finger(action, there); }
   /** Headlights: 0 off, 1 low, 2 high. There are none at the back. */
   get beam(): number { return this.rear ? 0 : this.driver?.controls.beam ?? 0; }
   /** How far behind the front of the tram on the track a place is that lies `back` behind its nose. */

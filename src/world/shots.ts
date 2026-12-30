@@ -16,10 +16,14 @@ export class Shots {
   /** `not` gives what is no surface: the player's own hands, water and rain, and people. */
   constructor(private readonly scene: THREE.Scene, private readonly traffic: Pick<Traffic, 'group' | 'marked' | 'car'>, private readonly not: () => (THREE.Object3D | undefined)[]) { scene.add(this.marks.mesh); }
 
+  /** What is in that direction, without a shot. */
+  look(from: THREE.Vector3, dir: THREE.Vector3, most = REACHES): Struck[] {
+    const { scene, traffic, marks } = this, not = new Set<THREE.Object3D | undefined>([...this.not(), ...crowds, marks.mesh]);
+    return strike(scene, from, dir, most, (o) => not.has(o) || (o.parent === traffic.group && !traffic.marked(o)));
+  }
   /** How far it gets, if it meets anything at all, and any car there. */
   fire(from: THREE.Vector3, dir: THREE.Vector3): { far?: number; car?: Thing } {
-    const { scene, traffic, marks } = this, not = new Set<THREE.Object3D | undefined>([...this.not(), ...crowds, marks.mesh]);
-    this.met = strike(scene, from, dir, REACHES, (o) => not.has(o) || (o.parent === traffic.group && !traffic.marked(o)));
+    const { scene, traffic, marks } = this; this.met = this.look(from, dir);
     let car: Thing | undefined;
     for (const hit of this.met) {
       const it = traffic.car(hit); car = it?.car;

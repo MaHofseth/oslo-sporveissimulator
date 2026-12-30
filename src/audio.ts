@@ -1,3 +1,4 @@
+import { TickSound, type Tick } from './sound/tick';
 import { CarSound, type CarHeard } from './car/sound';
 import { RideSound, type RideHeard } from './ride/sound';
 import { ShopMusic } from './shop/music';
@@ -48,6 +49,7 @@ export class Sound {
   private echo!: GainNode;
   /** What answers in a tube, and in a hall; made when one first comes to such a place. */
   private rooms?: { tube: GainNode; hall: GainNode };
+  private ticks!: TickSound;
   private van!: CarSound;
   private bike!: RideSound;
   private music!: ShopMusic;
@@ -122,6 +124,7 @@ export class Sound {
     this.sand = gain(this.train);
     loop('highpass', 4200, this.sand);
 
+    this.ticks = new TickSound(ctx, this.out, (up) => this.burst(up ? 5200 : 3400, 1300, up ? 0.025 : 0.05, 0.016), import.meta.env.BASE_URL);
     this.van = new CarSound(ctx, this.out, noise, (level) => this.burst(260, 50, 0.55 * level, 0.22));
     this.bike = new RideSound(ctx, this.out, noise, (level) => this.burst(7500, 4200, 0.05 * level, 0.018));
     this.music = new ShopMusic(ctx, this.out, noise);
@@ -222,6 +225,8 @@ export class Sound {
   ring(): void { for (const d of [0, 0.13]) this.strike([2210, 3340, 5480], 0.16, d ? 0.9 : 0.3, d); }
   thump(height: number): void { const k = Math.min(1, height / 0.14); this.burst(300, 60, 0.3 * k, 0.12); this.burst(2600, 900, 0.05 * k, 0.05); }
   rail(how: number): void { this.strike([880, 1730], 0.05 * how, 0.14); this.burst(1600, 300, 0.12 * how, 0.1); }
+  /** A control in the cab is pressed, or let go. */
+  tick(t: Tick): void { this.ticks.play(t); }
   footstep(soft: boolean): void { this.burst(soft ? 700 : 1500, 110, soft ? 0.09 : 0.13, 0.09); }
   /** Cardboard against cardboard. */
   pick(): void { this.burst(5200, 900, 0.12, 0.12); }

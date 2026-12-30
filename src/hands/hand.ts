@@ -113,9 +113,22 @@ const SLEEVE: readonly (readonly (readonly [along: number, r: number, color: str
 const ELBOW: typeof SLEEVE[number] = [[-0.045, 0.05, CLOTH], [-0.018, 0.0505, FOLD], [0.018, 0.053, CLOTH], [0.05, 0.0535, FOLD], [0.1, 0.057, CLOTH]];
 const SHOULDER: typeof SLEEVE[number] = [[-0.06, 0.063, CLOTH], [0, 0.064, CLOTH], [0.022, 0.0595, CLOTH], [0.041, 0.047, CLOTH], [0.053, 0.029, CLOTH], [0.058, 0.006, CLOTH]];
 
-/** Round the grip of a pistol that points ahead, with the forefinger on the guard. */
-export function pistolGrip(): THREE.BufferGeometry {
-  const skin = new Skin(), tube = skin.tube.bind(skin);
+/** A hand that keeps the pose it has round what it holds, though its arm can go another way. */
+export class Still {
+  readonly geometry: THREE.BufferGeometry;
+  private readonly skin = new Skin();
+  /** `rest` is the way down the arm from the wrist, as a rule. */
+  constructor(private readonly lay: (skin: Skin, way: Readonly<THREE.Vector3>, long?: number) => Skin, readonly rest: Readonly<THREE.Vector3>, readonly wrist: Readonly<THREE.Vector3> = new THREE.Vector3()) { this.geometry = lay(this.skin, rest).build(); }
+  toward(way: Readonly<THREE.Vector3>, long?: number): void {
+    this.lay(this.skin.again(), way, long);
+    for (const name of ['position', 'normal', 'color']) this.geometry.attributes[name].needsUpdate = true;
+  }
+}
+/** Round the grip of a pistol that points ahead, with the forefinger on the guard. The arm goes out to the right more than down, so that the sleeve leaves the picture at the corner. */
+export const pistolGrip = (): Still => new Still(gripping, new THREE.Vector3(0.66, -0.14, 0.74), WRIST);
+const WRIST = new THREE.Vector3(0.018, -0.052, 0.094);
+function gripping(skin: Skin, way: Readonly<THREE.Vector3>, long?: number): Skin {
+  const tube = skin.tube.bind(skin);
   const nail = (x: number, y: number, z0: number, z1: number, h: number) => tube([[x + 0.001, y, z0, 0.0008, h * 0.6, NAIL], [x, y, z0 * 0.7 + z1 * 0.3, 0.0012, h, NAIL], [x + 0.001, y, z1, 0.001, h * 0.8, NAIL]], 6, 1, 0, false);
   tube([[0.026, -0.052, 0.104, 0.021, 0.026, SKIN], [0.02, -0.046, 0.08, 0.018, 0.034, SKIN], [0.022, -0.046, 0.045, 0.016, 0.038, SKIN], [0.026, -0.046, 0.016, 0.012, 0.035, CREASE]], 12); // back of the hand
   for (const [y, r, back] of [[-0.043, 0.0098, 0], [-0.0605, 0.0095, -0.001], [-0.0765, 0.0082, -0.005]]) { // three fingers round the front of the grip, which leans
@@ -127,8 +140,7 @@ export function pistolGrip(): THREE.BufferGeometry {
   tube([[0.016, -0.056, 0.09, 0.018, 0.026, SKIN], [0.003, -0.044, 0.066, 0.018, 0.029, SKIN], [-0.0135, -0.021, 0.042, 0.0115, 0.017, SKIN], [-0.0215, -0.0085, 0.018, 0.0095, 0.0105, CREASE], [-0.0215, -0.0055, -0.003, 0.009, 0.0098, SKIN], [-0.0205, -0.005, -0.012, 0.0078, 0.0088, TIP]], 10, 2); // thumb, along the frame
   tube([[-0.012, -0.027, 0.045, 0.01, 0.017, SKIN], [0, -0.03, 0.058, 0.012, 0.02, SKIN], [0.014, -0.031, 0.058, 0.013, 0.022, SKIN], [0.025, -0.034, 0.036, 0.011, 0.022, SKIN]], 12, 2); // the web between them, behind the grip
   nail(-0.0292, -0.0015, 0.001, -0.0125, 0.0052);
-  // The arm goes out to the right more than down, so that the sleeve leaves the picture at the corner.
-  return skin.sleeve(new THREE.Vector3(0.018, -0.052, 0.094), new THREE.Vector3(0.66, -0.14, 0.74)).build();
+  return skin.sleeve(WRIST, way, long);
 }
 
 type Bend = readonly [knuckle: number, middle: number, end: number, /** Out to the side, towards the thumb. */ aside?: number]; // degrees
@@ -141,30 +153,31 @@ export interface Pose {
   arm: readonly [x: number, y: number, z: number];
 }
 /** A hand that keeps still, with every joint bent by as much as the pose says. */
-export function hand({ fingers, thumb, arm }: Pose): THREE.BufferGeometry {
+export function hand({ fingers, thumb, arm }: Pose): Still {
   const bends = fingers.flatMap(([k, m, e, aside = 0]) => [k, m, e, aside]), [a, b, c] = thumb;
   const flat = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new THREE.Vector3(c[0] - a[0], c[1] - a[1], c[2] - a[2]));
   if (flat.lengthSq() < 1e-9) flat.set(0, 1, 0);
-  return flesh(new Skin(), bends, thumb.flat(), flat.normalize(), new THREE.Vector3(...arm).normalize()).build();
+  const joints = thumb.flat(); flat.normalize();
+  return new Still((skin, way, long) => flesh(skin, bends, joints, flat, way, long), new THREE.Vector3(...arm).normalize());
 }
 /** A hand whose joints go as a `Motion` says. */
 export class Moving {
   private readonly skin = new Skin();
   readonly geometry: THREE.BufferGeometry;
   constructor(m: Motion) { this.geometry = this.lay(m).build(); this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); }
-  /** Puts every joint where the motion has it now. */
-  shape(m: Motion): void {
-    this.skin.again(); this.lay(m);
+  /** Puts every joint where the motion has it now. The arm goes the way the motion says, or as `way` does, `long` metres of it. */
+  shape(m: Motion, way?: Readonly<THREE.Vector3>, long?: number): void {
+    this.skin.again(); this.lay(m, way, long);
     for (const name of ['position', 'normal', 'color']) this.geometry.attributes[name].needsUpdate = true;
   }
-  private lay({ pose, turn }: Motion): Skin {
+  private lay({ pose, turn }: Motion, way?: Readonly<THREE.Vector3>, long?: number): Skin {
     joints(pose, BONES);
     for (let i = 0; i < 9; i++) THUMB[i] = BONES[4 * 4 * 3 + 3 + i];
     FLAT.set(BONES[60], BONES[61], BONES[62]);
     for (let i = 0; i < 16; i++) BENT[i] = pose[BENDS + i];
     // Down the arm, as the hand sees it.
-    REACH.set(pose[ARM], pose[ARM + 1], pose[ARM + 2]).normalize().applyQuaternion(I.copy(turn).invert());
-    return flesh(this.skin, BENT, THUMB, FLAT, REACH);
+    if (way) REACH.copy(way); else REACH.set(pose[ARM], pose[ARM + 1], pose[ARM + 2]).normalize().applyQuaternion(I.copy(turn).invert());
+    return flesh(this.skin, BENT, THUMB, FLAT, REACH, long);
   }
 }
 /**
@@ -208,6 +221,6 @@ const BONES = new Float64Array(63), THUMB = new Float64Array(9), BENT = new Floa
 
 const WAY = new THREE.Vector3();
 /** The skin of the hand (flesh.ts) and the sleeve, for the bends of the fingers, the joints of the thumb, and the way down the arm. */
-function flesh(skin: Skin, bends: ArrayLike<number>, thumb: ArrayLike<number>, flat: THREE.Vector3, reach: THREE.Vector3): Skin {
-  return skin.piece((pos, nor, at) => Flesh.lay(pos, nor, at, bends, thumb, flat, reach)).sleeve(WAY.copy(reach).multiplyScalar(0.02), reach);
+function flesh(skin: Skin, bends: ArrayLike<number>, thumb: ArrayLike<number>, flat: THREE.Vector3, reach: Readonly<THREE.Vector3>, long?: number): Skin {
+  return skin.piece((pos, nor, at) => Flesh.lay(pos, nor, at, bends, thumb, flat, reach)).sleeve(WAY.copy(reach).multiplyScalar(0.02), reach, long);
 }

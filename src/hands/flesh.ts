@@ -228,7 +228,7 @@ export const Flesh = {
   size(): number { return (body ??= make()).count; },
   get index(): readonly number[] { return (body ??= make()).index; },
   get colors(): Float32Array { return (body ??= make()).col; },
-  lay(pos: Float32Array, nor: Float32Array, at: number, bends: ArrayLike<number>, thumb: ArrayLike<number>, flat: THREE.Vector3, reach: THREE.Vector3): void {
+  lay(pos: Float32Array, nor: Float32Array, at: number, bends: ArrayLike<number>, thumb: ArrayLike<number>, flat: THREE.Vector3, reach: Readonly<THREE.Vector3>): void {
     const b = (body ??= make());
     for (let i = 0; i < 4; i++) {
       const [x, z] = FINGERS[i], aside = bends[i * 4 + 3] * RAD; let bent = 0, o = i * 9;

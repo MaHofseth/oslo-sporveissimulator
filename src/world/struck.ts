@@ -188,6 +188,8 @@ function room(s: Struck): number {
 }
 const RING = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)] as const);
 
+/** Whether something hangs on something else. */
+export const within = (o: THREE.Object3D, top: THREE.Object3D): boolean => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === top) return true; return false; };
 /** Is it one of the round buttons beside a door that a shot has gone into, or right beside? They are looked for by their shape: small, round and flat, and nothing else on a tram at that height is. */
 export function isButton(s: Struck): boolean {
   const t = nearby(s), n = t.length / 9, of = Array.from({ length: n }, (_, i) => i), top = (i: number): number => { while (of[i] !== i) i = of[i] = of[of[i]]; return i; }, at = new Map<string, number>();
@@ -198,7 +200,7 @@ export function isButton(s: Struck): boolean {
     const box = new THREE.Box3(), spots = new Set<string>();
     for (const i of list) for (let k = 0; k < 9; k += 3) { box.expandByPoint(A.set(t[i * 9 + k], t[i * 9 + k + 1], t[i * 9 + k + 2])); spots.add(`${Math.round(A.x * 1000)} ${Math.round(A.y * 1000)} ${Math.round(A.z * 1000)}`); }
     const [thin, w, h] = box.getSize(A).toArray().sort((a, b) => a - b), mid = box.getCenter(B);
-    if (h > 0.026 && h < 0.1 && w > h * 0.85 && thin < 0.026 && spots.size >= 11 && Math.hypot(mid.x, mid.y) < h / 2 + 0.015) return true;
+    if (h > 0.026 && h < 0.1 && w > h * 0.8 && thin < 0.026 && spots.size >= 11 && mid.z > -0.015 && Math.hypot(mid.x, mid.y) < h / 2 + 0.015) return true; // and not one on the other side of the door
   }
   return false;
 }

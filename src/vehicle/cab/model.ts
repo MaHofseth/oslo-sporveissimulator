@@ -181,6 +181,8 @@ export class Rig {
   private readonly rest: Float32Array;
   private readonly tint: Float32Array;
   private laid?: Float32Array;
+  /** Where each part has been put, and how far out of its frame it reaches. */
+  private readonly put = new Map<string, THREE.Matrix4>(); private readonly tops = new Map<string, number>();
   private readonly p = new THREE.Vector3();
   private readonly m = new THREE.Matrix4();
   constructor(readonly geometry: THREE.BufferGeometry, private readonly parts: Map<string, Part>) {
@@ -190,6 +192,7 @@ export class Rig {
   }
   /** `move` is in the part's own frame. */
   place(id: string, move: THREE.Matrix4): void {
+    let now = this.put.get(id); if (!now) this.put.set(id, now = new THREE.Matrix4()); now.copy(move);
     const part = this.parts.get(id)!, a = this.geometry.attributes.position as THREE.BufferAttribute;
     this.m.copy(part.frame).multiply(move).multiply(frameBack.copy(part.frame).invert());
     for (let i = part.from; i < part.from + part.count; i++) this.p.fromArray(this.rest, i * 3).applyMatrix4(this.m).toArray(a.array, i * 3);
@@ -199,6 +202,19 @@ export class Rig {
     const part = this.parts.get(id)!, a = this.geometry.attributes.color as THREE.BufferAttribute;
     for (let i = part.from * 3; i < (part.from + part.count) * 3; i++) a.array[i] = this.tint[i] * k;
     this.touch(a, part);
+  }
+  has(id: string): boolean { return this.parts.has(id); }
+  /** Where a hand touches a part as it stands now, with z out of it: at the top of it or a share of the way up, or so high, and to the side of its middle. */
+  seat(id: string, out: THREE.Matrix4, { share = 1, z, x = 0, y = 0 }: { share?: number; z?: number; x?: number; y?: number } = {}): THREE.Matrix4 {
+    const part = this.parts.get(id)!, now = this.put.get(id);
+    let top = this.tops.get(id);
+    if (top === undefined) {
+      top = 0; frameBack.copy(part.frame).invert();
+      for (let i = part.from; i < part.from + part.count; i++) top = Math.max(top, this.p.fromArray(this.rest, i * 3).applyMatrix4(frameBack).z);
+      this.tops.set(id, top);
+    }
+    out.copy(part.frame); if (now) out.multiply(now);
+    return out.multiply(this.m.makeTranslation(x, y, z ?? top * share));
   }
   /** Slides its part of the texture by (u, v) from where it was first laid. */
   print(id: string, u: number, v: number): void {
@@ -210,6 +226,15 @@ export class Rig {
   private touch(a: THREE.BufferAttribute, part: Part, size = 3): void { a.addUpdateRange(part.from * size, part.count * size); a.needsUpdate = true; }
 }
 const frameBack = new THREE.Matrix4();
+/** Metres: what is lower than this in a cab is for the feet. */
+export const FEET = 1.3;
+/** Where a box is touched by whoever sees it from `eye`, or at a place on it: on the side that faces them, with z out of it. */
+export function sideOf(m: Readonly<THREE.Matrix4>, half: Readonly<THREE.Vector3>, eye: Readonly<THREE.Vector3>, on?: Readonly<THREE.Vector3>): THREE.Matrix4 {
+  const p = new THREE.Vector3(), back = m.clone().invert();
+  if (on) p.copy(on).applyMatrix4(back); else { const ray = new THREE.Ray(eye.clone().applyMatrix4(back)); ray.direction.copy(ray.origin).negate().normalize(); ray.intersectBox(new THREE.Box3(half.clone().negate(), half.clone()), p); }
+  const k = [0, 1, 2].reduce((a, b) => (Math.abs(p.getComponent(b)) / half.getComponent(b) > Math.abs(p.getComponent(a)) / half.getComponent(a) + 1e-6 ? b : a)), n = new THREE.Vector3().setComponent(k, Math.sign(p.getComponent(k)) || 1), up = k === 1 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+  return m.clone().multiply(new THREE.Matrix4().makeBasis(up.clone().cross(n), up, n).setPosition(p));
+}
 
 /** Everything only the driver sees. */
 export function cabDetail() {

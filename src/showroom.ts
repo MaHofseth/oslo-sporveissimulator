@@ -331,10 +331,12 @@ export class Showroom {
   private outside(dt: number, turned: number): void {
     const { outing, camera, around } = this, { height } = this.stage.getBoundingClientRect(), { left, width } = (this.stage.parentElement ?? this.stage).getBoundingClientRect(), dot = (2 * Math.tan((camera.fov * Math.PI) / 360)) / innerHeight; // the angle of a pixel
     outing.tick(dt, this.still()); outing.lay(this.shown === 'car' ? 'van' : this.shown === 'mx3000' ? 'metro' : 'tram'); outing.paint(...this.hour, this.ground, around.light.snow); around.under(outing.share);
-    camera.updateMatrixWorld(); sunny.set(((left + width * 0.64) / innerWidth) * 2 - 1, 0, 0.5).unproject(camera).sub(camera.position);
-    const hill = height * 0.17, sun = Math.min(32, height * 0.12);
+    camera.updateMatrixWorld(); sunny.set(((left + width * 0.77) / innerWidth) * 2 - 1, 0, 0.5).unproject(camera).sub(camera.position);
+    // From the horizon up to the lowest of the words, where there is less room than the hills would have. The horizon is as high as the eye.
+    const words = this.stage.parentElement?.querySelector('.say')?.getBoundingClientRect().bottom ?? 0, horizon = (1 - level.set(sunny.x, 0, sunny.z).normalize().multiplyScalar(1e3).add(camera.position).project(camera).y) * (innerHeight / 2);
+    const hill = Math.max(3, Math.min(height * 0.17, horizon - words - 4)), sun = Math.min(32, height * 0.12);
     outing.group.rotation.y = turned; // the van takes its road along when it is turned
-    outing.place(camera.position.y + hill * dot * 260, Math.atan2(-sunny.x, sunny.z) + turned, Math.atan((hill * 0.75 + sun * 0.95) * dot), sun * dot, sunny.copy(camera.position).applyAxisAngle(outing.group.up, -turned));
+    outing.place(hill * dot, Math.atan2(-sunny.x, sunny.z) + turned, Math.atan((hill * 0.75 + sun * 0.95) * dot), sun * dot, sunny.copy(camera.position).applyAxisAngle(outing.group.up, -turned));
   }
 
   /** In a corner of the window, and from there onto the card. What is drawn next covers it before anybody has seen it. */
@@ -379,7 +381,7 @@ export class Showroom {
     to.classList.add('in');
   }
 }
-const tint = new THREE.Color(), sunny = new THREE.Vector3();
+const tint = new THREE.Color(), sunny = new THREE.Vector3(), level = new THREE.Vector3();
 /** A name for each that is got ready by itself. */
 const called = (id: Choosable, cars: Cars): string => (id === 'mx3000' ? id + cars : id);
 /** On this floor `FloorShade` draws all the shade, not the patches it has in town; and its windows throw shade too, or the shadow is full of holes. */
@@ -410,5 +412,5 @@ function tram(of: TramKind): Exhibit {
 }
 function van(): Exhibit {
   const model = new CarModel(document.createElement('canvas')), at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, ax: 0, ay: 0, rolled: 0, steer: 0, braking: false, reversing: false, heave: 0 };
-  return { group: model.group, size: { long: 5.14, wide: 2.1, high: 2.12 }, lamps: [0.76, 0.78], roof: 1.6, drive: (gone, pace) => { at.ax = pace > 0 && pace < 1 ? 5 : 0; at.rolled = gone; at.heave = pace * (0.007 * Math.sin(gone * 0.7) + 0.004 * Math.sin(gone * 1.9)); }, tick: (dt) => model.update(at, { inside: false, beacon: dt > 0, wet: false, panel: { kmh: 0, gear: 'P', near: '', tram: '' } }, dt) };
+  return { group: model.group, size: { long: 5.14, wide: 2.1, high: 2.12 }, lamps: [0.76, 0.78], roof: 1.84, drive: (gone, pace) => { at.ax = pace > 0 && pace < 1 ? 5 : 0; at.rolled = gone; at.heave = pace * (0.007 * Math.sin(gone * 0.7) + 0.004 * Math.sin(gone * 1.9)); }, tick: (dt) => model.update(at, { inside: false, beacon: dt > 0, wet: false, panel: { kmh: 0, gear: 'P', near: '', tram: '' } }, dt) };
 }

@@ -21,7 +21,7 @@ export class Grip {
     const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
     const make = (kind: Make) => {
       const { grip, along } = FRAMES[kind], way = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(along[2], along[0])), turn = way.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -WRIST));
-      const arm = new THREE.Vector3(...ARM[kind]).normalize().applyQuaternion(turn.clone().invert()).toArray(), hold: THREE.Mesh[] = [], brake: THREE.Mesh[] = [], shapes = [hand({ ...FIST, arm } as never), hand({ ...BRAKING, arm } as never)];
+      const arm = new THREE.Vector3(...ARM[kind]).normalize().applyQuaternion(turn.clone().invert()).toArray(), hold: THREE.Mesh[] = [], brake: THREE.Mesh[] = [], shapes = [hand({ ...FIST, arm } as never).geometry, hand({ ...BRAKING, arm } as never).geometry];
       const side = (s: number) => {
         const g = new THREE.Group(), outer = new THREE.Group();
         shapes.forEach((geo, i) => { const m = new THREE.Mesh(geo, skin); m.quaternion.copy(turn); m.position.set(grip[0] - 0.008, grip[1], grip[2] - 0.003).sub(BAR.clone().applyQuaternion(turn)); (i ? brake : hold).push(m); g.add(m); });

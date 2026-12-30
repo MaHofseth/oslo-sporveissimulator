@@ -2,6 +2,7 @@
  * The types of tram there are to choose from. Everything that differs between them hangs on one of these records, so that
  * nobody else has to ask which one is being driven: its plan, how it drives, its model, its cab, its lamps and its voice.
  */
+import type { Touch } from '../hands/press';
 import type { LampsAt } from '../shade/lamps';
 import type * as THREE from 'three';
 import { atOnce, breathe, until, type Pieces } from '../breath';
@@ -66,6 +67,10 @@ export interface Controls {
   /** Set where the driver can turn the glass of the mirrors and fold them in: how far out and down, and which are in. */
   readonly aim?: { readonly out: number; readonly down: number }; readonly folded?: readonly [left: boolean, right: boolean];
   pick(world: THREE.Ray): CabControl | undefined; hover(action: string | undefined): void; press(action: string | undefined, down: boolean): void;
+  /** Where the right hand has to go for a control, in the frame of the cab, if it is one for a hand: not the pedals, nor the controller, which the left one sees to. */
+  touch(action: string): Touch | undefined;
+  /** The hand sees to a control: it stands as it was until the hand is there, and goes in for as long as the hand stays. What it does does not wait. */
+  finger(action?: string, there?: boolean): void;
   /** The driver's hand on its controller, which is put away while nobody sits there. */
   readonly hand?: LeverHand;
   /** Nobody is at it, and it is dead: lamps out, needles down. Cheap to call again and again; `dt` seconds have gone since the last time. */ rest?(dt?: number): void;

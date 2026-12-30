@@ -1,14 +1,17 @@
 /** Whatever the player has in the right hand, on foot or at the controls: how it is held, what a click does with it, and the wheel it is picked from. */
 import * as THREE from 'three';
+import type { Tool } from '../sound/tick';
 import type { Notice } from '../sim/service';
 import type { Passing } from '../world/areas/karljohansgate/crowd';
 import { about, close, kind, rude, step as mind, wet } from '../world/stops/manners';
-import { hand, Moving, pistolGrip } from './hand';
+import { hand, Moving, pistolGrip, type Pose, type Still } from './hand';
 import { AGAIN, Kit, PUFF, SIP, thing, WAVE, type ThingId } from './kit';
 import { meeting, type Town } from './meet';
+import { Meeting, SHOULDER, type Lies } from './meet-button';
+import { Press, REACH, type Touch } from './press';
 import { Cigarette, Glass, Pistol, Soaker } from './props';
 import { Spray } from './spray';
-import { facing, Motion, Waves } from './waves';
+import { ARM, BENDS, facing, joints, LONG, Motion, SIZE, Waves } from './waves';
 import { Wheel } from './wheel';
 
 export type Noise = 'squirt' | 'splash' | 'sip' | 'lighter' | 'puff' | 'pour';
@@ -36,6 +39,7 @@ const ease = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3
 /** Up from 0 to 1 between a and b, and down again between c and d. */
 const bump = (t: number, a: number, b: number, c: number, d: number) => ease((t - a) / (b - a)) * (1 - ease((t - c) / (d - c)));
 
+const LOW: [x: number, y: number, z: number] = [0.38, -0.56, -0.3]; // where a bare hand comes from that was not up, below the picture
 const FINGER = facing([0.04, 1, -0.12], [-0.22, 0.12, 1]);
 const SMOKE = { rest: facing([-0.55, 0.62, -0.5], [-0.5, -0.5, 0.35]), lips: facing([-0.62, 0.22, -0.75], [-0.6, -0.3, 0.73]) };
 const GLASS = facing([-0.42, 0.03, -0.9], [-0.9, 0, 0.42]);
@@ -57,7 +61,7 @@ export class Hands {
   readonly kit = new Kit();
   readonly wheel: Wheel;
   readonly spray: Spray;
-  private readonly arms: Record<ThingId, THREE.Group>;
+  private readonly arms: Record<ThingId, THREE.Group & { hand: THREE.Mesh }>;
   private readonly pistol = new Pistol(); private readonly soaker = new Soaker(); private readonly cigarette = new Cigarette(); private readonly glass = new Glass();
   /** What is seen. It goes down before the next thing comes up. */
   private shown?: ThingId;
@@ -76,6 +80,13 @@ export class Hands {
   /** How fast the vehicle goes one sits in, and how that pushes the hand about. */
   private readonly carry = new THREE.Vector3(); private readonly last = new THREE.Vector3(); private riding = false;
   private readonly push = new THREE.Vector3();
+  /** The way to a button and back, and how what is held meets it. */
+  private readonly way = new Press(); private readonly meeting: Meeting;
+  /** The hands that keep their pose, by what they hold. */
+  private readonly still: Partial<Record<ThingId, Still>>;
+  /** Seconds since a button was hit, and which way the knob in the hand pointed then. */
+  private hit = Infinity; private readonly grasp = new THREE.Vector3(); private grasped = false;
+  private bent = false;
 
   constructor(private readonly host: HandsHost) {
     this.wheel = new Wheel((id) => this.take(id));
@@ -85,16 +96,23 @@ export class Hands {
       if (n.x * n.x + n.z * n.z > 0.09) n.set(0, 1, 0); // over an edge
       n.normalize();
     });
-    const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), grip = pistolGrip();
-    const arm = (geo: THREE.BufferGeometry, ...things: THREE.Object3D[]) => { const g = new THREE.Group(), m = new THREE.Mesh(geo, skin); g.add(m, ...things); g.visible = false; g.matrixAutoUpdate = false; this.group.add(g); return Object.assign(g, { hand: m }); };
-    const finger = arm(hand({ fingers: [[78, 102, 62], [4, 7, 5], [76, 104, 62], [74, 102, 60]], thumb: [[-0.046, -0.024, -0.05], [-0.0415, -0.052, -0.071], [-0.0135, -0.063, -0.083]], arm: inHand(FINGER, 0.3, -0.86, 0.3) }));
+    const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), grip = pistolGrip(), lies: Partial<Record<ThingId, Lies>> = {}, still = this.still = { gun: grip, water: grip } as Partial<Record<ThingId, Still>>;
+    const arm = (geo: THREE.BufferGeometry, ...things: THREE.Object3D[]) => { const g = new THREE.Group(), m = new THREE.Mesh(geo, skin); m.frustumCulled = false; g.add(m, ...things); g.visible = false; g.matrixAutoUpdate = false; this.group.add(g); return Object.assign(g, { hand: m }); };
+    /** The same with a pose that stays, and where its joints are. */
+    const posed = (id: 'finger' | 'cigarette' | 'beer', pose: Pose, ...things: THREE.Object3D[]) => {
+      const s = still[id] = hand(pose), a = arm(s.geometry, ...things), row = new Float64Array(SIZE), bones = new Float64Array(63);
+      pose.fingers.forEach(([k, m, e, aside = 0], i) => row.set([k, m, e, aside], BENDS + i * 4)); joints(row, bones); pose.thumb.forEach((p, i) => bones.set(p, 51 + i * 3));
+      lies[id] = { bones, turn: a.hand.quaternion, move: a.hand.position };
+      return a;
+    };
+    const finger = posed('finger', { fingers: [[78, 102, 62], [4, 7, 5], [76, 104, 62], [74, 102, 60]], thumb: [[-0.046, -0.024, -0.05], [-0.0415, -0.052, -0.071], [-0.0135, -0.063, -0.083]], arm: inHand(FINGER, 0.3, -0.86, 0.3) });
     finger.hand.quaternion.copy(FINGER);
-    const smoker = arm(hand({ fingers: [[24, 34, 16, 2], [27, 36, 18, -5], [52, 62, 34, -4], [60, 66, 36, -7]], thumb: [[-0.045, -0.018, -0.048], [-0.0495, -0.033, -0.078], [-0.033, -0.043, -0.1]], arm: inHand(SMOKE.rest, 0.62, -0.6, 0.45) }), this.cigarette.group);
+    const smoker = posed('cigarette', { fingers: [[24, 34, 16, 2], [27, 36, 18, -5], [52, 62, 34, -4], [60, 66, 36, -7]], thumb: [[-0.045, -0.018, -0.048], [-0.0495, -0.033, -0.078], [-0.033, -0.043, -0.1]], arm: inHand(SMOKE.rest, 0.62, -0.6, 0.45) }, this.cigarette.group);
     this.cigarette.group.position.copy(STUB.at).addScaledVector(STUB.way, -0.024); this.cigarette.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), STUB.way);
-    const drinker = arm(hand({ fingers: [[34, 46, 36, 5], [35, 46, 36, 1], [36, 47, 37, -3], [38, 50, 38, -7]], thumb: [[-0.041, -0.024, -0.026], [-0.044, -0.053, -0.0225], [-0.038, -0.081, -0.034]], arm: inHand(GLASS, 0.62, -0.5, 0.62) }), this.glass.group);
+    const drinker = posed('beer', { fingers: [[34, 46, 36, 5], [35, 46, 36, 1], [36, 47, 37, -3], [38, 50, 38, -7]], thumb: [[-0.041, -0.024, -0.026], [-0.044, -0.053, -0.0225], [-0.038, -0.081, -0.034]], arm: inHand(GLASS, 0.62, -0.5, 0.62) }, this.glass.group);
     drinker.hand.quaternion.copy(GLASS); drinker.hand.position.set(0, 0.056, 0).sub(new THREE.Vector3(0.004, -0.049, -0.066).applyQuaternion(GLASS));
-    const waver = arm(this.moving.geometry); waver.hand.frustumCulled = false;
-    this.arms = { wave: waver, finger, gun: arm(grip, this.pistol.group), water: arm(grip, this.soaker.group), cigarette: smoker, beer: drinker };
+    this.arms = { wave: arm(this.moving.geometry), finger, gun: arm(grip.geometry, this.pistol.group), water: arm(grip.geometry, this.soaker.group), cigarette: smoker, beer: drinker };
+    this.meeting = new Meeting(lies as Record<'finger' | 'cigarette' | 'beer', Lies>);
     this.cigarette.update(1, 0, 0); this.glass.update(1, 0);
     this.group.add(this.spray.group);
   }
@@ -121,7 +139,25 @@ export class Hands {
   /** Everything away at once, when leaving for somewhere else. */
   drop(): void { if (this.kit.held) { this.kit.take(); this.host.changed(); } this.settle(); this.waves.chosen = undefined; }
   /** The player is somewhere else at once, with the same thing in the hand. */
-  settle(): void { this.wheel.close(); this.raised = 0; this.shown = undefined; this.jet = undefined; this.lent = this.riding = false; this.down = 0; this.waves.t = Infinity; this.motion.rest(); this.carry.set(0, 0, 0); this.spray.clear(); for (const a of Object.values(this.arms)) a.visible = false; }
+  settle(): void { this.wheel.close(); this.raised = 0; this.shown = undefined; this.jet = undefined; this.lent = this.riding = false; this.down = 0; this.waves.t = Infinity; this.way.drop(); this.motion.rest(); this.carry.set(0, 0, 0); this.spray.clear(); for (const a of Object.values(this.arms)) a.visible = false; }
+
+  /** What is seen in the hand now, for how it sounds on a button. */
+  get tool(): Tool { return this.shown === 'gun' ? 'metal' : this.shown === 'water' ? 'plastic' : this.shown === 'beer' ? 'glass' : 'finger'; }
+  /**
+   * The hand goes to a button, from wherever it is and with whatever it holds, and stays there until `lift`. `lands` is called when it is there and
+   * `leaves` when it goes again, or gives up. What the button does has nothing to do with this: that happens at the click.
+   */
+  press(touch: Touch, lands: () => void, leaves: () => void): void {
+    if (!this.way.busy && !this.shown) this.motion.rest();
+    this.grasped = false;
+    this.way.go(touch, () => { this.hit = 0; lands(); }, leaves);
+  }
+  /** It is on its way to a button, or on it. */
+  get pressing(): boolean { return this.way.keen; }
+  /** The button is let go of. */
+  lift(): void { this.way.lift(); }
+  /** The hand leaves off at once: the player is not where the button is any more. */
+  leave(): void { this.way.drop(); }
 
   /** A click, or the key for it. */
   use(): void {
@@ -144,7 +180,7 @@ export class Hands {
     this.greet();
   }
   /** The right hand has something to do, so whatever else is carried goes to the left. */
-  get busy(): boolean { return !!this.held || this.lent || this.raised > 0; }
+  get busy(): boolean { return !!this.held || this.lent || this.raised > 0 || this.way.busy; }
   /** There is a hand up that can wave. */
   get waving(): boolean { return this.held === 'wave' || this.lent; }
   private greet(): void { const { feet } = this.host.town(); this.down = 0; this.waves.start(); kind(feet.x, feet.y, feet.z); this.host.greet('wave'); }
@@ -190,16 +226,20 @@ export class Hands {
     this.time += dt;
     this.ride(dt, camera, seat && eyes);
     if (!eyes) this.spray.air();
-    waves.step(dt);
+    const pressing = this.way;
+    if (!eyes) pressing.drop();
+    this.hit += dt;
+    waves.step(pressing.keen ? 0 : dt); // a wave waits for the button, and then goes on
     // The hand is put away only when it is back where it rests.
     if (this.lent && !waves.busy && !this.down) this.lent = false;
     const want = this.lent ? 'wave' : kit.held, quick = this.lent || (this.shown === 'wave' && want !== 'wave');
-    if (want !== this.shown && this.raised <= 0) { this.shown = want; if (want === 'wave') { this.motion.rest(); this.sunk = 1; } }
+    if (want !== this.shown && this.raised <= 0 && !pressing.busy) { this.shown = want; if (want === 'wave') { this.motion.rest(); this.sunk = 1; } }
     this.raised = Math.max(0, Math.min(1, this.raised + (want && want === this.shown ? dt : -dt) * (this.shown === 'gun' ? 5 : quick ? 7 : 3.6)));
-    const { shown } = this;
-    for (const id in arms) arms[id as ThingId].visible = eyes && id === shown && this.raised > 0;
+    if (this.raised <= 0 && !pressing.busy) pressing.gone();
+    const up = this.raised > 0 || pressing.busy, shown = this.shown ?? (pressing.busy ? 'wave' : undefined);
+    for (const id in arms) arms[id as ThingId].visible = eyes && id === shown && up;
     this.group.visible = true;
-    if (shown && this.raised > 0) {
+    if (shown && up) {
       // Everything is stretched by as much as the view is wider than on foot, so that a hand looks the same in all of them.
       const { elements } = camera.projectionMatrix, wide = 1 / (elements[5] * VIEW), narrow = elements[0] * wide, tall = narrow > 2.4;
       const arm = arms[shown], [x0, low0, z0] = (seat ? SEAT : CARRY)[shown], x = x0 * Math.min(1, (seat ? 0.94 : 1.77) / narrow), y0 = low0 + (tall ? (seat ? 0.02 : shown !== 'gun' ? 0.06 : 0) : 0), // clear of the buttons there
@@ -208,9 +248,10 @@ export class Hands {
       Q.set(0, 0, 0, 1);
       if (shown === 'wave') {
         const { motion } = this;
-        motion.step(dt, waves); this.moving.shape(motion);
+        motion.step(dt, waves, pressing.keen ? Meeting.pose(pressing.touch!.sort) : undefined);
         this.sunk += ((waves.busy && waves.left > 0.45 ? 0 : 1) - this.sunk) * (1 - Math.exp(-dt * 9));
-        P.set(x + sway, y0 + bob + rest - low * 0.34 - (seat ? this.sunk * SUNK : 0), z0).add(motion.at); Q.copy(motion.turn);
+        if (this.shown) P.set(x + sway, y0 + bob + rest - low * 0.34 - (seat ? this.sunk * SUNK : 0), z0).add(motion.at); else P.set(...LOW);
+        Q.copy(motion.turn);
       } else if (shown === 'gun') {
         const kick = Math.exp(-t * 14);
         P.set(x, y0 + bob - low * 0.25, z0 + kick * 0.05); E.set(kick * 0.28 - low * 0.8, 0.07, 0);
@@ -226,7 +267,6 @@ export class Hands {
         const k = t < SIP.long ? bump(t, 0, SIP.at[0], SIP.at[1], SIP.long) : 0, tilt = k * Glass.lean(kit.beer);
         E.set(tilt, 0, sway * 4 * (1 - k)); Q.setFromEuler(E);
         P.set(x + sway, y0 + bob + rest - low * 0.36, z0).lerp(V.set(0, -0.095, -0.2).sub(W.set(0, 0.148, 0.041).applyQuaternion(Q)), k);
-        this.glass.update(kit.beer, tilt);
       } else {
         const k = t < PUFF.long ? bump(t, 0, PUFF.at[0], PUFF.at[1], PUFF.at[1] + 0.55) : 0, pull = t < PUFF.long ? bump(t, PUFF.at[0] - 0.1, PUFF.at[0] + 0.15, PUFF.at[1] - 0.1, PUFF.at[1] + 0.1) : 0;
         Q.slerpQuaternions(SMOKE.rest, SMOKE.lips, k);
@@ -239,7 +279,10 @@ export class Hands {
       // It would fill a tall phone screen, so there it is smaller where the way ahead matters.
       const size = tall ? (seat ? 0.68 : shown === 'wave' ? 0.8 : 1) : 1;
       Q.premultiply(R.setFromAxisAngle(Z, -push.x * 2.2));
-      M.compose(camera.position, camera.quaternion, W.set(wide, wide, 1)); arm.matrix.compose(P, Q, V.set(size, size, size)).premultiply(M); arm.matrixWorldNeedsUpdate = true;
+      M.compose(camera.position, camera.quaternion, W.set(wide, wide, 1));
+      this.toButton(dt, shown, size);
+      if (shown === 'beer') { W.set(0, 1, 0).applyQuaternion(Q); this.glass.update(kit.beer, Math.atan2(W.z, W.y) + (this.hit < 1 ? Math.sin(this.hit * 21) * Math.exp(-this.hit * 5) * 0.13 : 0)); } // it slops about
+      arm.matrix.compose(P, Q, V.set(size, size, size)).premultiply(M); arm.matrixWorldNeedsUpdate = true;
       if (dt > 0 && eyes) this.emit(dt, camera, shown);
     }
     if (!kit.squirting) this.jet = undefined;
@@ -247,10 +290,42 @@ export class Hands {
     this.spray.update(dt, camera, this.carry);
   }
 
+  /** Takes the hand from where it would be (P and Q) towards the button, if there is one, and lets the sleeve go along. */
+  private toButton(dt: number, shown: ThingId, size: number): void {
+    const { way: p, motion } = this, still = this.still[shown];
+    if (p.busy) {
+      // The button as the hand sees it. Its face is not square there any more, so what is square to it is worked out by itself.
+      p.touch!.at(ON); N.setFromMatrixColumn(ON, 2); SPOT.setFromMatrixPosition(ON).applyMatrix4(BACK.copy(M).invert());
+      const e = M.elements, { x, y, z } = N; N.set(e[0] * x + e[1] * y + e[2] * z, e[4] * x + e[5] * y + e[6] * z, e[8] * x + e[9] * y + e[10] * z).normalize();
+      if (p.keen && (SPOT.z > -0.1 || SPOT.length() > FAR)) p.quit(); // the player is somewhere else by now
+      INTO.copy(N).negate();
+      let twist = 0;
+      if (p.phase === 'on' && (p.touch!.sort === 'knob' || p.touch!.sort === 'stick')) {
+        U.setFromMatrixColumn(ON, 0).applyQuaternion(R.copy(CAM.setFromRotationMatrix(M)).invert());
+        if (!this.grasped) { this.grasp.copy(U); this.grasped = true; }
+        twist = THREE.MathUtils.clamp(Math.atan2(W.crossVectors(this.grasp, U).dot(N), this.grasp.dot(U)), -MOST, MOST);
+      }
+      this.meeting.goal(shown, p.touch!.sort, motion, SPOT, N, INTO, size, twist, GOAL, FACE);
+      p.step(dt, P, Q, GOAL, FACE, INTO);
+      if (p.busy) { P.copy(p.at); Q.copy(p.turn); }
+    } else p.rests(dt, P, Q);
+    // The arm comes from the shoulder as long as the hand is out there; else it lies as it does with what is held.
+    const { share } = p, mesh = this.arms[shown].hand;
+    if (share <= 0) { if (shown === 'wave') this.moving.shape(motion); else if (this.bent) { still!.toward(still!.rest); this.bent = false; } return; }
+    R.copy(Q).multiply(mesh.quaternion).invert();
+    W.copy(still ? still.wrist : U.set(0, 0, 0)).applyQuaternion(mesh.quaternion).add(mesh.position).applyQuaternion(Q).multiplyScalar(size).add(P);
+    U.subVectors(SHOULDER, W); const long = U.length() / size; U.normalize();
+    if (still) N.copy(still.rest).applyQuaternion(FACE.copy(R).invert()); else N.set(motion.pose[ARM], motion.pose[ARM + 1], motion.pose[ARM + 2]);
+    N.normalize().lerp(U, share).normalize().applyQuaternion(R);
+    const reach = LONG + (Math.max(LONG, long) - LONG) * share;
+    if (still) { still.toward(N, reach); this.bent = true; } else this.moving.shape(motion, N, reach);
+  }
+
   private emit(dt: number, camera: THREE.Camera, shown: ThingId): void {
     const { kit, spray, host } = this, t = kit.since;
     if (shown === 'cigarette') {
       this.arms.cigarette.updateMatrixWorld(true);
+      if (this.hit < dt * 1.5) for (let i = 0; i < 7; i++) spray.puff(this.cigarette.tip.getWorldPosition(V), around(0.09), 0.08 + around(0.05), around(0.09), 1.1, 0.004, 0.03, 0.3); // a little ash comes off
       for (this.wisp += dt * 11; this.wisp >= 1; this.wisp--) spray.puff(this.cigarette.tip.getWorldPosition(V), around(0.012), 0.11, around(0.012), 1.5, 0.004, 0.035, 0.34);
       if (t > PUFF.out[0] && t < PUFF.out[1]) for (this.breath += dt * 34; this.breath >= 1; this.breath--) {
         const { x, y, z } = camera.getWorldDirection(W), v = 1.5 + Math.random() * 1.1;
@@ -275,3 +350,6 @@ export class Hands {
 }
 const around = (v: number) => (Math.random() - 0.5) * 2 * v;
 const P = new THREE.Vector3(), V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), E = new THREE.Euler(), M = new THREE.Matrix4(), Z = new THREE.Vector3(0, 0, 1);
+const MOST = 0.7; // radians a hand turns with a knob
+const FAR = REACH * 1.25; // metres, as the head moves about a little
+const ON = new THREE.Matrix4(), BACK = new THREE.Matrix4(), N = new THREE.Vector3(), U = new THREE.Vector3(), SPOT = new THREE.Vector3(), INTO = new THREE.Vector3(), GOAL = new THREE.Vector3(), FACE = new THREE.Quaternion(), CAM = new THREE.Quaternion();

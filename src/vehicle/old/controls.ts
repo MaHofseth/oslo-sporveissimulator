@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import { dark, duskOn } from '../../shade/dark';
 import { DOOR_MODES } from '../../sim/doors';
+import type { Touch } from '../../hands/press';
 import type { Tram } from '../../sim/tram';
 import { Glass } from '../cab/glass';
-import { uv, type CabControl } from '../cab/layout';
+import { EYE_AT, uv, type CabControl } from '../cab/layout';
+import { FEET, sideOf } from '../cab/model';
 import { LeverHand } from '../cab/hand';
 import { danger, shut, type Shown } from '../cab/screens';
 import type { Controls } from '../kinds';
@@ -40,6 +42,8 @@ export class Desk implements Controls {
   /** What is held down, by its action; and the one under the pointer. Every action has one control here. */
   protected readonly down = new Set<string>();
   protected over?: string;
+  /** What the right hand sees to, and whether it is there; and where a box was last pointed at. */
+  private by?: { action: string; there: boolean }; private spot?: { action: string; on: THREE.Vector3 };
   protected readonly at = new Map<string, number>();
   private readonly lit = new Map<string, boolean>();
   private readonly bright = new Map<string, number>();
@@ -94,7 +98,7 @@ export class Desk implements Controls {
       r.copy(ray);
       if (action === 'notch') r.applyMatrix4(move.copy(this.lever).multiply(tilt.makeRotationX(-(this.at.get('lever') ?? 0))).multiply(frame.copy(this.lever).invert())); // it moves
       r.applyMatrix4(frame.copy(m).invert());
-      if (r.intersectBox(box.set(p.copy(half).negate(), half), p) && p.distanceTo(r.origin) < wall) return { action, label, ...(hold && { hold }) };
+      if (r.intersectBox(box.set(p.copy(half).negate(), half), p) && p.distanceTo(r.origin) < wall) { this.spot = { action, on: p.clone().applyMatrix4(m) }; return { action, label, ...(hold && { hold }) }; }
     }
     let best = 1, found: CabControl | undefined;
     const [bw, bh] = this.plan.button;
@@ -108,6 +112,23 @@ export class Desk implements Controls {
     return found;
   }
   hover(action: string | undefined): void { this.over = action; }
+
+  touch(action: string): Touch | undefined {
+    if (action === 'notch' || action === 'KeyX') return undefined;
+    const { plan, parts: { knobs, caps } } = this, stick = plan.sticks.find(({ ways }) => ways.some((w) => w.action === action)), k = plan.items.find((i) => i.action === action || i.low?.action === action);
+    if (action === 'Space') return { sort: 'stop', at: (m) => knobs.seat('stopButton', m) };
+    if (stick) return { sort: 'stick', at: (m) => knobs.seat(stick.id, m, { share: 0.86 }) };
+    if (k?.kind === 'rocker') { const y = (k.h ?? plan.button[1]) * (k.low?.action === action ? -0.3 : 0.3); return { sort: 'rocker', at: (m) => caps.seat(k.id, m, { y, z: 0.0072 }) }; }
+    if (k) return { sort: k.kind === 'switch' ? 'knob' : k.kind === 'lamp' ? 'glass' : 'button', at: (m) => (knobs.has(k.id) ? knobs.seat(k.id, m, { share: k.kind === 'switch' ? 0.8 : 1 }) : caps.seat(k.id, m)) };
+    const zone = this.zones.find((z) => z.action === action); if (!zone || zone.m.elements[13] < FEET) return undefined;
+    const side = sideOf(zone.m, zone.half, EYE_AT, this.spot?.action === action ? this.spot.on : undefined);
+    return { sort: action === 'cab:times' ? 'glass' : 'button', at: (m) => m.copy(side) };
+  }
+  finger(action?: string, there = false): void { this.by = action === undefined ? undefined : { action, there }; }
+  /** Whether a control is held in, as is seen: by the hand if that sees to it, which comes a moment after the click and stays at least a moment. */
+  protected inward(action: string): boolean { return this.by?.action === action ? this.by.there : this.down.has(action); }
+  /** The hand is still on its way to one of these, so it does not move yet. */
+  private waits(...actions: (string | undefined)[]): boolean { return !!this.by && !this.by.there && actions.includes(this.by.action); }
 
   press(action: string | undefined, down: boolean): void {
     if (action === undefined) { this.down.clear(); return; }
@@ -137,7 +158,7 @@ export class Desk implements Controls {
   /** How far each switch is turned. */
   protected turned(_tram: Tram): Record<string, number> { return {}; }
   /** Which half of a rocker is down, the far one (1) or the near one (-1). It is over while its lamp is lit, or while held. */
-  protected tilted(k: Item, on: boolean): number { return this.down.has(k.action) ? 1 : k.low && this.down.has(k.low.action) ? -1 : (k.rest ?? 1) * (on ? -1 : 1); }
+  protected tilted(k: Item, on: boolean): number { return this.inward(k.action) ? 1 : k.low && this.inward(k.low.action) ? -1 : (k.rest ?? 1) * (on ? -1 : 1); }
   /** Where a stick with three ways stands: up (-1), in the middle (0) or down (1). */
   protected stands(_id: string, tram: Tram): number { return DOOR_MODES.indexOf(tram.doorSwitch?.mode ?? 'all') - 1; }
   /** Moves what else it has. */
@@ -168,29 +189,29 @@ export class Desk implements Controls {
         const to = this.tilted(k, !!on[k.id]), near = to < 0;
         if (this.lit.get(k.id) !== near) { const [a, , , b] = uv(capRect(this.plan, i, false), page), [c, , , d] = uv(capRect(this.plan, i, true), page); this.lit.set(k.id, near); caps.print(k.id, near ? c - a : 0, near ? d - b : 0); }
         this.shine(caps, k.id, test || this.over !== undefined && (this.over === k.action || this.over === k.low?.action) ? 1 : day);
-        if (this.ease(k.id, to, dt * 24)) caps.place(k.id, move.makeRotationX(-0.14 * this.at.get(k.id)!));
+        if (!this.waits(k.action, k.low?.action) && this.ease(k.id, to, dt * 24)) caps.place(k.id, move.makeRotationX(-0.14 * this.at.get(k.id)!));
         return;
       }
-      const black = k.colour === 'black', glow = test || (!!on[k.id] && !black), inward = this.down.has(k.action) || (k.id === 'light' && s.light) || (k.id === 'hazard' && s.hazard) || (black && k.id !== 'power' && !!on[k.id]); // the black ones have no lamp
+      const black = k.colour === 'black', glow = test || (!!on[k.id] && !black), inward = this.inward(k.action) || (k.id === 'light' && s.light) || (k.id === 'hazard' && s.hazard) || (black && k.id !== 'power' && !!on[k.id]); // the black ones have no lamp
       if (this.lit.get(k.id) !== glow) {
         const [a, , , b] = uv(capRect(this.plan, i, false), page), [c, , , d] = uv(capRect(this.plan, i, true), page);
         this.lit.set(k.id, glow); caps.print(k.id, glow ? c - a : 0, glow ? d - b : 0);
       }
       this.shine(caps, k.id, glow || this.over === k.action ? 1 : day);
-      if (k.kind === 'button' && this.ease(k.id, inward ? 1 : 0, dt * 18)) { const t = this.at.get(k.id)!; caps.place(k.id, this.plan.rocks ? move.makeRotationX(-0.16 * t).setPosition(0, 0, -0.002 * t) : move.makeTranslation(0, 0, -(k.out ? k.out * 0.55 : 0.006) * t)); }
+      if (k.kind === 'button' && !this.waits(k.action) && this.ease(k.id, inward ? 1 : 0, dt * 18)) { const t = this.at.get(k.id)!; caps.place(k.id, this.plan.rocks ? move.makeRotationX(-0.16 * t).setPosition(0, 0, -0.002 * t) : move.makeTranslation(0, 0, -(k.out ? k.out * 0.55 : 0.006) * t)); }
     });
-    const turns: Record<string, number> = { lights: [0, 0.82, 1.47][s.lights], wiper: [0, 0.8, 1.57, 2.36][this.glass.mode], saloon: [-0.8, 0, 0.8][s.saloon], dim: 2 - s.dim * 1.2, blind: this.down.has('cab:blind') ? (s.blind ? -0.8 : 0.8) : 0, key: 0, leftKey: this.down.has('doors:left') ? 0.8 : 0, doorLever: tram.doorsOpen ? 0.9 : 0, ...this.turned(tram) };
+    const turns: Record<string, number> = { lights: [0, 0.82, 1.47][s.lights], wiper: [0, 0.8, 1.57, 2.36][this.glass.mode], saloon: [-0.8, 0, 0.8][s.saloon], dim: 2 - s.dim * 1.2, blind: this.inward('cab:blind') ? (s.blind ? -0.8 : 0.8) : 0, key: 0, leftKey: this.inward('doors:left') ? 0.8 : 0, doorLever: tram.doorsOpen ? 0.9 : 0, ...this.turned(tram) };
     for (const k of this.plan.items) if (k.kind === 'switch') {
-      if (this.ease(k.id, turns[k.id], dt * 14)) knobs.place(k.id, move.makeRotationZ(-this.at.get(k.id)!));
+      if (!this.waits(k.action) && this.ease(k.id, turns[k.id], dt * 14)) knobs.place(k.id, move.makeRotationZ(-this.at.get(k.id)!));
       this.shine(knobs, k.id, this.over === k.action ? 2.2 : 1);
     }
-    for (const { id, ways, keeps } of this.plan.sticks) if (keeps === 'doors') { // tilted forward for up, back for down
+    for (const { id, ways, keeps } of this.plan.sticks) if (this.waits(...ways.map((w) => w.action))) continue; else if (keeps === 'doors') { // tilted forward for up, back for down
       if (this.ease(id, this.stands(id, tram), dt * 16)) knobs.place(id, move.makeRotationX(0.34 * this.at.get(id)!));
-    } else if (this.ease(id, this.down.has(ways[0].action) ? -1 : this.down.has(ways[1].action) ? 1 : keeps ? s.turn : 0, dt * 16)) knobs.place(id, move.makeRotationZ(-0.34 * this.at.get(id)!));
+    } else if (this.ease(id, this.inward(ways[0].action) ? -1 : this.inward(ways[1].action) ? 1 : keeps ? s.turn : 0, dt * 16)) knobs.place(id, move.makeRotationZ(-0.34 * this.at.get(id)!));
     if (asleep) this.hand.away();
     if ((asleep || this.hand.step(dt, tram, !!shown.auto)) && this.ease('lever', (tram.farebrems ? 0.95 : tram.notch * -0.14) * (this.plan.grip ? 0.4 : this.plan.throw ?? 1), dt * 14)) knobs.place('lever', move.makeRotationX(this.at.get('lever')!)); // a joystick goes less far
     if (!asleep) this.hand.follow(this.at.get('lever') ?? 0);
-    if (this.ease('stopButton', tram.emergency ? 1 : 0, dt * 20)) knobs.place('stopButton', move.makeTranslation(0, 0, -0.012 * this.at.get('stopButton')!));
+    if (!this.waits('Space') && this.ease('stopButton', tram.emergency ? 1 : 0, dt * 20)) knobs.place('stopButton', move.makeTranslation(0, 0, -0.012 * this.at.get('stopButton')!));
     this.shine(knobs, 'lever', this.over === 'notch' ? 1.8 : 1); this.shine(knobs, 'stopButton', this.over === 'Space' ? 1.35 : 1); this.shine(knobs, 'lamp', s.light ? 1.6 : 0.7);
     this.moves(tram, dt, asleep);
     if (this.ease('cloth', s.blind ? 1 : 0, dt * 2.2)) {

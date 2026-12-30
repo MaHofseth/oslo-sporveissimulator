@@ -46,20 +46,21 @@ export function along(ride: Ride): Thing[] {
 /** Where something is once so many metres have been driven: it goes backwards, towards +z. */
 export const passed = (z: number, gone: number): number => { const at = (z + gone + SPAN / 2) % SPAN; return at - SPAN / 2; };
 
-const COLOURS = ['land', 'spruce', 'birch', 'near', 'far', 'bed', 'sleeper', 'rail', 'road', 'line', 'cabin', 'field', 'tuft', 'pole', 'post'] as const;
+const COLOURS = ['land', 'spruce', 'birch', 'near', 'far', 'bed', 'sleeper', 'rail', 'road', 'line', 'cabin', 'field', 'tuft', 'pole', 'post', 'cap'] as const;
 export type Palette = Record<(typeof COLOURS)[number], string>;
 const LANDS: Record<Time, Palette> = {
-  day: { land: '#5b7050', spruce: '#2f5140', birch: '#5a7a42', near: '#46654f', far: '#536a6f', bed: '#80796c', sleeper: '#4d453d', rail: '#cfd6da', road: '#4a4e52', line: '#e2e0d6', cabin: '#8e3b30', field: '#536949', tuft: '#456141', pole: '#343c41', post: '#c9cdc8' },
-  evening: { land: '#5a4c46', spruce: '#2c3236', birch: '#5b4a35', near: '#463f49', far: '#54495a', bed: '#76655c', sleeper: '#3f3433', rail: '#e8bf9c', road: '#3f3a40', line: '#d9b99e', cabin: '#7a3029', field: '#52443f', tuft: '#483b37', pole: '#2b282e', post: '#c2a392' },
-  night: { land: '#18232a', spruce: '#0e181d', birch: '#1b2827', near: '#131d27', far: '#182233', bed: '#2f3338', sleeper: '#1b1d20', rail: '#77828e', road: '#20252b', line: '#737a82', cabin: '#3a1c1c', field: '#142027', tuft: '#111b20', pole: '#0c1216', post: '#5e666d' },
+  day: { land: '#5b7050', spruce: '#2f5140', birch: '#5a7a42', near: '#46654f', far: '#536a6f', bed: '#80796c', sleeper: '#4d453d', rail: '#cfd6da', road: '#4a4e52', line: '#e2e0d6', cabin: '#8e3b30', field: '#536949', tuft: '#456141', pole: '#343c41', post: '#c9cdc8', cap: '#ffffff' },
+  evening: { land: '#5a4c46', spruce: '#2c3236', birch: '#5b4a35', near: '#463f49', far: '#54495a', bed: '#76655c', sleeper: '#3f3433', rail: '#e8bf9c', road: '#3f3a40', line: '#d9b99e', cabin: '#7a3029', field: '#52443f', tuft: '#483b37', pole: '#2b282e', post: '#c2a392', cap: '#ffffff' },
+  night: { land: '#18232a', spruce: '#0e181d', birch: '#1b2827', near: '#131d27', far: '#182233', bed: '#2f3338', sleeper: '#1b1d20', rail: '#77828e', road: '#20252b', line: '#737a82', cabin: '#3a1c1c', field: '#142027', tuft: '#111b20', pole: '#0c1216', post: '#5e666d', cap: '#ffffff' },
 };
 const mix = new THREE.Color(), other = new THREE.Color();
-/** What everything is painted in: under snow as white as the ground there (`snow`), and in rain nearer to the sky (`ground`). */
+/** What everything is painted in: under snow as white as the ground there (`snow`), the hills too, but nearer to the sky (`ground`) the further off they are, as all is in rain. */
 export function palette(time: Time, weather: Weather, ground: string, snow: string): Palette {
   const own = LANDS[time], to = (color: string, by: string, share: number) => `#${mix.set(color).lerp(other.set(by), share).getHexString()}`;
   if (weather === 'clear') return own;
-  const share: Partial<Palette> & Record<string, unknown> = {}, wet: Partial<Record<keyof Palette, number>> = { spruce: 0.12, birch: 0.2, near: 0.35, far: 0.55, land: 0.25, field: 0.25, tuft: 0.2 }, white: Partial<Record<keyof Palette, number>> = { land: 1, field: 0.93, tuft: 0.45, bed: 0.55, sleeper: 0.12, road: 0.35 };
+  const share: Partial<Palette> & Record<string, unknown> = {}, wet: Partial<Record<keyof Palette, number>> = { spruce: 0.12, birch: 0.2, near: 0.35, far: 0.55, land: 0.25, field: 0.25, tuft: 0.2 }, white: Partial<Record<keyof Palette, number>> = { land: 1, cap: 1, near: 1, far: 1, spruce: 0.12, birch: 0.5, field: 0.93, tuft: 0.6, bed: 0.55, sleeper: 0.12, road: 0.35 };
   for (const name of COLOURS) share[name] = weather === 'rain' ? to(own[name], ground, wet[name] ?? 0) : to(own[name], name in white ? snow : ground, white[name] ?? wet[name] ?? 0);
+  if (weather === 'snow') { share.near = to(snow, ground, 0.2); share.far = to(snow, ground, 0.45); }
   return share as Palette;
 }
 const SUNS: Record<Time, [disc: string, glow: string]> = { day: ['255 226 140', '255 214 130'], evening: ['255 170 92', '255 140 70'], night: ['232 238 248', '170 190 230'] };
@@ -98,6 +99,16 @@ function solid(parts: [THREE.BufferGeometry, light?: number][]): THREE.BufferGeo
 const cone = (r: number, h: number, up: number, sides = 7) => new THREE.ConeGeometry(r, h, sides, 1).translate(0, up + h / 2, 0);
 const box = (w: number, h: number, l: number, x: number, y: number) => new THREE.BoxGeometry(w, h, l).translate(x, y, 0);
 const OVER = WIRE - RAIL;
+/** The snow on what is tall: a little outside of it, from above. */
+const CAPS = {
+  spruce: () => solid([[cone(1.5, 2.6, 1.78)], [cone(1.2, 2.5, 3.58)], [cone(0.86, 2.4, 5.4)]]),
+  birch: () => solid([[new THREE.IcosahedronGeometry(1.62, 1).scale(1, 0.95, 1).translate(0, 5.32, 0)]]),
+  cabin: () => solid([[new THREE.CylinderGeometry(3.1, 3.1, 6.8, 3, 1).rotateX(-Math.PI / 2).rotateY(Math.PI / 2).scale(1, 0.5, 1.02).translate(0, 3.72, 0)]]),
+};
+type Tall = keyof typeof CAPS;
+/** How high they are with it, a little more than so for the bounce as they come up. */
+const HIGH: Record<Tall, number> = { spruce: 8.2, birch: 7.2, cabin: 5.5 };
+const TALL = Object.keys(CAPS) as Tall[], isTall = (kind: Kind): kind is Tall => kind in CAPS;
 const SHAPES: Record<Kind, () => THREE.BufferGeometry> = {
   spruce: () => solid([[cone(2.1, 3.6, 0.7), 0.88], [cone(1.65, 3.4, 2.6), 0.96], [cone(1.1, 3, 4.7), 1.06], [new THREE.CylinderGeometry(0.2, 0.25, 1, 5).translate(0, 0.4, 0), 0.6]]),
   birch: () => solid([[new THREE.IcosahedronGeometry(1.9, 1).scale(1, 1.25, 1).translate(0, 4.4, 0)], [new THREE.CylinderGeometry(0.12, 0.16, 2.6, 5).translate(0, 1.3, 0), 1.7]]),
@@ -140,18 +151,19 @@ export class Outing {
   private readonly ways = [-1, 1].map((to) => ({ to, bed: laid(-18), ties: laid(-17, true), rails: laid(-16, true) }));
   private readonly near = new Ridge(NEAR, (x, z, gone) => 7.5 + 2.6 * heaves(x, z - gone)); private readonly far = new Ridge(FAR, (x, z, gone) => 15 + 4.2 * heaves(x * 0.6, (z - gone * 0.35) * 0.6));
   private readonly stock: Record<Kind, THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>;
+  private readonly caps: Record<Tall, THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>;
   private readonly wire = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, OVER, -REACH, 0, OVER, REACH], 3)), new THREE.LineBasicMaterial({ fog: false, toneMapped: false }));
   private things: Thing[] = [];
   private readonly sun = new THREE.Sprite(new THREE.SpriteMaterial({ ...flat }));
   private readonly suns = new Map<string, THREE.Texture>();
 
   constructor() {
-    const many = (kind: Kind) => { const m = new THREE.InstancedMesh(SHAPES[kind](), kind === 'field' ? new THREE.MeshBasicMaterial({ ...flat, side: THREE.DoubleSide }) : standing(), 260); m.frustumCulled = false; m.count = 0; return m; };
-    this.stock = Object.fromEntries(KINDS.map((kind) => [kind, many(kind)])) as typeof this.stock; this.stock.field.renderOrder = -19;
+    const many = (kind: Kind, shape = SHAPES[kind]()) => { const m = new THREE.InstancedMesh(shape, kind === 'field' ? new THREE.MeshBasicMaterial({ ...flat, side: THREE.DoubleSide }) : standing(), 260); m.frustumCulled = false; m.count = 0; return m; };
+    this.stock = Object.fromEntries(KINDS.map((kind) => [kind, many(kind)])) as typeof this.stock; this.caps = Object.fromEntries(TALL.map((kind) => [kind, many(kind, CAPS[kind]())])) as typeof this.caps; this.stock.field.renderOrder = -19;
     this.land.geometry = new THREE.CircleGeometry(REACH, 96).rotateX(-Math.PI / 2);
     this.sun.renderOrder = -22; // behind the hills, which are drawn before it and hide it
     this.wire.frustumCulled = false;
-    this.group.add(this.land, ...this.ways.flatMap(({ bed, ties, rails }) => [bed, ties, rails]), this.near, this.far, ...Object.values(this.stock), this.wire, this.sun);
+    this.group.add(this.land, ...this.ways.flatMap(({ bed, ties, rails }) => [bed, ties, rails]), this.near, this.far, ...Object.values(this.stock), ...Object.values(this.caps), this.wire, this.sun);
     this.group.visible = false;
   }
 
@@ -176,16 +188,19 @@ export class Outing {
     this.painted = now; const p = palette(time, weather, ground, snow), van = this.made === 'van', wet = weather === 'rain';
     const put = (m: { material: THREE.MeshBasicMaterial }, color: string) => m.material.color.set(color);
     put(this.land, p.land); put(this.near, p.near); put(this.far, p.far); for (const kind of KINDS) put(this.stock[kind], p[kind]);
+    for (const kind of TALL) { put(this.caps[kind], p.cap); this.caps[kind].visible = weather === 'snow'; }
     for (const { bed, ties, rails } of this.ways) { put(bed, van ? p.road : p.bed); put(ties, van ? p.line : p.sleeper); put(rails, van ? p.line : p.rail); bed.material.opacity = wet ? 0.85 : 1; }
     this.wire.material.color.set(p.pole); this.land.material.opacity = this.stock.field.material.opacity = wet ? 0.8 : 1; // the wet ground mirrors the vehicle
-    this.sun.material.opacity = weather === 'clear' ? 1 : 0.3; this.sun.material.map = this.disc(time);
+    this.sun.material.opacity = weather === 'clear' ? 1 : time === 'night' ? 0.85 : 0.3; this.sun.material.map = this.disc(time);
   }
   private disc(time: Time): THREE.Texture {
     let t = this.suns.get(time); if (t) return t;
     const [disc, glow] = SUNS[time];
     this.suns.set(time, t = drawn(256, 256, (g) => {
-      soft(g, 128, 128, 128, time === 'night' ? 0.28 : 0.5, glow); g.fillStyle = `rgb(${disc})`; g.beginPath(); g.arc(128, 128, 44, 0, 7); g.fill();
-      if (time === 'night') { g.globalCompositeOperation = 'source-atop'; for (const [x, y, r] of [[114, 116, 20], [144, 138, 16], [122, 150, 12]]) soft(g, x, y, r, 0.35, '120 136 170'); }
+      soft(g, 128, 128, 128, time === 'night' ? 0.28 : 0.5, glow); g.fillStyle = `rgb(${disc})`; g.beginPath();
+      // By night a crescent, as in the menu's own picture of a dry night: a whole one, pale behind snow, looks like a sun.
+      if (time === 'night') { g.arc(128, 128, 44, 0.12, 4.59); g.arc(146, 110, 36.4, 3.94, 0.77, true); } else g.arc(128, 128, 44, 0, 7);
+      g.fill();
     })); return t;
   }
 
@@ -202,24 +217,25 @@ export class Outing {
   }
 
   /**
-   * Puts everything where it is by now. The highest hill is so many metres high (`top`), or the van, seen from closer by, would have mountains behind it. The sun stands that way
+   * Puts everything where it is by now. Nothing but the masts stands higher over the horizon than the angle `top`: over that are the page's white words, which could not be read on snow. The sun stands that way
    * round (`way`, from +z towards -x) and `up` over the horizon, both as angles, and is so `big`. `eye` is where it is all seen from: nothing tall comes close before it.
    */
   place(top: number, way: number, up: number, big: number, eye: THREE.Vector3): void {
     const { t, gone, group } = this; group.visible = t > 0; if (!group.visible) return;
-    const share = Math.max(1e-3, this.share), tall = top / TOP, low = clamp(tall * 1.25, 0.5, 1); this.land.scale.set(share, 1, share);
+    const share = Math.max(1e-3, this.share), off = Math.hypot(eye.x, eye.z) || 1, most = (far: number) => eye.y + top * far, tall = most(NEAR + off) / TOP, low = clamp(tall * 1.6, 0.5, 1); this.land.scale.set(share, 1, share);
     const run = (m: Flat, from: number) => { const all = m.geometry.attributes.position.count; m.geometry.setDrawRange(0, Math.floor((all * smoothstep(t, from, from + 1.7)) / 6) * 6); };
     for (const { bed, ties, rails } of this.ways) { run(bed, 0); run(ties, 0.12); run(rails, 0.24); ties.position.z = gone % (this.made === 'van' ? APART.van : APART.rails); }
-    this.near.pass(gone, t > 1 ? tall * spring((t - 1) / 0.8) : 0); this.far.pass(gone, t > 1.2 ? tall * spring((t - 1.2) / 0.9) : 0);
-    const count = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>, off = Math.hypot(eye.x, eye.z) || 1;
+    this.near.pass(gone, t > 1 ? tall * spring((t - 1) / 0.8) : 0); this.far.pass(gone, t > 1.2 ? (most(FAR + off) / TOP) * spring((t - 1.2) / 0.9) : 0);
+    const count = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>;
     for (const p of this.things) {
-      const { kind } = p, z = passed(p.z, gone), r = Math.hypot(p.x, z), tree = kind === 'spruce' || kind === 'birch' || kind === 'cabin';
+      const { kind } = p, z = passed(p.z, gone), r = Math.hypot(p.x, z), tree = isTall(kind), deep = off - (p.x * eye.x + z * eye.z) / off;
       const up = spring((t - 0.65 - r / 130) / 0.55) * (1 - smoothstep(r, NEAR - 18, NEAR - 4)); // as the ground reaches them
-      const close = tree ? smoothstep(off - (p.x * eye.x + z * eye.z) / off, off * 0.5, off * 0.75) : 1;
+      const close = tree ? smoothstep(deep, off * 0.5, off * 0.75) : 1;
       if (up <= 0.01 || close <= 0.01) continue;
-      const k = tree ? p.size * low * close : p.size, wood = this.stock[kind];
+      const k = tree ? Math.min(p.size * low, most(deep) / HIGH[kind]) * close : p.size, wood = this.stock[kind];
       wood.setMatrixAt(count[kind]++, spot.compose(at.set(p.x, 0, z), turn.setFromAxisAngle(UP, p.turn), kind === 'field' ? size.set(k * up, 1, k * up) : size.set(k, k * up, k)));
     }
+    for (const kind of TALL) { const cap = this.caps[kind]; cap.count = count[kind]; if (cap.visible) { cap.instanceMatrix.copy(this.stock[kind].instanceMatrix as THREE.InstancedBufferAttribute); cap.instanceMatrix.needsUpdate = true; } }
     for (const kind of KINDS) { this.stock[kind].count = count[kind]; this.stock[kind].instanceMatrix.needsUpdate = true; }
     this.wire.scale.z = smoothstep(t, 0.6, 2);
     const rise = smoothstep(t, 1.15, LASTS), high = THREE.MathUtils.lerp(-big, up, 1 - (1 - rise) ** 2), far = 300;

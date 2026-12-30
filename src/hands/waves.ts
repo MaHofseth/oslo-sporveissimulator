@@ -76,6 +76,8 @@ export const SHAPE = {
   thumb: shape([74, -10, -6, -14, 10], [80, 101, 0], [80, 102, 0], [78, 102, 0], [76, 98, 0]),
   point: shape([21, 34, 11, 38, -3], [0, 5, 0], [72, 99, 0], [75, 101, 0], [74, 98, 0]),
   offer: shape([54, 2, 2, 4, 20], [4, 9, 4], [8, 12, 0.5], [12, 15, -2.5], [16, 18, -7]),
+  /** For what there is to press, to turn and to slap. */
+  press: shape([30, 30, 14, 30, 8], [14, 17, 1], [60, 66, 0], [65, 72, -1], [67, 72, -3]), pinch: shape([28, 31, 23, 35, 60], [74, 15], [60, 40, 0], [64, 62, -2], [66, 68, -4]), palm: shape([52, -4, 0, 2, 20], [-14, 4, 5], [-15, 4, 1], [-14, 4, -3], [-13, 5, -8]),
 } as const;
 
 /** The way a hand lies whose fingers point along `fingers` and whose palm faces `palm`, as seen by the player. */
@@ -219,9 +221,12 @@ export class Motion {
   private time = 0; private left = 0;
   constructor() { this.settle(); }
 
-  step(dt: number, waves: Waves): void {
+  /** `instead`: the fingers take that shape, whatever the wave would have them do. */
+  step(dt: number, waves: Waves, instead?: keyof typeof SHAPE): void {
     const { pose, v, aim } = this;
     if (waves.busy) WAVES[waves.now].at(waves.t, aim); else aim.set(REST);
+    if (instead) aim.set(SHAPE[instead], BENDS);
+    const quick = instead ? 1.6 : 1; // the finger is there before the hand is
     this.time += dt;
     for (let i = 0; i < 4; i++) curl(aim, i, Math.sin(this.time * 0.9 + i * 0.7) * 1.6, Math.sin(this.time * 0.7 + i) * 1.8); // never quite still
     // The thumb keeps out of the way while the forefinger closes or opens, and lies down on it afterwards.
@@ -229,10 +234,10 @@ export class Motion {
     aim[THUMB] += (58 - aim[THUMB]) * busy; for (let c = THUMB + 1; c < THUMB + 4; c++) aim[c] *= 1 - busy;
     for (this.left = Math.min(this.left + dt, 0.1); this.left >= FINE; this.left -= FINE) {
       for (let c = 0; c < SIZE; c++) {
-        let to = aim[c];
+        let to = aim[c]; const speed = c < BENDS ? SPEED[c] : SPEED[c] * quick;
         // Fingers are held back by the air when the hand swings, and go on when it stops.
         if (c >= BENDS && c < THUMB) { const k = (c - BENDS) % 4; if (k < 2) to -= clamp(v[NOD] * 0.02, 12); else if (k === 3) to -= clamp(v[TILT] * 0.008, 3); }
-        v[c] += ((to - pose[c]) * SPEED[c] - 2 * DAMP[c] * v[c]) * SPEED[c] * FINE;
+        v[c] += ((to - pose[c]) * speed - 2 * DAMP[c] * v[c]) * speed * FINE;
         pose[c] += v[c] * FINE;
       }
     }
