@@ -200,6 +200,8 @@ export class Showroom {
   get there(): boolean { return this.fit.has(called(this.shown, this.cars)); }
   /** What was on the canvas is gone: it has got another size, or something else was drawn on it. */
   again(): void { this.drawn = this.cast = ''; }
+  /** While the player drives, its shadows need no room on the graphics card. */
+  rest(): void { this.light.rest(); this.again(); }
   private now(): string {
     const { left, top, width, height } = this.stage.getBoundingClientRect(), { domElement: c } = this.renderer;
     return [this.shown, this.cars, this.turned, this.tilt, this.ground, this.sign, this.mood, left, top, width, height, c.width, c.height].join();

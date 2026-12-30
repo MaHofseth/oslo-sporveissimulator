@@ -59,7 +59,7 @@ export class Garage {
     const car = make.build && lot.car(make, color), made: Made = car ? { size: { reach: car.hull.at, r: car.hull.r } } : {}, { x, z, yaw } = at;
     if (car) { car.car.place(x, at.y, z, yaw); car.horn = car.beacon = false; car.out = true; }
     const slot: Slot = { make, made, color, car, since: ++this.clock, fresh: MOVED }; slots.push(slot);
-    lot.drivers.leave({ kind: make.kind, color, city: make.id === 'citybike' || undefined, x, y: car?.car.y ?? at.y, z, yaw, pitch: 0, roll: car || make.id === 'citybike' ? 0 : 0.12, made });
+    lot.drivers.leave({ kind: make.kind, color, city: make.id === 'citybike' || undefined, x, y: car?.car.y ?? at.y, z, yaw, pitch: at.pitch ?? 0, roll: car || make.id === 'citybike' ? 0 : 0.12, made });
     this.look();
     return at;
   }

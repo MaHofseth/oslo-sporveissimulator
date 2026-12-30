@@ -171,6 +171,22 @@
     .lines { grid-template-columns: 1fr; padding: 0; } .lines label { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 12px; align-items: center; padding: 7px var(--pad); b { width: 52px; margin: 0; padding-inline: 0; } }
     .how { position: static; padding: 12px var(--pad) 0; } .where { height: auto; &.mapped { height: 420px; } } .mapped .how { position: absolute; padding: 4px 12px; } .go { font-size: 15px; }
   }
+  @media (pointer: coarse) and (max-width: 900px) {
+    .top { display: flex; flex-direction: column; }
+    .top header { order: -1; padding-top: 4px; }
+    .tools { font-size: 14px; gap: 0 12px; }
+    .airs { position: relative; inset: auto; align-self: flex-end; margin-inline: var(--pad); gap: 10px; }
+    .say { padding-top: 4px; }
+    .air button, .tools button, .say p > *, .shut, .how button, .zoom button, .seg label, .slider input, .found .chip { min-width: 44px; min-height: 44px; }
+    .others { background: var(--sheet); color: var(--ink); padding-inline: 8px; right: 0; left: auto; text-shadow: none; }
+    .rail, .found > div { flex-wrap: wrap; gap: 4px 10px; }
+    .rail > * { display: flex; align-items: center; min-height: 44px; }
+    .found > div { padding-block: 4px; }
+    .found .name { min-width: min(140px, 100%); }
+    .found .name:has(~ :nth-child(5)) { flex-basis: 100%; }
+    .go { min-height: 64px; }
+    .stage { inset: 50% 0 0; }
+  }
   @media (hover: none) and (pointer: coarse) { .fly { display: none; } }
   @media (prefers-reduced-motion: reduce) { .still, .front, .go > svg, .top::before, .top::after { transition: none !important; } }
 }

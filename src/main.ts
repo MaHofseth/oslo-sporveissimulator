@@ -118,6 +118,7 @@ import { atShop, Show } from './replay/show';
 import { approach, CORNER } from './replay/storgata';
 import { Knock, What } from './world/knock';
 import { Finder } from './world/knock/find';
+import { clearView, noView } from './shade/aside';
 import { fallen } from './shade/posts';
 import { strike } from './world/struck';
 import { compiled } from './dress';
@@ -293,8 +294,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     return rides = new Rider({ ground, walls: ground.walls, rails, drivers: traffic.drivers, people: peopleNear, room: (x, z) => areas.dipper.floor(x, z) !== undefined, rough: (x, z) => ({ cobble: 1, gravel: 0.5 } as Record<string, number>)[ZONES.find((o) => covers(o, x, z))?.kind ?? ''] ?? 0 }, {
       notice: (text, tone) => hud.notice({ text, tone }), bump: (v) => sound.impact({ what: 'bike', how: 'land', hard: v * 0.5, level: 0.8 }), kerb: (h) => sound.thump(h), rail: (how) => sound.rail(how),
       crash: (v) => { sound.impact({ what: 'bike', how: 'hit', hard: v, level: 1, rider: true }); blow.hit(Math.min(1, v / 9)); hud.ride(); },
-      changed: (on) => {
-        point(); cam = CAMERAS[cam] === 'free' ? cam : 1; hud.ride(on ? rides!.thing!.kind : undefined);
+      changed: (on, down) => {
+        point(); cam = CAMERAS[cam] === 'free' || down ? cam : 1; hud.ride(on ? rides!.thing!.kind : undefined);
         if (!on || taught === rides!.thing!.kind) return;
         taught = rides!.thing!.kind;
         hud.notice({ text: matchMedia('(pointer: coarse)').matches ? 'The arrows steer. Get off wherever you like, and it stays where you leave it' : `W to ${taught === 'bike' ? 'pedal' : 'go'}, A and D to steer, S to brake, Space in a turn to slide, Shift for speed, B for the bell, E to get off`, tone: 'info' });
@@ -423,7 +424,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   }, traffic, damage, shots.marks);
   scene.add(rockets.group);
   /** People whom something drives into, or who come off their bicycles, fly: world/flung.ts. */
-  const folk = shots.fallen, DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), top = new THREE.Vector3(), looks = new Float32Array(LOOK);
+  const folk = shots.fallen, DOWN = new THREE.Vector3(0, -1, 0), top = new THREE.Vector3(), looks = new Float32Array(LOOK);
   folk.town = () => ({
     ground: (x, z, y) => surroundings().ground.height(x, z, y), walls: surroundings().ground.walls,
     below: (x, y, z, most) => { const hit = shots.look(top.set(x, y, z), DOWN, most).at(-1); return hit?.last ? hit.at.y : undefined; },
@@ -592,7 +593,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     for (const o of [...samples(), damage.sample()]) void compiled(renderer, o, camera, scene).then(() => o.geometry.dispose()); // or the first shot would be felt
     shots.look(camera.position, camera.getWorldDirection(new THREE.Vector3())); // and what it looks through is sorted by then
     canvas.style.visibility = '';
-    menu.hide();
+    menu.hide(); showroom.rest();
   }
 
   /** The tram goes back up the line, to be seen from outside as it comes in to its stop. */
@@ -901,7 +902,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     }
     letGo(); point();
     hands.settle(); // and what is in the hand comes along
-    walker = w; cam = 1; saddle(); w.onLand = landed; w.over = free; w.onGrip = (up) => { if (up) sound.footstep(weather === 'snow'); else sound.thump(0.04); }; w.tops = new Tops((at) => shots.around(at, whose));
+    walker = w; cam = 1; saddle(); w.onLand = landed; w.onGrip = (up) => { if (up) sound.footstep(weather === 'snow'); else sound.thump(0.04); }; w.tops = new Tops((at) => shots.around(at, whose), (at) => shots.gather(at, whose));
     if (driving) sound.doors();
     hud.walk(true, !driving);
     hud.notice({ text: driving ? `${moving ? 'You jumped out, and the van brakes by itself' : 'On foot'}: WASD to walk, ${gaze.how} to look, Shift to run, Space to jump, E to use things and to get back in` : `You are ${saloon.inCab ? 'out of the seat' : 'in the saloon'}${moving ? ', and the tram brakes by itself' : ''}: WASD to walk, ${gaze.how} to look. E at a door opens and closes it${saloon.plan.gate ? ', the cab’s too' : ''}, and V at the seat sits you down again`, tone: 'info' });
@@ -923,8 +924,6 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     for (const { car: it } of lot.slots) if (it) for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === it.model.group) return holders.of(it, 0, () => (lot.standing.includes(it) || lot.moving.includes(it) ? it.car : undefined)); // one that is thrown about carries nobody
     return undefined;
   }
-  /** Metres without anything overhead. */
-  function free(x: number, y: number, z: number, most: number): number { return Math.min(most, ...shots.look(top.set(x, y - 0.1, z), UP, most + 0.1).map((h) => h.far - 0.1)); }
   /** Not for those who want less movement, and not when nobody is there to see it. */
   const watched = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** The desk whose seat is within reach of whoever walks about in the tram, if any: only from there can they sit down. */
@@ -1353,7 +1352,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   }
   kicks.forEach((b) => holdable(b, (on) => { if (on) handTo('Shift', true); else letUp('Shift'); boost(on); }));
   clamps.forEach((b) => holdable(b, clamp));
-  for (const b of document.querySelectorAll<HTMLElement>('[data-hold]')) holdable(b, (on) => { const code = b.dataset.hold!; if (code === 'KeyH') horn(on); else if (on) held.add(code); else held.delete(code); });
+  for (const b of document.querySelectorAll<HTMLElement>('[data-hold]')) holdable(b, (on) => { const code = b.dataset.hold!; if (code === 'KeyH') horn(on); else if (on) held.add(code); else held.delete(code); if (on && b.id === 'jump') act(code); }); // at once, as a second finger makes no click while the first one walks
 
   const STROLL = /^(Key[WASD]|Arrow\w+)$/, DRIVE = /^(Key[WASD]|Arrow\w+|Space)$/;
   function letGo(): void { held.clear(); down.clear(); using = waving = false; clamp(false); boost(false); horn(false); sound.pling(false); loosen(); }
@@ -1389,6 +1388,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   let quick = false;
   for (const b of document.querySelectorAll<HTMLElement>('.use')) holdable(b, useHand);
   for (const b of document.querySelectorAll<HTMLElement>('.wave')) holdable(b, waveHand);
+  $('#pause-game').addEventListener('click', () => act('Escape'));
   for (const nav of ['#buttons', '#car-buttons', '#loose-buttons', '#foot-buttons', '#ride-buttons']) $(nav).addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     const key = b?.dataset.key;
@@ -1803,6 +1803,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const on = (...codes: string[]) => (CAMERAS[cam] !== 'free' && codes.some((c) => held.has(c)) ? 1 : 0), go = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown');
     return { go, turn: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'), brake: !!on('Space') || clamping(), boost: kicked && go >= 0 && CAMERAS[cam] !== 'free' };
   }
+  /** Milliseconds in each picture for finding out what stands round whoever is on foot, before they jump. */
+  const LEARNS = 1; let looked = false;
   /** With this far left to fall the parachute opens, metres. */
   const CHUTE_FROM = 4;
   /** One step on foot, by the keys held down. */
@@ -1820,7 +1822,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const on = (...codes: string[]) => (CAMERAS[cam] !== 'free' && codes.some((c) => held.has(c)) ? 1 : 0), was = walker.walked;
     // With the arrow keys one can turn as well, for those without a mouse.
     walker.yaw += (on('ArrowLeft') - on('ArrowRight')) * t * 2.2;
-    const struck = surroundings().stroll(walker, t, { ahead: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), side: on('KeyD') - on('KeyA'), run: kicked, hold: CAMERAS[cam] !== 'free' && down.has('Space') }, about, [...parkedVan(), ...lot.standing]);
+    const struck = surroundings().stroll(walker, t, { ahead: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), side: on('KeyD') - on('KeyA'), run: kicked, hold: CAMERAS[cam] !== 'free' && (down.has('Space') || held.has('Space')) }, about, [...parkedVan(), ...lot.standing]);
     lift.enter(walker, t);
     if (walker.air > 0.55 && walker.height > CHUTE_FROM && rides) rides.drop(walker);
     if (struck && performance.now() - struckAt > 4000) { struckAt = performance.now(); sound.crash(0.4); hud.notice({ text: 'Hit by a tram. Look both ways: trams always win', tone: 'bad' }); }
@@ -1902,6 +1904,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       saloon.ride(walker, (back) => path.ride(tram.s - vehicle.behind(back)), vehicle.side, tram.doorsOpen, dt);
       const about = [{ ...ours(), body: saloon.spine }, ...othersNear(walker)];
       for (let left = dt; left > 1e-6; left -= 0.05) { const t = Math.min(0.05, left); roll(t, wheeled() ? [ours(), ...about.slice(1)] : about); stroll(t, about); }
+      if (!inTram()) { const w = walker, [one, two] = [() => shots.learn(w, LEARNS), () => w.tops!.ahead(w, LEARNS)], first = (looked = !looked); if (!(first ? one : two)()) (first ? two : one)(); }
       if (lift.on && !inTram()) lift.leave();
     } else if (lot.moving.length) { const about = [ours(), ...othersNear(lot.moving[0])]; for (let left = dt; left > 1e-6; left -= 0.05) roll(Math.min(0.05, left), about); }
     caller.step(service);
@@ -1910,7 +1913,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       running = false; const done = service; setTimeout(() => { if (service === done) hud.report(done, autoUsed); }, 1800); }
   }
 
-  const target = new THREE.Vector3(), eye = new THREE.Vector3();
+  const target = new THREE.Vector3(), eye = new THREE.Vector3(), nose3 = new THREE.Vector3(), tail3 = new THREE.Vector3();
   let rush = 0, course = 0, /** How far the outside camera has gone over to how it follows a tram off its rails, 0 to 1. */ strayed = 0, /** And from the middle to the front bogie of one that is led by it. */ lead = 1;
   /** The metro's tubes and the trams', for the outside cameras underground: see camera/tunnel.ts. */
   const tubes = new Tubes(net);
@@ -1948,8 +1951,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       return;
     }
     if (walker && fromBehind()) {
-      const { pace } = walker, high = walker.y + 1.25; from1.y = Math.abs(high - from1.y) > 2 || !watched() ? high : from1.y + (high - from1.y) * (1 - Math.exp(-dt * 11)); target.set(walker.x, from1.y, walker.z);
-      trailing(dt, target, walker.yaw, { pitch: 0.24 - walker.pitch, dist: rideView.dist * NEARER, up: 0.15, far: 1.2, v: walker.speed }, { vx: pace.x, vz: pace.z, y: walker.y }, { walls: surroundings().ground.walls, land: 0.4 });
+      const { pace } = walker, high = walker.y + 1.25, under = rides?.flight ? 3 * THREE.MathUtils.smoothstep(rides.flight.age, 0.6, 1.8) : 0; /* all of the parachute is seen */ from1.y = Math.abs(high - from1.y) > 2 || !watched() ? high : from1.y + (high - from1.y) * (1 - Math.exp(-dt * 11)); target.set(walker.x, from1.y, walker.z);
+      trailing(dt, target, walker.yaw, { pitch: 0.24 - walker.pitch, dist: (rideView.dist + under) * NEARER, up: 0.15, far: 1.2, v: walker.speed }, { vx: pace.x, vz: pace.z, y: walker.y }, { walls: surroundings().ground.walls, land: 0.4 });
       target.set(walker.x, from1.y, walker.z); camera.position.y = clearOf(0.4, undefined, target); camera.lookAt(target); camera.updateMatrixWorld();
       return;
     }
@@ -1986,7 +1989,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const fov = (riding && ownEyes() ? RIDE_FOV : FOV[mode] + (FOV.cab - FOV.orbit) * seated) + widen + (Math.abs(rush) > 0.01 ? rush * 16 : 0) + (trail.haste > 0.01 ? trail.haste * 9 : 0);
     const near = riding ? 0.07 : walker?.climbing && mode !== 'free' ? 0.08 : inTram() && mode !== 'free' ? 0.09 : 0.15; // the walls in the saloon are close
     if (camera.fov !== fov || camera.near !== near) { camera.fov = fov; camera.near = near; camera.updateProjectionMatrix(); }
-    round.begin();
+    round.begin(); noView();
     if ((driving || walker) && mode !== 'free') return follow(dt);
     // It goes over to that by and by, and back again once the tram has driven onto the rails.
     strayed = service.loose ? Math.min(1, strayed + dt * 1.6) : Math.max(0, strayed - dt * 0.8);
@@ -2029,6 +2032,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       const under = service.loose ? undefined : tubes.view(track, tram.s - tram.type.length, tram.type.length, Math.min(20, Math.max(5, orbit.dist * 0.25 + 2)), { eye: camera.position, look: target }, dt, (x, z) => world.height(x, z));
       if (under) { camera.position.set(under.eye.x, under.eye.y, under.eye.z); target.set(under.look.x, under.look.y, under.look.z); }
       camera.lookAt(target);
+      if (!under) { const a = track.pose(tram.s), b = track.pose(tram.s - tram.type.length); clearView(camera, nose3.set(a.x, a.y + 1.8, a.z), tail3.set(b.x, b.y + 1.8, b.z)); }
     } else {
       if (tram.s > postAt + 45 || tram.s < postAt - 120) { // the tram has gone by: move up the line
         postAt = Math.min(track.end, tram.s + 60);
@@ -2124,6 +2128,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (hands.wheel.open && !handy()) hands.wheel.close();
     visit.hands.visible = hands.group.visible = myself.group.visible = figure.group.visible = false;
     const ride = ridden(), thing = rides?.thing, off = walker && rides?.flight;
+    if (ride && thing) moving.bike(ride.x, ride.y, ride.z, ride.dx, ride.dz);
     if (ride && thing) rideView.update(still ? 0 : dt, ride, { eyes: ownEyes(), busy: !!hands.held || hands.waving, waves: hands.waving, color: traffic.tint(thing), city: !!thing.city, since: rides!.since }); else rideView.hide();
     traffic.flyer = off && walker ? { x: walker.x, y: walker.y, z: walker.z, yaw: walker.yaw, age: off.age, seen: !ownEyes() } : undefined;
     if (walker && !ride && !wheels && CAMERAS[cam] !== 'free') visit.carry(still ? 0 : dt, camera, walker, hands.busy);
@@ -2316,7 +2321,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     Object.assign(window, { __sim: {
       get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get body() { return myself; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, swap, rests, lift, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, lot, yard, fetchOne, enter, getOut, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, pixels, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
       fire, shots, damage, knock, rockets, get show() { return show; }, get filming() { return !!undo; }, film, awaited, shopHit, aimAt, reach, get pushes() { return pushesOf(vehicle.kind); }, look: (yaw: number, pitch: number) => { look = { yaw, pitch }; },
-      advance: (t: number) => { for (let i = 0; i < t * 10; i++) advance(0.1); }, draw: (dt = 0.016) => draw(dt),
+      advance: (t: number, dt = 0.1) => { for (let i = 0; i < t / dt - 1e-6; i++) advance(dt); }, draw: (dt = 0.016) => draw(dt),
       auto: (on = true) => { auto = on; autoUsed ||= on; }, camera: (i: number) => { cam = i; postAt = -Infinity; }, aim: (from: number[], to: number[]) => { cam = CAMERAS.indexOf('free'); camera.position.set(from[0], from[1], from[2]); camera.lookAt(to[0], to[1], to[2]); fly.setFromQuaternion(camera.quaternion, 'YXZ'); }, orbit: (o: Partial<typeof orbit>) => { orbit = { ...orbit, ...o }; }, round,
     } });
   }

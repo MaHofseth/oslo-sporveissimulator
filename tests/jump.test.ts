@@ -97,5 +97,5 @@ describe('the body in the air', () => {
 it('Space jumps on foot, and what is in the hand has U and the click', () => {
   const main = readFileSync('src/main.ts', 'utf8'), feet = main.slice(main.indexOf('const footKeys'), main.indexOf('const rideKeys'));
   expect(feet).toMatch(/Space: \(\) => walker!\.jump\(\)/); expect(main).not.toMatch(/Space[^\n]*useHand/);
-  expect(readFileSync('index.html', 'utf8')).toMatch(/id="foot-buttons">[\s\S]*data-key="Space">Jump[\s\S]*id="ride-buttons"/);
+  expect(readFileSync('index.html', 'utf8')).toMatch(/id="foot-buttons">[\s\S]*data-hold="Space" id="jump">Jump[\s\S]*id="ride-buttons"/);
 });

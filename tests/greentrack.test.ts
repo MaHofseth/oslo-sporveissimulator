@@ -31,6 +31,17 @@ describe('tram tracks beside the lanes of a street', () => {
     for (const [x, z] of [[-150, -2595], [-265, -2707], [-350, -2773], [2975, -1936], [3025, -1986]]) expect(under(x, z), `${x},${z}`).toBe('grass');
     expect(under(-318, -2744)).toBe('street');
   });
+  it('follows the three grass strips beyond Forskningsparken and leaves the crossings clear', () => {
+    for (const [x, z] of [[-430, -2855], [-490, -2882], [-575, -2892], [-604, -2935], [-594, -2984]]) expect(under(x, z), `${x},${z}`).toBe('grass');
+    for (const [x, z] of [[-395, -2819], [-601, -2957]]) expect(under(x, z)).toBe('street');
+  });
+  it('lies in asphalt from Carl Berners plass up to the grass in Trondheimsveien', () => {
+    for (const [x, z] of [[2898, -1832], [2918, -1866], [2942, -1898], [2955, -1913]]) expect(under(x, z), `${x},${z}`).toBe('street');
+  });
+  it('keeps grass on the outside of bends and on either side of Bjørvika', () => {
+    for (const [x, z] of [[-428, -2856], [-457, -2876], [-565, -2887], [1590, 1148], [1650, 1177], [1960, 1326]]) expect(under(x, z), `${x},${z}`).toBe('grass');
+    expect(under(1615, 1160)).toBe('street');
+  });
   /**
    * A track whose rails no lane covers counts as lying in the street all the same if there is a lane right beside it. That is right where the rails
    * lie in asphalt between two lanes, and wrong where they lie in a lawn there: such a place belongs in street/lawns.ts. These are

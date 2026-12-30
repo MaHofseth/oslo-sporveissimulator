@@ -43,7 +43,7 @@ describe('the camera outside', () => {
   it.each([38, 80, 160])('comes closer before the houses in its place in time, %d m off, from the same angle as ever, without a jump and never from within one', (dist) => {
     const at = Math.cos(0.16) * dist, r = pass(row(at - 7, 14, (i) => 14 + (i % 3) * 5 + (dist > 100 ? 14 : 0)), { dist });
     expect(r.inside).toBe(0); expect(r.high).toBeCloseTo(0.16, 3); expect(r.far).toBeCloseTo(dist, 2); expect(r.near).toBeLessThan(dist - 6); expect(r.near).toBeGreaterThan(dist - 13);
-    expect(r.step).toBeLessThan(0.1); expect(r.push / dist).toBeLessThan(2); // the push as a share of the distance, which is what is seen
+    expect(r.step).toBeLessThan(0.1); expect(r.push / dist).toBeLessThan(0.6); // the push as a share of the distance, which is what is seen
   });
   it('is calm past a row of houses with gaps: in once, and out again only when all are past', () => {
     const r = pass(row(72, 14, () => 22), {}, { secs: 38 }); expect(r.ins).toBe(1); expect(r.inside).toBe(0);

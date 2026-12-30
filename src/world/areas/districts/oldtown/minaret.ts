@@ -1,0 +1,34 @@
+/** Tawfiiq Islamsk Senter on its corner in Åkebergveien: white walls over a foot of dark slate, rows of small round-headed windows, a niche that stands out from the wall, and a round tower under a pale golden dome. The yard is guessed. */
+import type { Face } from '../../../landmarks/builder';
+import type { Plan } from '../../../jernbanetorget/kit';
+import type { Site } from '../../churches/plan';
+import { PANE } from '../../lmeast/textures';
+import { House } from '../kit';
+
+export function minaret(site: Site): House {
+  const m = new House(site), H = (y: number): number => m.h(y), WHITE = '#dfe1e2', SLATE = '#4c5157', FRAME = '#6d7276', ZINC = '#8b949a', GOLD = '#d9cf9f', TOP = 12.6; m.deep = 3;
+  const P: Plan = [[-9.8, -9.4], [6.1, -9.4], [7.7, -8.9], [8.7, -6.9], [7.4, 9.6], [-3.9, 9.5], [-3.8, 8.8], [-9.3, 3.1], [-9.75, 3.1]], w = m.flatted(P, TOP, { wall: WHITE, roof: '#74787b', edge: '#c9cccd', over: 0.03 }), [street, , corner, side] = [w[0], w[1], w[1], w[3]], cant = w[2];
+  const arch = (f: Face, x: number, y0: number, y1: number, wide = 0.72): void => m.arched(f, x, wide, y0, y1, PANE.one, FRAME, 0.05), big = (f: Face, x: number, wide = 1.5): void => { m.lights(f, x - wide / 2, x + wide / 2, 1, wide, 9.9, 11.5, PANE.two, FRAME, 0.04); m.panel('glass', f, x - wide / 2, x + wide / 2, H(9.4), H(9.8), 0.05, '#ffffff', 0.7, PANE.dark); };
+  // The foot of slate, with shop windows, the door in a pale recess, and the way into the garage.
+  for (const f of [street, corner, cant, side]) { m.slab('stone', f, 0, f.len, H(-2), H(2.35), 0, 0.1, SLATE); for (let x = 0.9; x < f.len; x += 0.95) m.panel('stone', f, x, x + 0.03, H(-1), H(2.35), 0.11, '#3d4247'); m.panel('stone', f, 0, f.len, H(1.15), H(1.18), 0.11, '#3d4247'); }
+  m.slab('stone', street, 0.4, 3.1, H(-0.6), H(2.3), 0, 0.12, '#d3d6d6'); m.slab('stone', street, 0.7, 1.6, H(0.1), H(2.1), 0, 0.15, '#9da3a5'); for (const y of [0.9, 1.4]) for (const x of [2, 2.4, 2.8]) m.slab('stone', street, x - 0.13, x + 0.13, H(y), H(y + 0.3), 0, 0.15, '#50565a');
+  const shop = (f: Face, x: number, wide: number, y0: number, y1: number): void => m.lights(f, x - wide / 2, x + wide / 2, 1, wide, y0, y1, PANE.one, '#c9cdce', 0.12); for (const x of [4.6, 6.2, 7.8]) shop(street, x, 0.75, 0.05, 1.95); for (const x of [10.3, 12]) shop(street, x, 1.1, 0.8, 1.95); shop(cant, cant.len / 2, 1.7, 0.75, 1.95); shop(side, 1.6, 1.3, 0.75, 1.95); for (const x of [3.6, 5.4, 7]) shop(side, x, 1.1, 0.05, 1.95);
+  for (const [a, b] of [[8.6, 11.6], [11.9, 16.1]] as const) m.slab('stone', side, a, b, H(-0.3), H(2.1), 0, 0.13, '#1c1f21');
+  // Two floors of small arches, and the tall windows over them.
+  for (const x of [0.9, 2.4, 3.9, 5.4, 8.1, 9.7, 11.3, 12.9]) for (const [y0, y1] of [[3.7, 5.2], [6.8, 8.3]] as const) arch(street, x, y0, y1, 0.62); for (const x of [2.7, 5.6, 8.7, 12]) big(street, x, x < 3 ? 0.9 : 1.4);
+  for (const x of [1.7, 3.5, 10.4, 12.1, 13.8, 15.4]) for (const [y0, y1] of [[3.7, 5.2], [6.8, 8.3]] as const) arch(side, x, y0, y1); for (const x of [2.7, 5.7, 8.6, 11.5, 14.6]) big(side, x);
+  // The niche: half a drum under half a dome of zinc.
+  { const c = m.at(side, 7, 0, -0.1), r = 1.72, a = Math.atan2(side.dv, side.du) - Math.PI / 2, dome = Array.from({ length: 7 }, (_, i): [number, number] => [r * 1.03 * Math.cos((i / 6) * Math.PI / 2), H(6.7) + 1.55 * Math.sin((i / 6) * Math.PI / 2)]); m.lathe('stone', [c[0], c[2]], [[0.02, H(2.85)], [r, H(2.85)], [r, H(6.7)]], WHITE, 14, a - Math.PI / 2, a + Math.PI / 2); m.lathe('stone', [c[0], c[2]], dome, ZINC, 14, a - Math.PI / 2, a + Math.PI / 2, true); const f = House.face([c[0] + Math.cos(a - 1.25) * r * 1.01 - Math.cos(a - 1.25 + Math.PI / 2) * 0.13, c[2] + Math.sin(a - 1.25) * r * 1.01 - Math.sin(a - 1.25 + Math.PI / 2) * 0.13], [c[0] + Math.cos(a - 1.25) * r * 1.01 + Math.cos(a - 1.25 + Math.PI / 2) * 0.13, c[2] + Math.sin(a - 1.25) * r * 1.01 + Math.sin(a - 1.25 + Math.PI / 2) * 0.13]); m.panel('glass', f, 0, f.len, H(3.4), H(6.4), 0.02, '#ffffff', 0.8, PANE.dark); }
+  // The top floor stands back behind a rail of glass, its roof rounded at the edge.
+  { const Q: Plan = [[-9.3, -7.4], [5.7, -7.4], [6.7, -6.2], [5.6, 8.9], [-3.4, 8.9], [-3.4, 8.4], [-9.3, 2.6]], q = m.flatted(Q, 14.9, { wall: ZINC, roof: '#74787b', edge: '#a4acb0', over: 0.25 }, TOP - 0.3); for (const f of [q[0], q[1], q[2]]) { const n = Math.max(1, Math.round(f.len / 1.5)); for (let i = 0; i < n; i++) if (i % 3 !== 2) m.panel('glass', f, 0.15 + (i * (f.len - 0.3)) / n, 0.05 + ((i + 1) * (f.len - 0.3)) / n, H(12.8), H(14.4), 0.03, '#ffffff', 0.9, PANE.one); }
+    for (const f of [street, corner, cant, side]) { m.slab('stone', f, 0, f.len, H(13.5), H(13.56), -0.12, -0.06, '#aeb4b7'); m.panel('stone', f, 0, f.len, H(12.75), H(13.45), -0.09, '#b7c6cc'); for (let x = 0.1; x < f.len; x += 1.3) m.slab('stone', f, x, x + 0.05, H(12.5), H(13.55), -0.13, -0.05, '#8d9396'); }
+    m.sided([[-9.8, -9.35], [-9.4, -9.35], [-9.4, 3], [-9.75, 3]], [12.7, 12.7, 15.9, 15.9], { wall: WHITE }, TOP - 0.2); m.tilt([[-9.8, -9.35, 12.7], [-9.4, -9.35, 12.7], [-9.4, 3, 15.9], [-9.75, 3, 15.9]], ZINC); m.sided([[-3.6, 9.15], [7.4, 9.15], [7.4, 9.55], [-3.6, 9.5]], [16.2, 12.7, 12.7, 16.2], { wall: WHITE }, TOP - 0.2); m.tilt([[-3.6, 9.15, 16.2], [7.4, 9.15, 12.7], [7.4, 9.55, 12.7], [-3.6, 9.5, 16.2]], ZINC); }
+  // The tower at the corner, over a large window.
+  { m.lights(cant, 0.1, cant.len - 0.1, 1, 1.75, 3.45, 5.3, PANE.three, FRAME, 0.05); const at: [number, number] = [7.55, -8.05], r = 1.3, ring = (y: number, d: number): void => m.lathe('stone', at, [[r, H(y)], [r + d, H(y + 0.18)], [r + d, H(y + 0.42)], [r, H(y + 0.5)]], '#c4c6c5', 24);
+    m.lathe('stone', at, [[0.4, H(5.45)], [r - 0.08, H(5.6)], [r, H(5.8)], [r, H(16.2)]], WHITE, 24); ring(12.75, 0.22); ring(14.75, 0.22);
+    for (const d of [-1.7, -0.93, -0.16, 0.61]) { const a = -Math.PI / 4 + d + 0.55, c = Math.cos(a), s = Math.sin(a), f = House.face([at[0] + c * r + s * 0.4, at[1] + s * r - c * 0.4], [at[0] + c * r - s * 0.4, at[1] + s * r + c * 0.4]); for (const [y0, y1] of [[7.3, 8.8], [10, 11.6], [13.4, 14.65], [15.35, 16.05]] as const) m.arched(f, 0.4, 0.46, y0, y1, PANE.one, FRAME, 0.06); }
+    m.lathe('stone', at, [[r + 0.02, H(16.15)], [r + 0.16, H(16.3)], [r + 0.16, H(16.45)]], GOLD, 24); m.lathe('stone', at, [[1.42, H(16.45)], [1.6, H(16.8)], [1.5, H(17.25)], [1.1, H(17.7)], [0.5, H(18)], [0.05, H(18.12)]], GOLD, 24, undefined, undefined, true); m.post(at[0], at[1], H(18), H(18.8), 0.04, '#a0553a', 6); for (const y of [18.25, 18.5]) m.egg([at[0], H(y), at[1]], [0.1, 0.09, 0.1], '#a0553a', 0, 6); }
+  // The yard.
+  for (const i of [4, 6, 7]) { const f = w[i], n = Math.floor(f.len / 2.6); for (const y of [3.6, 6.7, 9.7]) if (n) m.lights(f, 0.4, f.len - 0.4, n, 1, y, y + 1.6, PANE.two, FRAME, 0.04); }
+  return m;
+}

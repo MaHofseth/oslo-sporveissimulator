@@ -1,5 +1,6 @@
 /** Cuts holes in meshes and presses dents into them. Only the triangles close by are touched, and what comes out is a new geometry, so the old one can be put back. */
 import * as THREE from 'three';
+import { atOnce, type Pieces } from '../../breath';
 
 /** A hole through a surface, seen from outside: x to the right, y up and z out of it. The outline runs counter-clockwise round the middle. */
 export interface Hole { frame: THREE.Matrix4; ring: readonly (readonly [number, number])[]; /** How far out of the surface and how far into it things go. */ out: number; inn: number; /** What lies level and lower than this stays: the street. */ street?: number }
@@ -51,15 +52,19 @@ const places = (g: THREE.BufferGeometry): ArrayLike<number> => { const pos = g.a
 const ends = (g: THREE.BufferGeometry): number => Math.min(g.index?.count ?? g.attributes.position.count, g.drawRange.start + g.drawRange.count) - 2;
 /** Works that out ahead of time. Says how many triangles it had to look at. */
 export function sorted(g: THREE.BufferGeometry): number { const had = boxes.get(g); if (had && had.of === (g.index ?? g.attributes.position)) return 0; blocks(g); return ends(g) / 3; }
-function blocks(g: THREE.BufferGeometry): Float32Array {
-  const of = g.index ?? g.attributes.position, at = g.attributes.position as THREE.BufferAttribute, had = boxes.get(g); if (had?.of === of && had.at === at && had.turn === at.version) return had.box;
+const known = (g: THREE.BufferGeometry): Float32Array | undefined => { const at = g.attributes.position as THREE.BufferAttribute, had = boxes.get(g); return had?.of === (g.index ?? at) && had.at === at && had.turn === at.version ? had.box : undefined; };
+function blocks(g: THREE.BufferGeometry): Float32Array { return known(g) ?? atOnce(sorting(g)); }
+/** The same in pieces of a quarter of a millisecond or so, as the largest shapes take several of them. */
+export function* sorting(g: THREE.BufferGeometry): Pieces<Float32Array> {
+  const had = known(g); if (had) return had; const of = g.index ?? g.attributes.position, at = g.attributes.position as THREE.BufferAttribute, turn = at.version;
   const p = places(g), index = g.index?.array, start = g.drawRange.start, end = ends(g), n = Math.max(0, Math.ceil((end - start) / (BLOCK * 3))), box = new Float32Array(n * 6);
   for (let k = 0; k < n; k++) {
+    if (k % 64 === 63) yield;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; const from = start + k * BLOCK * 3, to = Math.min(end + 2, from + BLOCK * 3);
     for (let i = from; i < to; i++) { const v = (index ? index[i] : i) * 3, x = p[v], y = p[v + 1], z = p[v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     const o = k * 6; box[o] = x0; box[o + 1] = y0; box[o + 2] = z0; box[o + 3] = x1; box[o + 4] = y1; box[o + 5] = z1;
   }
-  boxes.set(g, { of, at, turn: at.version, box }); return box;
+  boxes.set(g, { of, at, turn, box }); return box;
 }
 /**
  * The parts of a list of triangles that a ray may meet, as from and to in it, one after the other: a wall of the town has tens of thousands of them. All of it where there are few.

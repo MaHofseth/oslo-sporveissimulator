@@ -21,6 +21,8 @@ export const SITES: readonly Site[] = [
   { id: 'saron-grorud', x: 8056.83, z: -4650.56, ux: 0.3106, uz: -0.9505, ground: 194.2, in: [8056.8, -4650.6] }, // way 80981920
   { id: 'lorenskog-stasjon', x: 12152.97, z: -2930.96, ux: 0.9151, uz: 0.4032, ground: 160.2, in: [12153, -2931] }, // way 22062343
   { id: 'sno', x: 12713.75, z: -3383.47, ux: 0.7928, uz: -0.6095, ground: 180.7, in: [12713.8, -3383.5] }, // way/738154462
+  { id: 'fengselskirken', x: 7372.10, z: -3394.08, ux: 0.9754, uz: 0.2203, ground: 169.7, in: [7372.1, -3394.1] }, // way 1022645724
+  { id: 'fengselskirken-tower', x: 7355.07, z: -3392.16, ux: 0.2200, uz: -0.9755, ground: 169.7, in: [7355.1, -3392.2] }, // way 1022645459
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [11027.6, -4908], [7339.1, -3133.7]]; // and the bell tower at Fossum, way 1030431447, and the house at the foot of Bredtvet's tower

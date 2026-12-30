@@ -20,7 +20,7 @@ export interface Site {
 }
 /** The player: looking along (dx, dz), and without a height in a tunnel, where it is the street above that counts. */
 export interface From extends Spot { y?: number }
-export interface Stand { x: number; y: number; z: number; yaw: number; /** Its nearest part to the player, metres. */ away: number }
+export interface Stand { x: number; y: number; z: number; yaw: number; pitch?: number; /** Its nearest part to the player, metres. */ away: number }
 
 const SHORE = 0.25, ARM = 0.15; // metres: over the fjord, and to anything beside it
 /** The steepest it stands: along a street that may be one of Oslo's hills, and elsewhere. */
@@ -83,6 +83,12 @@ export function placeFor(site: Site, to: From, hull: Hull, light = false): Stand
     if (cost < least && to.y !== undefined && site.clear(to.x, to.z, s.x, s.z, Math.max(y, to.y) + 1.2) < 1) cost += COST.behindWall;
     if (cost >= least || ends.some((p) => site.ground.touch(p.x, p.z, r + ARM, y + 0.3, y + 1.9) || site.taken(p.x, y, p.z, r))) continue;
     least = cost; best = { x: s.x, y, z: s.z, yaw: Math.atan2(-s.dx, -s.dz), away: Math.max(0, Math.hypot(s.x - to.x, s.z - to.z) - half) };
+  }
+  if (best && light) {
+    // Park with both wheels on the hill, as when riding.
+    const { x, y, z, yaw } = best, reach = hull.at.at(-1)!;
+    const height = (d: number) => site.ground.height(x - Math.sin(yaw) * d, z - Math.cos(yaw) * d, y) ?? y;
+    if (reach > 0) best.pitch = Math.atan2(height(reach) - height(-reach), 2 * reach);
   }
   return best;
 }

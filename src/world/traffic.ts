@@ -157,7 +157,8 @@ export class Traffic {
       const open = Math.min(1, Math.max(0, (flyer.age - 0.6) * 3));
       at.makeRotationFromEuler(turn.set(0, flyer.yaw, open * Math.sin(flyer.age * 2.5) * 0.1, 'YXZ')).setPosition(flyer.x, flyer.y, flyer.z);
       if (flyer.seen) { stand(SEAT, open); this.herds.rider.add(at, SEAT.hip, SEAT.feet, SEAT.left, SEAT.right, UNIFORM); }
-      if (open) { this.chutes.setMatrixAt(up, at.scale(stretch.setScalar(0.3 + open * 0.7))); this.chutes.setColorAt(up++, RENTAL[2]); }
+      const wide = 0.3 + open * 0.7; if (!flyer.seen) at.multiply(lines.makeTranslation(0, LINES.up - LINES.at * wide, -LINES.ahead));
+      if (open) { this.chutes.setMatrixAt(up, at.scale(stretch.setScalar(wide))); this.chutes.setColorAt(up++, RENTAL[2]); }
     }
     const put = (color: number, hanging: number) => { stand(SEAT, hanging); this.herds.rider.add(at, SEAT.hip, SEAT.feet, SEAT.left, SEAT.right, pick(COATS, (color * 7) % 1).toArray(TINT)); };
     for (const r of riders) {
@@ -262,7 +263,9 @@ export class Traffic {
   }
 }
 
-const at = new THREE.Matrix4(), down = new THREE.Matrix4(), turn = new THREE.Euler(), stretch = new THREE.Vector3(), white = new THREE.Color('#ffffff'), mixed = new THREE.Color();
+/** Where the lines of a parachute meet over whoever hangs from it, metres over their feet (parachute() in traffic/models.ts); and where they do for one's own eyes, so that they do not go right past them. */
+const LINES = { at: 1.35, up: 1.9, ahead: 0.7 };
+const lines = new THREE.Matrix4(), at = new THREE.Matrix4(), down = new THREE.Matrix4(), turn = new THREE.Euler(), stretch = new THREE.Vector3(), white = new THREE.Color('#ffffff'), mixed = new THREE.Color();
 const PAINTED = [1, 1, 1], POSE = [0, 0, 0, 0], TINT = [1, 1, 1], WHITE = [1, 1, 1], NONE = [0, 0, 0, 0], SEAT = seat();
 /** The player's jacket, as the sleeves before their own eyes. */
 export const UNIFORM: readonly number[] = new THREE.Color('#1f2531').toArray();

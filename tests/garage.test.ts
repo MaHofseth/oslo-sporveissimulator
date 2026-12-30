@@ -37,6 +37,11 @@ describe('a place beside the player', () => {
   it('is on open ground where no street comes near, and right beside the player for a bicycle', () => {
     expect(placeFor(site(), { ...me, y: 1 }, HULL)!.away).toBeLessThan(3); expect(placeFor(site({ streets: [street([-80, 8, 80, 8])] }), { ...me, y: 1 }, RIDE, true)!.away).toBeLessThan(1);
   });
+  it('parks a bicycle along the slope with both wheels down', () => {
+    const height = (x: number) => 10 + x * 0.08;
+    const s = placeFor(site({ height }), { ...me, y: 10 }, RIDE, true)!;
+    for (const d of [-0.5, 0.58]) expect(s.y + d * Math.tan(s.pitch!)).toBeCloseTo(height(s.x - Math.sin(s.yaw) * d), 5);
+  });
   it('is before the eyes rather than behind them', () => { const s = placeFor(site(), { ...me, y: 1 }, RIDE, true)!; expect(s.x).toBeGreaterThan(0.5); });
   it('is off the rails while there is anywhere else, and on them if not', () => {
     const streets = [street([-80, 6, 80, 6]), street([-80, 40, 80, 40])], rails = (_x: number, z: number) => Math.abs(z - 6);

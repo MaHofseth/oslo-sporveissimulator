@@ -16,6 +16,7 @@ export const SITES: readonly Site[] = [
   { id: 'bjorndal-kirke', x: 6117.09, z: 9893.41, ux: 0.9997, uz: 0.0227, ground: 166.4, in: [6117.1, 9893.4] }, // way 889301400
   { id: 'nordstrand-kirke', x: 4182.2, z: 6599.72, ux: 0.9606, uz: -0.278, ground: 123.5, in: [4182.2, 6599.7] }, // way 25615934
   { id: 'tauheed-moske', x: 4195.05, z: 8551.21, ux: 0.2557, uz: 0.9668, ground: 66.5, in: [4195.1, 8551.2] }, // way 569964076
+  { id: 'sns-moske', x: 5538.34, z: 7660.55, ux: 0.6291, uz: 0.7774, ground: 153.6, in: [5538.3, 7660.5] }, // way 566613495
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

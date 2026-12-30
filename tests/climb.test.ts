@@ -29,6 +29,22 @@ describe('pulling oneself up', () => {
     for (const t of took.slice(3)) { expect(t).toBeGreaterThan(0.8); expect(t).toBeLessThan(1.35); } expect(took[3]).toBeLessThan(took[7]);
     const w = world([ahead(2.75)]); climb(w); expect([w.y, w.perched]).toEqual([0, false]);
   });
+  it('leaves one who rides on a roof behind at a bridge that is lower than they are tall, and not at one that is higher', () => {
+    for (const [low, stays] of [[4.6, false], [5.6, true]] as const) {
+      const lie: Lie = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, roof: Piece = { holder: { lies: () => lie }, p: box([-1.3, 1, -20, 1.3, 3.6, 20]) }, beam: Piece = { p: box([-5, low, -31, 5, low + 2, -30]) }, w = world([roof, beam]), hard: number[] = []; w.onLand = (v) => { hard.push(v); };
+      w.y = 3.7; for (let i = 0; i < 30; i++) w.step(1 / 60, still); expect(w.perched).toBe(true); hard.length = 0;
+      for (let i = 0; i < 60 * 6; i++) { lie.z -= 10 / 60; w.step(1 / 60, still); } if (stays) { expect(w.perched).toBe(true); expect(w.z).toBeLessThan(-50); expect(hard).toHaveLength(0); }
+      else { expect(w.z).toBeLessThan(-29); expect(w.z).toBeGreaterThan(-30); expect(w.y).toBe(0); expect(w.perched).toBe(false); expect(hard[0]).toBeCloseTo(7, 5); expect(hard).toHaveLength(2); } // against it, and down on the track
+    }
+  });
+  it('does not get one through the bars of a railing on a wall, but over it where that can be reached', () => {
+    const bars = (top: number): Piece => ({ p: [...Array.from({ length: 41 }, (_, i) => box([-3 + i * 0.15 + 0.05, 1.4, -0.7, -3 + i * 0.15 + 0.08, top, -0.67])).flat(), ...box([-3, top - 0.04, -0.7, 3.2, top, -0.67])] });
+    for (const top of [2.3, 3.4]) { const w = world([ahead(1.4), bars(top)]); const eyes: number[] = []; w.jump(); for (let i = 0; i < 200; i++) { const { z, climbing } = w; w.step(1 / 60, go); if (climbing && z > -0.68 && w.z <= -0.68) eyes.push(w.y + WALK.eye); } for (const y of eyes) expect(y, `${top}`).toBeGreaterThan(top + 0.4); expect(eyes).toHaveLength(top < 3 ? 1 : 0); }
+  });
+  it('gets one onto the roof of a metro train from the platform, but not onto a wall as high as that', () => {
+    const lie: Lie = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, holder: Holder = { lies: () => lie }; for (const high of [2.62, 2.69]) { const w = world([{ ...ahead(high), holder }]); climb(w); expect(w.y).toBeCloseTo(high, 2); expect(w.perched).toBe(true); const wall = world([ahead(high)]); climb(wall); expect(wall.y).toBe(0); }
+    const tram = world([{ ...ahead(3.3), holder }]); climb(tram); expect(tram.y).toBe(0);
+  });
   it('takes as long and ends at the same place with any number of pictures a second', () => {
     const all = [20, 30, 60, 144].map((fps) => { const w = world([ahead(2)]); const t = climb(w, go, 1 / fps); return [w.x, w.y, w.z, t]; }); for (const a of all) { expect(a[1]).toBeCloseTo(2, 4); expect(a[2]).toBeCloseTo(all[0][2], 3); expect(Math.abs(a[3] - all[3][3])).toBeLessThan(0.08); }
   });

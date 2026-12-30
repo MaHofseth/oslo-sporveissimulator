@@ -1,3 +1,6 @@
+import { filadelfia } from './filadelfia';
+import { workshop } from './workshop';
+import { tabernacle } from './tabernacle';
 import { bend } from './bend';
 import { museum } from './museum';
 import type { Models } from '../../district';
@@ -43,4 +46,4 @@ export const MODELS: Models = { spektrum, litteraturhuset: literature, militaerh
   'parkveien-35': parkveien, 'st-olavs-domkirke': olav, konserthuset: konserthus, nobelinstituttet: nobel,
   professorboligen: professor, gymnastikkbygningen: gymnastics, grotten, 'st-edmund': edmund, oppmalingen: survey, finansdepartementet: ministry, 'norges-bank': bank,
   adventkirken: advent, kurbadet, 'mollergata-40': assembly, studenterhjemmet: sollandet, centralkirken: central,
-  'parkveien-27': parkveien27, 'parkveien-29': parkveien29, 'parkveien-31': parkveien31, 'edvard-munch-skole': museum, r5: bend };
+  'parkveien-27': parkveien27, 'parkveien-29': parkveien29, 'parkveien-31': parkveien31, 'edvard-munch-skole': museum, r5: bend, 'tabernaklet': tabernacle, 'verkstedgarden': workshop, 'filadelfia': filadelfia };

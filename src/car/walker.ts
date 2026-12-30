@@ -23,6 +23,8 @@ const HEAD = 1.8, DROP = 0.25;
 /** m/s: whoever lands harder than this, from some three metres, needs SHAKEN seconds before they run or jump again. */
 export const HARD = 7.7;
 const SHAKEN = 0.9;
+/** m/s: no blow from a bridge over a roof they ride on is taken to be harder. */
+const SWEPT = 7;
 /** Seconds in the air before one may take hold of an edge, and after letting go; how often one looks for one; and falling faster than this, m/s, nobody holds on. */
 const SOON = 0.08, LETS = 0.5, LOOKS = 0.045, FAST = 7;
 /** Metres: tops this much higher than the street count, and so far up one steps on them. */
@@ -93,7 +95,7 @@ export class Walker {
   private perch?: { on: Block; x: number; y: number; z: number; yaw: number }; private seat?: Top;
   /** How fast what they jumped from went, and until when they do not take hold again. */
   private readonly wind = { x: 0, z: 0 }; private lets = 0; private looks = 0;
-  /** Metres free over somewhere, up to `most`, for whoever is about to jump there. */
+  /** Metres free over somewhere, up to `most`, for whoever is about to jump there and has no `tops`. */
   over?: (x: number, y: number, z: number, most: number) => number;
   /** The tram they can walk into. While they are in it, it and not the city says where there is room. */
   tram?: Aboard;
@@ -136,8 +138,13 @@ export class Walker {
   /** The wish to jump, by a key that is pressed: holding it down does not repeat it. */
   jump(): void { this.asked = EARLY; }
   private leap(): void {
-    const aboard = !!this.tram?.inside, wish = aboard ? LEAP.aboard : LEAP.stand + (LEAP.run - LEAP.stand) * Math.min(1, this.speed / WALK.run), up = aboard ? wish : Math.max(0.02, Math.min(wish, this.over?.(this.x, this.y + HEAD, this.z, wish) ?? wish));
+    const aboard = !!this.tram?.inside, wish = aboard ? LEAP.aboard : LEAP.stand + (LEAP.run - LEAP.stand) * Math.min(1, this.speed / WALK.run), up = aboard ? wish : Math.max(0.02, Math.min(wish, this.clear(wish)));
     this.asked = 0; this.off(Math.sqrt(2 * G * up)); this.leapt = true;
+  }
+  /** Metres free over their head, up to `most`. */
+  private clear(most: number): number {
+    const { x, y, z, tops } = this; if (!tops) return this.over?.(x, y + HEAD, z, most) ?? most;
+    tops.near(this); const low = y + HEAD - 0.1, hit = tops.meets({ x, y: low, z }, { x, y: low + most + 0.1, z }); return hit ? hit.t * (most + 0.1) - 0.1 : most;
   }
   /** No longer on the ground, on the way up or down at so many m/s. */
   private off(vy: number, from = this.perch?.on): void {
@@ -154,8 +161,15 @@ export class Walker {
   /** Goes along with what they stand on. */
   private carry(): void {
     const { perch: p, tops } = this; if (!p || !tops) return; const on = tops.again(p.on); if (!on) { this.perch = undefined; return; } p.on = on; if (!on.lie) return;
-    put(on.lie, p.x, p.y, p.z, SPOT); this.x = SPOT.x; this.y = SPOT.y; this.z = SPOT.z; this.yaw += Math.atan2(Math.sin(on.lie.yaw - p.yaw), Math.cos(on.lie.yaw - p.yaw)); p.yaw = on.lie.yaw;
+    put(on.lie, p.x, p.y, p.z, SPOT); if (this.swept(SPOT)) { const { x, z } = on.speed(this); if (!this.held) this.onLand?.(Math.min(SWEPT, Math.hypot(x, z))); this.held = true; this.stay(on); return; } this.held = false; // it slides on under them
+    this.x = SPOT.x; this.y = SPOT.y; this.z = SPOT.z; this.yaw += Math.atan2(Math.sin(on.lie.yaw - p.yaw), Math.cos(on.lie.yaw - p.yaw)); p.yaw = on.lie.yaw;
   }
+  /** Something of the town is in the way of whoever rides along on a roof: a bridge, or the mouth of a tunnel. */
+  private swept(to: { x: number; y: number; z: number }): boolean {
+    const { x, y, z } = this, dx = to.x - x, dz = to.z - z, l = Math.hypot(dx, dz); if (l < 1e-4) return false; const k = (l + SIDE) / l;
+    return [KNEE + 0.05, 1.1, 1.55].some((up) => this.tops!.meets({ x, y: y + up, z }, { x: x + dx * k, y: to.y + up, z: z + dz * k }, true, true));
+  }
+  private held = false;
   /** What they stand on or hang from counts its parts anew, as a tram does whose ends are changed: they are where they were, and it is looked for again. */
   afresh(): void { if (this.climbing) this.release(); if (this.perch) this.off(0); this.tops?.clear(); }
   private stay(on: Block | undefined): void { if (!on) { this.perch = undefined; return; } within(on.lie ?? HERE, this.x, this.y, this.z, SPOT); this.perch = { on, x: SPOT.x, y: SPOT.y, z: SPOT.z, yaw: on.lie?.yaw ?? 0 }; }
@@ -165,9 +179,9 @@ export class Walker {
     ground: (x, z, y) => { const h = this.ground.height(x, z, y); return h !== undefined && (h > SHORE || deep(x, z)) ? h : undefined; },
   };
   /** Takes hold of an edge right ahead, if there is one. */
-  private grip(low: number, high: number): boolean {
+  private grip(low: number, high: number, most = high): boolean {
     const { tops, dx, dz } = this; if (!tops || this.tram?.inside || this.lets) return false; tops.near(this);
-    const e = findEdge(tops, this, dx, dz, low, high, this.town); if (!e) return false;
+    const e = findEdge(tops, this, dx, dz, low, high, this.town, most); if (!e) return false;
     const up = e.y - this.y, rises = this.air ? Math.max(0, this.vy) ** 2 / (2 * G) : LEAP.run; if ((this.air ? this.vy > 0 : this.speed > 3) && up < rises + (e.over ? KNEE - 0.05 : -0.02)) return false; // the jump itself gets there
     const v = e.on.speed(e); this.climbing = new Climb(e, this, { x: this.vx - v.x, y: this.vy - v.y, z: this.vz - v.z }); this.vx = this.vy = this.vz = this.air = this.asked = 0; this.perch = undefined; this.onGrip?.(false); return true;
   }
@@ -190,9 +204,9 @@ export class Walker {
   step(dt: number, c: Readonly<Steps>): void {
     // Solved exactly, so that the pictures a second make no difference.
     const f = Math.exp(-SPRING * dt), by = this.giving + SPRING * this.dip; this.dip = Math.min(KNEES, (this.dip + by * dt) * f); this.giving = (this.giving - SPRING * by * dt) * f;
-    this.lets = Math.max(0, this.lets - dt); if (this.tops && (this.air || this.perch || this.climbing)) { this.tops.step(dt); this.carry(); }
+    this.lets = Math.max(0, this.lets - dt); if (this.tops) { this.tops.step(dt); if (this.air || this.perch || this.climbing) this.carry(); }
     if (this.climbing) return this.haul(dt, c);
-    if (this.asked && !this.shaken && (!this.air || (!this.leapt && this.air < LATE))) { if (c.ahead > 0 && this.grip(EDGE.low, EDGE.high)) return this.haul(dt, c); this.leap(); }
+    if (this.asked && !this.shaken && (!this.air || (!this.leapt && this.air < LATE))) { if (c.ahead > 0 && this.grip(EDGE.low, EDGE.high, EDGE.train)) return this.haul(dt, c); this.leap(); }
     this.asked = Math.max(0, this.asked - dt); this.shaken = Math.max(0, this.shaken - dt);
     if (this.tram?.inside) this.tram.squeeze(this, dt, this.room);
     if (this.air) return this.fly(dt, c);

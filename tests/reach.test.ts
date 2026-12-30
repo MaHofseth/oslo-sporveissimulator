@@ -76,6 +76,9 @@ describe('draw distance', () => {
     expect([w.resOf('0_0'), w.resOf('4_0'), w.resOf('9_9')]).toEqual([1024, 256, 1024]); // what is not on the map is plain anyway
     Object.assign(w, { reach: 'medium', limits: undefined });
     expect(paints()).toEqual([['paint', '0_0']]); // beyond where Medium loads, nothing
+    // At Medium the fog ends at 900 m: a chunk is painted sharp before any of it can be seen, and coarse again when all of it has been well behind the fog for a while.
+    Object.assign(w, { focus: [{ x: 2000 - 950, z: 250 }] }); expect(w.resOf('4_0')).toBe(1024); Object.assign(w, { focus: [{ x: 2000 - 1050, z: 250 }] }); expect(w.resOf('4_0')).toBe(256);
+    expect(paints().map(([, key]) => key)).toEqual(['0_0']); Object.assign(w, { focus: [{ x: 250, z: 250 }] });
     Object.assign(w, { reach: 'farthest', weather: 'snow', limits: undefined });
     expect(paints().map(([, key]) => key)).toEqual(['0_0']); // nor beyond where it loads in snow: 1750 m is past 2400 * 330 / 900 + 200
   });

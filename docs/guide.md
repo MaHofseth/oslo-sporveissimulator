@@ -14,7 +14,7 @@ Drive an SL18, an SL95 or an SL79 tram, or the MX3000 metro train, through Oslo 
 | I, K | The SL79's door switch or the SL95's door handle, up and down |
 | ← → | Set the points ahead |
 | R | Change ends, also on the move: the tram rolls on the way it was going, power in the new cab slows it, and once it has stopped it drives the way you look. R again before that puts you back. On a line this turns the trip into free roam |
-| C, F | Next camera, free camera. There W, A, S, D fly level, Space is up and Shift down, as in Minecraft; tap W twice and hold it to go fast. The small map follows the camera |
+| C, F | Next camera, free camera. There W, A, S, D fly level, Space is up and Shift down, as in Minecraft; tap W twice and hold it to go fast. The small map follows the camera. From outside, leaves in front of the camera or the tram thin out |
 | G | Fast travel: pick a stop or depot on the map |
 | B | Bell. On the metro train a horn in two tones, for as long as you hold it |
 | H, Z | Horn while held, sand |
@@ -24,7 +24,7 @@ Drive an SL18, an SL95 or an SL79 tram, or the MX3000 metro train, through Oslo 
 | Q | Inventory |
 | U or click | Use what is in your hand |
 | Space, on foot | Jump: half a metre up, and a little higher and further at a run. You can steer a little in the air. After a fall of some three metres it takes a moment to get steady, and from high up a parachute opens |
-| Space towards an edge, on foot | Pull yourself up: onto platforms, walls, cars, benches, fences and low roofs, up to two and a half metres over your feet, if there is room to stand on top. Up to about waist height you vault with one hand. S lets go while you hang, and so does looking away |
+| Space towards an edge, on foot | Pull yourself up: onto platforms, walls, cars, benches, fences and low roofs, up to two and a half metres over your feet, if there is room to stand on top, and from a platform onto the roof of a metro train. A roof takes you along when it drives, until a bridge or a tunnel is too low for you. Up to about waist height you vault with one hand. S lets go while you hang, and so does looking away |
 | C, on foot | See yourself from behind, and back again |
 | Y | Wave |
 | P | Get a vehicle: a bicycle, a scooter, a van or a car that then stands beside you |
@@ -127,7 +127,7 @@ Karl Johans gate is modelled from the university to Jernbanetorget: Grand Hotel,
 - Røa: the metro station under Vækerøveien with its roofs, stairs and walls, and the houses round it. Vækerøveien goes on as Sørkedalsveien, past the golf course, to Bogstad with the manor and Bogstadvannet.
 - The metro's stations in the open that stand out: Holmenkollen, Frognerseteren, Voksenkollen, Vinderen, Blindern, Ullevål stadion, Kringsjå, Sognsvann, Hovseter, Eiksmarka, Østerås and Kolsås in the west, and Helsfyr, Brynseng, Manglerud, Lambertseter, Ryen, Mortensrud, Oppsal, Bøler and Linderud in the east.
 - Buildings you know the city by: Holmenkollbakken, Holmenkollen Park Hotel, Ullevaal stadion, Kringkastingshuset, Colosseum kino, Chateau Neuf, Sommerro and the tower at Skøyen in the west, Tollboden, Havnelageret, Trefoldighetskirken and Høyesterett in the centre, the silos at Grünerløkka and Sinsen, Bjølsen Valsemølle, Økernsenteret, and many of the churches.
-- Known houses away from the lines, about 270 so far, from Holmenkollen kapell and Bogstad to Østre gravlund and Bærum: churches, the museums at Bygdøy and Tøyen, the houses of the university at Blindern, the old asylum at Gaustad, sports halls, old farms, fire stations, baths and a mill. Outlines are OpenStreetMap's, heights Kartverket's laser survey, and fronts are from photographs; windows on sides without a photograph are guesses.
+- Known houses away from the lines, about 285 so far, from Holmenkollen kapell and Bogstad to Østre gravlund and Bærum: churches, the museums at Bygdøy and Tøyen, the houses of the university at Blindern, the old asylum at Gaustad, sports halls, old farms, fire stations, baths, small houses of prayer and a mill. Outlines are OpenStreetMap's, heights Kartverket's laser survey, and fronts are from photographs; windows on sides without a photograph are guesses.
 - The rest of the city, from Kolsås in the west to the last metro stops in the east: every street and house where it is on the map, with its measured height and a front by rule, not by photograph. Yards at Alnabru are paved and garages have doors.
 - Sinsenkrysset on all its levels: the tram runs in its cutting and two tunnels under the roads, and you can drive or walk over and under it.
 

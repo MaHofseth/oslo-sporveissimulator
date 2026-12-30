@@ -33,6 +33,16 @@ export interface Mood { dark: number; sun: number; sunlight: string; fill: numbe
 /** How bright the ground is right under a street lamp. */
 const POWER = 6;
 const dye = new THREE.Color(), FLIP = new THREE.Matrix4().makeScale(1, -1, 1);
+/**
+ * What the shadows of a light are drawn to, as three.js would make it (WebGLShadowMap), but for the colours: nobody looks at them, only at how far
+ * away things are, so one byte a dot has to do for them instead of four.
+ */
+function shadeMap({ shadowMap: all }: THREE.WebGLRenderer, { shadow }: THREE.DirectionalLight): void {
+  if (shadow.map || !all.enabled || !(all.autoUpdate || all.needsUpdate) || !(shadow.autoUpdate || shadow.needsUpdate)) return; // only when it is about to be drawn, as a mirror's picture may come before that
+  const { x, y } = shadow.mapSize, depth = new THREE.DepthTexture(x, y, THREE.UnsignedIntType);
+  depth.format = THREE.DepthFormat; depth.compareFunction = THREE.LessEqualCompare; depth.minFilter = depth.magFilter = THREE.LinearFilter;
+  shadow.map = new THREE.WebGLRenderTarget(x, y, { format: THREE.RedFormat, depthTexture: depth }); shadow.camera.updateProjectionMatrix();
+}
 /** A colour as on the screen, into three numbers. */
 function put(at: number, color: string): void { dye.set(color).getRGB(dye, THREE.SRGBColorSpace); air[at] = dye.r; air[at + 1] = dye.g; air[at + 2] = dye.b; }
 
@@ -84,7 +94,7 @@ export class Sky {
       air[40] = (eye.x - pools.middle.x) / ACROSS + 0.5; air[41] = (eye.z - pools.middle.z) / ACROSS + 0.5; air[42] = pools.middle.y - eye.y;
       air[44] = within(eye.x, SPAN); air[45] = within(eye.z, SPAN); air[46] = eye.y;
       air[48] = (eye.x - nookMap.middle.x) / WIDE + 0.5; air[49] = (eye.z - nookMap.middle.z) / WIDE + 0.5; air[51] = nookMap.middle.x < Infinity ? 1 : 0;
-      sunlight.airShadeMap.value = sun.shadow.map?.depthTexture ?? null;
+      sunlight.airShadeMap.value = sun.shadow.map?.depthTexture ?? null; shadeMap(renderer, sun);
       air[22] = within(eye.x, RIPPLES); air[23] = within(eye.z, RIPPLES);
     };
   }
@@ -94,7 +104,7 @@ export class Sky {
    * both, so they are lent out for as long as that scene is being drawn. `from` is where the light comes from, and `reach` how
    * far from the middle it throws shadows, metres.
    */
-  static studio(scene: THREE.Scene, backdrop: string): { from(x: number, y: number, z: number, reach?: number): void; mood(m: Mood): void; over(eye: number, snow: number): void; shades(): void; mirrored(draw: () => void): void } {
+  static studio(scene: THREE.Scene, backdrop: string): { from(x: number, y: number, z: number, reach?: number): void; mood(m: Mood): void; over(eye: number, snow: number): void; shades(): void; rest(): void; mirrored(draw: () => void): void } {
     air[15] = isSmall(innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches) ? 0 : 1; // as the town's sky sets it, which may come later
     const sun = new THREE.DirectionalLight('#fff3e2', 3), fill = new THREE.HemisphereLight('#cfe2f2', '#59656c', 1.5), way = new THREE.Vector3(), own = new Float32Array(air.length), kept = new Float32Array(air.length);
     sun.castShadow = true; sun.shadow.autoUpdate = false; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
@@ -106,7 +116,7 @@ export class Sky {
     own.set([0.62, 0.78, 0.92, 0, 0.9, 0.78, 0.6, 1], 52); own[19] = 1; own[27] = 1.2; own[28] = 1; own[29] = 1; // sheen and rim, and not a cloud
     // Its vehicles mirror the floor they stand on, which is half as light as the page, or it would wash out their colours; that of the first pass stays when the second has none.
     const floor = () => { const b = scene.background as THREE.Color | null; if (b?.isColor) { b.getRGB(dye, THREE.SRGBColorSpace); own[16] = dye.r * 0.46; own[17] = dye.g * 0.46; own[18] = dye.b * 0.46; } };
-    scene.onBeforeRender = (renderer) => { floor(); kept.set(air); own[15] = air[15]; air.set(own); renderer.toneMappingExposure = 1; };
+    scene.onBeforeRender = (renderer) => { shadeMap(renderer, sun); floor(); kept.set(air); own[15] = air[15]; air.set(own); renderer.toneMappingExposure = 1; };
     scene.onAfterRender = () => air.set(kept);
     return {
       from(x, y, z, reach = 21) {
@@ -125,6 +135,8 @@ export class Sky {
       over(eye, snow) { own[46] = eye; own[50] = snow; },
       /** The shadows are drawn anew with the next picture, and kept from then on: call it when the light or what stands in it is another. */
       shades() { sun.shadow.needsUpdate = true; },
+      /** Lets go of the shadows' picture, as nobody looks for a while. `shades` has it made again. */
+      rest() { sun.shadow.map?.dispose(); sun.shadow.map = null; },
       /** Draws what has been turned upside down under the ground as if it stood on it: with the light from below, and the shadows it has above. */
       mirrored(draw) {
         const { shadow } = sun, was = shadow.matrix.clone(), due = shadow.needsUpdate, turn = () => { sun.position.y *= -1; fill.position.y *= -1; own[13] *= -1; };

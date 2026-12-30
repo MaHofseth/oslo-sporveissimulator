@@ -11,6 +11,8 @@ export interface Holder { lies(): Readonly<Lie> | undefined }
 export interface Piece { holder?: Holder; p: ArrayLike<number> }
 /** Brings all within REACH of a place. */
 export type Fetch = (at: Spot) => readonly Piece[];
+/** The same a little at a time, or nothing if that cannot be done yet. */
+export type Soon = (at: Spot) => Generator<void, readonly Piece[]> | undefined;
 
 /** Metres round a place that are fetched, to the sides, down and up, and after how many it is time for more. */
 export const REACH = { side: 2.4, down: 2.6, up: 4.6 };
@@ -29,6 +31,16 @@ export function within(f: Readonly<Lie>, x: number, y: number, z: number, to: Sp
   const c = Math.cos(f.yaw), s = Math.sin(f.yaw), p = Math.cos(f.pitch), q = Math.sin(f.pitch), ox = x - f.x, oy = y - f.y, oz = z - f.z, along = ox * s + oz * c; to.x = ox * c - oz * s; to.y = oy * p + along * q; to.z = along * p - oy * q;
 }
 
+/** The same for whole lists, three numbers for each place. */
+export function putAll(f: Readonly<Lie>, from: ArrayLike<number>, to: Float64Array): void {
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw), p = Math.cos(f.pitch), q = Math.sin(f.pitch);
+  for (let i = 0; i < to.length; i += 3) { const x = from[i], y = from[i + 1], z = from[i + 2], along = y * q + z * p; to[i] = f.x + x * c + along * s; to[i + 1] = f.y + y * p - z * q; to[i + 2] = f.z - x * s + along * c; }
+}
+export function withinAll(f: Readonly<Lie>, w: Float64Array, first: number, end: number): void {
+  const c = Math.cos(f.yaw), s = Math.sin(f.yaw), p = Math.cos(f.pitch), q = Math.sin(f.pitch);
+  for (let i = first; i < end; i += 3) { const ox = w[i] - f.x, oy = w[i + 1] - f.y, oz = w[i + 2] - f.z, along = ox * s + oz * c; w[i] = ox * c - oz * s; w[i + 1] = oy * p + along * q; w[i + 2] = along * p - oy * q; }
+}
+
 /** One piece where it is now. */
 export class Block {
   readonly w: Float64Array; readonly level: Uint8Array;
@@ -40,7 +52,7 @@ export class Block {
     if (lie && lie.x === now.x && lie.y === now.y && lie.z === now.z && lie.yaw === now.yaw && lie.pitch === now.pitch) { if (this.since > RESTS) this.was = undefined; return true; }
     if (lie && dt) { this.was = lie; this.took = this.since; } this.since = 0; this.lie = { x: now.x, y: now.y, z: now.z, yaw: now.yaw, pitch: now.pitch }; this.lay(); return true;
   }
-  private lay(): void { const { lie, w, p } = this; if (lie) for (let i = 0; i < w.length; i += 3) { put(lie, p[i], p[i + 1], p[i + 2], A); w[i] = A.x; w[i + 1] = A.y; w[i + 2] = A.z; } }
+  private lay(): void { const { lie, w, p } = this; if (lie) putAll(lie, p, w); }
   private sort(): void {
     const { w } = this;
     for (let i = 0, k = 0; i < w.length; i += 9, k++) {
@@ -60,13 +72,24 @@ export interface Top { y: number; on: Block }
 
 export class Tops {
   private blocks: Block[] = []; private at?: Spot; private age = 0;
-  constructor(private readonly fetch: Fetch) {}
+  private going?: { at: Spot; work: Generator<void, readonly Piece[]>; all?: readonly Piece[] };
+  constructor(private readonly fetch: Fetch, private readonly soon?: Soon) {}
   /** Nothing is known any more. */
-  clear(): void { this.at = undefined; this.blocks = []; }
+  clear(): void { this.at = this.going = undefined; this.blocks = []; }
   /** Fetches what is round there, unless it is known. */
   near(at: Spot): void {
     const { at: was } = this; if (was && this.age < OLD && Math.hypot(at.x - was.x, at.z - was.z) < STALE && Math.abs(at.y - was.y) < TALL) return;
-    this.at = { x: at.x, y: at.y, z: at.z }; this.age = 0; const old = this.blocks; this.blocks = this.fetch(at).map(({ holder, p }) => { const b = new Block(holder, p), same = holder && old.find((o) => o.holder === holder); if (same) Object.assign(b, { was: same['was'], took: same['took'], since: same['since'] }); return b; });
+    this.take(at, this.fetch(at));
+  }
+  /** For somebody who walks about, once a picture: has it fetched for so many milliseconds, in good time before `near` would have to do all of it at once. False if there was nothing to do. */
+  ahead(at: Spot, most: number): boolean {
+    const { at: was } = this, began = performance.now(); if (this.going && Math.hypot(at.x - this.going.at.x, at.z - this.going.at.z) > STALE) this.going = undefined;
+    if (!this.going) { if (was && this.age < OLD / 2 && Math.hypot(at.x - was.x, at.z - was.z) < STALE / 2 && Math.abs(at.y - was.y) < TALL / 2) return false; const here = { x: at.x, y: at.y, z: at.z }, work = this.soon?.(here); if (!work) return false; this.going = { at: here, work }; }
+    const { going } = this; if (going.all) { this.take(going.at, going.all); return true; } // in a picture of its own
+    do { const { done, value } = going.work.next(); if (done) { going.all = value; break; } } while (performance.now() - began < most); return true;
+  }
+  private take(at: Spot, all: readonly Piece[]): void {
+    this.at = { x: at.x, y: at.y, z: at.z }; this.age = 0; this.going = undefined; const old = this.blocks; this.blocks = all.map(({ holder, p }) => { const b = new Block(holder, p), same = holder && old.find((o) => o.holder === holder); if (same) Object.assign(b, { was: same['was'], took: same['took'], since: same['since'] }); return b; });
   }
   /** Time passes: what moves has moved. */
   step(dt: number): void { this.age += dt; if (this.at) this.blocks = this.blocks.filter((b) => b.move(dt)); }
@@ -87,10 +110,10 @@ export class Tops {
   }
   /** Nothing is between two places. */
   clearWay(a: Spot, b: Spot): boolean { return !this.meets(a, b, true); }
-  /** The first thing on the way from one place to another, and how far that is, 0 to 1; or whatever there is, with `any`. */
-  meets(a: Spot, b: Spot, any = false): { t: number; on: Block } | undefined {
+  /** The first thing on the way from one place to another, and how far that is, 0 to 1; or whatever there is, with `any`; or only what stands `still` for ever. */
+  meets(a: Spot, b: Spot, any = false, still = false): { t: number; on: Block } | undefined {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z; let best: { t: number; on: Block } | undefined; if (!dx && !dy && !dz) return best;
-    for (const on of this.blocks) { const { w } = on; for (let i = 0; i < w.length; i += 9) {
+    for (const on of this.blocks) { if (still && on.holder) continue; const { w } = on; for (let i = 0; i < w.length; i += 9) {
       const ex = w[i + 3] - w[i], ey = w[i + 4] - w[i + 1], ez = w[i + 5] - w[i + 2], fx = w[i + 6] - w[i], fy = w[i + 7] - w[i + 1], fz = w[i + 8] - w[i + 2], px = dy * fz - dz * fy, py = dz * fx - dx * fz, pz = dx * fy - dy * fx, det = ex * px + ey * py + ez * pz;
       if (Math.abs(det) < 1e-12) continue; const tx = a.x - w[i], ty = a.y - w[i + 1], tz = a.z - w[i + 2], u = (tx * px + ty * py + tz * pz) / det; if (u < 0 || u > 1) continue;
       const qx = ty * ez - tz * ey, qy = tz * ex - tx * ez, qz = tx * ey - ty * ex, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue;

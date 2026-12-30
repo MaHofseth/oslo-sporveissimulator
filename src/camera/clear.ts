@@ -24,6 +24,8 @@ const PACE = 0.5;
 const SPARE = 0.3;
 /** How long before it has to be in there it is, seconds. */
 const EARLY = 0.3;
+/** How long it takes to come to rest once it is nearly as far in as it has to be, seconds: twice what that costs it, which has to be less than EARLY. */
+const REST = 0.5, /** and slower than this it stands, a share a second. */ SLOW = 1e-3;
 /** How quickly it may begin to come in: by so much of its distance a second, each second. */
 const PUSH = 1.6;
 /** From how far ahead it begins to rise for the ground, seconds, how hard it is lifted, metres a second each second, and how quickly it follows up and down. */
@@ -145,6 +147,8 @@ export class Clear {
     }
     return need;
   }
+  /** What it takes to come to rest after so much more. */
+  private brake(left: number): number { return -(this.v ** 2) / (2 * Math.max(left, 1e-6)); }
   /** What is known of the way. */
   private look(now: Course, at: (t: number) => Course, { far, v }: Wish): void {
     const n = Math.abs(v) < 0.05 ? 0 : Math.max(1, Math.min(MOST, Math.ceil((Math.abs(v) * far) / APART))), { way } = this; way.length = 0;
@@ -157,8 +161,12 @@ export class Clear {
     let push = 0, need = 0;
     for (const w of way) if (w.need > start + 1e-4) { const left = Math.max(0.35, w.t - EARLY); need = Math.max(need, w.need); push = Math.max(push, (6 * (w.need - start)) / left ** 2 - (4 * this.v) / left); }
     if (this.owed > start + 1e-4) { need = Math.max(need, this.owed); push = Math.max(push, (6 * (this.owed - start)) / 0.35 ** 2 - (4 * this.v) / 0.35); } else this.owed = 0;
-    if (need) { this.free = 0; if (push === 0) push = -this.v * 3; }
-    else if (start > 1e-4) {
+    if (need) {
+      this.free = 0; this.goal = need; if (push === 0) push = -this.v * 3; const left = need - start;
+      if (this.v > 0 && left < (this.v * REST) / 2) push = Math.min(push, this.brake(left)); // to rest there, and not against it
+    } else if (this.v > SLOW && this.goal > start + 1e-6) { // it is clear already, but goes on to where it was to stop
+      this.free = 0; push = this.brake(this.goal - start);
+    } else if (start > 1e-4) {
       this.v = Math.min(0, this.v); // it is as far in as it has to be
       if (++this.turn % 4 === 0) { // some work, so not in each picture
         let low = 0; for (const { c, t } of way) if (t <= STAY && low < start) low = Math.max(low, this.out(c, start, low, t));
@@ -173,6 +181,6 @@ export class Clear {
     if (this.in >= this.deep) { this.in = this.deep; this.v = Math.min(0, this.v); }
     if (this.in <= 0) { this.in = 0; this.v = Math.max(0, this.v); }
   }
-  private readonly way: { c: Course; t: number; need: number }[] = []; private turn = 0; private low = 0;
+  private readonly way: { c: Course; t: number; need: number }[] = []; private turn = 0; private low = 0; /** How far in it was last on its way to. */ private goal = 0;
 }
 const spot = { x: 0, y: 0, z: 0 }, arc = { x: 0, y: 0, z: 0 };

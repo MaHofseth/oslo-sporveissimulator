@@ -69,6 +69,8 @@ const WOODS = 250;
  * a chunk is ever kept at Medium, which so stays as it was. Only the larger draw distances have so many chunks that it matters to the graphics card.
  */
 export const FINE = 1400, FAR_RES = 256;
+/** Metres past the end of the fog from where it is painted coarser too. All of a chunk there has the colour of the haze, whatever is painted on it, and there is time to paint it before any of it shows. */
+const HIDDEN = 100;
 /** How far round a place ready() waits for chunks at most. */
 export const READY = 1700;
 /** Chunks let go of at most in one prune, every eighth picture: a jump across town at Very far is done within a second or so. */
@@ -418,7 +420,7 @@ export class World {
       if (!c) add('chunk', key, d);
       else if (c.lacks && now > c.lacks.after && c.lacks.keys.every((k) => this.chunks.has(k))) add('chunk', key, d + 100);
       else if (c.weather !== this.weather || c.res < res) add('paint', key, c.weather === LOST ? d : d + 50); // or come near. What is white is worse than what is of other weather
-      else if (c.res > res && d > FINE + 300) add('paint', key, d + 400); // gone far off, when there is nothing else to do
+      else if (c.res > res && d > this.fine + (this.fine < FINE ? 100 : 300)) add('paint', key, d + 400); // gone far off, when there is nothing else to do
       if (c?.far && d < this.close) add('detail', key, d);
     }
     const first = this.anchor && this.anchor.since === undefined ? Math.min(this.far.load - 150, this.anchor.within) : undefined;
@@ -434,7 +436,9 @@ export class World {
   }
 
   /** Pixels across the ground of a chunk `d` metres from the nearest point; the plain land beyond the map is coarse anyway. */
-  private resAt(key: string, d: number): number { return d < FINE || !this.known.has(key) ? COARSE : FAR_RES; }
+  private resAt(key: string, d: number): number { return d < this.fine || !this.known.has(key) ? COARSE : FAR_RES; }
+  /** From how many metres it may be coarse. */
+  private get fine(): number { return Math.min(FINE, this.far.fog + HIDDEN); }
   private resOf(key: string): number { return this.resAt(key, this.off(key)); }
   /** How far a chunk is from the nearest point. */
   private off(key: string): number { const [i, j] = key.split('_').map(Number); return Math.min(...this.points().map((p) => this.away(i, j, this.size, p))); }

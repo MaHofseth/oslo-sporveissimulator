@@ -1,3 +1,4 @@
+import { spain } from './spain';
 import { hospital } from './hospital';
 import { college } from './college';
 import { redbox } from './portal';
@@ -36,4 +37,4 @@ export const MODELS: Models = { 'sagene-kirke': sagene, 'sinsen-kirke': sinsen, 
   'drammensveien-slott': castle, 'jesu-kristi-kirke': saints, 'rode-kors-klinikk': clinic, menighetsfakultetet: theology,
   'polens-ambassade': polish, 'st-dominicus': dominicus, 'drammensveien-102b': yellow, 'nor-moske': noor, diakonissekapellet: deaconess, 'nordre-sinsen': sinsenFarm, 'lilleborg-kirke': lilleborg,
   'nobels-gate-45': nobels,
-  laboratoriebygget: laboratory, 'ulleval-museum': wards, 'diakon-library': library, 'intility-arena': valle, 'helsfyr-atrium': helsfyr, 'okern-portal': portal, 'okern-hotell': redbox, 'vid': college, 'diakonhjemmet': hospital };
+  laboratoriebygget: laboratory, 'ulleval-museum': wards, 'diakon-library': library, 'intility-arena': valle, 'helsfyr-atrium': helsfyr, 'okern-portal': portal, 'okern-hotell': redbox, 'vid': college, 'diakonhjemmet': hospital, 'spanias-ambassade': spain };

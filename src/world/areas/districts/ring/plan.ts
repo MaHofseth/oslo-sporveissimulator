@@ -55,6 +55,7 @@ export const SITES: readonly Site[] = [
   { id: 'okern-hotell', x: 3986.75, z: -1327.75, ux: 0.0679, uz: 0.9977, ground: 108, in: [3986.7, -1327.7] }, // way/955049810
   { id: 'vid', x: -1264.35, z: -2067.33, ux: 0.1872, uz: -0.9823, ground: 68.1, in: [-1264.3, -2067.3] }, // way/43222801
   { id: 'diakonhjemmet', x: -1344, z: -1961, ux: 0.9628, uz: 0.2703, ground: 67, in: [-1340.1, -1961] }, // relation/1619751
+  { id: 'spanias-ambassade', x: -1770.33, z: -323.43, ux: 0.8612, uz: 0.5082, ground: 22.7, in: [-1770.3, -323.4] }, // way 133397870
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [2153, -1403], [835.4, -2243.1], [791.2, -2201.1], [746.9, -2158.9]]; // and the bell tower of Lilleborg kirke

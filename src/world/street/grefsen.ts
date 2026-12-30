@@ -36,9 +36,11 @@ export const HEDGES: readonly NonNullable<ChunkData['hedges']>[number][] = [
   { h: 1.7, w: 0.7, p: [2976.59, -2672.43, 2974.59, -2679.18, 2972.62, -2685.92] },
 ];
 
-const X0 = 2895, X1 = 3120, Z0 = -2800, Z1 = -2270;
+// Trondheimsveien from the junction at Carl Berners plass to the lawn. The lanes are too far apart to cover the tracks.
+const SINSEN = ring([2887.9, -1814.2, 2897, -1832, 2907, -1849.4, 2918, -1866, 2929.9, -1882.2, 2942.4, -1897.9, 2955.2, -1913.3, 2959.3, -1918], 3.5);
+const X0 = 2880, X1 = 3120, Z0 = -2800, Z1 = -1810;
 /** Whether a tram's track here lies in paving, though no street runs there. */
-export const paved = (x: number, z: number): boolean => x > X0 && x < X1 && z > Z0 && z < Z1 && RAILS.some((r) => inside(x, z, r));
+export const paved = (x: number, z: number): boolean => x > X0 && x < X1 && z > Z0 && z < Z1 && (z > -2000 ? inside(x, z, SINSEN) : RAILS.some((r) => inside(x, z, r)));
 /** Whether that is setts and not asphalt. */
 export const setts = (x: number, z: number): boolean => x > X0 && x < X1 && z > Z0 && z < Z1 && RAILS.some((r, i) => i !== 1 && inside(x, z, r));
 
@@ -47,7 +49,7 @@ export function grefsen(data: ChunkData, x0: number, z0: number, size: number): 
   if (x0 > X1 || x0 + size < X0 || z0 > Z1 || z0 + size < Z0) return;
   const here = (p: readonly number[]): boolean => p.some((x, i) => i % 2 === 0 && x > x0 - 10 && x < x0 + size + 10 && p[i + 1] > z0 - 10 && p[i + 1] < z0 + size + 10);
   const plain = data.plain ?? { c: [], h: [], r: [] };
-  data.plain = { ...plain, y: [...(plain.y ?? []), ...[...RAILS, YARD].filter(here).map((p) => { let x = Math.round(x0 * 10), z = Math.round(z0 * 10); return [0, ...p.map((v, i) => { const q = Math.round(v * 10), d = q - (i % 2 ? z : x); if (i % 2) z = q; else x = q; return d; })]; })] };
+  data.plain = { ...plain, y: [...(plain.y ?? []), ...[...RAILS, YARD, SINSEN].filter(here).map((p) => { let x = Math.round(x0 * 10), z = Math.round(z0 * 10); return [0, ...p.map((v, i) => { const q = Math.round(v * 10), d = q - (i % 2 ? z : x); if (i % 2) z = q; else x = q; return d; })]; })] };
   data.areas = [...data.areas, ...HALTS.filter(here).map((p) => ({ t: 'p' as const, p: [...p], o: [] }))];
   data.hedges = [...(data.hedges ?? []), ...HEDGES.filter(({ p }) => here(p)).map((h) => ({ ...h, p: [...h.p] }))];
 }

@@ -1,3 +1,5 @@
+import { prisonTower } from './prison';
+import { prisonChurch } from './prison';
 import { ski } from './ski';
 import type { Models } from '../../district';
 import { bredtvet, fossum, grorud, hoybraten, romsas, romsasbells, stovner } from './churches';
@@ -12,4 +14,4 @@ import { lorenskog } from './lorenskog';
 export const MODELS: Models = { 'grorud-kirke': grorud, 'fossum-kirke': fossum, 'stovner-kirke': stovner, 'romsas-kirke': romsas, 'romsas-klokker': romsasbells, 'hoybraten-kirke': hoybraten, 'bredtvet-kirke': bredtvet, 'linderud-gard': linderud, 'rodtvet-kirke': rodtvet,
   'grorud-brannstasjon': fire,
   'veitvet-skole': veitvet,
-  'saron-grorud': saron, 'lorenskog-stasjon': lorenskog, 'sno': ski };
+  'saron-grorud': saron, 'lorenskog-stasjon': lorenskog, 'sno': ski, 'fengselskirken': prisonChurch, 'fengselskirken-tower': prisonTower };

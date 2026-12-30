@@ -26,7 +26,7 @@ export interface Told {
   notice(text: string, tone: 'info' | 'bad' | 'good'): void;
   bump(speed: number): void; kerb(height: number): void; rail(how: number): void; crash(speed: number): void;
   /** On a ride, off it, or on their own feet again after a fall. */
-  changed(on: boolean): void;
+  changed(on: boolean, /** They were in the air, and see it from where they did. */ down?: true): void;
 }
 
 export const REACH = 1.9; // metres to what one can take
@@ -187,7 +187,7 @@ export class Rider {
     if (h === undefined || h < SHORE || town.room(x, z)) { f.vx *= -0.3; f.vz *= -0.3; } // not into the fjord, and not through a house
     else if (wall ?? tram) { const { nx, nz, depth } = (wall ?? tram)!, into = f.vx * nx + f.vz * nz; w.x += nx * Math.min(0.25, depth); w.z += nz * Math.min(0.25, depth); if (into < 0) { f.vx -= nx * into * 1.2; f.vz -= nz * into * 1.2; } } else { w.x = x; w.z = z; f.floor = h; }
     w.y += f.vy * dt;
-    if (f.vy < 0 && w.y <= f.floor) { const { yaw, pitch } = w; w.place(w.x, f.floor, w.z, yaw); w.y = Math.max(w.y, f.floor); /* on a roof */ w.pitch = pitch; this.flight = undefined; this.host.changed(false); }
+    if (f.vy < 0 && w.y <= f.floor) { const { yaw, pitch } = w; w.place(w.x, f.floor, w.z, yaw); w.y = Math.max(w.y, f.floor); /* on a roof */ w.pitch = pitch; this.flight = undefined; this.host.changed(false, true); }
   }
 
   /** E: at once if it is slow enough, or else it brakes first. */

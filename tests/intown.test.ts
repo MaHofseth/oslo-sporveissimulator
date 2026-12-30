@@ -21,7 +21,7 @@ const house = (x: number, z: number) => chunk(x, z).buildings.reduce((a, b) => {
 describe('the rails in grass between the lanes of streets', () => {
   it('lie in the lawns, which end where streets cross', () => {
     for (const l of LAWNS) for (let i = 0; i < l.length; i += 3) { expect(l[i + 2]).toBeGreaterThan(2); expect(l[i + 2]).toBeLessThan(4); expect(rails(l[i], l[i + 1])).toBeLessThan(3.2); }
-    const crossings = LAWNS.flatMap((l) => [[l[0], l[1]], [l.at(-3)!, l.at(-2)!]]); expect(crossings).toHaveLength(32);
+    const crossings = LAWNS.flatMap((l) => [[l[0], l[1]], [l.at(-3)!, l.at(-2)!]]); expect(crossings).toHaveLength(44);
     for (const l of LAWNS) { const cs = chunk(l[0], l[1]); for (const r of cs.roads) if (r.t === 'x') for (let i = 0; i < r.p.length; i += 2) if (off(r.p[i], r.p[i + 1], l, 3) < 1) expect(lawn(r.p[i], r.p[i + 1]), `zebra at ${r.p[i]},${r.p[i + 1]}`).toBe(false); }
   });
   it('have outlines in every square they touch, and nowhere else', () => {

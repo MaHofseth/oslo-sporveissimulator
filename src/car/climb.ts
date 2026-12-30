@@ -4,14 +4,16 @@
  */
 import { put, within, type Block, type Spot, type Tops } from './tops';
 
-/** Edges over the feet, metres: lower ones are jumped or stepped onto, and higher ones nobody reaches; and up to where one hand and a foot are enough. */
-export const EDGE = { low: 0.5, high: 2.5, vault: 1.15 };
+/** Edges over the feet, metres: lower ones are jumped or stepped onto, and higher ones nobody reaches; up to where one hand and a foot are enough; and how high they may be on a vehicle: the roof of a metro train is 2.69 over the platform. */
+export const EDGE = { low: 0.5, high: 2.5, vault: 1.15, train: 2.74 };
 /** How high over the feet hands reach without a jump, and how far ahead the edge may be. */
 export const ARMS = 2.0, AHEAD = 0.95;
 /** Fences are looked for at heights so far apart, metres. */
 const RUNG = 0.11;
 /** Whatever goes faster than this is not climbed onto, m/s. */
 const SLOW = 2.5;
+/** So close together no railing slips between, metres up and to the side of whoever goes in over an edge: one line through the middle may pass between its bars. */
+const MESH = [0.2, 0.42, 0.65, 0.9, 1.15].flatMap((h) => [-0.18, -0.12, -0.06, 0, 0.06, 0.12, 0.18].map((k) => [h, k] as const));
 const EYE = 1.65, FRONT = 0.34, WIDE = 0.2, STEP = 0.05, SAME = 0.09;
 /** A hand goes on whatever is higher than this, metres, and the eyes are so far over it then, so that the arm gets there. */
 const HAND = 0.7, LOW = 0.8;
@@ -27,13 +29,14 @@ export interface Edge {
 interface Grip { s: number; u: number; v: number }
 export interface Town { /** Room there for somebody on foot, by the walls of the town. */ free(x: number, z: number, y: number): boolean; /** The ground there. */ ground(x: number, z: number, y: number): number | undefined }
 
-/** The edge right ahead that somebody at `w` can get up on, looking for one from `low` to `high` metres over their feet. Of several within reach it is the highest: the platform, and not the cover of the third rail in front of it. */
-export function findEdge(tops: Tops, w: Spot, dx: number, dz: number, low: number, high: number, town: Town): Edge | undefined {
+/** The edge right ahead that somebody at `w` can get up on, looking for one from `low` to `high` metres over their feet. Of several within reach it is the highest: the platform, and not the cover of the third rail in front of it. On a vehicle it may be up to `most`. */
+export function findEdge(tops: Tops, w: Spot, dx: number, dz: number, low: number, high: number, town: Town, most = high): Edge | undefined {
   const at = (s: number, side = 0) => [w.x + dx * s - dz * side, w.z + dz * s + dx * side] as const, tried: number[] = []; let best: Edge | undefined;
-  let before = tops.levels(...at(0), w.y + low - SAME, w.y + high + SAME);
+  let before = tops.levels(...at(0), w.y + low - SAME, w.y + most + SAME);
   for (let s = STEP; s <= AHEAD; s += STEP) {
-    const here = tops.levels(...at(s), w.y + low, w.y + high);
+    const here = tops.levels(...at(s), w.y + low, w.y + most);
     for (const top of here) {
+      if (top.y > w.y + high && !top.on.holder) continue;
       if ((best && top.y < best.y + 0.1) || before.some((b) => Math.abs(b.y - top.y) < SAME) || tried.some((y) => Math.abs(y - top.y) < 0.02)) continue; // it goes on over one's head
       tried.push(top.y); best = edgeAt(tops, w, dx, dz, s, top.y, town) ?? best;
     }
@@ -74,7 +77,8 @@ function build(tops: Tops, w: Spot, dx: number, dz: number, mid: number, y: numb
   const v = on.speed({ x, y, z }); if (Math.hypot(v.x, v.y, v.z) > SLOW) return undefined;
   const near = (u: number, up: number, k = 0) => ({ x: x + ix * u - iz * k, y: y + up, z: z + iz * u + ix * k }), eye = { x: w.x, y: w.y + EYE, z: w.z }, start = eye.y - y, hang = hangs(start);
   // The way of the head: up in front of it, and in over it, with the chest and the shins behind.
-  const a = near(-FRONT + 0.06, hang), b = near(-0.26, 0.62), clear = (stand: number, up: number) => tops.clearWay(eye, a) && tops.clearWay(a, b) && tops.clearWay({ ...a, y: Math.min(a.y, y + 0.1) }, near(-0.26, 1)) && [0.3, 0.75, 1.2].every((h) => tops.clearWay(near(-0.2, h), near(stand, up + h))) && [-WIDE, WIDE].every((k) => tops.clearWay(near(-0.2, 0.6, k), near(stand, up + 0.6, k)));
+  const a = near(-FRONT + 0.06, hang), b = near(-0.26, 0.62), clear = (stand: number, up: number) => tops.clearWay(eye, a) && tops.clearWay(a, b) && tops.clearWay({ ...a, y: Math.min(a.y, y + 0.1) }, near(-0.26, 1)) && [0.3, 0.75, 1.2].every((h) => tops.clearWay(near(-0.2, h), near(stand, up + h))) && [-WIDE, WIDE].every((k) => tops.clearWay(near(-0.2, 0.6, k), near(stand, up + 0.6, k)))
+    && MESH.every(([h, k]) => tops.clearWay(near(-0.2, h, k), near(stand, up + h, k)));
   const grips = sides.map((f, i) => { const px = w.x - dz * f.s + dx * f.d - x, pz = w.z + dx * f.s + dz * f.d - z, u = px * ix + pz * iz, k = pz * ix - px * iz, t = tops.top(x + px + ix * 0.02, z + pz + iz * 0.02, y + 0.14, y - 0.14); return { s: k, u, v: high?.[i] ?? (t?.y ?? y) - y }; }) as [Grip, Grip];
   const foot = near(-0.24, 0), ledge = tops.top(foot.x, foot.z, y - 0.4, w.y + 0.1), edge = { x, y, z, dx: ix, dz: iz, grips, on, rest: ledge && ledge.y - y };
   if (!high) for (const stand of [0.42, 0.32, 0.22, 0.13]) {

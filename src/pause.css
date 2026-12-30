@@ -14,7 +14,8 @@
   h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; opacity: .65; }
   section { flex: 0 1 auto; overflow-y: auto; margin-top: 24px; padding: 0 28px; display: grid; gap: 2px 0; font-size: 15px;
     :is(button, p) { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin: 0 -8px; width: auto; padding: 2px 8px; } kbd { height: 24px; border-width: 1px; font-size: 12px; line-height: 21px; } }
-  @media (pointer: coarse) { section { display: none; } }
+  @media (pointer: coarse) { section, kbd { display: none; } &.trams nav { grid-auto-rows: max-content; } }
+  @media (pointer: coarse) and (max-height: 480px) { padding-block: 10px; h2 { padding-bottom: 8px; } nav > button { min-height: 48px; } }
   &.trams { width: min(440px, 100vw); font-size: clamp(16px, 2.4vh, 19px);
     nav { flex: 0 1 auto; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; }
     nav > button { flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 0; border-top: 1px solid var(--rule); &:nth-child(odd) { border-right: 1px solid var(--rule); } &:hover { background: var(--hover); } &[aria-current] { background: var(--ink); color: var(--paper); font-weight: 800; }
