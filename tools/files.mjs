@@ -37,7 +37,7 @@ export const NEEDED = [
   ['jar-dtm1.json', 'node tools/jar.mjs'],
   ['kolsas-dtm1.json', 'node tools/kolsas.mjs'],
   ['bekkestua-dtm1.json', 'node tools/bekkestua.mjs'],
-  ...['west', 'east', 'north', 'tram', 'town', 'turning', 'parks', 'bogstad', 'liabakken'].map((part) => [`greenery-${part}.json`, `node tools/greenery.mjs ${part}`]),
+  ...['west', 'east', 'north', 'tram', 'town', 'turning', 'parks', 'bogstad', 'liabakken', 'rest'].map((part) => [`greenery-${part}.json`, `node tools/greenery.mjs ${part}`]),
   ['hedges.json', 'node tools/hedges.mjs'],
   ['metro-bridges-dtm1.json', `node tools/metrobridges.mjs, ${AFTER}`],
   ['road-heights.json', 'ROAD_LINES=lines.json npm run map:build -- --partial --out <folder>, then node tools/roadheights.mjs lines.json'],

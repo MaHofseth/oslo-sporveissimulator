@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { project } from './geo.mjs';
 import { sample } from './heights1m.mjs';
 import { geometry, inside, loadOsm } from './osm.mjs';
+import { readSquare } from './squares.mjs';
 
 const RAW = 'data/raw/akerselva.json', DTM = 'data/raw/akerselva-dtm1.json', OUT = 'src/world/areas/akerselva/survey.ts';
 const STEP = 5; // metres between points of the course
@@ -116,7 +117,7 @@ const cell = (i, j) => {
   if (!chunks.has(k)) {
     const file = `public/map/chunks/${k}.json`;
     if (!existsSync(file)) chunks.set(k, null);
-    else { const c = JSON.parse(readFileSync(file, 'utf8')), h = Float32Array.from(c.terrain.h, (v) => v / 100); yard(h, c.terrain.n, i * 500, j * 500, 500); chunks.set(k, { n: c.terrain.n, h, data: c }); }
+    else { const c = readSquare(file), h = Float32Array.from(c.terrain.h, (v) => v / 100); yard(h, c.terrain.n, i * 500, j * 500, 500); chunks.set(k, { n: c.terrain.n, h, data: c }); }
   }
   return chunks.get(k);
 };

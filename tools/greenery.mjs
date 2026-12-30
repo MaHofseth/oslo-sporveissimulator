@@ -27,13 +27,16 @@ const PARTS = {
   parks: { all: AREAS.find((a) => a.name.startsWith('Frognerparken')).p }, // Frognerparken and Vestre gravlund
   bogstad: { all: [[-4620, -3420], [-4640, -4300], [-4760, -4900], [-4900, -5250], [-5000, -5700], [-5250, -6000], [-5450, -6350], [-5750, -6600], [-6050, -6550], [-5950, -6100], [-5880, -5600], [-5900, -5150], [-5850, -4850], [-5500, -4750], [-4980, -4750], [-4900, -4300], [-4760, -3700], [-4740, -3420]] }, // along Sørkedalsveien from Røa, the golf course and Bogstad gård
   liabakken: { all: [[-4920, -5880], [-4460, -5880], [-4460, -4860], [-4920, -4860]] }, // the slope of Olaf Bulls vei
+  rest: { city: true }, // wherever else the city has a street or a house near by (CITY in tools/city.mjs). Farther into the woods the game grows them itself
 };
 const HEDGES = 'data/raw/hedges.json';
 const file = (part) => `data/raw/greenery-${part}.json`;
 /** What the laser saw and is no tree though it stands by itself: x, z and how far round. The stair up to the garden front of Bogstad gård, and the roofs of its two pavilions. */
 const THINGS = [[-5695.4, -5875.2, 6], [-5820, -5913.1, 5], [-5709.9, -5783.8, 5]];
 /** Metres to each side of the tracks: as far as the map has houses beside the metro (REACH in world.mjs). */
-const REACH = 150;
+const AROUND = 150;
+/** The same round the houses and streets of `city`: far enough for every square of 25 m that touches one with a house or a street in it. */
+const YARD = 54;
 /** Scrub lower than a man is a bush only so near the rails, metres, where one sees it: beside the metro, and beside a tramway outside the town. */
 const BANK = { metro: 35, tram: 18 }, SCRUB = 1;
 /** The squares of 25 m in which the trees are known, 20 x 20 to a chunk, and the pictures of heights that are asked for. */
@@ -49,7 +52,12 @@ function nearby(points) {
 }
 const every10 = (p) => p.slice(1).flatMap((b, i) => { const a = p[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10)); return Array.from({ length: n + 1 }, (_, k) => [0, 1].map((c) => a[c] + ((b[c] - a[c]) * k) / n)); });
 /** The open track of a part's lines, every 10 m. */
-function course({ lines, within, tram, all: ring, ways }, osm, geo) {
+function course({ lines, within, tram, all: ring, ways, city }, osm, geo) {
+  if (city) { // the middle of each square of 25 m with a house or a street in it, but not those another part has already
+    const had = new Set(Object.keys(PARTS).filter((n) => !PARTS[n].city && existsSync(file(n))).flatMap((n) => JSON.parse(readFileSync(file(n), 'utf8')).cover)), cells = new Set(), k = 500 / CELL;
+    for (const e of osm.index.values()) { const t = e.tags; if (e.type !== 'way' || !(t?.building || (t?.highway && !/^(footway|path|track|cycleway|steps|bridleway|proposed|construction)$/.test(t.highway) && t.tunnel !== 'yes'))) continue; for (const [x, z] of every10(geo.line(e))) { const i = Math.floor(x / CELL), j = Math.floor(z / CELL); if (city.has(`${Math.floor(i / k)}_${Math.floor(j / k)}`) && !had.has(`${i}_${j}`)) cells.add(`${i}_${j}`); } }
+    return [...cells].map((c) => c.split('_').map((v) => (Number(v) + 0.5) * CELL));
+  }
   if (ways) return ways.flatMap((id) => every10(geo.line(osm.index.get(`way/${id}`))));
   if (ring) { const out = []; const [x0, x1, z0, z1] = [0, 1].flatMap((c) => [Math.floor(Math.min(...ring.map((q) => q[c])) / 50) * 50, Math.max(...ring.map((q) => q[c]))]); for (let x = x0; x < x1; x += 50) for (let z = z0; z < z1; z += 50) if (inside(x, z, ring)) out.push([x, z]); return out; }
   if (tram) return [...osm.index.values()].filter((w) => w.type === 'way' && w.tags?.railway === 'tram' && w.tags.tunnel !== 'yes' && w.tags.service !== 'yard').flatMap((w) => every10(geo.line(w))).filter(within);
@@ -79,24 +87,30 @@ export async function picture(kind, i, j, keep) {
   const m = kind === 'dom' ? EDGE : 0, px = kind === 'dom' ? N : COARSE, [north, west] = unproject(i * SQUARE - m, j * SQUARE - m), [south, east] = unproject((i + 1) * SQUARE + m, (j + 1) * SQUARE + m);
   const url = `https://wcs.geonorge.no/skwms1/wcs.hoyde-${kind}-nhm-25832?service=WCS&version=1.0.0&request=GetCoverage&coverage=nhm_${kind}_topo_25832&crs=EPSG:4326&response_crs=EPSG:4326&bbox=${west},${south},${east},${north}&width=${px}&height=${px}&format=GeoTIFF&interpolation=bilinear`;
   for (let t = 0; ; t++) try {
-    const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(60_000) }), b = Buffer.from(await r.arrayBuffer()); if (!r.ok || b.length < px * px * 4) throw new Error(`HTTP ${r.status}, ${b.length} bytes`);
+    const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(60_000) }), b = Buffer.from(await r.arrayBuffer()); if (!r.ok || b.length < px * px * 4) throw new Error(`HTTP ${r.status}, ${b.length} bytes: ${b.length < 3000 ? b.toString().replace(/<[^>]*>|\s+/g, ' ').trim().slice(0, 160) : ''}`);
     if (name) save(name, b);
     return pixels(b);
   } catch (e) { if (t === 4) throw e; await new Promise((r) => setTimeout(r, 3000)); }
 }
 
 const WANT = ['way[barrier~"^(fence|hedge|wall|retaining_wall)$"]', 'way[waterway~"^(stream|river|ditch)$"]', 'way[landuse~"^(farmland|meadow|orchard)$"]', 'relation[landuse~"^(farmland|meadow)$"]', 'way[amenity=parking]'];
-async function osmLines(points) {
+async function osmLines(points, keep) {
   const keys = new Set(); for (const [x, z] of points) for (const a of [-200, 0, 200]) for (const b of [-200, 0, 200]) keys.add(tileOf(x + a, z + b));
   const list = [...keys].sort(), found = new Map(), servers = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
-  for (let i = 0; i < list.length; i += 9) {
-    const query = `[out:json][timeout:60];(${list.slice(i, i + 9).flatMap((k) => { const [a, o] = k.split('_').map(Number), box = [a * TILE.lat, o * TILE.lon, (a + 1) * TILE.lat, (o + 1) * TILE.lon].map((v) => v.toFixed(4)).join(','); return WANT.map((w) => `${w}(${box});`); }).join('')});out geom qt;`;
+  // Nine tiles at a time, or for a whole town boxes of five by five, one question each.
+  const boxOf = (a, o, n) => [a * TILE.lat, o * TILE.lon, (a + n) * TILE.lat, (o + n) * TILE.lon].map((v) => v.toFixed(4)).join(','), many = list.length > 90, groups = [];
+  if (many) for (const k of new Set(list.map((k) => k.split('_').map((v) => Math.floor(v / 5) * 5).join('_')))) groups.push([k, [boxOf(...k.split('_').map(Number), 5)]]);
+  else for (let i = 0; i < list.length; i += 9) groups.push([list.slice(i, i + 9).join('-'), list.slice(i, i + 9).map((k) => boxOf(...k.split('_').map(Number), 1))]);
+  for (const [name, boxes] of groups) {
+    const had = keep && `${keep}/lines-${name}${many ? '-5' : ''}.json`; if (had && existsSync(had)) { for (const e of JSON.parse(readFileSync(had, 'utf8'))) found.set(`${e.type}/${e.id}`, e); continue; }
+    const query = `[out:json][timeout:60];(${boxes.flatMap((box) => WANT.map((w) => `${w}(${box});`)).join('')});out geom qt;`;
     for (let t = 0; ; t++) try {
       const r = await fetch(servers[t % 2], { method: 'POST', headers: UA, body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(80_000) }); if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json(); if (j.remark) throw new Error(j.remark);
       for (const e of j.elements) found.set(`${e.type}/${e.id}`, e);
+      if (had) save(had, j.elements); if (many) console.log(`fences and streams: ${name}, ${j.elements.length}`);
       break;
-    } catch (e) { if (t === 7) throw e; console.log(`${e.message}, once more`); await new Promise((r) => setTimeout(r, 6000)); }
+    } catch (e) { if (t === 19) throw e; console.log(`${e.message}, once more`); await new Promise((r) => setTimeout(r, 6000 + 2000 * t)); }
   }
   const round = (v) => Math.round(v * 10) / 10, flat = (g) => g.filter(Boolean).flatMap((q) => project(q.lat, q.lon).map(round));
   return [...found.values()].map((e) => ({ id: e.id, type: e.type, tags: e.tags, ...(e.type === 'way' ? { p: flat(e.geometry) } : { rings: e.members.filter((m) => m.geometry).map((m) => ({ role: m.role, p: flat(m.geometry) })) }) }));
@@ -107,11 +121,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const name = process.argv[2], part = PARTS[name], keep = process.argv[3]; if (!part) throw new Error(`Which part? ${Object.keys(PARTS).join(', ')}`);
   if (keep) mkdirSync(keep, { recursive: true });
   const { loadOsm, geometry } = await import('./osm.mjs'), { roadways, WIDTH } = await import('./widths.mjs');
-  const { withTiles } = await import('./city.mjs'), osm = withTiles(await loadOsm()), geo = geometry(osm.index), ways = roadways({ index: osm.index, geo }), points = course(part, osm, geo), track = nearby(points);
+  const { withTiles, cityChunks } = await import('./city.mjs'), osm = withTiles(await loadOsm()), geo = geometry(osm.index), ways = roadways({ index: osm.index, geo }), points = course(part.city ? { city: cityChunks() } : part, osm, geo), track = nearby(points), REACH = part.city ? YARD : AROUND;
   const squares = new Set(), cover = new Set();
   for (const [x, z] of points) for (let a = -REACH; a <= REACH; a += CELL) for (let b = -REACH; b <= REACH; b += CELL) if (Math.hypot(a, b) <= REACH) squares.add(`${Math.floor((x + a) / SQUARE)}_${Math.floor((z + b) / SQUARE)}`);
   // What stands on the ground but does not grow: houses, streets with their cars, tracks with their trains and masts, bridges, car parks.
-  const lines = await osmLines(points), things = new Map(), put = (p, by, closed, mask) => {
+  const lines = await osmLines(points, keep), things = new Map(), put = (p, by, closed, mask) => {
     const xs = p.map((q) => q[0]), zs = p.map((q) => q[1]);
     for (let i = Math.floor((Math.min(...xs) - by - EDGE) / SQUARE); i <= Math.floor((Math.max(...xs) + by + EDGE) / SQUARE); i++) for (let j = Math.floor((Math.min(...zs) - by - EDGE) / SQUARE); j <= Math.floor((Math.max(...zs) + by + EDGE) / SQUARE); j++) { const k = `${i}_${j}`; if (!squares.has(k)) continue; if (!things.has(k)) things.set(k, []); things.get(k).push({ p, by, closed, mask }); }
   };
@@ -122,12 +136,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     else if (t.railway && e.type === 'way' && t.tunnel !== 'yes') { const p = geo.line(e); if (p.length > 1) put(p, /^(platform|station)$/.test(t.railway) ? 2.5 : 3.6, false, 1); }
   }
   for (const l of lines) if (l.tags.amenity === 'parking' && l.p) put(l.p.flatMap((v, i) => (i % 2 ? [] : [[v, l.p[i + 1]]])), 0, true, 4);
-  const trees = [], queue = [...squares], bank = part.all ? 0 : part.tram ? BANK.tram : BANK.metro; let covered = 0, all = 0;
+  const without = new Set(), trees = [], queue = [...squares], bank = part.all || part.city ? 0 : part.tram ? BANK.tram : BANK.metro; let covered = 0, all = 0, done = 0;
   // How high a hedge is: what the laser saw every 2 m along it.
   const spots = new Map(); for (const l of lines) if (l.tags.barrier === 'hedge' && l.p) { l.seen = []; for (let i = 2; i < l.p.length; i += 2) { const [ax, az, bx, bz] = l.p.slice(i - 2, i + 2), n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 2)); for (let q = 0; q < n; q++) { const x = ax + ((bx - ax) * (q + 0.5)) / n, z = az + ((bz - az) * (q + 0.5)) / n, k = `${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`; if (!spots.has(k)) spots.set(k, []); spots.get(k).push([x, z, l]); } } }
   await Promise.all([0, 1, 2].map(async () => { while (queue.length) {
     const key = queue.shift(), [i, j] = key.split('_').map(Number), x0 = i * SQUARE - EDGE + 0.5, z0 = j * SQUARE - EDGE + 0.5;
-    const [top, low] = await Promise.all([picture('dom', i, j, keep), picture('dtm', i, j, keep)]), mask = new Uint8Array(N * N), high = new Float32Array(N * N), soft = new Float32Array(N * N);
+    let top, low; try { [top, low] = await Promise.all([picture('dom', i, j, keep), picture('dtm', i, j, keep)]); } catch (e) { without.add(key); console.log(`${key}: ${e.message}`); continue; }
+    if (++done % 100 === 0) console.log(`${done} of ${squares.size} squares`);
+    const mask = new Uint8Array(N * N), high = new Float32Array(N * N), soft = new Float32Array(N * N);
     const ground = (x, z) => { const s = SQUARE / COARSE, u = Math.max(0, Math.min(COARSE - 1.001, (x - i * SQUARE) / s - 0.5)), v = Math.max(0, Math.min(COARSE - 1.001, (z - j * SQUARE) / s - 0.5)), a = Math.floor(u), b = Math.floor(v), k = b * COARSE + a; return (low[k] * (1 - u + a) + low[k + 1] * (u - a)) * (1 - v + b) + (low[k + COARSE] * (1 - u + a) + low[k + COARSE + 1] * (u - a)) * (v - b); };
     for (const { p, by, closed, mask: m } of things.get(key) ?? []) {
       const xs = p.map((q) => q[0]), zs = p.map((q) => q[1]), clip = (v) => Math.max(0, Math.min(N - 1, v));
@@ -151,13 +167,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       trees.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(tall * 10) / 10, tall > 6 && drop > steep && drop < tall * 0.62 ? 1 : 0]);
     }
   } }));
-  for (const [x, z] of points) for (let a = -REACH; a <= REACH; a += CELL) for (let b = -REACH; b <= REACH; b += CELL) { const i = Math.floor((x + a) / CELL), j = Math.floor((z + b) / CELL), far = Math.max(...[0, 1].flatMap((u) => [0, 1].map((v) => Math.hypot((i + u) * CELL - x, (j + v) * CELL - z)))); if (far <= REACH + 4) cover.add(`${i}_${j}`); }
+  for (const [x, z] of points) for (let a = -REACH; a <= REACH; a += CELL) for (let b = -REACH; b <= REACH; b += CELL) { const i = Math.floor((x + a) / CELL), j = Math.floor((z + b) / CELL), far = Math.max(...[0, 1].flatMap((u) => [0, 1].map((v) => Math.hypot((i + u) * CELL - x, (j + v) * CELL - z)))); if (far <= REACH + 4 && !without.has(`${Math.floor((i * CELL) / SQUARE)}_${Math.floor((j * CELL) / SQUARE)}`)) cover.add(`${i}_${j}`); }
   trees.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   // Trees hang over many a hedge, so the lower half counts. Less than half a metre is no hedge any more, or was never seen.
   for (const l of lines) if (l.seen) { const s = l.seen.sort((a, b) => a - b), h = s[Math.floor(s.length * 0.4)]; delete l.seen; if (h > 0.5 && h < 4) l.h = Math.round(h * 10) / 10; }
   const kept = lines.filter((l) => !l.tags.amenity && (l.p ? [l.p] : l.rings.map((r) => r.p)).some((p) => p.some((v, i) => i % 2 === 0 && track(v, p[i + 1], 300) < 300)));
   writeFileSync(file(name), JSON.stringify({ source: 'Kartverket hoydedata.no dom1 and dtm1 (CC BY 4.0), OpenStreetMap (ODbL), December 2026', trees, cover: [...cover], lines: kept }));
   console.log(`${squares.size} squares, ${(100 * covered / all).toFixed(0)} % under trees; ${trees.length} trees and bushes, ${trees.filter((t) => t[3]).length} of them conifers; ${kept.length} lines and fields`);
+  if (without.size) { console.log(`${without.size} squares have no heights, and no trees: run again for them`); process.exitCode = 1; }
 })();
 
 // ---------- into the map ----------
@@ -237,7 +254,7 @@ export function greenery(chunks, size, edges) {
   const put = (p, what) => { for (const k of new Set(p.flatMap((v, i) => (i % 2 ? [] : [of(v, p[i + 1])])))) { const c = chunks.get(k); if (c) what(c); } }, count = [0, 0, 0];
   for (const { p, rings, tags: t, type, h: seen } of lines.values()) { // `h` is a hedge as the laser saw it; one that it missed is thin and low: a guess
     if (t.barrier && p) {
-      const kind = t.barrier === 'fence' ? fence(t) : KINDS[t.barrier], h = Math.min(2.6, parseFloat(t.height) || (t.barrier === 'hedge' ? Math.max(0.7, Math.min(seen ?? 1.1, inside(p[0], p[1], TOWN) ? CLIPPED : 9)) : t.barrier === 'fence' ? (kind.k === 4 ? 1.6 : 1.2) : 0.9));
+      const kind = t.barrier === 'fence' ? fence(t) : KINDS[t.barrier], h = Math.min(2.6, Math.max(0.7, parseFloat(t.height)) || (t.barrier === 'hedge' ? Math.max(0.7, Math.min(seen ?? 1.1, inside(p[0], p[1], TOWN) ? CLIPPED : 9)) : t.barrier === 'fence' ? (kind.k === 4 ? 1.6 : 1.2) : 0.9));
       for (const run of apart(p, (x, z) => rails(x, z, 8) > CLEAR && !WALLED.some((l) => beside(l, x, z)))) { const q = thin(run, 0.3); if (long(q) < SHORT) continue; count[0]++; put(q, (c) => (c.hedges ??= []).push({ p: q, h, ...kind })); }
     } else if (t.waterway && p && !t.tunnel && t.tunnel !== 'culvert' && t.name !== 'Akerselva') { // whose water is an area, or modelled
       const w = Math.min(14, parseFloat(t.width) || { river: 7, stream: 1.8, ditch: 0.9 }[t.waterway]), q = thin(p, 0.4); count[1]++; put(q, (c) => (c.streams ??= []).push({ w, p: q }));

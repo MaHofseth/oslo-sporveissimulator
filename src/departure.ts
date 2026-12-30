@@ -607,6 +607,9 @@ export class Departure {
       names.map((name, i) => `<u${i < at ? ' class="off"' : i === at ? ' class="at"' : ''} style="left:${x(i)}px"></u><span data-i="${i}" class="${i < at ? 'off' : i === at ? 'at' : ''}" style="left:${x(i)}px">${esc(name)}</span>`).join('')
     }<input type="range" min="0" max="${n - 2}" value="${at}" aria-label="${say('Start at')}" aria-valuetext="${esc(names[at])}">`;
     if (kept) strip.querySelector('input')!.focus({ preventScroll: true });
+    // A long name reaches further down, at the slant of the style sheet: 42 degrees, from 33 px below the top.
+    const long = Math.max(...[...strip.querySelectorAll('span')].map((s) => s.offsetWidth)), high = `${Math.max(152, Math.ceil(33 + long * 0.67 + 18))}px`;
+    if (long && this.where.style.getPropertyValue('--names') !== high) { this.where.style.setProperty('--names', high); this.under(); this.stand(); }
     const from = this.left + at * this.gap;
     if (strip.offsetWidth > slide.clientWidth && (from - TAIL < slide.scrollLeft || from + TAIL > slide.scrollLeft + slide.clientWidth)) slide.scrollLeft = from - TAIL; // with some of the stops before it
   }

@@ -119,7 +119,7 @@ export interface DepotData {
 
 /** public/map/chunks/{i}_{j}.json covers x in [i, i+1) * chunkSize, z in [j, j+1) * chunkSize. */
 export interface ChunkData {
-  /** Heights in cm on a (n+1) x (n+1) grid covering the chunk edge to edge, row by row (z outer, x inner). */
+  /** Heights in cm on a (n+1) x (n+1) grid covering the chunk edge to edge, row by row (z outer, x inner). In the file they are packed as text: see src/world/heights.ts. */
   terrain: { n: number; h: number[] };
   /** Whole buildings, in the chunk of their first point. k: 0 home, 1 office/public, 2 shed. */
   buildings: {
@@ -184,9 +184,10 @@ export interface ChunkData {
    * painted. Points are decimetres from the chunk's corner, each after the first from the one before.
    * `c` the colours; `h` a house: kind of front, colour, height to the eaves and rise of the roof in decimetres (below nought if the ridge runs across
    * the house), `y` as above and 100 more for garages, then its outline; `o` a yard: which house, then its outline; `r` a street (0) or a path (1), its width in decimetres, then its line;
+   * `k` a roof on posts: how high in decimetres, then its outline;
    * `y` what else is painted on the land: asphalt (0) or the stones of a railway (1), then its outline, or a railway track (2), then its line.
    */
-  plain?: { c: string[]; h: number[][]; o?: number[][]; r: number[][]; y?: number[][] };
+  plain?: { c: string[]; h: number[][]; o?: number[][]; r: number[][]; k?: number[][]; y?: number[][] };
   /** Streams as wide as `w`, which are painted on the land. */
   streams?: { w: number; p: number[] }[];
   /** Hedges between a street and the gardens beside it, so many metres high; or (`k`) 1 a wall, 2 a picket fence, 3 a fence of boards, 4 wire mesh on posts, and what colour it has. */

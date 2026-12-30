@@ -34,6 +34,16 @@ export const SITES: readonly Site[] = [
   { id: 'sonja-henie', x: -1066.25, z: -919.77, ux: 0.8049, uz: 0.5934, ground: 42.7, in: [-1066.3, -919.8] }, // way/903929379
   { id: 'majorstuen-politi', x: -1163.39, z: -1510.21, ux: 0.9207, uz: 0.3903, ground: 52.2, in: [-1163.4, -1510.2] }, // way/116250421
   { id: 'bjolsen-misjonskirke', x: 1779.62, z: -2545.19, ux: 0.9946, uz: 0.1043, ground: 85.9, in: [1779.6, -2545.2] }, // way/113604272
+  { id: 'drammensveien-slott', x: -1888.8, z: 236.03, ux: 0.4894, uz: -0.8721, ground: 6.7, in: [-1888.8, 236.0] }, // way 134036192
+  { id: 'jesu-kristi-kirke', x: 2983.67, z: -962.82, ux: 0.9867, uz: -0.1623, ground: 73.2, in: [2983.7, -962.8] }, // way 103865877
+  { id: 'rode-kors-klinikk', x: -1070.32, z: 393.48, ux: 0.1748, uz: -0.9846, ground: 18.3, in: [-1097.9, 373.7] }, // way 669285233
+  { id: 'menighetsfakultetet', x: -810.44, z: -1606.29, ux: 0.7804, uz: -0.6253, ground: 54.3, in: [-810.4, -1606.3] }, // way 28005826
+  { id: 'polens-ambassade', x: -1776.76, z: -53.18, ux: 0.9185, uz: 0.3953, ground: 17.5, in: [-1776.8, -53.2] }, // way 134204495
+  { id: 'st-dominicus', x: -712.11, z: -854.41, ux: 0.8976, uz: 0.4408, ground: 45.6, in: [-712.1, -854.4] }, // way 669210883
+  { id: 'drammensveien-102b', x: -1831.41, z: 193.27, ux: 0.0209, uz: -0.9998, ground: 3.7, in: [-1831.4, 193.3] }, // way 134036230
+  { id: 'nor-moske', x: -1234.31, z: -379.83, ux: 0.7594, uz: 0.6506, ground: 37.2, in: [-1234.3, -379.8] }, // way 133307944
+  { id: 'diakonissekapellet', x: 1122.01, z: -1670.57, ux: 0.8732, uz: 0.4873, ground: 64.1, in: [1122, -1670.6] }, // way 673225194
+  { id: 'nordre-sinsen', x: 3365.24, z: -2068.96, ux: 0.8579, uz: 0.5138, ground: 124.4, in: [3365.2, -2069] }, // way 96260011
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

@@ -9,7 +9,7 @@ import { plainOf } from '../src/world/plain';
 import { Scenery } from '../src/world/scenery';
 import { Terrain } from '../src/world/terrain';
 // @ts-expect-error tools are plain JavaScript
-import { believable, cityChunks, fill, groundOf, looks, measure, paved } from '../tools/city.mjs';
+import { believable, cityChunks, dress, fill, groundOf, hallOf, looks, measure, paved } from '../tools/city.mjs';
 // @ts-expect-error tools are plain JavaScript
 import { unproject } from '../tools/geo.mjs';
 
@@ -17,6 +17,17 @@ const chunk = (more: Partial<ChunkData> = {}): ChunkData => ({ terrain: { n: 1, 
 const square = (x: number, z: number, w: number, d = w): [number, number][] => [[x, z], [x + w, z], [x + w, z + d], [x, z + d], [x, z]];
 const area = (p: readonly number[]): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a / 2); };
 
+describe('a large hall', () => {
+  it('gets a front of its own, unless it is old, tall or small', () => {
+    expect(hallOf({ building: 'warehouse' }, 4000, 9)).toBe(16); expect(hallOf({ building: 'retail' }, 4000, 9)).toBe(17); expect(hallOf({ building: 'sports_centre' }, 1800, 9)).toBe(18);
+    expect(hallOf({ building: 'warehouse', start_date: '1910' }, 4000, 9)).toBeUndefined(); expect(hallOf({ building: 'retail' }, 4000, 20)).toBeUndefined(); expect(hallOf({ building: 'warehouse' }, 300, 9)).toBeUndefined(); expect(hallOf({ building: 'apartments' }, 4000, 9)).toBeUndefined();
+  });
+});
+describe('a house as the laser saw it', () => {
+  const ring: [number, number][] = [[5000, 5000], [5012, 5000], [5012, 5009], [5000, 5009]];
+  it('has the eaves and the roof that were measured', () => { const d = dress(7, { building: 'house' }, 108, ring, 7, [52, 31, 2]); expect(d.eaves).toBeCloseTo(5.2); expect(d.rise).toBeCloseTo(3.1); expect(d.form).toBe(2); expect(Math.floor(d.y / 10)).toBe(2); expect(FRONTS[d.front]).toBeDefined(); });
+  it('and those the map guesses where nothing was measured', () => { const d = dress(7, { building: 'house' }, 108, ring, 7); expect(d.eaves).toBe(7); expect(d.rise).toBe(0); expect(d.y).toBeLessThan(10); });
+});
 describe('the town away from the lines, packed and read again', () => {
   const house = { e: { id: 7, tags: { building: 'house' } }, outer: square(-480.3, 520.4, 9.5, 12), holes: [], size: 114, h: 6 };
   const block = { e: { id: 8, tags: { building: 'apartments' } }, outer: square(-300, 600, 60), holes: [square(-285, 615, 30)], size: 2700, h: 15 };

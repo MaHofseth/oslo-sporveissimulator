@@ -1,0 +1,51 @@
+/** Christiania Tekniske Skole in Cort Adelers gate (Henrik Thrap-Meyer, 1889), the house of the foundation Fritt Ord, and Skanskahuset at Solli. */
+import { PLAIN } from '../../../jernbanetorget/kit';
+import type { Face } from '../../../landmarks/builder';
+import type { Site } from '../../churches/plan';
+import { PANE } from '../../lmeast/textures';
+import { House, box, type Coat } from '../kit';
+
+/** Red brick between dressings of pale stone: a rough foot, then round heads, straight ones and small round ones in rows, and a gable with the school's name in the middle. */
+export function technical(site: Site): House {
+  const m = new House(site), RED = '#a9644f', PALE = '#dcd2bf', FOOT = '#cfc6b5', C: Coat = { wall: RED, layer: 'brick', roof: '#5b6063', metal: true, edge: PALE, over: 0.7 }; m.deep = 5;
+  const w = m.hipped([-24, -8.4, 21.8, 9.1], 16.6, 20.8, C, undefined, 34), left = m.shell(box(-24.1, -8.8, -17.9, -7), 16.4, C), mid = m.pitched([-8.2, -9.3, 5.7, -0.6], 17.6, 20.3, 'v', { ...C, over: 0.55 }); m.shell(box(21.6, -1, 24, 1.8), 13.6, C);
+  const base = (f: Face, a = 0, b = f.len): void => { m.panel('stone', f, a, b, m.h(-5), m.h(2.6), 0.14, FOOT, 1, PLAIN); for (let y = -4.6; y < 2.5; y += 0.6) m.panel('stone', f, a, b, m.h(y), m.h(y + 0.06), 0.16, '#a89f90', 1, PLAIN); for (const y of [2.6, 6.9]) m.slab('stone', f, a, b, m.h(y), m.h(y + 0.3), 0, 0.24, PALE); m.slab('stone', f, a, b, m.h(10.9), m.h(11.1), 0, 0.12, PALE); m.slab('stone', f, a, b, m.h(15.2), m.h(16.1), 0, 0.16, PALE); for (let x = a + 0.3; x < b - 0.2; x += 0.7) m.slab('stone', f, x, x + 0.26, m.h(16.05), m.h(16.4), 0, 0.5, PALE, 1, false); };
+  const quoin = (f: Face, x: number, s: 1 | -1, top = 15.1): void => { for (let y = 3, i = 0; y < top; y += 0.52, i++) { const l = i % 2 ? 0.5 : 0.85; m.slab('stone', f, Math.min(x, x + s * l), Math.max(x, x + s * l), m.h(y), m.h(y + 0.46), 0, 0.1, PALE, 1, false); } };
+  const bay = (f: Face, x: number, arch = false): void => { m.lights(f, x - 0.7, x + 0.7, 1, 1.25, -0.4, 1.7, PANE.nine, '#4a4a45', 0.17); m.arched(f, x, 1.35, 3.5, 6.4, PANE.nine, PALE, 0.1); if (arch) m.arched(f, x, 1.3, 7.7, 10.5, PANE.nine, PALE, 0.1); else { m.lights(f, x - 0.7, x + 0.7, 1, 1.3, 7.8, 10.2, PANE.nine, PALE, 0.05); m.slab('stone', f, x - 1, x + 1, m.h(10.35), m.h(10.55), 0, 0.22, PALE, 1, false); } if (arch) m.arched(f, x, 1.3, 11.9, 14.5, PANE.nine, PALE, 0.1); else for (const d of [-0.68, 0.68]) m.arched(f, x + d, 0.85, 12.2, 14.4, PANE.nine, PALE, 0.09); };
+  // The front to Cort Adelers gate.
+  { const f = w[0]; base(f, 6.1, 15.8); base(f, 29.7, f.len); for (const x of [7.8, 11, 14.2, 31.4, 34.6, 37.8]) bay(f, x); bay(f, 42.8); quoin(f, 40.2, 1); quoin(f, 45.8, -1); const l = left[0]; base(l); bay(l, 3.1); quoin(l, 0, 1); quoin(l, l.len, -1); }
+  { const f = mid[0], x = f.len / 2; base(f); for (const d of [-4.2, 4.2]) bay(f, x + d, true); m.arched(f, x, 1.4, 3.5, 6.4, PANE.nine, PALE, 0.1); m.arched(f, x, 1.4, 7.7, 10.6, PANE.nine, PALE, 0.1); m.arched(f, x, 1.4, 11.7, 14.6, PANE.nine, PALE, 0.1); for (const [q, s] of [[0, 1], [f.len, -1], [x - 2.3, 1], [x + 2.3, -1]] as const) quoin(f, q, s);
+    m.arched(f, x, 2.1, -2.2, 1.5, '#4f5a4c', PALE, 0.3); m.slab('stone', f, x - 2, x + 2, m.h(1.9), m.h(2.9), 0, 0.5, PALE); m.slab('stone', f, x - 2.2, x + 2.2, m.h(11.2), m.h(11.4), 0, 1, '#3b3d3e'); for (let d = -2.1; d <= 2.1; d += 0.3) m.slab('stone', f, x + d, x + d + 0.05, m.h(11.4), m.h(12.3), 0.9, 0.96, '#2e3031', 1, false); m.slab('stone', f, x - 2.2, x + 2.2, m.h(12.3), m.h(12.37), 0.88, 0.98, '#2e3031');
+    m.slab('stone', f, -0.2, f.len + 0.2, m.h(15.2), m.h(17.2), 0, 0.2, PALE); m.sign(f, x, 15.9, 0.62, 'CHRISTIANIA TEKNISKE SKOLE 1889', '#4a463e', { middle: true, out: 0.24 }); m.shape('stone', f, [[0.6, m.h(17.7)], [f.len - 0.6, m.h(17.7)], [x, m.h(19.9)]], 0.1, '#d9ad4a'); for (const [p, q] of [[[-0.5, 17.4], [x, 20.5]], [[x, 20.5], [f.len + 0.5, 17.4]]] as [[number, number], [number, number]][]) m.rake('stone', f, [p[0], m.h(p[1])], [q[0], m.h(q[1])], 0.45, -0.1, 0.6, PALE); }
+  for (const [f, n] of [[w[1], 5], [w[2], 13], [w[3], 5]] as const) { base(f); for (let i = 0; i < n; i++) if (f !== w[1] || i !== 2) bay(f, ((i + 0.5) / n) * f.len); }
+  for (const u of [-18, -11, 9, 17]) m.chimney(u, 0.4, 19.5, 22, '#8c5747', 0.5); return m;
+}
+
+/** A yellow house with white pilasters. The end by the street has a niche with a figure instead of windows, and beside it a wall with a gate. */
+export function fritt(site: Site): House {
+  const m = new House(site), W = '#dfb964', WHITE = '#e8e3d6', C: Coat = { wall: W, roof: '#4b4e52', metal: true, edge: WHITE, over: 0.55 }; m.deep = 2.5;
+  const a = m.hipped([-7.2, -10.7, 15, 1.35], 10.7, 13.9, C), d = m.hipped([-11.6, -10.72, -4, -3.4], 10.7, 15.2, C), e = m.flatted(box(-10.8, -3.6, -6.8, 1.33), 10.1, C), b = m.hipped([-6.9, -4, 6.9, 10.9], 10.9, 14.2, C), c = m.flatted(box(-15, -9.7, -11, -4.5), 8.8, C);
+  const dress = (f: Face, x0 = 0, x1 = f.len): void => { m.panel('stone', f, x0, x1, m.h(-2), m.h(0.8), 0.08, '#8f8d88', 1, PLAIN); for (const [y, h, d] of [[5.3, 0.35, 0.18], [6.1, 0.12, 0.1], [9.9, 0.3, 0.14]] as const) if (y < 9 || !c.includes(f)) m.slab('stone', f, x0, x1, m.h(y), m.h(y + h), 0, d, WHITE); }, pil = (f: Face, x: number, w = 0.5): void => { m.slab('stone', f, x - w / 2, x + w / 2, m.h(6.2), m.h(9.9), 0, 0.12, WHITE); m.slab('stone', f, x - w / 2 - 0.1, x + w / 2 + 0.1, m.h(9.4), m.h(9.7), 0, 0.2, WHITE, 1, false); };
+  const win = (f: Face, x0: number, x1: number, n: number): void => { for (const y of [1.7, 6.7]) { m.lights(f, x0, x1, n, 1.2, y, y + 2.4, PANE.room, WHITE); for (let i = 0; i < n; i++) { const x = x0 + ((i + 0.5) / n) * (x1 - x0); m.slab('stone', f, x - 0.95, x + 0.95, m.h(y + 2.55), m.h(y + 2.75), 0, 0.2, WHITE, 1, false); } } };
+  dress(a[0]); dress(a[1]); dress(d[3]); dress(d[0], 0, 4.4); pil(a[1], 0.35); pil(a[1], a[1].len - 0.35); pil(a[0], a[0].len - 0.35); pil(d[0], 0.35); pil(d[3], 0.35); pil(d[3], d[3].len - 0.35); dress(a[2], 0, 8.1); dress(e[2]); dress(e[3]); for (const f of [b[1], b[2], b[3]]) { dress(f, f === b[1] ? 5.35 : 0, f === b[3] ? f.len - 5.35 : f.len); pil(f, f === b[3] ? 0.35 : f.len - 0.35); } for (const f of [c[0], c[2], c[3]]) dress(f);
+  win(d[0], 0.8, 4.2, 1); win(a[0], 0.2, 21.4, 7); win(a[2], 0.6, 7.6, 2); win(e[2], 0.4, 3.6, 1); win(e[3], 1, 4, 1); win(b[1], 5.6, 14.4, 3); win(b[2], 0.8, 13, 4); win(b[3], 0.4, 9.3, 3); m.lights(c[3], 0.4, 4.8, 3, 1, 1.4, 4.6, PANE.nine, WHITE); m.lights(c[3], 0.4, 4.8, 3, 1, 6, 8, PANE.nine, WHITE);
+  // The end by the street.
+  { const f = a[1], x = f.len / 2; for (const p of [x - 2, x + 2]) pil(f, p); for (const [p, q] of [[0.9, x - 2.6], [x + 2.6, f.len - 0.9]]) for (const [s, t, y0, y1] of [[p, q, 9.1, 9.2], [p, q, 6.7, 6.8], [p, p + 0.1, 6.7, 9.2], [q - 0.1, q, 6.7, 9.2]]) m.slab('stone', f, s, t, m.h(y0), m.h(y1), 0, 0.05, WHITE, 1, false); m.arched(f, x, 1.2, 6.5, 9.3, '#a78a4e', WHITE, 0.07); m.lathe('stone', [15.35, -4.7], [[0.28, m.h(6.6)], [0.22, m.h(7.6)], [0.27, m.h(8.1)], [0.1, m.h(8.35)], [0.14, m.h(8.6)], [0, m.h(8.75)]], '#efeae0', 8);
+    const o = (r: number, d: number, css: string): void => m.shape('stone', f, Array.from({ length: 16 }, (_, i): [number, number] => [x + r * 0.85 * Math.cos((i / 8) * Math.PI), m.h(3.5) + r * Math.sin((i / 8) * Math.PI)]), d, css); o(0.75, 0.05, WHITE); o(0.5, 0.08, '#cbb27a'); }
+  { const g = House.face([14.8, 1.35], [14.8, 14.6]); m.slab('stone', g, 0, 4.2, m.h(-1), m.h(2.7), -0.4, 0, W); m.slab('stone', g, 7.6, g.len, m.h(-1), m.h(2.7), -0.4, 0, W); for (const [p, q] of [[0, 4.2], [7.6, g.len]]) { m.slab('stone', g, p, q, m.h(2.7), m.h(2.95), -0.5, 0.12, WHITE); for (let x = p + 0.3; x < q; x += 1.75) m.slab('stone', g, x, x + 0.32, m.h(-0.6), m.h(2.7), 0, 0.09, WHITE, 1, false); }
+    m.slab('stone', g, 4.2, 7.6, m.h(-1), m.h(4), -0.5, 0.1, W); m.slab('stone', g, 4, 7.8, m.h(3.7), m.h(4), -0.6, 0.3, WHITE); m.shape('stone', g, [[4, m.h(4)], [7.8, m.h(4)], [5.9, m.h(5)]], 0.2, W); for (const [p, q] of [[[3.8, 4], [5.9, 5.15]], [[5.9, 5.15], [8, 4]]] as [[number, number], [number, number]][]) m.rake('stone', g, [p[0], m.h(p[1])], [q[0], m.h(q[1])], 0.22, -0.6, 0.35, WHITE); m.slab('stone', g, 4.9, 6.9, m.h(-0.4), m.h(3.2), 0, 0.14, '#efece4'); for (const x of [5.05, 5.98]) for (const y of [0, 1.7]) m.panel('stone', g, x, x + 0.78, m.h(y), m.h(y + 1.3), 0.16, '#d6d2c6', 1, PLAIN); }
+  for (const [u, v] of [[-6, -5], [8, -5], [0, 5]]) m.chimney(u, v, 13, 15.6, '#d2c9b6', 0.45); return m;
+}
+
+/** Nine storeys of the 1960s: ribs of pale stone from top to bottom with narrow windows and brown panels between, over a glazed foot. */
+export function skanska(site: Site): House {
+  const m = new House(site), RIB = '#cbc3b1', BROWN = '#7a5347', C: Coat = { wall: '#b5ad9d', roof: '#6b6e6d', edge: '#d3ccbd', over: 0.1 }, P: [number, number][] = [[0.9, -10], [17.6, -7.8], [22.5, -7], [21.8, 9.9], [-0.4, 9.6], [-22.4, 6.5], [-21.6, -10]]; m.deep = 2.5;
+  const w = m.flatted(P, 29.3, C); m.flatted(box(-14, -6, 17, 6.4), 32.8, { ...C, wall: '#8d8a83' }, 29);
+  for (const f of w) {
+    if (f.len < 4) continue; const n = Math.max(2, Math.round(f.len / 1.55)), s = f.len / n; m.panel('stone', f, 0, f.len, m.h(-2), m.h(0.5), 0.1, '#6a6259', 1, PLAIN); for (let i = 0; i < Math.round(f.len / 2.4); i++) { const k = f.len / Math.round(f.len / 2.4); m.panel('glass', f, i * k + 0.08, (i + 1) * k - 0.08, m.h(0.5), m.h(3.5), 0.05, '#ffffff', 0.86, PANE.curtain); }
+    m.slab('stone', f, 0, f.len, m.h(3.6), m.h(4.1), 0, 0.22, '#8c847a');
+    for (let k = 0; k < 8; k++) { const y = 4.1 + k * 3.13; m.panel('stone', f, 0, f.len, m.h(y), m.h(y + 1), 0.03, BROWN, 0.94 + 0.03 * (k % 3), PLAIN); for (let i = 0; i < n; i++) m.panel('glass', f, i * s + 0.14, (i + 1) * s - 0.14, m.h(y + 1), m.h(y + 2.85), 0.04, '#ffffff', 0.85 + 0.05 * ((i * 7 + k * 3) % 4), PANE.sky); m.slab('stone', f, 0, f.len, m.h(y + 2.85), m.h(y + 3.13), 0, 0.12, '#a79f90'); }
+    for (let i = 0; i <= n; i++) { const x = Math.min(f.len - 0.12, Math.max(0.12, i * s)); m.slab('stone', f, x - 0.12, x + 0.12, m.h(4.1), m.h(29), 0, 0.3, RIB, 1, false); }
+  }
+  { const f = w[0]; m.porch(f, 2, 9, 3.7, 3.2, '#e2ded4', '#8c847a', 0.4); } return m;
+}

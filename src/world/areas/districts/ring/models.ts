@@ -9,11 +9,19 @@ import { loren, sisters } from './sisters';
 import { margarine } from './margarine';
 import { henieRink } from './rink';
 import { missionChurch, police } from './police';
+import { castle, saints } from './rose';
+import { clinic, theology } from './clinic';
+import { dominicus, polish, yellow } from './embassy';
+import { deaconess, noor, sinsenFarm } from './quiet';
 
 /** What stands at each of SITES (plan.ts), by its id. */
-export const MODELS: Models = {
-  'sagene-kirke': sagene, 'sinsen-kirke': sinsen, 'hasle-kirke': hasle, salemkirken: salem, 'zoologisk-museum': zoology, 'geologisk-museum': geology, 'lids-hus': botany, 'toyen-hovedgard': farm,
-  palmehuset: palms, vallhall, 'jordal-amfi': jordal, 'teknisk-museum': teknisk, 'kunstnernes-hus': artists, vigelandmuseet: vigeland, 'villa-otium': otium, musikkhogskolen: music,
-  'lovisenberg-kirke': lovisenberg, 'sagene-folkebad': folkebad, trikkestallen: stable, bjolsenhallen: garage, kanonhallen: kanon, sosterhjemmet: sisters, lorenhallen: loren,
-  margarinfabrikken: margarine, 'sonja-henie': henieRink, 'majorstuen-politi': police, 'bjolsen-misjonskirke': missionChurch,
-};
+export const MODELS: Models = { 'sagene-kirke': sagene, 'sinsen-kirke': sinsen, 'hasle-kirke': hasle, salemkirken: salem, 'zoologisk-museum': zoology, 'geologisk-museum': geology, 'lids-hus': botany, 'toyen-hovedgard': farm, palmehuset: palms, vallhall, 'jordal-amfi': jordal, 'teknisk-museum': teknisk, 'kunstnernes-hus': artists,
+  vigelandmuseet: vigeland, 'villa-otium': otium, musikkhogskolen: music, 'lovisenberg-kirke': lovisenberg,
+  'sagene-folkebad': folkebad, trikkestallen: stable, bjolsenhallen: garage,
+  kanonhallen: kanon,
+  sosterhjemmet: sisters, lorenhallen: loren,
+  margarinfabrikken: margarine,
+  'sonja-henie': henieRink,
+  'majorstuen-politi': police, 'bjolsen-misjonskirke': missionChurch,
+  'drammensveien-slott': castle, 'jesu-kristi-kirke': saints, 'rode-kors-klinikk': clinic, menighetsfakultetet: theology,
+  'polens-ambassade': polish, 'st-dominicus': dominicus, 'drammensveien-102b': yellow, 'nor-moske': noor, diakonissekapellet: deaconess, 'nordre-sinsen': sinsenFarm };

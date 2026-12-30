@@ -1,3 +1,4 @@
+import { SPORT, STORE, WAREHOUSE } from './halls';
 import { BRICKWORK, FLOORS, NINETIES } from './streetfront';
 
 /**
@@ -24,6 +25,9 @@ export const FRONTS: Record<number, { layer: number; bay: number; floor: number;
   13: { layer: 16, bay: 2.4, floor: 3.4, tone: 1, shop: 3.9 }, // office with a grid of concrete or stone, 1950s to 1970s
   14: { layer: 18, bay: 2.6, floor: 3.3, tone: 0.9, shop: 3.5 }, // low plastered house of before 1850, with small panes
   15: { layer: 17, bay: 3, floor: 3.6, tone: 1, shop: 3.9 }, // glass all over
+  16: WAREHOUSE, // hall of sheet metal with gates
+  17: STORE, // the same with glass at the ground
+  18: SPORT, // hall for sport, with a band of glass high up
 };
 
 /** Those of the pictures that are lit like offices in the evening, besides 6 and 7. */

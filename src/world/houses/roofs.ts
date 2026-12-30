@@ -43,7 +43,9 @@ export class Roof {
     if (plan.form !== 'flat') for (const go of this.shapes()) {
       const shell = go(); if (!shell) continue;
       // The slope follows from how deep the house turned out to be, where the map knows how high the roof is.
-      const run = Math.min(shell.end, plan.cap); if (this.b.r && plan.form !== 'mansard') plan.pitch = plan.upper = this.b.r / Math.max(0.3, run); else if (!this.b.r && !plan.box && lift(plan, run) > 5.5 && plan.kind !== 'church' && plan.kind !== 'flats') plan.pitch = plan.upper = 5.5 / run;
+      const run = Math.min(shell.end, plan.cap), rest = plan.knee === undefined ? 0 : run - plan.knee; if (this.b.r && plan.form !== 'mansard') plan.pitch = plan.upper = this.b.r / Math.max(0.3, run);
+      else if (this.b.r && Math.abs(lift(plan, run) - this.b.r) > 0.3) { const low = plan.knee! * plan.pitch; if (rest > 0.3 && this.b.r > low + 0.1) plan.upper = (this.b.r - low) / rest; else { plan.pitch = this.b.r / (Math.min(run, plan.knee!) + Math.max(0, rest) * 0.05); plan.upper = plan.pitch * 0.05; } }
+      else if (!this.b.r && !plan.box && lift(plan, run) > 5.5 && plan.kind !== 'church' && plan.kind !== 'flats') plan.pitch = plan.upper = 5.5 / run;
       this.pitched(out, near, shell, y, walls); return { form: plan.form, plan, shell, rise: lift(plan, run) };
     }
     return this.flat(out, near, y + (plan.form === 'flat' ? 0 : plan.lower), walls);

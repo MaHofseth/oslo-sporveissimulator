@@ -28,6 +28,7 @@ export const PORTALS: readonly Portal[] = [
   { name: 'Operatunnelen / Ekebergtunnelen at 3068, 1740', x: 3068.1, z: 1740.4, dx: -0.493, dz: 0.87, half: 6.9, y: 22.21, deep: 12 },
   { name: 'Vålerengtunnelen at 3207, 1458', x: 3206.5, z: 1457.6, dx: 0.536, dz: -0.844, half: 4.5, y: 27.41, deep: 11 },
   { name: 'Vålerengtunnelen at 3227, 1461', x: 3227.4, z: 1460.8, dx: 0.535, dz: -0.845, half: 6.9, y: 27.75, deep: 12 },
+  { name: 'Ljabrudiagonalen at 3296, 8711', x: 3295.8, z: 8710.9, dx: 0.966, dz: -0.258, half: 6.2, y: 51.07, deep: 30 },
 ];
 /** From the road to the top of a mouth, and to the top of its opening. */
 export const TOP = 5.4, OPENING = 4.5;

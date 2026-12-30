@@ -1,13 +1,17 @@
 // Bakes data/raw into public/map/network.json and public/map/chunks/*.json (formats: src/map.ts).
+import { handmade as byHand } from './handmade.mjs';
 import { mouths } from './mouths.mjs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { area, geometry, inside, loadOsm, underground } from './osm.mjs';
-import { inTheWay, leftToRight, level, oldHeights, oldLines, oldTracks, platformWalls, settle } from './oldtracks.mjs';
+import { inTheWay, leftToRight, level, oldHeights, oldLines, oldTracks, platformWalls, signalRoom } from './oldtracks.mjs';
+import { fitLand } from './oldland.mjs';
 import { ahead, buildChains, buildGraph, smoothHeights, smoothPlan } from './track.mjs';
 import { DEPOT_WAYS, JAR, SIDINGS, TRAMLINE, addLimits, buildDepots, buildSignals, buildStops, depotSites } from './railway.mjs';
 import { CUTTING, beneath, beside, bridgesOver, cutting, grades, joinUp, metroDirections, metroStops, metroWays, ownRanges, platformLines, roadland, scenery } from './metro.mjs';
 import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'; // BUILDCACHE: copyFileSync, existsSync, statSync
 import { missing, removeOldChunks } from './files.mjs';
+import { packed } from './squares.mjs';
+import { deepWoods } from './woods.mjs';
 import { AREAS, PLACES, rows } from './places.mjs';
 import { underBridges } from './underbridge.mjs';
 import { roadHeights, streetHeights } from './roadheights.mjs';
@@ -25,7 +29,7 @@ import { GRONLAND, MODELLED, lawns } from './gronland.mjs';
 import { bridgeland, surveyedGround, townDecks } from './bridges.mjs'; // CITY
 import { lialand } from './liabakken.mjs';
 import { bogland, painted as paintedBy } from './bogstad.mjs';
-import { KEPT, cityChunks, fill, moreHeights, newChunks, withTiles } from './city.mjs'; // CITY
+import { CITY, KEPT, cityChunks, fill, moreHeights, newChunks, withTiles } from './city.mjs'; // CITY
 import { streetside } from './streetside.mjs';
 import { tjuvholmen } from './tjuvholmen.mjs';
 import { tvgardens, tvparts, tveien } from './tveien.mjs';
@@ -38,6 +42,8 @@ import { asOpen, eastLevels, eastRails, eastWays, eastland, lidded, underLid } f
 import { kolsasRails, kolsasland } from './kolsas.mjs'; // WEST
 import { tubes } from './tubes.mjs';
 import { land14, lines14Ways, rails14, stops14 } from './lines14.mjs'; // L14
+
+const GROUNDS = 866396397; // the grounds of Bestum skole, which OSM has as a house over the three real ones
 
 const t0 = Date.now();
 const log = (...a) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s `, ...a);
@@ -237,7 +243,7 @@ for (const [short, street] of Object.entries({ kj: STREET, br: BRISKEBY, fr: FRO
   const e = osm.index.get(`${type}/${n}`);
   LANDMARKS.push({ id: `${short}-${n}`, [type]: n, h: Math.round(heightOf(e, area(geo.polygons(e)[0].outer)) * 10) / 10 });
 }
-north(osm.index, geo, area, new Set([...DEPOT_WAYS, ...LANDMARKS.map((l) => l.relation ?? l.way)]));
+north(osm.index, geo, area, new Set([GROUNDS, ...DEPOT_WAYS, ...LANDMARKS.map((l) => l.relation ?? l.way)]));
 tveien(osm.index, new Set(LANDMARKS.map((l) => l.relation ?? l.way)));
 west(osm.index, geo, area, new Set([...DEPOT_WAYS, ...LANDMARKS.map((l) => l.relation ?? l.way)]));
 
@@ -251,9 +257,9 @@ lawns(osm.index);
 // ---------- the old tracks ----------
 // The town's heights; for the old tracks those of the quay at Vippetangen too, where the turning loop was and the others end (Kartverket's survey, 1 m).
 const townHeights = () => {
-  const more = [...moreHeights(H)]; if (!historical) return more;
+  const more = moreHeights(H); if (!historical) return more;
   const q = JSON.parse(readFileSync(new URL('./old/vippetangen-heights.json', import.meta.url), 'utf8'));
-  q.heights.forEach((y, i) => { const k = ((q.z + Math.floor(i / q.nx) * q.step - H.z0) / H.step) * H.nx + (q.x + (i % q.nx) * q.step - H.x0) / H.step; if (y !== null) more[k] ??= y; });
+  q.heights.forEach((y, i) => { const k = ((q.z + Math.floor(i / q.nx) * q.step - more.z0) / H.step) * more.nx + (q.x + (i % q.nx) * q.step - more.x0) / H.step; if (y !== null) more.grid[k] ??= y; });
   return more;
 };
 const cleared = new Set(); // buildings that stand where they ran
@@ -292,7 +298,7 @@ const by = historical ? oldHeights(tram, surveyedGround(), townDecks(), streetHe
 // On to Jar the rails lie on Kartverket's floor of the cutting (tools/jar.mjs), not on the land of the 50 m grid.
 const railsY = (more) => smoothHeights(tram, N, measured.at, [...measured.track, ...jarRails(), ...bekkestuaRails(), ...by.points, ...more], (x, z) => halls.some((h) => inside([x, z], h)));
 let nodeY = railsY([]);
-if (historical) for (let i = 0, held = []; i < 3; i++) { const more = level(tram); if (!more.length) break; held = [...held, ...more]; nodeY = railsY(held); log(`${more.length} places where old rails side by side or crossing were not level`); }
+if (historical) for (let i = 0, held = []; i < 6; i++) { const low = by.sunk(), more = i < 3 ? level(tram) : []; if (!more.length && !low.length) break; held = [...held, ...more, ...low]; nodeY = railsY(held); log(`${more.length} places where old rails side by side or crossing were not level, ${low.length} where they lay under the deck of a bridge`); }
 log(dive(tram, nodeY)); // under Kolsåsbanen in the Øraker tunnel (tools/jar.mjs)
 // Ground heights near the metro are only those of the 50 m grid; the tunnels lie well under the streets, and gradients are kept gentle. Where
 // the scenery has the metro's rails by hand, they lie at its heights, and it draws them.
@@ -388,7 +394,7 @@ for (const s of stops) {
   land.learn(townHeights(), (x, z) => spots.has(`${Math.floor(x / 50)}_${Math.floor(z / 50)}`));
 }
 const city = cityChunks(), all = withTiles(osm), wide = new Map(ways); { const g = geometry(all.index); for (const [id, w] of roadways({ index: all.index, geo: g })) if (!wide.has(id)) wide.set(id, w); }
-const surveyed = roadHeights(), world = buildWorld({ roadHeights: surveyed, osm: all, geo: geometry(all.index), city, more: newChunks(), edges, heights: lialand(bogland(heights)), ways: wide, low, skip: new Set([...DEPOT_WAYS, ...PARTS, ...cleared, ...LANDMARKS.map((l) => l.relation ?? l.way)]), yards: sites.flatMap((d) => (d.ring ? [d.ring] : [])), cellars: [{ y: 12.6, ring: shopFloor }], houses: landmarks.map(({ shape }) => shape.outer) });
+const surveyed = roadHeights(), hand = await byHand(), world = buildWorld({ made: hand, roadHeights: surveyed, osm: all, geo: geometry(all.index), city, more: newChunks(), edges, heights: lialand(bogland(heights)), ways: wide, low, skip: new Set([GROUNDS, ...DEPOT_WAYS, ...PARTS, ...cleared, ...LANDMARKS.map((l) => l.relation ?? l.way)]), yards: sites.flatMap((d) => (d.ring ? [d.ring] : [])), cellars: [{ y: 12.6, ring: shopFloor }], houses: landmarks.map(({ shape }) => shape.outer) });
 if (surveyed?.unknown.size) log(`${surveyed.unknown.size} roads lie on the coarse land, as their heights are not known or their length has changed (ways ${[...surveyed.unknown].slice(0, 8).join(', ')}${surveyed.unknown.size > 8 ? ' ...' : ''}): build with ROAD_LINES=lines.json, then node tools/roadheights.mjs lines.json`);
 log(`the ground round the bridges in the town away from the lines: ${bridgeland(world.chunks, world.chunkSize, by.stays)} points`); // CITY
 gardens(world.chunks, world.chunkSize);
@@ -431,11 +437,19 @@ log(`on the streets: ${painted.dashes} pieces of line, ${painted.arrows} arrows,
 // Where only a metro tunnel passes, the chunk has its ground and streets and nothing else: the town there is not mapped as it is elsewhere.
 // The streets must be there, or the sidewalks beside would take the chunk for one off the map, and lay theirs in its streets.
 for (const k of world.bare) { if (city.has(k)) continue; const c = world.chunks.get(k); world.chunks.set(k, { terrain: c.terrain, buildings: [], roads: c.roads, areas: [], sea: c.sea, trees: [] }); }
-{ const n = fill(world.chunks, world.chunkSize); log(`the town away from the lines: ${n.houses} houses, ${n.measured} of them measured, and ${n.streets} pieces of street and path, ${(n.metres / 1000).toFixed(0)} km`); } // CITY
-if (historical) { const p = platformWalls(stops, edges, world.chunks, world.chunkSize); log(`${p.moved} old stops moved to where there is room, ${p.n} old platforms made narrower for the houses beside them`); log(settle(world.chunks, world.chunkSize, edges, stops, townDecks())); }
+{ const n = fill(world.chunks, world.chunkSize, hand); log(`the town away from the lines: ${n.houses} houses, ${n.measured} of them measured, ${n.steps} in steps, and ${n.streets} pieces of street and path, ${(n.metres / 1000).toFixed(0)} km`); } // CITY
+{ // CITY: the depths of the woods are left out, but nothing of what the lines or the other parts of the city have
+  const tracks = new Set(edges.flatMap((e) => e.xz.map(([x, z]) => `${Math.floor(x / world.chunkSize)}_${Math.floor(z / world.chunkSize)}`))), out = deepWoods(world.chunks, world.chunkSize, tracks, new Set([...cityChunks(CITY.filter((r) => !r.wide && !r.later)), ...townDecks().flatMap((d) => (d.line ?? d.plan.line).flatMap(([x, z]) => [-20, 20].flatMap((a) => [-20, 20].map((b) => `${Math.floor((x + a) / world.chunkSize)}_${Math.floor((z + b) / world.chunkSize)}`))))])); // nor those that a bridge of the game stands on
+  for (const k of out) world.chunks.delete(k); network.chunks = [...world.chunks.keys()]; log(`left out ${out.size} squares deep in the woods`);
+}
+if (historical) {
+  const p = platformWalls(stops, edges, world.chunks, world.chunkSize), g = signalRoom(signals, edges, world.chunks, world.chunkSize);
+  log(`${p.moved} old stops moved to where there is room, ${p.n} old platforms made narrower for the houses beside them; ${g.moved} signals moved from between the rails, ${g.gone} taken away`);
+  log(await fitLand(network, edges, stops, world.chunks));
+}
 await mkdir(`${OUT}/chunks`, { recursive: true });
 let bytes = 0, largest = 0;
-for (const [key, chunk] of world.chunks) { const n = await save(`${OUT}/chunks/${key}.json`, chunk); bytes += n; largest = Math.max(largest, n); }
+for (const [key, chunk] of world.chunks) { const n = await save(`${OUT}/chunks/${key}.json`, packed(chunk)); bytes += n; largest = Math.max(largest, n); }
 const size = await save(`${OUT}/network.json`, network);
 await removeOldChunks(`${OUT}/chunks`, world.chunks);
 log(`network.json ${(size / 1e6).toFixed(2)} MB, ${network.chunks.length} chunks, ${(bytes / 1e6).toFixed(1)} MB, largest ${(largest / 1e3).toFixed(0)} kB`);

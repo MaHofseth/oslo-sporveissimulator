@@ -15,6 +15,7 @@ export const SITES: readonly Site[] = [
   { id: 'trosterudvillaen', x: 7745.88, z: -554.17, ux: 0.2011, uz: 0.9796, ground: 184.4, in: [7745.9, -554.2] }, // way 154544752
   { id: 'gurdwara', x: 5985.35, z: -687.54, ux: 0.9988, uz: 0.0498, ground: 92.2, in: [5985.3, -687.5] }, // way 911477960
   { id: 'ostre-aker-kirke', x: 5146.02, z: -405.41, ux: 0.2262, uz: 0.9741, ground: 121.2, in: [5146, -405.4] }, // way 113442993
+  { id: 'lunden-kloster', x: 5624.45, z: -2608.73, ux: 0.9628, uz: 0.2702, ground: 149.8, in: [5606.9, -2606.9] }, // way 52048958
   { id: 'ostre-gravlund', x: 4424.38, z: 423.83, ux: 0.6926, uz: 0.7213, ground: 90.4, in: [4424.4, 423.8] }, // way 158024085
   { id: 'alfaset-krematorium', x: 7323.03, z: -1546.51, ux: 0.3862, uz: -0.9224, ground: 124.6, in: [7323.0, -1546.5] }, // way 48427866
   { id: 'alfaset-kapell', x: 7282.52, z: -1555.67, ux: 0.9234, uz: 0.3839, ground: 124.5, in: [7282.5, -1555.7] }, // way 48421218

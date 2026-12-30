@@ -10,6 +10,7 @@ export const SITES: readonly Site[] = [
   { id: 'bekkelaget-kirke', x: 3371.21, z: 3748.17, ux: 0.0312, uz: 0.9995, ground: 148, in: [3371.2, 3748.2] }, // way 141513850
   { id: 'ekeberghallen', x: 2756.76, z: 2991.01, ux: 0.7157, uz: 0.6984, ground: 138.1, in: [2756.8, 2991] }, // relation 15881472
   { id: 'manglerudhallen', x: 5450.96, z: 2637.73, ux: 0.8982, uz: -0.4396, ground: 146.6, in: [5451, 2637.7] }, // way 176303011
+  { id: 'haukasen-radar', x: 9462.39, z: 1616.83, ux: 0.4986, uz: 0.8668, ground: 356.6, in: [9462.4, 1616.8] }, // way 96884961
   { id: 'nordre-skoyen', x: 5571.57, z: 1221.98, ux: 0.0547, uz: 0.9985, ground: 145.9, in: [5566.4, 1205.8] }, // way 38118703
   { id: 'ostmarksetra', x: 7646.61, z: 3172.85, ux: 0.0201, uz: -0.9998, ground: 213, in: [7646.6, 3172.8] }, // way 70380555
   { id: 'oppsal-kirke', x: 6436.09, z: 2092.84, ux: 1, uz: 0.0057, ground: 188.5, in: [6436.1, 2092.8] }, // way 178994474
@@ -23,6 +24,9 @@ export const SITES: readonly Site[] = [
   { id: 'boler-bad', x: 6457.47, z: 4017.14, ux: 0.8921, uz: -0.4517, ground: 156.6, in: [6457.5, 4017.1] }, // way 219678883
   { id: 'boler-kirke', x: 6273.23, z: 3984.89, ux: 0.5431, uz: -0.8397, ground: 147.9, in: [6276.9, 3966.5] }, // way/157456494
   { id: 'boler-senter', x: 6558.99, z: 3955.14, ux: 0.8913, uz: -0.4533, ground: 156.3, in: [6559.0, 3955.1] }, // way/219678888
+  { id: 'sondre-skoyen-kapell', x: 5709.43, z: 1579.89, ux: 0.0077, uz: 1, ground: 140, in: [5709.4, 1579.9] }, // way 575896567
+  { id: 'golia-velhus', x: 6070.68, z: 1276.61, ux: 0.0979, uz: 0.9952, ground: 130, in: [6070.7, 1276.6] }, // way 571968320
+  { id: 'hellige-nikolai', x: 4865.52, z: 631.32, ux: 0.1939, uz: -0.981, ground: 93.4, in: [4865.5, 631.3] }, // way 158017118
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

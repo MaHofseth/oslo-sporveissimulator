@@ -37,6 +37,12 @@ export const SITES: readonly Site[] = [
   { id: 'maria-bebudelse', x: 1042.82, z: 37.98, ux: 0.9678, uz: -0.2517, ground: 29.0, in: [1042.8, 38.0] }, // way 112290676
   { id: 'ibsenmuseet', x: -55.31, z: 379.92, ux: 0.5666, uz: -0.824, ground: 22.3, in: [-55.3, 379.9] }, // way 90768996
   { id: 'american-lutheran', x: -1255.98, z: 183.47, ux: 0.9677, uz: -0.2522, ground: 36.2, in: [-1256.0, 183.5] }, // way 134269713
+  { id: 'kavalerikasernen', x: 579.79, z: 1060.74, ux: 0.8982, uz: 0.4397, ground: 9.5, in: [579.8, 1060.7] }, // way 111833884
+  { id: 'skolebygningen', x: 780.23, z: 1353.22, ux: 0.4315, uz: -0.9021, ground: 7.1, in: [780.2, 1353.2] }, // relation 15093128
+  { id: 'tekniske-skole', x: -183.61, z: 629.84, ux: 0.7367, uz: 0.6762, ground: 16.7, in: [-183.6, 629.8] }, // way 89541284
+  { id: 'fritt-ord', x: -91.22, z: -152.31, ux: 0.5929, uz: -0.8053, ground: 32.8, in: [-91.2, -152.3] }, // way 116977870
+  { id: 'skanskahuset', x: -882.95, z: 682.74, ux: 0.6203, uz: -0.7844, ground: 12.2, in: [-882.9, 682.7] }, // way 30899465
+  { id: 'parkveien-35', x: -137.05, z: -91.5, ux: 0.7999, uz: 0.6001, ground: 31.4, in: [-137, -91.5] }, // way 116977856
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

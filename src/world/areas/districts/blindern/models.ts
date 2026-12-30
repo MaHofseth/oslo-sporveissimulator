@@ -4,8 +4,5 @@ import { bonnevie, east, eika, eng, gate, north, pharmacy, rosseland, smith, stu
 import { schjelderup, tallhall, weather } from './gaustad';
 
 /** What stands at each of SITES (plan.ts), by its id. */
-export const MODELS: Models = {
-  'niels-henrik-abel': abel, 'vilhelm-bjerknes': bjerknes, 'sophus-lie': lie, frederikke, idrettsbygningen: sports, 'kristian-ottosen': ottosen, 'lucy-smith': smith, 'villa-eika': eika,
-  'georg-sverdrup': sverdrup, 'harriet-holter': holter, 'sophus-bugge': bugge, 'helga-eng': eng, 'svein-rosseland': rosseland, farmasibygningen: pharmacy, 'kristine-bonnevie': bonnevie,
-  studenthjem: students, 'studenthjem-east': east, 'studenthjem-west': west, 'studenthjem-gate': gate, 'studenthjem-north': north, meteorologisk: weather, tallhall, 'harald-schjelderup': schjelderup,
-};
+export const MODELS: Models = { 'niels-henrik-abel': abel, 'vilhelm-bjerknes': bjerknes, 'sophus-lie': lie, frederikke, idrettsbygningen: sports, 'kristian-ottosen': ottosen, 'lucy-smith': smith, 'villa-eika': eika, 'georg-sverdrup': sverdrup, 'harriet-holter': holter, 'sophus-bugge': bugge,
+  'helga-eng': eng, 'svein-rosseland': rosseland, farmasibygningen: pharmacy, 'kristine-bonnevie': bonnevie, studenthjem: students, 'studenthjem-east': east, 'studenthjem-west': west, 'studenthjem-gate': gate, 'studenthjem-north': north, meteorologisk: weather, tallhall, 'harald-schjelderup': schjelderup };

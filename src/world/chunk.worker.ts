@@ -16,6 +16,7 @@ import { fences, tramside } from './lineside';
 import { canopyOf } from './greenery';
 import { Painter, drawnFor, finerFor, patch, split } from './ground';
 import { Index2d, inside, Near } from './index2d';
+import { canopies } from './canopies';
 import { plainOf } from './plain';
 import { gates } from './crossings';
 import { decked } from './decks';
@@ -153,6 +154,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
   }
   const front = portals.part();
   if (front) parts.push({ mat: 'prop', part: front, solid: 1 });
+  add('prop', canopies(farOf(cell).canopies, x0, z0, { height, street: (x, z) => local(x, z).road(x, z, 0.3), house: surroundings.building }));
   add('rail', track.rails); add('prop', track.props, track.things); add('gravel', track.gravel); add('sign', track.signs); add('light', track.lights);
   const extra = scenery.extras(cell, indexOf(key), height);
   const shops: Parameters<typeof shopLight>[0][number][] = [], town = scenery.town(cell);

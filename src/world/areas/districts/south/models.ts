@@ -1,8 +1,6 @@
 import type { Models } from '../../district';
-import { mortensrud } from './churches';
+import { bjorndal, hauketo, holmlia, holmliabells, klemetsrud, ljan, mortensrud } from './churches';
 import { nordstrand } from './nordstrand';
 
 /** What stands at each of SITES (plan.ts), by its id. */
-export const MODELS: Models = {
-  'mortensrud-kirke': mortensrud, 'nordstrand-kirke': nordstrand,
-};
+export const MODELS: Models = { 'mortensrud-kirke': mortensrud, 'holmlia-kirke': holmlia, 'holmlia-klokker': holmliabells, 'ljan-kirke': ljan, 'klemetsrud-kirke': klemetsrud, 'hauketo-kirke': hauketo, 'bjorndal-kirke': bjorndal, 'nordstrand-kirke': nordstrand };

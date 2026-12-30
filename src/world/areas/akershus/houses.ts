@@ -78,7 +78,7 @@ const HOUSES: readonly House[] = [
   { id: 111843171, wings: ['667,1602 716.4,1580 19'], h: [6.8, 29, 33], wall: 'plaster', css: '#cdbb98', tile: DARK, floors: 6, every: 3.2, doors: 'S' },
   { id: 54830257, wings: ['592,1576 564,1632 8'], h: [2.4, 14.6, 18], wall: 'brick', css: '#d7c7b0', tile: GREY, floors: 4, every: 3.6, doors: 'SS' },
   { id: 111843178, face: 250, h: [3.5, 15.2, 18], wall: 'plaster', css: '#d8c39a', tile: GREY, floors: 4, every: 3.2, doors: 'S' },
-  { id: 15093128, wings: ['779,1330 783,1378 15', '766,1337 779,1336 15'], h: [5.4, 22.7, 28], wall: 'plaster', css: '#e2c98f', tile: RED, floors: 4, every: 3.2, doors: 'SN', dormers: 4 },
+  // Skolebygningen (relation 15093128) stands in areas/districts/centre/.
   { id: 669390518, wings: ['748,1290 788,1262 17'], h: [5.4, 17, 23], wall: 'plaster', css: '#ead7a4', tile: DARK, floors: 2, arched: true, every: 4, doors: 'SN' },
   { id: 15093129, wings: ['768,1309 780,1309 22'], h: [5.8, 14, 17], wall: 'plaster', css: '#d9cfb8', tile: GREY, floors: 2, every: 3.2, doors: 'S' },
   { id: 1040907144, face: 180, h: [9.2, 11.6, 12.6], wall: 'wood', css: '#8f4638', tile: GREY, floors: 1, every: 3 },
@@ -90,7 +90,7 @@ export const PART = {
   rock: [111833883, 111833891, 111833904, 111833898, 111833917, 111833912, 111833873, 71960808, 906899512, 906178590, 292242386],
   ward: [54829933, 669390521, 669390505, 54830048, 669390504, 1040907164, 54829956, 111833892, 111833908, 111833918],
   north: [15093298, 669390508, 54830300, 111843170, 15093131, 15093132, 15093133, 111843210, 111843211, 111843187, 15093134, 15093135, 669390518, 15093129, 1040907165],
-  south: [620165309, 111843190, 111843186, 111843192, 111843205, 13931028, 111843188, 54830235, 54830211, 54830274, 907149533, 111843171, 54830257, 111843178, 15093128, 1040907144, 1040907145],
+  south: [620165309, 111843190, 111843186, 111843192, 111843205, 13931028, 111843188, 54830235, 54830211, 54830274, 907149533, 111843171, 54830257, 111843178, 1040907144, 1040907145],
 };
 
 const boxes = (h: House, l: Mark): Box[] => (h.wings ? h.wings.map((s) => { const [a, b, w] = s.split(' '), [ax, az] = a.split(',').map(Number), [bx, bz] = b.split(',').map(Number); return wing(ax, az, bx, bz, Number(w)); }) : [frame(l.p, h.face ?? 180)]);

@@ -1,9 +1,10 @@
 import type { Spot } from '../gronland/kit';
 
 /**
- * The terrace blocks of Olaf Bulls vei at Liabakken, built by Selvaagbygg about 1980 to 1983. Outlines and storeys are OpenStreetMap's; how high each block is, where its
- * roof goes down a storey, and how far every storey stands back from the one below it were measured in Kartverket's laser survey. Colours are from
- * photographs of 2018 (KartaView, for looking only), which show the side towards the valley; the side towards the hill, with the doors, is judged.
+ * The terrace blocks of Olaf Bulls vei at Liabakken, and one at Grindbakken above them, built by Selvaagbygg about 1980 to 1983. Outlines and storeys are OpenStreetMap's; how high each block is, where its
+ * roof goes down a storey, and how far every storey stands back from the one below it were measured in Kartverket's laser survey. How they look is from
+ * photographs, for looking only: Liabakken boligsameie (30 to 82) as after 2019, when it got brick and new windows; Åsly borettslag (9 to 23) from the
+ * path up the hill; the others from the valley (KartaView, 2018), so that their side towards the hill is judged to be like Åsly's.
  */
 export interface Block {
   id: number;
@@ -21,6 +22,8 @@ export interface Block {
   p: readonly number[];
 }
 export const BLOCKS: readonly Block[] = [
+  { id: 166685734, at: [-4789.4,-5791.5], up: [0.9062,-0.4229], floors: 6, back: 1.11, stairs: 4, low: 213.3, high: 226.9, tops: [[-99, 15.5, 237.7], [15.5, 99, 235.1]], p: [-29,-10.8,-29.1,10.8,29,10.8,29.1,-10.8] },
+  { id: 166685717, at: [-4809.3,-5767.5], up: [0.972,-0.2351], floors: 6, back: 1.1, stairs: 1, low: 199.3, high: 212.8, tops: [[-99, 99, 218.6]], p: [10.9,-10.2,-10.8,-10,-11.1,6.9,-12.5,7.6,-10.9,10.2,11,10.2,12.5,7.7,11,6.9] },
   { id: 166685720, at: [-4799.5,-5737.7], up: [0.9919,-0.127], floors: 6, back: 1.18, stairs: 1, low: 196.3, high: 211.7, tops: [[-99, 99, 217.5]], p: [10.9,-13.7,-10.9,-13.8,-11.1,3.2,-12.4,4,-10.9,6.6,11.1,6.6,12.4,4,11,3.2] },
   { id: 164083514, at: [-4610.2,-5732.6], up: [0.9227,-0.3854], floors: 4, back: 1, stairs: 3, low: 274.2, high: 281.2, tops: [[-99, 99, 289.4]], p: [-26.2,-12.3,-26.2,5.9,-26,5.9,-26,7.4,17.3,7.4,17.3,6,17.5,6,17.6,-7.1,17.3,-7.1,17.4,-12.3] },
   { id: 166685724, at: [-4770.4,-5724.5], up: [0.9831,-0.1829], floors: 6, back: 1.11, stairs: 4, low: 212.7, high: 225.2, tops: [[-99, 99, 236]], p: [-28.9,-10.8,-29,10.8,28.9,10.8,29,-10.8] },
@@ -57,8 +60,60 @@ export const BLOCKS: readonly Block[] = [
   { id: 166685721, at: [-4582.1,-5099.1], up: [0.7565,-0.654], floors: 5, back: 1.3, stairs: 3, low: 204.8, high: 210.3, tops: [[-99, -7.5, 218.5], [-7.5, 99, 221.2]], p: [21,6.3,23.8,7.4,25.9,2.1,21.3,0.2,21,-13.7,-22.3,-13.9,-22.2,-7.8,-22.5,-7.9,-22.6,6.2,-22.3,6.2,-22.4,7.5,21.1,7.5] },
   { id: 166685718, at: [-4632.8,-5037.2], up: [0.8933,-0.4495], floors: 5, back: 1.2, stairs: 4, low: 182.7, high: 188.3, tops: [[-99, 1, 196.2], [1, 99, 199.1]], p: [-12.8,-11.6,-12.8,-5.6,-13,-5.6,-13,-1.5,-13,8.3,-12.8,8.3,-12.8,9.6,45.1,9.6,45.2,-11.6] },
 ];
+/** The entrances, from the public address register: metres along the block, and the number on the wall. */
+export const DOORS: Readonly<Record<number, readonly (readonly [u: number, no: string])[]>> = {
+  164083514: [[-19.4, '17'], [-3.7, '15'], [11.9, '13']], // Grindbakken, uphill of the others
+  166685702: [[-13.9, '1C'], [-3.9, '1B'], [14.1, '1A']],
+  166685699: [[-26.0, '3C'], [-14.3, '3B'], [0.0, '3A']],
+  166685721: [[-14.9, '5C'], [-2.1, '5B'], [13.5, '5A']],
+  166685718: [[-6.6, '6A'], [7.4, '6B'], [21.6, '6C'], [36.9, '6D']],
+  166685719: [[-19.3, '8A'], [-6.6, '8B'], [10.5, '8C']],
+  166685698: [[-14.0, '9C'], [-1.3, '9B'], [14.2, '9A']],
+  166685715: [[-19.4, '10A'], [-8.3, '10B'], [8.5, '10C'], [23.1, '10D']],
+  166685692: [[-13.1, '11C'], [-0.9, '11B'], [12.7, '11A']],
+  166685723: [[-0.5, '12']],
+  166685703: [[-18.1, '13C'], [-5.4, '13B'], [10.2, '13A']],
+  166685711: [[-6.4, '14A'], [7.2, '14B'], [21.4, '14C']],
+  166685693: [[-0.9, '15']],
+  166685713: [[-0.7, '16']],
+  166685729: [[-1.0, '17']],
+  166685701: [[-26.2, '18A'], [-12.5, '18B'], [2.5, '18C']],
+  166685695: [[-0.8, '19']],
+  166685726: [[-1.0, '20']],
+  166685707: [[1.7, '21']],
+  166685710: [[-1.2, '22']],
+  166685700: [[-0.6, '23']],
+  166685697: [[-22.5, '24A'], [-10.4, '24B'], [5.3, '24C']],
+  166685733: [[-0.3, '28']],
+  166685716: [[-16.7, '30'], [1.7, '32'], [13.1, '34']],
+  166685709: [[-0.6, '36']],
+  166685732: [[-0.3, '38']],
+  166685714: [[-0.5, '40']],
+  166685696: [[0.4, '42']],
+  166685722: [[-14.7, '44'], [-1.1, '46'], [14.7, '48']],
+  166685706: [[-15.7, '52'], [0.8, '54'], [13.2, '56']],
+  166685724: [[-23.7, '58'], [-9.3, '60'], [7.0, '62'], [22.3, '64']],
+  166685734: [[-24.2, '66'], [-7.6, '68'], [5.0, '70'], [22.9, '72']],
+  166685717: [[0.7, '74']],
+  166685720: [[0.6, '76']],
+  166685704: [[-0.0, '78']],
+  166685712: [[0.7, '80']],
+  166685731: [[0.6, '82']],
+};
+/** Who a block belongs to, which is how it is dressed. */
+export type Owner = 'liabakken' | 'aasly' | 'rest';
+export const ownerOf = (b: Block): Owner => { if (b.id === 164083514) return 'rest'; const n = parseInt(DOORS[b.id]?.[0][1] ?? '0', 10); return n >= 30 ? 'liabakken' : n % 2 && n >= 9 ? 'aasly' : 'rest'; };
+/** The paths past the porches of Liabakken boligsameie, as the map has them: 36 to 42, and 82 to 74. Asphalt between kerbs of granite. */
+export const LANES: readonly (readonly Spot[])[] = [
+  [[-4738.3, -5465.1], [-4745.9, -5469.6], [-4750.2, -5474.2], [-4760.6, -5489], [-4776.9, -5516.5], [-4784.7, -5545.8], [-4790.1, -5570.9]],
+  [[-4771.9, -5579.5], [-4776.1, -5582], [-4783.7, -5599.2], [-4792.1, -5626.1], [-4796.1, -5643.9], [-4796.3, -5648.4], [-4790.6, -5674.7], [-4791.4, -5707.7], [-4786.6, -5725.9], [-4790.5, -5749.8], [-4796.4, -5771.5], [-4800.9, -5783.7], [-4804, -5788.5]],
+];
+/** The middle of the playground at number 9, and the way along it, to the north. */
+export const PLAY = { block: 166685698, u: -2, v: 25.5 };
 /** One storey, and how far a terrace reaches in from its edge to the windows. */
 export const STOREY = 2.75, DEEP = 2.1;
+/** How deep the galleries on the hill side of the long blocks are. */
+export const GALLERY = 1.5;
 /** Along the block, u, and up the hill, v, as a spot on the map. */
 export const onMap = (b: Block, u: number, v: number): Spot => [b.at[0] + b.up[1] * u + b.up[0] * v, b.at[1] - b.up[0] * u + b.up[1] * v];
 /** The map's plain houses round these spots are left out. */

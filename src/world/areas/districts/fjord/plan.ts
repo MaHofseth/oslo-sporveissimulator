@@ -20,11 +20,15 @@ export const SITES: readonly Site[] = [
   { id: 'bygdoy-kirke', x: -2746.43, z: 1374.06, ux: 0.8618, uz: -0.5072, ground: 37.1, in: [-2746.4, 1374.1] }, // way 143896792
   { id: 'bygdoy-klokker', x: -2775.12, z: 1379.89, ux: 0.8616, uz: -0.5076, ground: 37.3, in: [-2775.1, 1379.9] }, // way 143896791
   { id: 'gol-stavkirke', x: -2496.99, z: 1167.73, ux: 0.8335, uz: -0.5525, ground: 33.7, in: [-2497, 1167.7] }, // way 161661199
+  { id: 'ormoy-kirke', x: 1920.84, z: 4655.22, ux: 0.6579, uz: -0.7531, ground: 30.4, in: [1920.8, 4655.2] }, // way 134933076
   { id: 'kongen', x: -1449.22, z: 1006.16, ux: 0.5603, uz: 0.8283, ground: 2.2, in: [-1449.2, 1006.2] }, // way 27767764
   { id: 'dronningen', x: -1668.82, z: 1136.6, ux: 0.3461, uz: -0.9382, ground: 2.3, in: [-1668.8, 1136.6] }, // way 71461235
   { id: 'dyna-fyr', x: -2213.58, z: 2632.68, ux: 0.1737, uz: -0.9848, ground: 0, in: [-2213.6, 2632.7] }, // way 464115007
+  { id: 'hovedoya-kloster', x: 6.35, z: 2445.66, ux: 0.0512, uz: 0.9987, ground: 15.2, in: [6.3, 2445.7] }, // way 818872886, the tower
   { id: 'sjomannskirken', x: -1968.11, z: 1972.19, ux: 0.7953, uz: -0.6062, ground: 8.4, in: [-1968.1, 1972.2] }, // way 154551161
   { id: 'villa-paus', x: -1872.91, z: 1433.22, ux: 0.7066, uz: -0.7077, ground: 10.7, in: [-1872.9,1433.2] }, // way 1031550762
+  { id: 'sjoskolen', x: 559.26, z: 2471.13, ux: 0.8360, uz: -0.5487, ground: 1.8, in: [559.3,2471.1] }, // way 119053770
+  { id: 'wessels-gate-15', x: -2393.93, z: 1406.15, ux: 0.8686, uz: -0.4955, ground: 15.1, in: [-2391, 1401.1] }, // way 161661201
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-2004, 921]];

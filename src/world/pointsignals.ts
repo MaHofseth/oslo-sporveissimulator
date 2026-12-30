@@ -12,6 +12,8 @@ export interface PointSignal { approach: Link; x: number; y: number; z: number; 
 /** The board stands this far before the points, and the line on the road 20 to 30 m (Fagbladet, 12 May 2025). */
 const BEFORE = 10, LINE = 25;
 const SIDES = [2.3, 2.7, 3.2, 3.8, -2.3, -2.7, -3.2, -3.8], CLEAR = 1.9;
+/** Further out, for the few that have no room there. */
+const FAR = [5, 6, 7, 8, -5, -6, -7, -8, 9.5, 11, -9.5, -11];
 const RANGE = 420, HEIGHT = 2.75, PITCH = 0.17, LAMP = 0.058, BOARD = 0.6;
 /** Lit lamps as [column, row] from the middle: signals 20, 21 and 22 in Sporveien's signal rules. */
 const RIGHT = [[-1, -1], [0, 0], [1, 1]], LEFT = [[1, -1], [0, 0], [-1, 1]], LOCKED = [...RIGHT, [1, -1], [-1, 1]];
@@ -84,6 +86,11 @@ export function* pointSignalsSoon(network: Network): Pieces<PointSignal[]> {
           if (!best || free > best.free) best = { free, x, z, p };
           if (free >= CLEAR) { best = { free, x, z, p }; break search; }
         }
+      }
+      // Where tracks lie close on both sides, as many old ones do, it stands on the far side of them.
+      if (best!.free < 1.6) wide: for (const d of spots) {
+        const p = network.pose(edge, dir === 1 ? e.length - d : d, dir);
+        for (const side of FAR) { const x = p.x - p.dz * side, z = p.z + p.dx * side, free = gap(x, z, p.y); if (free >= CLEAR && !platform(x, z, p.y) && taken.every((t) => Math.hypot(t[0] - x, t[1] - z) >= 1)) { best = { free, x, z, p }; break wide; } }
       }
       const { x, z, p } = best!;
       taken.push([x, z]);

@@ -577,10 +577,13 @@ export function oldHeights(edges, ground, decks, street) {
   // The survey's decks are a little uneven: the rails lie along the top of that, or they would sink into the bumps.
   const tops = decks.map(({ line }) => {
     const c = new Course(line.map(([x, z]) => [x, z])), n = Math.ceil(c.length), y = (s) => { const i = Math.max(1, c.s.findIndex((v) => v >= s)), f = Math.max(0, Math.min(1, (s - c.s[i - 1]) / (c.s[i] - c.s[i - 1] || 1))); return line[i - 1][2] + (line[i][2] - line[i - 1][2]) * f; };
-    const raw = Array.from({ length: n + 1 }, (_, i) => y(Math.min(i, c.length))), over = (l, f) => l.map((_, i) => f(l.slice(Math.max(0, i - 5), i + 6))), top = over(over(raw, (l) => Math.max(...l)), (l) => l.reduce((a, v) => a + v, 0) / l.length);
-    return { c, at: (s) => top[Math.max(0, Math.min(n, Math.round(s)))] };
+    const raw = Array.from({ length: n + 1 }, (_, i) => y(Math.min(i, c.length))), near = (i) => [Math.max(0, i - 5), Math.min(n, i + 5)];
+    // The highest bump within 5 m, apart from how the bridge itself climbs, or the rails would hang over every slope.
+    const climb = raw.map((_, i) => { const [p, q] = near(i); return (raw[q] - raw[p]) / (q - p || 1); }), flat = (l, i, f) => { const [p, q] = near(i); return f(l.slice(p, q + 1).map((v, j) => v - climb[i] * (p + j - i))); };
+    const mean = (l) => l.reduce((a, v) => a + v, 0) / l.length, high = raw.map((_, i) => flat(raw, i, (l) => Math.max(...l))), top = high.map((_, i) => flat(high, i, mean)), plain = raw.map((_, i) => flat(raw, i, mean));
+    const at = (l) => (s) => l[Math.max(0, Math.min(n, Math.round(s)))]; return { c, at: at(top), deck: at(plain) };
   });
-  const points = [], open = [];
+  const points = [], open = [], on = [];
   edges.forEach((e, i) => {
     if (e.tunnel || !e.segs.some((g) => g.way.tags['x:old'])) return;
     const way = (k) => { const a = e.xz[Math.max(0, k - 1)], b = e.xz[Math.min(e.xz.length - 1, k + 1)], l = dist(a, b) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
@@ -588,16 +591,19 @@ export function oldHeights(edges, ground, decks, street) {
     const heights = e.xz.map(([x, z], k) => street(x, z, ...way(k))), w = Math.max(3, Math.round(26 / (e.length / (e.xz.length - 1))));
     const kept = heights.map((v, k) => { const l = heights.slice(Math.max(0, k - w), k + w + 1).filter((u) => u !== undefined).sort((p, q) => p - q); return v !== undefined && Math.abs(v - l[l.length >> 1]) < 0.7 ? v : undefined; });
     e.xz.forEach(([x, z], k) => {
-      const a = e.xz[Math.max(0, k - 1)], b = e.xz[Math.min(e.xz.length - 1, k + 1)], l = dist(a, b) || 1; let deck;
+      const a = e.xz[Math.max(0, k - 1)], b = e.xz[Math.min(e.xz.length - 1, k + 1)], l = dist(a, b) || 1; let deck, by;
       for (const [j, { half, line }] of decks.entries()) for (let n = 1; n < line.length; n++) {
         const [p, q] = [line[n - 1], line[n]]; if (Math.abs(p[0] - x) > 40 || Math.abs(p[1] - z) > 40) continue;
         const m = dist(p, q) || 1, dx = (q[0] - p[0]) / m, dz = (q[1] - p[1]) / m, s = (x - p[0]) * dx + (z - p[1]) * dz, side = Math.abs((x - p[0]) * dz - (z - p[1]) * dx);
-        if (s < -0.5 || s > m + 0.5 || side > half || Math.abs(dx * (b[0] - a[0]) + dz * (b[1] - a[1])) / l < 0.85 || (deck && side >= deck.side)) continue;
-        deck = { side, y: tops[j].at(tops[j].c.s[n - 1] + s) };
+        if (s < -0.5 || s > m + 0.5 || side > half + 2.4 || Math.abs(dx * (b[0] - a[0]) + dz * (b[1] - a[1])) / l < 0.85) continue;
+        if (side > half) { if (!by || side < by.side) by = { side, y: tops[j].at(tops[j].c.s[n - 1] + s) }; continue; }
+        if (deck && side >= deck.side) continue;
+        const along = tops[j].c.s[n - 1] + s; deck = { side, y: tops[j].at(along), own: side < half - 0.9 ? tops[j].deck(along) : -Infinity };
       }
-      const y = deck?.y ?? (e.bridge ? undefined : ground(x, z) ?? kept[k]);
-      if (y !== undefined) points.push(deck ? [x, z, y, true, 400] : [x, z, y]);
-      if (!deck && !e.bridge) open.push({ x, z, i, k });
+      // Just beside the end of a bridge, where that lies on the ground, the rails are level with it, or the land could not meet both.
+      const low = e.bridge ? undefined : ground(x, z) ?? kept[k], level = !deck && by && low !== undefined && Math.abs(low - by.y) < 0.45, y = deck?.y ?? (level ? by.y : low);
+      if (y !== undefined) points.push(deck ? [x, z, y, true, 400] : level ? [x, z, y, true, 100] : [x, z, y]);
+      if (deck) on.push({ x, z, i, k, y: deck.y, deck: deck.own }); else if (!e.bridge) open.push({ x, z, i, k });
     });
   });
   const near = new Map(), cell = (x, z) => `${Math.floor(x / 20)}_${Math.floor(z / 20)}`;
@@ -607,7 +613,9 @@ export function oldHeights(edges, ground, decks, street) {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of near.get(cell(x + a * 20, z + b * 20)) ?? []) if ((Math.abs(q.x - x) < 12.5 && Math.abs(q.z - z) < 12.5) || (Math.hypot(q.x - x, q.z - z) < 15 && Math.abs(edges[q.i].y[q.k] - y) < 0.8)) return true;
     return false;
   };
-  return { points, stays };
+  /** Where both rails, which bend less than a street does, came to lie under a deck: points that much higher for another go. */
+  const sunk = () => on.flatMap((q) => { const under = q.deck - edges[q.i].y[q.k]; if (!(under > 0.02)) return []; q.y += under; return [[q.x, q.z, q.y, true, 400]]; });
+  return { points, stays, sunk };
 }
 
 /**
@@ -630,24 +638,35 @@ export function level(edges) {
 
 /**
  * Moves the corners of the land a little where it does not meet the old rails: over them, too far under them, or over a platform beside them. Today's
- * track near by is held to the same limits. Where the rails lie on a street's bridge the land only has to stay under them.
+ * track near by is held to the same limits. Where the rails lie on a street's bridge the land only has to stay under them. `decks` are the bridges as the
+ * game has them (src/world/decks.ts), `town` those of them that were
+ * surveyed (tools/bridges.mjs), and `made` tells of the places whose land is made by hand.
  */
-export function settle(chunks, size, edges, stops, decks) {
+export function settle(chunks, size, edges, stops, decks, town, made) {
   const G = 10, n = size / G, land = new Map(), old = (e) => e.segs.some((g) => g.way.tags['x:old']);
   const each = (i, j, f) => { for (const a of i % n ? [Math.floor(i / n)] : [i / n - 1, i / n]) for (const b of j % n ? [Math.floor(j / n)] : [j / n - 1, j / n]) { const h = chunks.get(`${a}_${b}`)?.terrain.h; if (h) f(h, (j - b * n) * (n + 1) + i - a * n); } };
   const corner = (i, j) => { const k = `${i},${j}`; if (!land.has(k)) { const c = { i, j, h: undefined }; each(i, j, (h, q) => { c.h ??= h[q] / 100; }); c.was = c.h; land.set(k, c); } return land.get(k); };
-  const onDeck = (x, z) => decks.some(({ half, line }) => line.some((q, k) => { if (!k) return false; const p = line[k - 1], m = dist(p, q) || 1, dx = (q[0] - p[0]) / m, dz = (q[1] - p[1]) / m, s = (x - p[0]) * dx + (z - p[1]) * dz; return s > -0.5 && s < m + 0.5 && Math.abs((x - p[0]) * dz - (z - p[1]) * dx) <= half + 0.6; }));
-  const rules = [], cells = new Set(), rule = (x, z, y, lo, hi) => {
+  /** How wide a bridge is at its narrowest, to each side: at its ends it spreads out over the ground beside it. */
+  const half = new Map(decks.map((d) => [d, Math.min(...d.stations.map((q) => Math.min(q.l, q.r)))]));
+  const onDeck = (x, z) => decks.some((d) => town.has(d) && Math.abs(d.find(x, z, 0.6)?.side ?? 99) <= half.get(d) + 0.6);
+  const rules = [], cells = new Set(), beside = [], rule = (x, z, y, lo, hi) => {
     const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j, c = (u + v < 1 ? [[0, 0, 1 - u - v], [1, 0, u], [0, 1, v]] : [[1, 1, u + v - 1], [0, 1, 1 - u], [1, 0, 1 - v]]).map(([a, b, w]) => ({ c: corner(i + a, j + b), w }));
     if (c.every((q) => q.c.h >= 0)) rules.push({ c, y, lo, hi, sum: c.reduce((t, q) => t + q.w * q.w, 0) });
   };
+  /** The land as it is now. */
+  const now = (x, z) => { const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j, h = (a, b) => corner(i + a, j + b).h; return u + v < 1 ? h(0, 0) * (1 - u - v) + h(1, 0) * u + h(0, 1) * v : h(1, 1) * (u + v - 1) + h(0, 1) * (1 - u) + h(1, 0) * (1 - v); };
   const course = (e, k) => { const p = e.xz[Math.max(0, k - 1)], q = e.xz[Math.min(e.xz.length - 1, k + 1)], l = dist(p, q) || 1; return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
   for (const e of edges) if (old(e) && !e.tunnel) for (const [x, z] of e.xz) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) cells.add(`${Math.floor(x / 20) + a},${Math.floor(z / 20) + b}`);
-  const near = (x, z) => cells.has(`${Math.floor(x / 20)},${Math.floor(z / 20)}`), open = (e, k) => !e.own && !e.depot && !e.bank && !e.cut?.some((_, j) => j % 2 === 0 && k >= e.cut[j] && k <= e.cut[j + 1]);
+  const near = (x, z) => cells.has(`${Math.floor(x / 20)},${Math.floor(z / 20)}`); decks = decks.filter((d) => d.stations.some((q) => near(q.x, q.z)));
+  const open = (e, k) => !e.own && !e.depot && !e.bank && !e.cut?.some((_, j) => j % 2 === 0 && k >= e.cut[j] && k <= e.cut[j + 1]);
   for (const e of edges) if (!e.tunnel && !e.bridge) e.xz.forEach(([x, z], k) => {
     if (!near(x, z) || !open(e, k)) return;
-    const [dx, dz] = course(e, k), deck = onDeck(x, z), mine = old(e);
-    for (const side of [-2, -0.75, 0, 0.75, 2]) rule(x - dz * side, z + dx * side, e.y[k], deck ? -99 : mine ? -0.16 : -0.19, Math.abs(side) === 2 ? (mine ? 0.05 : 0.11) : mine ? 0.02 : 0.04);
+    const [dx, dz] = course(e, k), mine = old(e), under = onDeck(x, z);
+    for (const side of [-2, -0.75, 0, 0.75, 2]) {
+      const px = x - dz * side, pz = z + dx * side, low = mine ? -0.16 : -0.19;
+      if (under && !onDeck(px, pz) && now(px, pz) > e.y[k] - 0.6) beside.push([px, pz, e.y[k] + low]);
+      rule(px, pz, e.y[k], under ? -99 : low, Math.abs(side) === 2 ? (mine ? 0.05 : 0.11) : mine ? 0.02 : 0.04);
+    }
   });
   for (const s of stops) {
     const e = edges[s.edge], last = e.xz.length - 1; if (e.tunnel || e.third || e.bridge || e.metro) continue;
@@ -656,43 +675,101 @@ export function settle(chunks, size, edges, stops, decks) {
       for (let o = 1.5; o <= Math.min(5, s.wall ?? 5); o += 0.7) rule(x - dz * o, z + dx * o, e.y[k], -99, 0.12);
     }
   }
-  // Nor may the land come up through those bridges, and at their ends it meets them.
-  for (const { half, line } of decks) for (let n = 1; n < line.length; n++) {
-    const [p, q] = [line[n - 1], line[n]], m = dist(p, q) || 1, dx = (q[0] - p[0]) / m, dz = (q[1] - p[1]) / m;
-    for (let s = 0; s <= m; s += 1) for (const o of [-0.95, -0.5, 0, 0.5, 0.95]) { const x = p[0] + dx * s - dz * o * half, z = p[1] + dz * s + dx * o * half; if (near(x, z)) rule(x, z, p[2] + (q[2] - p[2]) * (s / m), -99, 0); }
-    for (const [end, t, sign] of [[n === 1, p, -1], [n === line.length - 1, q, 1]]) if (end) { const x = t[0] + dx * 0.5 * sign, z = t[1] + dz * 0.5 * sign; if (near(x, z)) rule(x, z, t[2], -0.08, 0.02); }
+  // Nor may the land come up through those bridges, and at their ends it meets them. Where it is far off, the end lies on something else.
+  for (const d of decks) {
+    for (let s = 0; s <= d.length; s += 1) { const q = d.at(s); if (near(q.x, q.z)) for (const f of [-0.95, -0.5, 0, 0.5, 0.95]) { const x = q.x - q.dz * f * half.get(d), z = q.z + q.dx * f * half.get(d); if (!made(x, z) && town.has(d) && now(x, z) - q.y < 1.5) rule(x, z, q.y, -99, -0.02); } }
+    for (const [q, past] of [[d.at(0), -0.5], [d.at(d.length), 0.5]]) { const x = q.x + q.dx * past, z = q.z + q.dz * past; if (near(x, z) && !made(x, z) && Math.abs(now(x, z) - q.y) < 1 && !decks.some((o) => o !== d && o.find(x, z))) rule(x, z, q.y, -0.08, 0.02); }
   }
   const off = (r) => { const h = r.c.reduce((t, q) => t + q.w * q.c.h, 0) - r.y; return h > r.hi ? r.hi - h : h < r.lo ? r.lo - h : 0; }, count = () => rules.filter((r) => Math.abs(off(r)) > 0.01).length, before = count();
   for (let i = 0; i < 600; i++) { let most = 0; for (const r of rules) { const d = off(r); if (Math.abs(d) < 0.002) continue; most = Math.max(most, Math.abs(d)); for (const q of r.c) q.c.h = Math.max(0, q.c.h + (d * q.w) / r.sum); } if (most < 0.004) break; }
+  const of = new Map(); for (const r of rules) for (const q of r.c) (of.get(q.c) ?? of.set(q.c, []).get(q.c)).push({ r, w: q.w });
+  /** How far a corner can go up (1) or down (-1) before it comes in the way of anything. */
+  const free = (c, way, most) => { for (const { r, w } of of.get(c) ?? []) if (w > 0.02) { const h = r.c.reduce((t, q) => t + q.w * q.c.h, 0) - r.y; most = Math.min(most, Math.max(0, 0.01 + (way > 0 ? r.hi - h : h - r.lo)) / w); } return most; };
+  // Some went further than they had to, as all were moved in turn: back towards where they were.
+  for (let n = 0; n < 12; n++) for (const c of land.values()) if (c.h !== undefined && Math.abs(c.h - c.was) > 0.005) { const way = Math.sign(c.was - c.h); c.h += way * free(c, way, Math.abs(c.was - c.h)); }
+  // The land beside a bridge that carries rails, where it is nearly level with them, comes up to them as far as nothing else is in the way.
+  for (let n = 0; n < 4; n++) for (const [x, z, y] of beside) {
+    const i = Math.floor(x / G), j = Math.floor(z / G);
+    for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const need = y - now(x, z); if (need < 0.01) break; const c = corner(i + a, j + b); if (!(c.h >= 0)) continue;
+      const up = free(c, 1, Math.min(need, c.was + 0.5 - c.h)); if (up > 0) c.h += up;
+    }
+  }
   let moved = 0, most = 0; for (const { i, j, h, was } of land.values()) if (h !== undefined && Math.abs(h - was) > 0.005) { moved++; most = Math.max(most, Math.abs(h - was)); each(i, j, (l, q) => { l[q] = Math.round(h * 100); }); }
   return `the land by the old rails: ${before} places of ${rules.length} off, ${count()} after moving ${moved} corners, ${most.toFixed(2)} m at most`;
 }
 
 /**
- * Moves the stops on old track that have a house on their platform to where there is room, at most 40 m along the track. Where there is none, it tells
- * them how far it is to the nearest house, `wall` in metres from the middle of the track, where that is less than a platform usually needs.
+ * Moves the stops on old track that have a house or another track on their platform to where there is room, at most 40 m along the track. Where there
+ * is none, it tells them how far it is to the nearest house, `wall` in metres from the middle of the track, where that is less than a platform usually
+ * needs. Between houses so near that not even a narrow one fits, it looks 60 m along for the widest place there is.
  */
 export function platformWalls(stops, edges, chunks, size) {
-  let n = 0, moved = 0;
+  let n = 0, moved = 0; const rails = pieces(edges);
   for (const s of stops) {
     const e = edges[s.edge], last = e.xz.length - 1; if (!e.segs.some((g) => g.way.tags['x:old'])) continue;
-    const room = (by) => {
+    /** The place q metres along the track, o metres out on the platform's side. */
+    const spot = (q) => { const k = Math.max(0, Math.min(last - 1, Math.floor((q / e.length) * last))), a = e.xz[k], b = e.xz[k + 1], l = dist(a, b) || 1, f = (q / e.length) * last - k, dx = ((b[0] - a[0]) / l) * s.dir * s.side, dz = ((b[1] - a[1]) / l) * s.dir * s.side; return f < 0 || f > 1 ? undefined : { y: e.y[k], at: (o) => [a[0] + (b[0] - a[0]) * f - dz * o, a[1] + (b[1] - a[1]) * f + dx * o] }; };
+    const room = (from, to) => {
       let least = 4.4;
-      for (let q = s.from + by - 1; q <= s.to + by + 1; q += 1) {
-        const k = Math.max(0, Math.min(last - 1, Math.floor((q / e.length) * last))), a = e.xz[k], b = e.xz[k + 1], l = dist(a, b) || 1, f = (q / e.length) * last - k, dx = ((b[0] - a[0]) / l) * s.dir * s.side, dz = ((b[1] - a[1]) / l) * s.dir * s.side; if (f < 0 || f > 1) continue;
+      for (let q = from - 1; q <= to + 1; q += 1) {
+        const p = spot(q); if (!p) continue;
         for (let o = 1.6; o < least; o += 0.1) {
-          const x = a[0] + (b[0] - a[0]) * f - dz * o, z = a[1] + (b[1] - a[1]) * f + dx * o;
-          if (chunks.get(`${Math.floor(x / size)}_${Math.floor(z / size)}`)?.buildings.some(({ p }) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; })) least = o;
+          const [x, z] = p.at(o);
+          if (housed(chunks, size, x, z)) least = o;
         }
       }
       return least;
     };
-    let least = room(0);
-    if (least < NARROW && !s.outline && s.to - s.from > 30) {
-      const others = stops.filter((o) => o !== s && o.edge === s.edge && o.dir === s.dir).map((o) => o.s), by = Array.from({ length: 40 }, (_, i) => (i % 2 ? -1 : 1) * (Math.floor(i / 2) + 1) * 2).find((d) => s.from + d > 1 && s.to + d < e.length - 1 && others.every((o) => Math.abs(o - s.s - d) > 60) && room(d) >= NARROW);
-      if (by !== undefined) { for (const c of ['s', 'from', 'to']) s[c] = Math.round((s[c] + by) * 10) / 10; least = room(0); moved++; }
+    /** Whether the board where trams stop, 1.7 m out, is clear of trams on other track. */
+    const clear = (front) => [-1.5, 0, 1.5].every((by) => { const p = spot(front + by); if (!p) return true; const [x, z] = p.at(1.7); return rails.off(x, z, p.y, s.edge) > 1.75; });
+    const others = stops.filter((o) => o !== s && o.edge === s.edge && o.dir === s.dir).map((o) => o.s), apart = (at) => others.every((o) => Math.abs(o - at) > 60);
+    const steps = (most) => Array.from({ length: most }, (_, i) => (i % 2 ? -1 : 1) * (Math.floor(i / 2) + 1) * 2), set = (from, to, at) => { for (const [c, v] of [['s', at], ['from', from], ['to', to]]) s[c] = Math.round(v * 10) / 10; moved++; };
+    let least = room(s.from, s.to);
+    if ((least < NARROW || !clear(s.s)) && !s.outline && s.to - s.from > 30) {
+      const by = steps(40).find((d) => s.from + d > 1 && s.to + d < e.length - 1 && apart(s.s + d) && room(s.from + d, s.to + d) >= NARROW && clear(s.s + d));
+      if (by !== undefined) { set(s.from + by, s.to + by, s.s + by); least = room(s.from, s.to); }
+    }
+    if (least < 2.1 && !s.outline) {
+      let best;
+      for (const long of [38, 22]) { for (const d of steps(60)) { const at = s.s + d, from = s.dir === 1 ? at - long : at - 2, to = s.dir === 1 ? at + 2 : at + long; if (from < 1 || to > e.length - 1 || !apart(at) || !clear(at)) continue; const w = room(from, to); if (w >= 2.1 && (!best || w > best.w + 0.3)) best = { w, from, to, at }; } if (best) break; }
+      if (best) { set(best.from, best.to, best.at); least = room(s.from, s.to); }
     }
     if (least < 4.4) { s.wall = Math.round((least - 0.15) * 100) / 100; n++; } else delete s.wall;
   }
   return { n, moved };
+}
+
+/** Whether a house stands at a place. */
+const housed = (chunks, size, x, z) => chunks.get(`${Math.floor(x / size)}_${Math.floor(z / size)}`)?.buildings.some(({ p }) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; });
+
+/** Track in the open, to ask how far it is from a place at a height to the nearest that is not of one edge. */
+function pieces(edges) {
+  const cells = new Map(), C = 10, key = (x, z) => `${Math.floor(x / C)},${Math.floor(z / C)}`;
+  edges.forEach((e, i) => { if (!e.tunnel) for (let k = 1; k < e.xz.length; k++) { const c = key(...e.xz[k]); (cells.get(c) ?? cells.set(c, []).get(c)).push({ i, a: e.xz[k - 1], b: e.xz[k], y: e.y[k] }); } });
+  return { off(x, z, y, but) {
+    let d = 9; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of cells.get(key(x + a * C, z + b * C)) ?? []) if (q.i !== but && Math.abs(q.y - y) < 3) { const ux = q.b[0] - q.a[0], uz = q.b[1] - q.a[1], t = Math.max(0, Math.min(1, ((x - q.a[0]) * ux + (z - q.a[1]) * uz) / (ux * ux + uz * uz || 1))); d = Math.min(d, Math.hypot(q.a[0] + ux * t - x, q.a[1] + uz * t - z)); }
+    return d;
+  } };
+}
+
+/**
+ * The signals that would stand in the way of a tram on other track, as in the middle of points: moved along their track, back before forward, to where
+ * there is room for the post, or taken away where there is none.
+ */
+export function signalRoom(signals, edges, chunks, size) {
+  const rails = pieces(edges), gone = []; let moved = 0;
+  const free = (g, s) => {
+    const e = edges[g.edge], last = e.xz.length - 1, k = Math.max(0, Math.min(last - 1, Math.floor((s / e.length) * last))), a = e.xz[k], b = e.xz[k + 1], l = dist(a, b) || 1, f = (s / e.length) * last - k, dx = ((b[0] - a[0]) / l) * g.dir, dz = ((b[1] - a[1]) / l) * g.dir;
+    return [2.15, 2.6, 3.2, 4, 5, 6, -2.15, -2.8, -3.6].some((o) => { const x = a[0] + (b[0] - a[0]) * f - dz * o, z = a[1] + (b[1] - a[1]) * f + dx * o; return rails.off(x, z, e.y[k], -1) > 2.13 && !housed(chunks, size, x, z); });
+  };
+  // As the game looks for a place for it (src/world/tracks.ts): up to 6 m further on, on either side.
+  const tried = (g, s) => [0, 1, 2, 4, 6].map((d) => s + d * g.dir).some((q) => q >= 0 && q <= edges[g.edge].length && free(g, q));
+  for (const g of signals) {
+    if (tried(g, g.s)) continue;
+    const by = Array.from({ length: 60 }, (_, i) => (i % 2 ? 1 : -1) * (Math.floor(i / 2) + 1) * g.dir).find((d) => g.s + d > 1 && g.s + d < edges[g.edge].length - 1 && free(g, g.s + d));
+    if (by === undefined) gone.push(g); else { g.s = Math.round((g.s + by) * 10) / 10; moved++; }
+  }
+  for (const g of gone) signals.splice(signals.indexOf(g), 1);
+  return { moved, gone: gone.length };
 }

@@ -7,6 +7,7 @@
 // Downloads what data/raw/lokka lacks: about 9 MB. The names over the shops are made up; what they sell is as OpenStreetMap has it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { save } from './files.mjs';
+import { readSquare } from './squares.mjs';
 import { project, unproject } from './geo.mjs';
 import { EDGE, N, SQUARE, picture } from './greenery.mjs';
 import { loadOsm } from './osm.mjs';
@@ -46,7 +47,7 @@ const quantile = (l, f) => { const s = [...l].sort((a, b) => a - b); return s[Ma
 const luck = (id, k) => { let h = Math.imul((id % 2147483647) + 1, 0x9e3779b1) ^ Math.imul(k + 7, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0xc2b2ae35); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
 const pick = (list, r) => list[Math.min(list.length - 1, Math.floor(r * list.length))];
 
-const chunks = new Map(); for (let i = 2; i <= 4; i++) for (let j = -3; j <= 0; j++) chunks.set(`${i}_${j}`, JSON.parse(readFileSync(`public/map/chunks/${i}_${j}.json`, 'utf8')));
+const chunks = new Map(); for (let i = 2; i <= 4; i++) for (let j = -3; j <= 0; j++) chunks.set(`${i}_${j}`, readSquare(`public/map/chunks/${i}_${j}.json`));
 const landmarks = JSON.parse(readFileSync('public/map/network.json', 'utf8')).landmarks.map((l) => ({ p: l.p }));
 const ground = (x, z) => { const { n, h } = chunks.get(`${Math.floor(x / 500)}_${Math.floor(z / 500)}`).terrain, fx = ((x - Math.floor(x / 500) * 500) / 500) * n, fz = ((z - Math.floor(z / 500) * 500) / 500) * n, i = Math.min(n - 1, Math.floor(fx)), j = Math.min(n - 1, Math.floor(fz)), u = fx - i, v = fz - j, k = j * (n + 1) + i; return ((h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + n + 1] * (1 - u) + h[k + n + 2] * u) * v) / 100; };
 

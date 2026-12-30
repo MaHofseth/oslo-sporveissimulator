@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { COARSE, EDGE, N, SQUARE, picture } from './greenery.mjs';
 import { geometry, loadOsm, underground } from './osm.mjs';
 import { KEEP } from './roadbed.mjs';
+import { readSquare } from './squares.mjs';
 import { WIDTH, aside, roadways } from './widths.mjs';
 
 /** Ground lower than this is under water. */
@@ -65,7 +66,7 @@ async function streets(map) {
   /** Every metre along a line that is drawn. */
   const spot = (x, z) => Math.round(x) * 1e6 + Math.round(z), mark = (set, p) => { for (let i = 1; i < p.length; i++) { const n = Math.ceil(between(p[i - 1], p[i])) || 1; for (let k = 0; k <= n; k++) set.add(spot(p[i - 1][0] + ((p[i][0] - p[i - 1][0]) * k) / n, p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * k) / n)); } };
   for (const f of readdirSync(`${map}/chunks`)) {
-    const c = read(`${map}/chunks/${f}`), k = f.replace('.json', ''), [i, j] = k.split('_').map((v) => v * SIZE); chunks.set(k, c);
+    const c = readSquare(`${map}/chunks/${f}`), k = f.replace('.json', ''), [i, j] = k.split('_').map((v) => v * SIZE); chunks.set(k, c);
     for (const r of c.plain?.r ?? []) if (!r[0]) { let x = i, z = j; const p = []; for (let q = 2; q < r.length; q += 2) p.push([(x += r[q] / 10), (z += r[q + 1] / 10)]); mark(seen, p); }
     for (const r of c.roads) if (r.t === 'r') mark(lines, r.p.reduce((l, v, q) => (q % 2 ? l.at(-1).push(v) : l.push([v]), l), []));
   }
@@ -382,4 +383,4 @@ async function lay([map, file = PLAN, dry]) {
   mkdirSync(file.slice(0, file.lastIndexOf('/')), { recursive: true }); writeFileSync(file, written(plans)); writeFileSync(FILE, JSON.stringify({ ...saved, left }));
   console.log(`${plans.length} bridges laid, ${(plans.reduce((a, q) => a + q.b - q.a, 0) / 1000).toFixed(2)} km; left out:\n${notes.join('\n') || 'none'}\n\nleft on the ground, as there is next to nothing under them: ${needless.length}\n${needless.join('\n')}${off.length ? `\n\nlaid, but not quite right in the game: ${off.length}\n${off.join('\n')}` : ''}`);
 }
-if (process.argv[1]?.endsWith('bridges.mjs')) { const [, , what, ...rest] = process.argv; if (what === 'measure') void measure(rest); else if (what === 'decks') void lay(rest); } // not awaited: city.mjs, which reads this file too, could never be loaded
+if (process.argv[1]?.endsWith('bridges.mjs')) { const [, , what, ...rest] = process.argv; const done = () => process.exit(); /* connections left open would keep it alive */ if (what === 'measure') void measure(rest).then(done); else if (what === 'decks') void lay(rest).then(done); } // not awaited: city.mjs, which reads this file too, could never be loaded

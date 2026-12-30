@@ -82,11 +82,11 @@
   .plan { display: flex; flex-direction: column; flex: none; }
   @media (min-width: 800px) { .main:has(.mapped) { > .top { flex: 0 0 330px; } > .plan { flex: 1 0 auto; } } }
   @media (min-width: 1100px) { .main:has(.mapped) > .top { flex-basis: clamp(250px, 33vh, 400px); } }
-  .where { position: relative; flex: none; height: 152px; display: grid; align-content: start; &.mapped { flex: 1 0 auto; height: auto; display: flex; border-top: 1px solid var(--rule); } &.wide { height: auto; border: 0; position: fixed; z-index: 5; inset: 0 0 var(--under, 84px); } }
+  .where { position: relative; flex: none; height: var(--names, 152px); display: grid; align-content: start; &.mapped { flex: 1 0 auto; height: auto; display: flex; border-top: 1px solid var(--rule); } &.wide { height: auto; border: 0; position: fixed; z-index: 5; inset: 0 0 var(--under, 84px); } }
   .how { position: absolute; z-index: 3; right: var(--pad); top: 10px; display: flex; gap: 18px; font-size: 15px; font-weight: 500; button { min-height: 28px; &:hover { background: none; text-decoration: underline; text-underline-offset: 4px; } } }
   .mapped .how { top: 12px; padding: 4px 12px; background: var(--paper); }
   .slide { overflow: auto hidden; scrollbar-width: none; }
-  .strip { position: relative; height: 152px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: pan-x;
+  .strip { position: relative; height: var(--names, 152px); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: pan-x;
     i { position: absolute; top: 16px; height: 8px; &.gone { background: var(--rule); } &.on { background: var(--line); } }
     u { position: absolute; top: 14px; width: 12px; height: 12px; margin-left: -6px; border: 3px solid var(--ink); border-radius: 50%; background: var(--paper); &.off { border-color: light-dark(#aeb2b5, #5f666a); } &.at { top: 11px; width: 18px; height: 18px; margin-left: -9px; background: var(--ink); } }
     span { position: absolute; top: 33px; transform-origin: 0 0; transform: rotate(42deg); padding: 3px 6px 3px 4px; font-size: 14px; line-height: 1; white-space: nowrap; &.off { color: var(--faint); } &.at { font-weight: 800; } &:hover { background: var(--ink); color: var(--paper); } }

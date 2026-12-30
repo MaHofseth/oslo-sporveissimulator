@@ -12,6 +12,8 @@ export const SITES: readonly Site[] = [
   { id: 'bakkehaugen-klokker', x: 1441.56, z: -3390.59, ux: 0.8052, uz: 0.593, ground: 107, in: [1441.6, -3390.6] }, // way 511907468
   { id: 'tonsen-kirke', x: 4312.65, z: -2718.83, ux: 0.9999, uz: 0.0162, ground: 168, in: [4312.6, -2718.8] }, // way 81196672
   { id: 'nordberg-kirke', x: 816.17, z: -4957.83, ux: 0.0559, uz: -0.9984, ground: 197.4, in: [796.9, -4948.3] }, // way 150567480
+  { id: 'maridalen-kirke', x: 2404.89, z: -9029.67, ux: 0.1285, uz: -0.9917, ground: 162.6, in: [2404.9, -9029.7] }, // way 124204412
+  { id: 'ullevalseter', x: -902.18, z: -10125.17, ux: 0.9389, uz: -0.3441, ground: 338.2, in: [-902.2, -10125.2] }, // way 82878839
   { id: 'bi-nydalen', x: 2269.19, z: -3327.9, ux: 0.3394, uz: 0.9406, ground: 99.5, in: [2269.2, -3327.9] }, // way 38316703
   { id: 'grefsen-kapell', x: 2411.64, z: -4107.85, ux: 0.0284, uz: 0.9996, ground: 170.6, in: [2411.6, -4107.9] }, // way 107063803
   { id: 'nordre-gravlund-kapell', x: 1118.92, z: -2131.82, ux: 0.3093, uz: -0.9510, ground: 76.6, in: [1118.9,-2131.8] }, // way 119507587

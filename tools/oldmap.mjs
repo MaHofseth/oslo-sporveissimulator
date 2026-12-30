@@ -1,6 +1,7 @@
 // Puts the historical map (node tools/build-map.mjs --old --out <folder>) into public/old: its network, and only the squares of land that are not
 // the same as in public/map. The game takes the rest from there. Build both maps from the same data/raw.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { opened, packed } from './squares.mjs';
 
 const from = process.argv[2], today = 'public/map', to = 'public/old';
 if (!from || !existsSync(`${from}/network.json`)) { console.error('usage: node tools/oldmap.mjs <folder with the historical map>'); process.exit(2); }
@@ -20,12 +21,12 @@ const made = new Map(), files = readdirSync(`${from}/chunks`).filter((f) => f.en
 for (const f of files) {
   const text = readFileSync(`${from}/chunks/${f}`, 'utf8'); if (!existsSync(`${today}/chunks/${f}`)) { made.set(f, text); continue; }
   const now = readFileSync(`${today}/chunks/${f}`, 'utf8'); if (now === text) continue;
-  const c = JSON.parse(text), had = JSON.parse(now), t = had.terrain.h, w = c.terrain.n + 1, [i, j] = f.slice(0, -5).split('_').map(Number);
+  const c = opened(JSON.parse(text)), had = opened(JSON.parse(now)), t = had.terrain.h, w = c.terrain.n + 1, [i, j] = f.slice(0, -5).split('_').map(Number);
   c.terrain.h = c.terrain.h.map((h, q) => { const d = off((i + (q % w) / (w - 1)) * S, (j + Math.floor(q / w) / (w - 1)) * S), k = Math.max(0, Math.min(1, (d - 100) / 60)); return Math.round(h + (t[q] - h) * k); });
   // The heights of today's streets out there go with the land.
   const streets = new Map(had.roads.map((r) => [r.p.join(), r])), apart = (p) => { let d = R; for (let q = 0; q < p.length; q += 2) d = Math.min(d, off(p[q], p[q + 1])); return d; };
   c.roads = c.roads.map((r) => { const was = streets.get(r.p.join()); return was?.h && r.h && apart(r.p) > 130 ? { ...r, h: was.h } : r; });
-  const out = JSON.stringify(c); if (out !== now) made.set(f, out);
+  const out = JSON.stringify(packed(c)); if (out !== now) made.set(f, out);
 }
 const changed = [...made.keys()];
 const lost = readdirSync(`${today}/chunks`).filter((f) => f.endsWith('.json') && !files.includes(f));

@@ -7,6 +7,7 @@ import { RIPPLES } from '../shade/air';
 import { GLASS, windows as wares } from './areas/karljohansgate/textures';
 import { HEDGE } from './gardens';
 import { PICTURES, WORK } from './houses/fronts';
+import { HALLS, HALLWAYS } from './houses/halls';
 import { ROOFING, ROOFS } from './houses/roofing';
 import { garages, LIT, pictures as streetfronts, STONED, STREET } from './houses/streetfront';
 import { PALETTES } from './palette';
@@ -140,7 +141,7 @@ export class Materials {
   finish!: () => Pieces<void>;
   /** All facades in one array texture, so a block of houses is a single draw call. */
   private facades(): THREE.MeshStandardMaterial {
-    const W = 1024, H = 256; let shop!: HTMLCanvasElement; const pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, 250, 250, 0, 0, 256, 256); }), garages], data = new Uint8Array(W * H * 4 * pictures.length).fill(255);
+    const W = 1024, H = 256; let shop!: HTMLCanvasElement; const pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, 250, 250, 0, 0, 256, 256); }), garages, ...HALLWAYS], data = new Uint8Array(W * H * 4 * pictures.length).fill(255);
     this.finish = function* () {
       shop = wares().image as HTMLCanvasElement;
       for (const [layer, draw] of pictures.entries()) { yield; paint(draw, layer); }
@@ -155,7 +156,7 @@ export class Materials {
       for (let i = 0; i < 4; i++) { c.save(); c.translate(i * 256, 0); draw(c, i); c.restore(); }
       const img = c.getImageData(0, 0, W, H).data;
       // Panes are bluish and nothing else is; shop windows have a warm light in them. Their alpha says how much they mirror.
-      for (let i = 0; i < img.length; i += 4) if (((layer + 1 < ROOFING || (layer + 1 >= STREET && layer + 1 <= LIT[0])) && img[i + 2] - img[i] > 8) || (layer + 1 > LIT[0] && layer + 1 <= LIT[1]) || (layer === 2 && isPane((i / 4) % W, Math.floor(i / 4 / W)))) img[i + 3] = 0;
+      for (let i = 0; i < img.length; i += 4) if (((layer + 1 < ROOFING || layer + 1 >= HALLS || (layer + 1 >= STREET && layer + 1 <= LIT[0])) && img[i + 2] - img[i] > 8) || (layer + 1 > LIT[0] && layer + 1 <= LIT[1]) || (layer === 2 && isPane((i / 4) % W, Math.floor(i / 4 / W)))) img[i + 3] = 0;
       for (let y = 0; y < H; y++) data.set(img.subarray(y * W * 4, (y + 1) * W * 4), (layer * H + H - 1 - y) * W * 4); // bottom row first
     };
     const tex = new THREE.DataArrayTexture(data, W, H, pictures.length);
@@ -185,7 +186,7 @@ export class Materials {
               diffuseColor.rgb *= 1. - .6 * niche;
             }
           #endif
-          if (roof) layer = 4.; else if (more) layer = layer > ${LIT[0]}. - .5 && layer < ${LIT[1]}. + .5 ? 2. : (layer > 5.5 && layer < 7.5) || (layer > ${WORK[0]}. - .5 && layer < ${WORK[1]}. + .5) ? 1. : 0.; // bands, factories and the like are lit like offices, the rest like homes
+          if (roof) layer = 4.; else if (more) layer = layer > ${LIT[0]}. - .5 && layer < ${LIT[1]}. + .5 ? 2. : (layer > 5.5 && layer < 7.5) || (layer > ${WORK[0]}. - .5 && layer < ${WORK[1]}. + .5) || layer > ${HALLS}. - .5 ? 1. : 0.; // bands, factories and the like are lit like offices, the rest like homes
           if (layer > 3.5) diffuseColor.rgb = roofTint.r > 1.5 ? roofTint * clamp(dot(diffuseColor.rgb, vec3(.3, .6, .1)), .125, .16) : diffuseColor.rgb * roofTint; // snow is as white on red tiles as on slate
           else if (layer < 2.5) diffuseColor.rgb *= 1. - .3 * exp(-4. * max(vBay.y, 0.)); // less light gets down to the pavement
           #ifdef AIR_LIT

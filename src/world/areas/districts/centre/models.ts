@@ -11,11 +11,19 @@ import { historisk, hydro, redcross } from './offices';
 import { annunciation } from './annunciation';
 import { ibsen } from './ibsen';
 import { american } from './american';
+import { cavalry, schoolhouse } from './barracks';
+import { fritt, skanska, technical } from './schools';
+import { parkveien } from './parkveien';
 
 /** What stands at each of SITES (plan.ts), by its id. */
-export const MODELS: Models = {
-  spektrum, litteraturhuset: literature, militaerhospitalet: hospital, radmannsgarden: councillor, anatomigarden: anatomy, 'gamle-radhus': townhall, krigsskolen: warschool, 'mollergata-19': police,
-  observatoriet: observatory, fjernsynshuset: television, dovekirken: deaf, 'dovekirken-bells': bells, 'villa-stenersen': stenersen, kunststallen: stable, lokomotivverkstedet: works,
-  'torggata-bad': bath, 'briskeby-brannstasjon': briskeby, 'jodisk-museum': synagogue, brannvakten: firehouse, margaretakyrkan: margareta, 'var-frelser-ortodokse': chapel, 'vega-scene': vega,
-  blitzhuset: blitz, 'tyske-kirke': german, hydrobygget: hydro, 'rode-kors': redcross, 'historisk-museum': historisk, 'maria-bebudelse': annunciation, ibsenmuseet: ibsen, 'american-lutheran': american,
-};
+export const MODELS: Models = { spektrum, litteraturhuset: literature, militaerhospitalet: hospital, radmannsgarden: councillor, anatomigarden: anatomy, 'gamle-radhus': townhall, krigsskolen: warschool, 'mollergata-19': police, observatoriet: observatory,
+  fjernsynshuset: television, dovekirken: deaf, 'dovekirken-bells': bells, 'villa-stenersen': stenersen, kunststallen: stable, lokomotivverkstedet: works,
+  'torggata-bad': bath, 'briskeby-brannstasjon': briskeby, 'jodisk-museum': synagogue,
+  brannvakten: firehouse, margaretakyrkan: margareta, 'var-frelser-ortodokse': chapel,
+  'vega-scene': vega, blitzhuset: blitz, 'tyske-kirke': german,
+  hydrobygget: hydro, 'rode-kors': redcross, 'historisk-museum': historisk,
+  'maria-bebudelse': annunciation,
+  ibsenmuseet: ibsen,
+  'american-lutheran': american,
+  kavalerikasernen: cavalry, skolebygningen: schoolhouse, 'tekniske-skole': technical, 'fritt-ord': fritt, skanskahuset: skanska,
+  'parkveien-35': parkveien };

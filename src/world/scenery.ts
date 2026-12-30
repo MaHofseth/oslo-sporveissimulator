@@ -156,7 +156,7 @@ export class Scenery {
     const { size } = this.terrain, n = Math.round(size / BIN), x0 = c.i * size, z0 = c.j * size, density = this.density(c), areas = c.data?.areas ?? [];
     const buildings: ChunkData['buildings'] = [], trees: number[] = [], of = (...t: string[]): Area[] => areas.filter((a) => t.includes(a.t));
     const at = (x: number, z: number) => density[Math.round((z - z0) / BIN) * (n + 1) + Math.round((x - x0) / BIN)];
-    const yards = plainOf(c.data, x0, z0), water = [...(c.data?.sea ?? []).map((p) => ({ p, o: [] })), ...of('w')], open = [...of('s', 'p'), ...[...yards.asphalt, ...yards.stones].map((p) => ({ p, o: [] }))], parks = of('g'), woods = of('f');
+    const yards = plainOf(c.data, x0, z0), water = [...(c.data?.sea ?? []).map((p) => ({ p, o: [] })), ...of('w')], open = [...of('s', 'p', 'a', 'e'), ...[...yards.asphalt, ...yards.stones].map((p) => ({ p, o: [] }))], parks = of('g'), woods = of('f');
 
     const taken: [number, number, number][] = [], L = 36;
     // Where the map stops, a street runs up to a house or a clump of trees instead of ending in the open.

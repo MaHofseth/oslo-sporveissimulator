@@ -4,6 +4,7 @@ import { shelve } from './areas/forskningsparken/plan';
 import { bowlOut } from './areas/lmwest/land';
 import { level } from './areas/oslos/plan';
 import { settle } from './areas/vestbanen/plan';
+import { opened } from './heights';
 
 /** One cell of the world grid. Cells the map does not cover are filled in from their neighbours' edges. */
 export interface Cell { key: string; i: number; j: number; n: number; h: Float32Array; data?: ChunkData; /** What failed to load of the chunks it was filled in from. */ lacks?: string[] }
@@ -103,7 +104,7 @@ export class Terrain {
   private async fetch(key: string): Promise<Cell> {
     const res = await fetch(`${this.base}${this.old.has(key) ? 'old' : 'map'}/chunks/${key}.json`);
     if (!res.ok) throw new Error(`chunk ${key}: HTTP ${res.status}`);
-    const data: ChunkData = await res.json(), [i, j] = key.split('_').map(Number);
+    const data = opened(await res.json() as ChunkData), [i, j] = key.split('_').map(Number);
     this.dress?.(key, data);
     const h = Float32Array.from(data.terrain.h, (v) => v / 100);
     settle(h, data.terrain.n, i * this.size, j * this.size, this.size);

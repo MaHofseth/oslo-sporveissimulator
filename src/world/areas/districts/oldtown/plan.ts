@@ -10,6 +10,8 @@ export const SITES: readonly Site[] = [
   { id: 'valerengen-prestegard', x: 3331.23, z: 1269.55, ux: 0.9870, uz: -0.1608, ground: 55.5, in: [3331.2,1269.6] }, // way 111641647
   { id: 'ostre-frikirke', x: 1929.09, z: 236.38, ux: 0.5854, uz: 0.8107, ground: 8.3, in: [1929.1,236.4] }, // way 113871548
   { id: 'toyenkirken', x: 2240.36, z: 414.57, ux: 0.8119, uz: -0.5838, ground: 10.4, in: [2240.4, 414.6] }, // way/111089628
+  { id: 'etiopiske-kirke', x: 2440.25, z: 1772.37, ux: 0.9646, uz: 0.2638, ground: 22.4, in: [2440.3, 1772.4] }, // way 111555049
+  { id: 'valerenga-baptistkirke', x: 3041.09, z: 1233.6, ux: 0.9452, uz: 0.3264, ground: 39, in: [3041.1, 1233.6] }, // way 111641714
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [3042.4, 1225.4]]; // and the low house with the Baptists' door, way 111641709

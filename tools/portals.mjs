@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { game } from './bridges.mjs';
 import { withTiles } from './city.mjs';
 import { geometry, loadOsm } from './osm.mjs';
+import { readSquare } from './squares.mjs';
 import { aside, roadways } from './widths.mjs';
 
 /** Metres: from the road to the top of a mouth, how much of that the ground behind has to rise and within how far, and what is too short to be more than a way through under a house or another road. */
@@ -15,7 +16,7 @@ const lengthOf = (p) => p.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0] -
 
 const [, , map, file = 'src/world/structures/town/portals.ts'] = process.argv, chunks = new Map(), seen = new Set();
 for (const f of readdirSync(`${map}/chunks`)) {
-  const c = JSON.parse(readFileSync(`${map}/chunks/${f}`, 'utf8')), k = f.replace('.json', ''), [i, j] = k.split('_').map((v) => v * SIZE); chunks.set(k, c.terrain.h);
+  const c = readSquare(`${map}/chunks/${f}`), k = f.replace('.json', ''), [i, j] = k.split('_').map((v) => v * SIZE); chunks.set(k, c.terrain.h);
   for (const r of c.plain?.r ?? []) if (!r[0]) { let x = i, z = j; for (let q = 2; q < r.length; q += 2) { x += r[q] / 10; z += r[q + 1] / 10; seen.add(`${Math.round(x)}_${Math.round(z)}`); } }
 }
 // The two flat triangles that each square of the ground is drawn with.
@@ -50,3 +51,4 @@ ${mouths.map((m) => `  { name: ${JSON.stringify(m.name).replace(/^"|"$/g, "'")},
 export const TOP = ${TOP}, OPENING = 4.5;
 `);
 console.log(`${mouths.length} mouths:\n${mouths.map((m) => `${m.name}, ${m.deep} m deep`).join('\n')}\n${flat.length} road ends without one:\n${flat.sort().join('\n')}`);
+process.exit(); // connections left open would keep it alive
