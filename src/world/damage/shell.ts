@@ -45,10 +45,11 @@ export function gate(half: number, low: number, high: number, seed: number, core
 type V = readonly [number, number, number];
 const BRICK: V = [0.36, 0.17, 0.115], PLASTER: V = [0.5, 0.46, 0.4], CONCRETE: V = [0.34, 0.33, 0.31], INSIDE: V = [0.27, 0.25, 0.22], WOOD: V = [0.3, 0.2, 0.11], CRACK: V = [0.035, 0.03, 0.027];
 class Pile {
-  readonly pos: number[] = []; readonly nor: number[] = []; readonly col: number[] = [];
+  readonly pos: number[] = []; readonly nor: number[] = []; readonly col: number[] = []; private readonly within: number[] = [];
+  /** What is made while this is set is only seen from the side it faces: the walls of a room, from inside. */ inner = false;
   tri(a: V, b: V, c: V, ca: V, cb: V = ca, cc: V = ca): void {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z); if (l < 1e-9) return;
-    this.pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) this.nor.push(x / l, y / l, z / l); this.col.push(...ca, ...cb, ...cc);
+    this.pos.push(...a, ...b, ...c); for (let i = 0; i < 3; i++) this.nor.push(x / l, y / l, z / l); this.col.push(...ca, ...cb, ...cc); const k = this.inner ? 1 : 0; this.within.push(k, k, k);
   }
   quad(a: V, b: V, c: V, d: V, ca: V, cb: V = ca, cc: V = ca, cd: V = ca): void { this.tri(a, b, c, ca, cb, cc); this.tri(a, c, d, ca, cc, cd); }
   /** A block lying about, turned some way. */
@@ -56,7 +57,7 @@ class Pile {
     M.makeRotationFromEuler(turn).setPosition(...at); const k = (x: number, y: number, z: number): V => { P.set(x * size[0], y * size[1], z * size[2]).applyMatrix4(M); return [P.x, P.y, P.z]; };
     for (const [u, v, w] of FACES) this.quad(k(...u), k(...v), k(...w), k(u[0] + w[0] - v[0], u[1] + w[1] - v[1], u[2] + w[2] - v[2]), c);
   }
-  geometry(): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); for (const [n, a] of [['position', this.pos], ['normal', this.nor], ['color', this.col]] as const) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3)); g.computeBoundingSphere(); return g; }
+  geometry(): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); for (const [n, a] of [['position', this.pos], ['normal', this.nor], ['color', this.col]] as const) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3)); g.setAttribute('aInner', new THREE.Float32BufferAttribute(this.within, 1)); g.computeBoundingSphere(); return g; }
 }
 const M = new THREE.Matrix4(), P = new THREE.Vector3();
 const h = 0.5, FACES: readonly (readonly [V, V, V])[] = [[[-h, -h, h], [h, -h, h], [h, h, h]], [[h, -h, -h], [-h, -h, -h], [-h, h, -h]], [[h, -h, h], [h, -h, -h], [h, h, -h]], [[-h, -h, -h], [-h, -h, h], [-h, h, h]], [[-h, h, h], [h, h, h], [h, h, -h]], [[-h, -h, -h], [h, -h, -h], [h, -h, h]]];
@@ -126,9 +127,9 @@ function hollow(ring: Outline, thick: number, room: Room | undefined, seed: numb
   if (!room) return o.geometry();
   const { x0, x1, floor, roof, deep } = room, z0 = -thick, z1 = -deep, steps = Math.max(1, Math.ceil((z0 - z1) / 1.5));
   const at = (k: number): number => z0 + ((z1 - z0) * k) / steps, side = (a: (z: number) => V, b: (z: number) => V, c: V): void => { for (let k = 0; k < steps; k++) { const u = at(k), v = at(k + 1), p = tone(c, dim(u)), q = tone(c, dim(v)); o.quad(a(u), b(u), b(v), a(v), p, p, q, q); } };
-  side((z) => [x0, floor, z], (z) => [x1, floor, z], WOOD); side((z) => [x1, roof, z], (z) => [x0, roof, z], INSIDE);
+  o.inner = true; side((z) => [x0, floor, z], (z) => [x1, floor, z], WOOD); side((z) => [x1, roof, z], (z) => [x0, roof, z], INSIDE);
   side((z) => [x1, floor, z], (z) => [x1, roof, z], INSIDE); side((z) => [x0, roof, z], (z) => [x0, floor, z], INSIDE);
-  const far = tone(INSIDE, dim(z1)); o.quad([x0, floor, z1], [x1, floor, z1], [x1, roof, z1], [x0, roof, z1], far);
+  const far = tone(INSIDE, dim(z1)); o.quad([x0, floor, z1], [x1, floor, z1], [x1, roof, z1], [x0, roof, z1], far); o.inner = false;
   // The wall from inside, round the hole.
   const edge = ([x, y]: readonly [number, number, ...number[]]): V => { const kx = x > 0 ? x1 / x : x < 0 ? x0 / x : Infinity, ky = y > 0 ? roof / y : y < 0 ? floor / y : Infinity, k = Math.max(1, Math.min(kx, ky)); return [x * k, y * k, z0]; }, wall = tone(INSIDE, 0.7);
   for (let i = 0; i < n; i++) {

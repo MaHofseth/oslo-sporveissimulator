@@ -10,6 +10,7 @@ import { Trondheimsveien } from '../src/world/areas/trondheimsveien';
 import { DECKS } from '../src/world/decks';
 import type { ChunkResult, Result } from '../src/world/mesh';
 import { MetroStructures } from '../src/world/metro/structures';
+import { Outlines } from '../src/world/outlines';
 import * as platforms from '../src/world/stops/layout';
 import { town } from '../src/world/structures/town';
 import { TOWN } from '../src/world/structures/town/plan';
@@ -187,12 +188,12 @@ describe('the streamed city', () => {
     const w = Object.assign(Object.create(World.prototype), {
       size, weather: 'clear', fog: 900, focus: [{ x: 50, z: 50 }], asked: new Map(), failed: new Map(), known: new Set(['0_0', '1_0']), nearTrack: new Set(), elsewhere: new Set(), chunks: new Map(), tiles: new Map(),
       queue: [], fresh: [], drawn: [], litter: [], solids: [], group: new THREE.Group(), chosen: new Map(), posts: [], opts: { anisotropy: 1, baseUrl: '' }, materials: {}, last: new THREE.Vector3(), speed: new THREE.Vector2(), forgot: new THREE.Vector2(Infinity, 0),
-      tick: 0, calls: 0, id: 0, pictures: 0, received: 0, send: (m: (typeof sent)[number]) => { sent.push(m); }, ...more,
+      homes: new Outlines(), tick: 0, calls: 0, id: 0, pictures: 0, received: 0, send: (m: (typeof sent)[number]) => { sent.push(m); }, ...more,
     }) as Inside;
     return { w, sent };
   }
   const part = () => ({ pos: new Float32Array(9), sphere: [0, 0, 0, 1] });
-  const chunk = (key: string, more: object = {}) => ({ kind: 'chunk', id: 1, key, weather: 'clear', n: 1, heights: new Float32Array(4), streets: [], ground: part(), texture: { width: 8, closed: false, close() { this.closed = true; } }, walks: { x: 0, z: 0, n: 1, quads: new Float32Array(0), from: new Uint32Array(2), list: new Uint16Array(0) }, parts: [], forests: [], signals: [], lamps: new Float32Array(0), ...more });
+  const chunk = (key: string, more: object = {}) => ({ kind: 'chunk', id: 1, key, weather: 'clear', n: 1, heights: new Float32Array(4), streets: [], ground: part(), texture: { width: 8, closed: false, close() { this.closed = true; } }, walks: { x: 0, z: 0, n: 1, quads: new Float32Array(0), from: new Uint32Array(2), list: new Uint16Array(0) }, parts: [], forests: [], signals: [], lamps: new Float32Array(0), homes: new Float32Array(0), ...more });
   const again = (w: Inside): boolean => w.wanted(500).some(([kind, key]) => kind === 'chunk' && key === '0_0');
 
   it('asks once more for a chunk made without its neighbour, when that has come, and keeps the first in the picture until then', () => {

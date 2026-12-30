@@ -22,6 +22,7 @@ import { nookMap } from '../shade/nooks';
 import { walks, type Spot } from './sidewalks/walks';
 import { MARK_RANGE, street } from './street/look';
 import { RAIL } from './tracks';
+import { Outlines, packed } from './outlines';
 import type { Square } from './knock/things';
 import { known, plot } from './stops/layout';
 import platformRooms from 'virtual:platform-rooms';
@@ -81,6 +82,8 @@ export class World {
   readonly group = new THREE.Group();
   /** Meshes of nearby buildings, for keeping cameras out of walls. */
   readonly solids: THREE.Object3D[] = [];
+  /** Where houses stand: those of the squares there are now, and those with models of their own. */
+  readonly homes = new Outlines();
   private readonly worker = hire();
   private helpers?: Worker[];
   /** Who made which chunk, and so knows the ground of its tiles. */
@@ -190,6 +193,7 @@ export class World {
       const x = p[i - 2] + ((p[i] - p[i - 2]) * t) / n, z = p[i - 1] + ((p[i + 1] - p[i - 1]) * t) / n; // the wide streets besides are as sharp as those with tracks
       for (const [dx, dz] of [[0, 0], [25, 0], [-25, 0], [0, 25], [0, -25]]) this.nearTrack.add(`${Math.floor((x + dx) / TILE)}_${Math.floor((z + dz) / TILE)}`);
     }
+    this.homes.set('own', packed([...(net.landmarks ?? []), ...net.depots.flatMap((d) => d.buildings)]));
     const white = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false });
     this.bars = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.2, 0.065), white, MAX_LAMPS);
     this.esses = new THREE.InstancedMesh(letterS(), white, MAX_LAMPS);
@@ -510,7 +514,7 @@ export class World {
       for (const [k, t] of this.tiles) if (this.chunkOf(k) === r.key) t.weather = LOST;
     }
     this.chunks.set(r.key, c);
-    walks.add(r.key, r.walks); lamps.set(r.key, r.lamps);
+    walks.add(r.key, r.walks); lamps.set(r.key, r.lamps); this.homes.set(r.key, r.homes);
     if (r.nooks) nookMap.set(r.key, i * this.size, j * this.size, r.nooks, (u, v) => bilinear(r.heights, r.n, this.size, u, v));
     this.group.add(group);
     this.put(c, ground, this.known.has(r.key) ? 4e6 * (res / COARSE) ** 2 : 2e5, false, true);
@@ -571,7 +575,7 @@ export class World {
   }
   private dropChunk(key: string): void {
     const c = this.chunks.get(key)!;
-    this.chunks.delete(key); lamps.drop(key); nookMap.drop(key);
+    this.chunks.delete(key); this.homes.drop(key); lamps.drop(key); nookMap.drop(key);
     if (c.old) this.clear(c.old);
     this.clear(c);
   }

@@ -68,8 +68,8 @@ export class Damage {
   /** Where nothing gave way a moment ago, so that a tram along a wall does not ask in every step. */
   private held = { x: Infinity, z: 0, until: 0 };
 
-  /** `town` is what can be broken, and `ground` the height of the street. */
-  constructor(private readonly town: readonly THREE.Object3D[], private readonly ground: (x: number, z: number) => number | undefined = () => undefined) { this.group.name = 'damage'; this.group.add(this.bits.mesh, this.dust.points); this.under = { ground }; }
+  /** `town` is what can be broken, `ground` the height of the street, and `homes` whether a place is in a house, by the outlines on the map: only there are rooms. */
+  constructor(private readonly town: readonly THREE.Object3D[], private readonly ground: (x: number, z: number) => number | undefined = () => undefined, private readonly homes?: (x: number, z: number) => boolean) { inwards(this.material); this.group.name = 'damage'; this.group.add(this.bits.mesh, this.dust.points); this.under = { ground }; }
   get count(): number { return this.wounds.length; }
   /** Something like what is seen in a hole, so that its shader is there before the first one. */
   sample(): THREE.Mesh { const m = new THREE.Mesh(crater(round(0.2, 0.5), 0.1, 0.5), this.material); m.receiveShadow = true; return m; }
@@ -113,7 +113,8 @@ export class Damage {
     const hole: Hole = { frame, ring, out: 0.35, inn: through ? 1.1 : 0.42 };
     if (!w) this.add((w = { at, out, seed, points: 0, r: 0, rays, free, hole, turn: 0, make: () => EMPTY }));
     Object.assign(w, { points: through ? points : Math.min(points, HURT.through - 1), r: wide, rays, hole, turn: w.turn + 1 });
-    this.grow(w, () => (through ? breach(ring, 0.3, { x0: -Math.min(free.left, wide + 0.9), x1: Math.min(free.right, wide + 0.9), floor: -wide - 0.7, roof: Math.min(free.up, wide + 0.9), deep: 2.4 }, seed, 0) : crater(ring, 0.1 + wide * 0.35, seed)), meshes);
+    const hall = through ? this.fit(frame, { x0: -Math.min(free.left, wide + 0.9), x1: Math.min(free.right, wide + 0.9), floor: -wide - 0.7, roof: Math.min(free.up, wide + 0.9), deep: 2.4 }, wide, 0.6, 0.8) : undefined;
+    this.grow(w, () => (through ? breach(ring, 0.3, hall, seed, 0) : crater(ring, 0.1 + wide * 0.35, seed)), meshes);
     // As much falls down as has gone from the wall, and there is always some of it.
     const more = Math.max(0, areaOf(rays, seed) - (old?.area ?? 0)), k = Math.min(1, more / 1.2), pane = glass || by?.stuff === 'glass';
     this.fall({ at: place, out, many: 12 + Math.round(75 * k) + (through && (old?.points ?? 0) < HURT.through ? 18 : 0), big: 0.05 + 0.2 * Math.sqrt(more), go: 2.6 + 2.2 * Math.min(1, much / 3), wide: 0.05 + r * 0.6, high: 0.05 + r * 0.6, tint: by ? tintOf(by.on, by.corners[0]) : LIME, glass: pane ? 0.6 : 0, wood: by?.stuff === 'plain' ? 0.4 : 0 }, meshes);
@@ -164,6 +165,7 @@ export class Damage {
     // A room as deep as there is room for, seldom more than one can see into. What is thin as a fence has none.
     let room: Room | undefined; const x0 = -Math.min(all.left, wide + 0.9), x1 = Math.min(all.right, wide + 0.9), under = Math.max(low - 0.2, 0.04 - high), over = Math.min(all.up, top + 0.6);
     if (!roof && m.back < 0.5) for (const deep of [5, 3.6, 2.4, 1.5]) { room = { x0, x1, floor: under, roof: over, deep }; const back = measure(meshes, { frame, ring: [[x0, under], [x1, under], [x1, over], [x0, over]], out: 0, inn: deep + 0.3 }).back; yield false; if (back < 0.02) break; }
+    room &&= this.fit(frame, room, wide, 0.6, 0.8);
     const hole: Hole = { frame, ring, out: 0.35, inn: roof ? 0.5 : 1.1 };
     if (!w || !this.wounds.includes(w)) this.add((w = { at, out, seed, points: 99, r: wide, rays, free: all, hole, turn: 0, big: true, make: () => EMPTY }));
     Object.assign(w, { r: wide, rays, hole, turn: w.turn + 1 });
@@ -181,7 +183,7 @@ export class Damage {
    * the boost on: then it always gets through, however slow, but along a wall it slides on, unless it has got stuck there.
    */
   ram(at: Ram, v: number, dx: number, dz: number, walls: Walls, push?: number): number {
-    const now = performance.now(), here = this.inside(at.x + at.nx * 0.8, at.z + at.nz * 0.8), into = -(dx * at.nx + dz * at.nz), strong = push !== undefined && (push < 6 ? here || into > 0.35 : into > (here ? 0.35 : 0.7));
+    const now = performance.now(), here = this.indoors(at.x + at.nx * 0.8, at.z + at.nz * 0.8), into = -(dx * at.nx + dz * at.nz), strong = push !== undefined && (push < 6 ? here || into > 0.35 : into > (here ? 0.35 : 0.7));
     if (v < (strong ? 0 : here ? HURT.inner : HURT.smash) || (!here && !strong && this.inside(at.x - at.nx, at.z - at.nz)) || (now < this.held.until && Math.hypot(at.x - this.held.x, at.z - this.held.z) < 2)) return 0;
     const from = { x: at.x + at.nx, z: at.z + at.nz }, meet = (far: number, skip?: unknown) => walls.meet(from.x, from.z, from.x - at.nx * far, from.z - at.nz * far, at.y + 2, skip).filter((w) => w.nx * at.nx + w.nz * at.nz > 0.6).map(({ t, nx, nz, owner }) => ({ owner, x: from.x - at.nx * far * t, y: at.y, z: from.z - at.nz * far * t, nx, nz })), fast = Math.max(v, push ?? 0);
     const first = meet(1.4)[0]; if (first && !gives(first.owner)) { this.held = { x: at.x, z: at.z, until: now + 300 }; return 0; }
@@ -206,7 +208,7 @@ export class Damage {
   }
   /** In a house at speed the next wall gives way before it gets there, as cutting takes some pictures and it is dark in there. The same as `ram`, or 0 if there is none. */
   ahead(from: { x: number; y: number; z: number }, v: number, dx: number, dz: number, walls: Walls): number {
-    if (v < 10 || !this.inside(from.x, from.z)) return 0; const far = 1 + v * 0.25, hit = walls.meet(from.x, from.z, from.x + dx * far, from.z + dz * far, from.y + 2)[0];
+    if (v < 10 || !this.indoors(from.x, from.z)) return 0; const far = 1 + v * 0.25, hit = walls.meet(from.x, from.z, from.x + dx * far, from.z + dz * far, from.y + 2)[0];
     return hit ? this.ram({ x: from.x + dx * far * hit.t, y: from.y, z: from.z + dz * far * hit.t, nx: hit.nx, nz: hit.nz }, v, dx, dz, walls, v) : 0;
   }
   /**
@@ -223,7 +225,7 @@ export class Damage {
     let off = 0; if (!within && !size && feel!.front < 0.45) { const wide = measure(this.near(new THREE.Vector3(at.x, mid, at.z), 8), { frame: facing(new THREE.Vector3(at.x, mid, at.z), normal), ring: BODY, out: 4, inn: 6.5 }); if (wide.front >= 0.6) off = wide.near; }
     // The last thing that is met there faces the other way: then it is out in the open behind that.
     const leaves = !!feel && feel.back > (within ? 0.3 : 0.45) && (feel.front < 0.3 || (feel.far < feel.near - 0.05 && feel.back > feel.front * 0.6)); if (within === 'wall' && feel!.front + feel!.back < 0.3) return false;
-    const first = within === 'room' ? 0.5 : 1.4, behind = first + reach(0, first, -nx, -nz, HURT.deepest), joins = within === 'room' && this.inside(at.x - nx * 0.8, at.z - nz * 0.8), closed = !leaves && !joins && behind > (within === 'room' ? 1.2 : 3), solid = closed && (!!size || within === 'room' || housed(...from(0, first + 0.2))); // else a shed, or a wall between two yards
+    const first = within === 'room' ? 0.5 : 1.4, behind = first + reach(0, first, -nx, -nz, HURT.deepest), joins = within === 'room' && this.inside(at.x - nx * 0.8, at.z - nz * 0.8), closed = !leaves && !joins && behind > (within === 'room' ? 1.2 : 3), solid = closed && (!!size || (this.home(...from(0, first + 0.2)) && (within === 'room' || housed(...from(0, first + 0.2))))); // else a shed, or a wall between two yards
     let deep = solid ? Math.min(behind - 0.35, size?.deep ?? (within ? HURT.deepest : 5 + v * 0.45)) : 1.2;
     if (solid && !size) for (const d of [1.5, deep / 2, deep]) if ((height(...from(0, d)) ?? y0) - y0 > 1) { if (d < 2) return false; deep = Math.max(1.2, d / 2); break; } // a hill in the house
     const back = !solid && within, sides = [1, -1].map((k) => (solid ? Math.min(...[first, deep / 2, deep - 0.3].map((d) => reach(0, d, ux * k, uz * k, 9))) - 0.3 : 9)).map((w) => (within ? Math.max(HALF + 0.35, w) : w)), [right, left] = sides;
@@ -245,6 +247,7 @@ export class Damage {
         deep = Math.min(depthOf(r, -half), depthOf(r, half));
       }
     }
+    if (room && !size && (room = this.fit(frame, room, half, 0.6 + Math.max(0, off)))) deep = Math.min(depthOf(room, -half), depthOf(room, half));
     for (const w of this.wounds.filter((w) => w.at.distanceTo(center) < half && w.out.dot(out) > 0.8 && !(within && w.big))) { this.wounds.splice(this.wounds.indexOf(w), 1); this.scrap(w); }
     const more: Hole[] = within ? [] : [{ frame, ring: [[-half * 0.97, -2.15], [half * 0.97, -2.15], [half * 0.97, 0.05], [-half * 0.97, 0.05]], out: 1.7, inn: -0.3, street: -1.65 }]; if (solid && deep > 1.4) more.push({ frame, ring: hole.ring, out: -1.3, inn: deep, street: STREET }); // whatever stands in there
     if (within) { const cut: Hole = { frame, ring: hole.ring, out: within === 'wall' && !back ? 3.2 : 1, inn: back ? 3.2 : 1.3 }; /* the end of the room it was in is a little before the wall */ for (const w of this.wounds) if (w.big && w.at.distanceTo(center) < HURT.deepest * 2) { (w.cuts ??= []).push(cut); this.jobs.push(this.slicing(w, cut)); } }
@@ -262,6 +265,18 @@ export class Damage {
     this.fall({ ...shop, many: (14 + 10 * k) * (within === 'room' ? 0.5 : 1), big: 0.55, go: 2 + v * 0.2 }, meshes); // and some whole lumps of wall
     this.broke(center, out, k, within !== 'room');
     return true;
+  }
+  /** In one of the rooms, or where there is none in a house that has been broken into close by. */
+  private indoors(x: number, z: number): boolean { return this.inside(x, z) || (this.wounds.some((w) => w.big && Math.hypot(w.at.x - x, w.at.z - z) < HURT.deepest * 2) && !!this.homes?.(x, z)); }
+  /** In a house by its outline, or within the thickness of its wall. */
+  private home(x: number, z: number): boolean { const { homes } = this, by = 0.35; return !homes || homes(x, z) || homes(x + by, z) || homes(x - by, z) || homes(x, z + by) || homes(x, z - by); }
+  /** As much of a room as lies in houses, at least so many metres to each side of the hole, or nothing if that is hardly any. So none ever stands out in a street or a yard, however it was found. It counts `from` so far behind the wall. */
+  private fit({ elements: e }: THREE.Matrix4, room: Room, half: number, from: number, least = 1.2): Room | undefined {
+    if (!this.homes) return room; const n = Math.max(2, Math.ceil((room.x1 - room.x0) / 0.5)), ok = (u: number, d: number): boolean => this.home(e[12] + e[0] * u - e[8] * d, e[14] + e[2] * u - e[10] * d);
+    const far = Array.from({ length: n + 1 }, (_, i) => { const u = room.x0 + ((room.x1 - room.x0) * i) / n, l = depthOf(room, u); let d = Math.min(from, l); while (d < l && ok(u, d)) d += 0.4; return { u, d: d >= l && ok(u, l) ? Infinity : d - 0.4 - 0.05 }; });
+    const deep = Math.min(...far.filter((c) => Math.abs(c.u) <= half + 0.3).map((c) => c.d)), r: Room = deep === Infinity ? { ...room } : { ...room, deep: Math.min(deep, depthOf(room, -half), depthOf(room, half)), slope: undefined }; if (r.deep < least) return undefined;
+    for (const { u, d } of far) if (d < depthOf(r, u)) { if (u > half) r.x1 = Math.min(r.x1, Math.max(half, u - (room.x1 - room.x0) / n)); else if (u < -half) r.x0 = Math.max(r.x0, Math.min(-half, u + (room.x1 - room.x0) / n)); }
+    return r;
   }
   /** Whether that is in a house, as one sees the backs of the walls round it from there. What has rooms of its own shows those. */
   private housed(x: number, z: number, y: number, walls: Walls): boolean { let sum = 0; for (let i = 0; i < 12; i++) { const a = (i + 0.3) * Math.PI / 6, [w] = walls.meet(x, z, x + Math.cos(a) * 60, z + Math.sin(a) * 60, y + 2.2, ROOM).filter((o) => o.front !== undefined && gives(o.owner)); sum += !w ? 0 : w.front ? -1 : 1; } return sum >= 0; }
@@ -361,6 +376,14 @@ export class Damage {
 }
 
 /** Houses and the rooms in them give way. Bridges, tunnels, cuttings and the ways down to the metro hold: their walls are nobody's shape. */
+/** Faces of a room that look the other way are not drawn: it is only there for whoever looks into it. */
+function inwards(m: THREE.MeshStandardMaterial): void {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aInner; varying float vInner;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvInner = aInner;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vInner;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vInner > .5 && !gl_FrontFacing) discard;');
+  };
+  m.customProgramCacheKey = () => 'broken';
+}
 const gives = (owner: unknown): boolean => owner === ROOM || owner instanceof THREE.Mesh;
 const BODY: Hole['ring'] = [[-1.3, -1.6], [1.3, -1.6], [1.3, 1.6], [-1.3, 1.6]]; // as much of a wall as a tram meets
 /** Nothing to be seen, but with a list of corners, as whoever cuts or shoots at it asks for that. */

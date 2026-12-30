@@ -48,6 +48,13 @@ describe('dents in a tram', () => {
       v.mend(); go(); expect(v.bent).toBe(0); expect(shapes(v).every((g, i) => g === whole[i]), id).toBe(true);
     }
   });
+  it('are worked out in every section of a tram that somebody has walked about in, where some shapes are still empty', () => {
+    for (const id of LIVERIES) {
+      const { kind, v, go } = stand(id); v.furnish(true); go(); // the desk at the back of the SL79 has a blind that is not there until it is drawn
+      kind.plan.sections.forEach((s) => v.bend(s.centre, kind.plan.half, 1.2, -1, 0, 0.8, 0.2)); expect(() => go(90), id).not.toThrow(); expect(v.bent, id).toBe(kind.plan.sections.length);
+      const then = shapes(v); go(20); expect(shapes(v).every((g, i) => g === then[i]), id).toBe(true); // all are done
+    }
+  });
   it('are never more than their number, nor deeper together than the most', () => {
     const { kind, v, scene, go } = stand('standard'), { half, sections } = kind.plan, back = sections[0].centre + 1, side = () => strike(scene, V(12, 1.2, -(100 - back)), V(-1, 0, 0), 20).find((h) => h.stuff === 'metal')!.far, was = side();
     for (let i = 0; i < 40; i++) v.bend(back, half, 1.2, -1, 0, 0.8, 0.2); go(90); expect(side() - was).toBeLessThan(BENT.blow * 1.4);

@@ -292,7 +292,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   scene.add(visit.hands, hands.group, rideView.group, myself.group);
   const { dipper } = areas, shots = new Shots(scene, traffic, () => [visit.hands, hands.group, myself.group, rideView.group, fallout.points, dipper.clerk.group, dipper.boss.group]);
   /** Holes in houses, from shots and from trams off their rails. */
-  const damage = new Damage([world.group, areas.group, landmarks.group, square.group, depots.group], (x, z) => world.height(x, z));
+  const damage = new Damage([world.group, areas.group, landmarks.group, square.group, depots.group], (x, z) => world.height(x, z), (x, z) => world.homes.has(x, z));
   scene.add(damage.group); shots.onMet = (met, dir) => {
     damage.shot(met);
     for (const h of met) if (h.stuff === 'glass' && !h.last) { if (Vehicle.of(h.on)?.crack(h, met)) shots.marks.drop(h); } else if (h.stuff === 'metal') { const bent = Vehicle.of(h.on)?.shotAt(h.on, h.at, dir); if (bent) shots.marks.press(bent.section, bent.dent); }

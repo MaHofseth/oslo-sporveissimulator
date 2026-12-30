@@ -44,6 +44,8 @@ export interface ChunkResult {
   lamps: Float32Array;
   /** How much of the sky houses and trees hide from the street; none beyond the map. */
   nooks?: Nooks;
+  /** Outlines of the houses here, those that others draw too: `packed` in outlines.ts. */
+  homes: Float32Array;
   /** Chunks that failed to load and that this one was made without: it is made anew once they are there. */
   lacks?: string[];
 }
