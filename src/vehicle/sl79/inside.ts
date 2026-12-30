@@ -10,7 +10,7 @@ import type { Fittings } from '../old/saloon';
 import { bell } from './buttons';
 import { ROOM } from './model';
 import { HOPPER, PANE } from './nose';
-import { BOARDS, CEILING, DOORS, FLOOR, HALF, HINGE, SL79, WALL } from './plan';
+import { BOARDS, CEILING, DOORS, FLOOR, HALF, HINGE, PUFF, SL79, WALL } from './plan';
 import { backAt, benchAt, benches, bent, C, cove, CUSHION, DISC, hood, LOW, LOWS, SIDES, stripes, topOf, WAY, wallAt, WINDOWS } from './room';
 
 const RED = '#b8352a', GREEN = '#1f8a5a', INK = '#2b2f33', SEAM = '#77776d', BLACK = '#15181a';
@@ -142,10 +142,15 @@ function fittings(late: boolean): Fittings['own'] {
     // Screws along the edges of the low walls by the doors.
     for (const l of LOWS) if (l.section === i) for (const e of SIDES) for (const x of [0.7, 1.12]) for (const y of [0.08, LOW.high - 0.05]) m.add(new THREE.CircleGeometry(0.007, 8), C.alu, at(x, FLOOR + y, z(l.d) + e * 0.0165, 0, e > 0 ? 0 : Math.PI));
     if (i) { for (const s of SIDES) for (const x of [-0.16, 0.16]) m.add(new THREE.CylinderGeometry(0.011, 0.011, 0.008, 12), '#5c605e', at(s * 0.58 + x, FLOOR + 0.29, z(21.62 - 0.175), Math.PI / 2)); return; }
+    { // The rainbow over the low box before the first seat.
+      const { x, d, long, high } = PUFF, by = 0.022, a = z(d) - long / 2;
+      rainbow(m, 0.2, long - 2 * by, (s, t) => new THREE.Vector3(x - 0.1 + s, FLOOR + high + 0.003, a + by + t), new THREE.Vector3(0, 1, 0), 0.03);
+      for (const f of SIDES) rainbow(m, 0.2, 0.08, (s, t) => new THREE.Vector3(x - 0.1 + s, FLOOR + high - by - t, z(d) + f * (long / 2 + 0.003)), new THREE.Vector3(0, 0, f), 0.05);
+    }
     // The wall behind the driver: a sheet of aluminium at its foot, two hatches with locks, notices, and a small box.
-    const W = at(-0.52, FLOOR, z(WALL.back) + 0.004); plate(m, W, 1.28, 0.62, C.alu, 0, 0.31);
+    const W = at(-0.52, FLOOR, z(WALL.back) + 0.004); plate(m, W, WALL.end + 1.14, 0.62, C.alu, WALL.end / 2 - 0.07, 0.31);
     for (const [x, y, w, h] of [[-0.18, 1.62, 0.7, 0.5], [-0.18, 0.98, 0.7, 0.62]] as const) { for (const e of SIDES) { plate(m, W, w, 0.005, '#122253', x, y + (e * h) / 2); plate(m, W, 0.005, h, '#122253', x + (e * w) / 2, y); } for (const e of SIDES) m.add(new THREE.CylinderGeometry(0.01, 0.01, 0.008, 12), C.alu, W.clone().multiply(at(x + w / 2 - 0.05, y + e * (h / 2 - 0.06), 0.003, Math.PI / 2))); }
-    { const P = W.clone().multiply(at(-0.2, 1.66, 0.003)); plate(m, P, 0.32, 0.4, C.card); print(m, P, 0.32, 0.4, 9, '#27466f'); } { const P = W.clone().multiply(at(0.42, 1.36, 0.003)); plate(m, P, 0.15, 0.21, '#3458a8'); print(m, P, 0.15, 0.21, 5, C.card); }
+    { const P = W.clone().multiply(at(-0.2, 1.66, 0.003)); plate(m, P, 0.32, 0.4, C.card); print(m, P, 0.32, 0.4, 9, '#27466f'); } { const P = W.clone().multiply(at(0.34, 1.36, 0.003)); plate(m, P, 0.15, 0.21, '#3458a8'); print(m, P, 0.15, 0.21, 5, C.card); }
     m.box(0.13, 0.17, 0.035, '#c8502a', -0.4, FLOOR + 1.03, z(WALL.back + 0.02)); plate(m, W, 0.09, 0.05, C.card, 0.12, 1.06, 0.037);
   };
 }

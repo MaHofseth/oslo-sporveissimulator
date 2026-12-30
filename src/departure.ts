@@ -50,8 +50,10 @@ export function lit(color: string, time: Time, weather: Weather): string {
   for (const [r, g, b, share] of [LIGHT[time], LIGHT[weather]]) c = c.map((v, i) => v + ([r, g, b][i] - v) * share);
   return `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 }
+/** A clear evening's sky at its highest; below it are the colours of the sunset (`DUSK` in src/outing.ts). */
+const LATE = '#2f3f7e';
 /** The sky where no line gives it its colour. */
-export const skyOf = (time: Time, weather: Weather): string => lit(weather === 'clear' ? PLAIN : GREY, time, weather);
+export const skyOf = (time: Time, weather: Weather): string => time === 'evening' && weather === 'clear' ? LATE : lit(weather === 'clear' ? PLAIN : GREY, time, weather);
 /** Pictures of the weather. A dry night has a moon. */
 const ARM = 'M12 2v20M9 3.5l3 3 3-3M9 20.5l3-3 3 3';
 const SKIES: Record<Weather, string> = {

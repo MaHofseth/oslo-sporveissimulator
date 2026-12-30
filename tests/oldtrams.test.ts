@@ -124,10 +124,10 @@ describe('the types of tram', () => {
   it('SL79 has single seats on the left behind the cab, and open floor with seats that tip up across from its middle doors', () => {
     const { plan } = KINDS.sl79, back = (s: (typeof plan.seats)[number]) => plan.sections[s.section].centre + s.z, rows = (side: number, a: number, b: number) => { const m = new Map<number, (typeof plan.seats)[number][]>(); for (const s of plan.seats) if (s.x * side > 0 && !s.tip && back(s) > a && back(s) < b) m.set(s.z, [...(m.get(s.z) ?? []), s]); return [...m.values()]; };
     const [, second, third] = plan.doors;
-    // Up to the second door: one seat a row on the left, two on the right, and all look ahead.
+    // Up to the second door: one seat a row on the left, two on the right but for a single one by the window at the front, and all look ahead.
     const left = rows(-1, plan.cab, second.d - 1), right = rows(1, plan.cab - 1, second.d - 1);
     expect(left.length).toBeGreaterThanOrEqual(3); expect(left.every((r) => r.length === 1 && r[0].facing < 0)).toBe(true);
-    expect(right).toHaveLength(4); expect(right.every((r) => r.length === 2 && r[0].facing < 0)).toBe(true);
+    expect(right.map((r) => r.length)).toEqual([1, 2, 2, 2]); expect(right.every((r) => r[0].facing < 0)).toBe(true); expect(right[0][0].x).toBeGreaterThan(0.9);
     // Behind it always two, but for the bench at the very back.
     expect([...rows(-1, second.d + 1, 20.5), ...rows(1, second.d + 1, 20.5)].every((r) => r.length === 2)).toBe(true);
     for (const d of [second, third]) {

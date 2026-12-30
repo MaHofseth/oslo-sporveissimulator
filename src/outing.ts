@@ -63,7 +63,7 @@ const COLOURS = ['land', 'spruce', 'birch', 'near', 'far', 'bed', 'sleeper', 'ra
 export type Palette = Record<(typeof COLOURS)[number], string>;
 const LANDS: Record<Time, Palette> = {
   day: { land: '#5b7050', spruce: '#2f5140', birch: '#5a7a42', near: '#46654f', far: '#536a6f', bed: '#80796c', sleeper: '#4d453d', rail: '#cfd6da', road: '#4a4e52', line: '#e2e0d6', cabin: '#8e3b30', field: '#536949', tuft: '#456141', pole: '#343c41', post: '#c9cdc8', cap: '#ffffff' },
-  evening: { land: '#5a4c46', spruce: '#2c3236', birch: '#5b4a35', near: '#463f49', far: '#54495a', bed: '#76655c', sleeper: '#3f3433', rail: '#e8bf9c', road: '#3f3a40', line: '#d9b99e', cabin: '#7a3029', field: '#52443f', tuft: '#483b37', pole: '#2b282e', post: '#c2a392', cap: '#ffffff' },
+  evening: { land: '#474d40', spruce: '#26343a', birch: '#5a5236', near: '#3a4149', far: '#4a4560', bed: '#695c56', sleeper: '#3a3133', rail: '#e8bf9c', road: '#3b3942', line: '#d9b99e', cabin: '#7a3029', field: '#41483c', tuft: '#364035', pole: '#29272f', post: '#c2a392', cap: '#ffffff' },
   night: { land: '#18232a', spruce: '#0e181d', birch: '#1b2827', near: '#131d27', far: '#182233', bed: '#2f3338', sleeper: '#1b1d20', rail: '#77828e', road: '#20252b', line: '#737a82', cabin: '#3a1c1c', field: '#142027', tuft: '#111b20', pole: '#0c1216', post: '#5e666d', cap: '#ffffff' },
 };
 const mix = new THREE.Color(), other = new THREE.Color();
@@ -76,6 +76,8 @@ export function palette(time: Time, weather: Weather, ground: string, snow: stri
   if (weather === 'snow') { share.near = to(snow, ground, 0.2); share.far = to(snow, ground, 0.45); }
   return share as Palette;
 }
+/** The clear evening sky from the horizon upwards, up to the colour of the page (`skyOf`): how far up, as a share of the clouds' height, and the colour there. The white words must be read on each. */
+export const DUSK: [up: number, color: string][] = [[-0.2, '#b5482a'], [0.1, '#b5482a'], [0.2, '#a84545'], [0.34, '#86446a'], [0.52, '#5a4480'], [0.8, '#3a4084']];
 const SUNS: Record<Time, [disc: string, glow: string]> = { day: ['255 226 140', '255 214 130'], evening: ['255 170 92', '255 140 70'], night: ['232 238 248', '170 190 230'] };
 
 const { smoothstep, clamp } = THREE.MathUtils;
@@ -160,18 +162,38 @@ const standing = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: fa
 
 /** The lightest that a cloud is on a sky of that colour: the page's white words must still be read on it. */
 export const cloud = (sky: string): string => `#${mix.set(sky).lerp(other.set('#ffffff'), 0.022).getHexString()}`;
-/** A stretch of clouds, light on top and dark below, that fits on to itself at the sides. White is the lightest: the material gives it its colour. */
+/** Smooth hills and hollows between 0 and 1 that come again after `wide` steps to the side. */
+const noise = (seed: number, wide: number) => {
+  const roll = chance(seed), high = 64, at = Float32Array.from({ length: wide * high }, roll), ease = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+  return (x: number, y: number): number => {
+    const i = Math.floor(x), j = Math.floor(y), u = ease(x - i), v = ease(y - j), of = (a: number, b: number) => at[((a % wide) + wide) % wide + (((b % high) + high) % high) * wide];
+    return (of(i, j) * (1 - u) + of(i + 1, j) * u) * (1 - v) + (of(i, j + 1) * (1 - u) + of(i + 1, j + 1) * u) * v;
+  };
+};
+/** How thick the clouds are at a place in the stretch, both ways from 0 to 1: long and soft, and only a little of what is small, or they look like smoke. */
+export const thick = (() => {
+  const layers = [[5, 0.6], [10, 0.28], [20, 0.12]].map(([wide, share], i) => ({ wide, share, of: noise(41 + i, wide) }));
+  return (x: number, y: number): number => layers.reduce((sum, { wide, share, of }) => sum + share * of(x * wide, y * wide * 0.8 + 7.3), 0);
+})();
+/** A stretch of clouds, light on top and darker below, that fits on to itself at the sides. White is the lightest: the material gives it its colour. Small, as nothing in it is sharp. */
 const clouds = (): THREE.CanvasTexture => {
-  const t = drawn(1024, 256, (g) => {
-    const roll = chance(41), puff = (x: number, y: number, r: number, a: number, ink: string) => { for (const by of [-1024, 0, 1024]) soft(g, x + by, y, r, a, ink); };
-    for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) {
-      const x = ((i + 0.35 * row + roll() * 0.5) / 6) * 1024, y = 52 + row * 62 + roll() * 22, wide = 60 + roll() * 70;
-      for (let k = 0; k < 9; k++) puff(x + (roll() - 0.5) * 2 * wide, y + 12 + roll() * 8, 26 + roll() * 24, 0.5, '176 180 188');
-      for (let k = 0; k < 11; k++) { const aside = (roll() - 0.5) * 2; puff(x + aside * wide * 0.85, y - (1 - aside * aside) * 20 * roll() - 4, 18 + roll() * 20, 0.6, '255 255 255'); }
+  const [w, h] = [512, 128], t = drawn(w, h, (g) => {
+    const all = g.createImageData(w, h);
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+      const d = thick(x / w, y / h), ink = 208 + 47 * smoothstep(d - thick(x / w, y / h - 0.09), -0.16, 0.16);
+      all.data[i] = ink; all.data[i + 1] = ink + (255 - ink) * 0.05; all.data[i + 2] = ink + (255 - ink) * 0.12;
+      all.data[i + 3] = 235 * smoothstep(d, 0.3, 0.68) * smoothstep(y / h, 0, 0.2);
     }
+    g.putImageData(all, 0, 0);
   });
   t.wrapS = THREE.RepeatWrapping; return t;
 };
+/** The evening sky all the way round, one high: its colours lie one over the other, and the last fades into the page's own. */
+function dusk(): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(HIGHER + 5, HIGHER + 5, 1, 64, DUSK.length, true), p = g.attributes.position, ink: number[] = [], row = 65;
+  for (let i = 0; i < p.count; i++) { const k = DUSK.length - Math.floor(i / row), [up, color] = DUSK[k] ?? [1.15, DUSK[DUSK.length - 1][1]]; p.setY(i, up); mix.set(color); ink.push(mix.r, mix.g, mix.b, k < DUSK.length ? 1 : 0); }
+  return g.setAttribute('color', new THREE.Float32BufferAttribute(ink, 4));
+}
 
 export class Outing {
   readonly group = new THREE.Group();
@@ -193,13 +215,16 @@ export class Outing {
   /** The overcast sky of rain and snow, all the way round: from the horizon upwards, before the moon and behind the hills. Drawn when it is first wanted. */
   private readonly clouds = new THREE.Mesh(new THREE.CylinderGeometry(HIGHER, HIGHER, 1, 64, 1, true).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ ...flat, side: THREE.BackSide }));
 
+  /** The colours of a clear evening, behind the sun. */
+  private readonly dusk = new THREE.Mesh(dusk(), new THREE.MeshBasicMaterial({ ...flat, vertexColors: true, side: THREE.BackSide })); private late = false;
+
   constructor() {
     const many = (kind: Kind, shape = SHAPES[kind]()) => { const m = new THREE.InstancedMesh(shape, kind === 'field' ? new THREE.MeshBasicMaterial({ ...flat, side: THREE.DoubleSide }) : standing(), 260); m.frustumCulled = false; m.count = 0; return m; };
     this.stock = Object.fromEntries(KINDS.map((kind) => [kind, many(kind)])) as typeof this.stock; this.caps = Object.fromEntries(TALL.map((kind) => [kind, many(kind, CAPS[kind]())])) as typeof this.caps; this.stock.field.renderOrder = -19;
     this.land.geometry = new THREE.CircleGeometry(REACH, 96).rotateX(-Math.PI / 2);
     this.sun.renderOrder = -22; // behind the hills, which are drawn before it and hide it
-    this.wire.frustumCulled = this.clouds.frustumCulled = false; this.clouds.renderOrder = -21; this.clouds.visible = false;
-    this.group.add(this.land, ...this.ways.flatMap(({ bed, ties, rails }) => [bed, ties, rails]), this.near, this.far, ...Object.values(this.stock), ...Object.values(this.caps), this.wire, this.sun, this.clouds);
+    this.wire.frustumCulled = this.clouds.frustumCulled = this.dusk.frustumCulled = false; this.clouds.renderOrder = -21; this.dusk.renderOrder = -23; this.clouds.visible = this.dusk.visible = false;
+    this.group.add(this.land, ...this.ways.flatMap(({ bed, ties, rails }) => [bed, ties, rails]), this.near, this.far, ...Object.values(this.stock), ...Object.values(this.caps), this.wire, this.sun, this.clouds, this.dusk);
     this.group.visible = false;
   }
 
@@ -229,7 +254,7 @@ export class Outing {
     for (const { bed, ties, rails } of this.ways) { put(bed, van ? p.road : p.bed); put(ties, van ? p.line : p.sleeper); put(rails, van ? p.line : p.rail); }
     this.wire.material.color.set(p.pole); this.wet = wet;
     this.bright = weather === 'clear' ? 1 : time === 'night' ? 0.85 : 0; this.sun.material.map = this.disc(time); // clouds hide the sun, and let the moon through
-    const sky = this.clouds; if (weather !== 'clear' && !sky.material.map) { sky.material.map = clouds(); sky.material.needsUpdate = true; } sky.material.color.set(cloud(ground)); this.grey = weather !== 'clear';
+    const sky = this.clouds; if (weather !== 'clear' && !sky.material.map) { sky.material.map = clouds(); sky.material.needsUpdate = true; } sky.material.color.set(cloud(ground)); this.grey = weather !== 'clear'; this.late = time === 'evening' && !this.grey;
   }
   /** How much from above it is seen, from 0 to 1. Wet ground then mirrors hardly any of the vehicle, the hills are coloured as the land, or they would lie round it as a ring, and the rails are seen further off. */
   dull(steep: number): void {
@@ -285,8 +310,9 @@ export class Outing {
     this.wire.scale.z = smoothstep(t, 0.6, 2);
     const rise = smoothstep(t, 1.15, LASTS), high = THREE.MathUtils.lerp(-big, up, 1 - (1 - rise) ** 2), far = 300;
     this.sun.visible = t > 1.15 && this.bright * glare > 0; this.sun.material.opacity = this.bright * glare; this.sun.position.set(-Math.sin(way) * far, Math.tan(high) * far + from.y - eye.y, Math.cos(way) * far); this.sun.scale.setScalar(far * big * (256 / 44));
-    const sky = this.clouds; sky.visible = this.grey && t > 0.4; if (!sky.visible) return;
-    sky.material.opacity = smoothstep(t, 0.4, 2); sky.position.copy(from); sky.scale.y = Math.tan(Math.min(1.2, big * 8)) * HIGHER; sky.material.map!.repeat.x = Math.max(4, Math.round(6.28 / (big * 32))); // so many times the sun's own size, whatever the window
+    const sky = this.clouds, { dusk } = this; sky.visible = this.grey && t > 0.4; dusk.visible = this.late && t > 0.4;
+    for (const s of [sky, dusk]) { s.material.opacity = smoothstep(t, 0.4, 2); s.position.copy(from); s.scale.y = Math.tan(Math.min(1.2, big * 8)) * HIGHER; }
+    if (sky.visible) sky.material.map!.repeat.x = Math.max(4, Math.round(6.28 / (big * 32))); // so many times the sun's own size, whatever the window
   }
 }
 /** From one sleeper to the next, and from one mark on the road to the next. */

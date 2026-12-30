@@ -12,7 +12,7 @@ import { DOTS, grainTexture } from '../../shade/cabin';
 import { at, flat, woven, type Mesher } from '../mesh';
 import { tipUp } from '../old/body';
 import { SEAT_DEPTH, type Seat } from '../plan';
-import { BOARDS, CEILING, DOORS, FLOOR, HALF, HINGE, LENGTH, OUTER, SECTIONS, SL79, STEP, TAPER, TOP_STEP, TREADS, WALL, sideAt } from './plan';
+import { BOARDS, CEILING, DOORS, FLOOR, HALF, HINGE, LENGTH, OUTER, PUFF, SECTIONS, SL79, STEP, TAPER, TOP_STEP, TREADS, WALL, sideAt } from './plan';
 import { PANE } from './nose';
 import { saloonSide } from './screen';
 
@@ -154,6 +154,18 @@ function bench(to: Mesher, b: Bench): void {
   const leg = b.aisle * (h - 0.075), box = (w: number, t: number, deep: number, hex: string, u: number, v: number, w0: number) => to.add(new THREE.BoxGeometry(w, t, deep), hex, M.clone().multiply(at(u, v, w0)));
   box(0.045, 0.39, 0.045, C.rail, leg, 0.2, -0.06); box(0.1, 0.012, 0.1, C.foot, leg, 0.006, -0.06);
 }
+/** The low box before the first seat, with a cushion in the cloth of the seats whose edges are cut off. */
+function puff(to: Mesher, z: Zed): void {
+  const { x, d, wide, long, high } = PUFF, seam = high - 0.11, edge = 0.022, y = (v: number) => FLOOR + v, q = (e: number, f: number, v: number, i: number) => V(x + e * (wide / 2 - i), y(v), z(d) + f * (long / 2 - i));
+  to.box(wide - 0.05, 0.05, long - 0.05, C.foot, x, y(0.025), z(d)); to.gloss(() => to.box(wide - 0.015, seam - 0.05, long - 0.015, C.blue, x, y((seam + 0.05) / 2), z(d)));
+  const cuts = [-1, -0.1 / (wide / 2), 0.1 / (wide / 2), 1]; // the rainbow goes down the middle, as on the seats
+  for (let k = 0; k < 3; k++) {
+    const [a, b] = [cuts[k], cuts[k + 1]], hex = k === 1 ? C.mean : C.cloth, at2 = (e: number, f: number, v: number, i: number) => V(x + (Math.abs(e) === 1 ? e * (wide / 2 - i) : (e * wide) / 2), y(v), z(d) + f * (long / 2 - i));
+    flat(to, [at2(a, -1, high, edge), at2(b, -1, high, edge), at2(b, 1, high, edge), at2(a, 1, high, edge)], hex, UP);
+    for (const f of SIDES) { flat(to, [at2(a, f, high, edge), at2(b, f, high, edge), at2(b, f, high - edge, 0), at2(a, f, high - edge, 0)], hex, V(0, 1, f)); flat(to, [at2(a, f, high - edge, 0), at2(b, f, high - edge, 0), at2(b, f, seam, 0), at2(a, f, seam, 0)], hex, V(0, 0, f)); }
+  }
+  for (const e of SIDES) { flat(to, [q(e, -1, high, edge), q(e, 1, high, edge), q(e, 1, high - edge, 0), q(e, -1, high - edge, 0)], C.cloth, V(e, 1, 0)); flat(to, [q(e, -1, high - edge, 0), q(e, 1, high - edge, 0), q(e, 1, seam, 0), q(e, -1, seam, 0)], C.cloth, V(e, 0, 0)); }
+}
 /** What the last bench stands on: a cabinet at either side with a lid of metal, and between them a dark opening. */
 function under(to: Mesher, z: Zed): void {
   const d = 21.62; for (const s of SIDES) to.box(0.52, 0.38, 0.32, C.wood, s * 0.58, FLOOR + 0.19, z(d)).box(0.4, 0.24, 0.012, C.alu, s * 0.58, FLOOR + 0.2, z(d - 0.166));
@@ -201,7 +213,7 @@ export function room(to: Mesher, i: 0 | 1): void {
   // Floor and ceiling, in pieces: as wide as the car is there, and no floor over the steps or under the driver.
   const last = i ? LENGTH - 0.38 : end, first = i ? from : 0.36, doors = DOORS.filter((d) => d.section === i), cuts = [...new Set([first, i ? from : 2.15, last, ...[0.7, 1.2, 1.85].map((e) => (i ? LENGTH - e : e)), ...doors.flatMap(({ d, leaf }) => [d - leaf - 0.1, d + leaf + 0.1])])].filter((d) => d >= first && d <= last).sort((x, y) => x - y);
   for (let k = 1; k < cuts.length; k++) {
-    const c = cuts[k - 1], d = cuts[k], well = doors.some((q) => Math.abs(q.d - (c + d) / 2) < q.leaf), side = sideAt(Math.min(c, LENGTH - d)) - 0.05, right = well ? Math.min(side, TOP_STEP) : side, left = !i && c < 2.1 ? 0.14 : -side;
+    const c = cuts[k - 1], d = cuts[k], well = doors.some((q) => Math.abs(q.d - (c + d) / 2) < q.leaf), side = sideAt(Math.min(c, LENGTH - d)) - 0.05, right = well ? Math.min(side, TOP_STEP) : side, left = !i && c < 2.1 ? WALL.end : -side;
     to.box(right - left, 0.03, d - c, C.floor, (right + left) / 2, FLOOR - 0.015, z((c + d) / 2)); to.gloss(() => to.box(side * 2, 0.03, d - c, C.ceiling, 0, CEILING + 0.015, z((c + d) / 2)));
   }
   overhead(to, z, i); way(to, z, i); steps(to, z, i);
@@ -210,5 +222,5 @@ export function room(to: Mesher, i: 0 | 1): void {
   for (const p of SL79.poles) if (p.section === i) { if (bent(p)) to.tube(poleAt(p.x, p.d, z), 0.0175, C.yellow, 8); else to.rod([p.x, FLOOR, z(p.d)], [p.x, CEILING, z(p.d)], 0.0185, C.yellow, 8); }
   // The board with the map between the window and its pole, held by a bar at the top and one at the foot.
   for (const { section, d } of BOARDS) if (section === i) { to.box(0.5, 1.55, 0.08, C.navy, -0.72, FLOOR + 1.13, z(d)); for (const y of [1.96, 0.3]) to.rod([-HALF + 0.06, FLOOR + y, z(d)], [-0.4, FLOOR + y, z(d)], 0.016, C.yellow, 6); }
-  if (i) { under(to, z); to.gloss(() => to.box(0.14, 0.74, 0.34, C.blue, 0.94, FLOOR + 0.37, z(21.6))); /* a cabinet in the corner behind the last door */ } else saloonSide(to, z);
+  if (i) { under(to, z); to.gloss(() => to.box(0.14, 0.74, 0.34, C.blue, 0.94, FLOOR + 0.37, z(21.6))); /* a cabinet in the corner behind the last door */ } else { saloonSide(to, z); puff(to, z); }
 }

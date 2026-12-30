@@ -4,6 +4,10 @@ import { RESERVE } from './eufemia';
  * Where the rails lie in grass between the two halves of a street: Kirkeveien beside Vigelandsparken, and Sognsveien from Adamstuen to
  * John Colletts plass. Worked out from the tracks of the map and everything that crosses them (December 2026); the trees between the
  * rails are measured in Kartverket's models of the surface. Dronning Eufemias gate has its own, in street/eufemia.ts.
+ *
+ * Then those beside the lanes of a street, where the map only says that no rails lie in the asphalt: Sandakerveien on either side of
+ * Sandaker senter, whose stop is paved, Niels Henrik Abels vei, and Trondheimsveien at Carl Berners plass. That they are grass, and
+ * where it ends, is from aerial photos of 2022 to 2026. tests/greentrack.test.ts finds such places that are not here.
  */
 
 /** The middle of each lawn, three numbers a point: x, z and half the width. */
@@ -19,6 +23,11 @@ export const LAWNS: readonly (readonly number[])[] = [
   [233.6, -1962.8, 3.5, 175.4, -2046, 3.4, 167.3, -2058.1, 3.5, 158.1, -2073.1, 3.4, 154.9, -2078.8, 3.4, 150.2, -2087.8, 3.3, 146, -2096.9, 3.3, 142.7, -2104.3, 3.3, 139.8, -2111.8, 3.4, 135, -2125, 3.4, 133.1, -2130.8, 3.4, 130.4, -2140.5, 3.4],
   [125, -2162.5, 3.4, 122.7, -2175.9, 3.4, 121.1, -2187.3, 3.4, 120.2, -2195.9, 3.4, 109.2, -2315.4, 3.4],
   [108.2, -2326.3, 3.4, 103.9, -2375.1, 3.4, 102.7, -2383.6, 3.3],
+  [2398.3, -2505.1, 3.2, 2355.8, -2430.3, 3, 2329.2, -2383.3, 2.8, 2316.5, -2358.4, 3, 2312.1, -2349.4, 2.9], // Sandakerveien
+  [2245.7, -2212.5, 2.6, 2202.4, -2122.7, 2.8, 2196.4, -2110.1, 2.8],
+  [-96.3, -2538.7, 2.6, -103.7, -2545.4, 2.8, -113.8, -2555.2, 3.4, -154.9, -2599.2, 3.2, -172.8, -2618.1, 2.8, -174.2, -2619.6, 3.2, -192.6, -2638, 3.3, -195.5, -2640.7, 2.9, -198.3, -2643.5, 3.3, -264, -2705.3, 3, -275.8, -2716, 3.3, -283.6, -2722, 3.4, -293.5, -2728.6, 3.4, -302.1, -2733.7, 3.4], // Niels Henrik Abels vei
+  [-326.5, -2749, 2.8, -329.7, -2751.6, 3.4, -337.2, -2758.5, 3.4, -367.9, -2790.4, 3.4, -379, -2802, 3.4],
+  [2959.3, -1918, 2.7, 2975.4, -1936.1, 2.9, 2991.9, -1953.7, 2.8, 3013.3, -1975.1, 3, 3036.9, -1997.1, 3.2, 3038.3, -1998.5, 3.2], // Trondheimsveien
 ];
 /** The tall narrow trees in the middle of them: x, z and height. */
 export const POPLARS: readonly number[] = [

@@ -20,7 +20,8 @@ const COLUMNS = [
 const some = (i: number): number => { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); };
 
 /** All of it, on a wall whose face is at WALL.front. `blue` is the colour of the narrow board round the corner. */
-export function backwall(to: Mesher, on: THREE.Matrix4, blue: string): void {
+export function backwall(to: Mesher, cab: THREE.Matrix4, blue: string): void {
+  let on = cab.clone().multiply(at(WALL.end - 0.14, 0, 0)); // what hangs on it keeps its distance from the end by the way in
   const face = WALL.front, put = (g: THREE.BufferGeometry, hex: string, m: THREE.Matrix4) => void to.add(g, hex, on.clone().multiply(m));
   /** A box on the wall, from it to `out` in front of it, or from there on. */
   const box = (x: number, y: number, w: number, h: number, out: number, hex: string, from = 0) => put(new THREE.BoxGeometry(w, h, out - from), hex, at(x, y, face - (from + out) / 2));
@@ -75,6 +76,7 @@ export function backwall(to: Mesher, on: THREE.Matrix4, blue: string): void {
   // A small lamp up under the ceiling, turned to the desk.
   { const lamp = at(0.05, CEILING - 0.14, face - 0.06, 0.55, 0, 0.12); put(new THREE.CylinderGeometry(0.03, 0.034, 0.11, 14), '#27365c', lamp); put(new THREE.CircleGeometry(0.029, 14), '#efdcb4', lamp.clone().multiply(at(0, -0.0555, 0, Math.PI / 2))); rod(p(0.05, CEILING - 0.02, 0.03), p(0.05, CEILING - 0.1, 0.055), 0.008, BLACK); }
 
+  on = cab;
   // Round the corner, towards the way in: a narrow board with notices one above another.
   const side = (y: number, w: number, h: number, hex: string, out: number, d = 2.198) => put(new THREE.PlaneGeometry(w, h), hex, at(WALL.end + 0.012 + out, y, d, 0, Math.PI / 2));
   put(new THREE.BoxGeometry(0.012, 1.7, 0.19), blue, at(WALL.end + 0.006, 1.9, 2.19));

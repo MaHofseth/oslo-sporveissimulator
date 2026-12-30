@@ -402,7 +402,7 @@ export class World {
       const c = this.chunks.get(key), res = this.resAt(key, d);
       if (!c) add('chunk', key, d);
       else if (c.lacks && now > c.lacks.after && c.lacks.keys.every((k) => this.chunks.has(k))) add('chunk', key, d + 100);
-      else if (c.weather !== this.weather || c.res < res) add('paint', key, d + 50); // or come near
+      else if (c.weather !== this.weather || c.res < res) add('paint', key, c.weather === LOST ? d : d + 50); // or come near. What is white is worse than what is of other weather
       else if (c.res > res && d > FINE + 300) add('paint', key, d + 400); // gone far off, when there is nothing else to do
     }
     for (const p of this.points()) {
@@ -492,7 +492,10 @@ export class World {
     c.waiting++;
     this.queue.push({ bytes: 4e6 * (res / COARSE) ** 2, chunk: c, show: () => {
       if (this.chunks.get(c.key) !== c) map.dispose(), r.texture.close();
-      else { free(c.ground.material.map); c.ground.material.map = map; }
+      else {
+        free(c.ground.material.map); c.ground.material.map = map;
+        for (const [k, t] of this.tiles) if (t.weather === LOST && this.chunkOf(k) === c.key) t.mesh.visible = false; // white, on top of it, until it is painted itself
+      }
       return c.ground;
     } });
   }

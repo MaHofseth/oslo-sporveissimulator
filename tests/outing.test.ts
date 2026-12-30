@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contrast, skyOf } from '../src/departure';
-import { along, CLEAR, clearOf, cloud, palette, passed, ROAD, SPAN, type Ride } from '../src/outing';
+import { along, CLEAR, clearOf, cloud, DUSK, palette, passed, ROAD, SPAN, thick, type Ride } from '../src/outing';
 import { lightOf } from '../src/studio';
 import { TIMES, WEATHER } from '../src/choice';
 
@@ -19,6 +19,16 @@ describe('the landscape of free roam on the start menu', () => {
       const sky = skyOf(time, weather), [r, g, b] = [1, 3, 5].map((i) => parseInt(sky.slice(i, i + 2), 16));
       expect(contrast(cloud(sky), '#ffffff'), `${time} ${weather}`).toBeGreaterThanOrEqual(4.5); if (time === 'day') expect(Math.max(r, g, b) - Math.min(r, g, b), `${weather}: grey`).toBeLessThan(30);
     }
+  });
+  it('has a sunset that the words can be read on, warm at the horizon and blue above', () => {
+    for (const [up, color] of DUSK) expect(contrast(color, '#ffffff'), `${color} at ${up}`).toBeGreaterThanOrEqual(4.5);
+    const blue = (c: string) => parseInt(c.slice(5), 16) - parseInt(c.slice(1, 3), 16), all = [...DUSK.map(([, c]) => c), skyOf('evening', 'clear')].map(blue);
+    expect(all[0]).toBeLessThan(-80); expect(all.at(-1)).toBeGreaterThan(60); expect(all).toEqual([...all].sort((a, b) => a - b));
+  });
+  it('has smooth clouds, not puffs, that fit on to themselves at the sides', () => {
+    let most = 0, low = 1, high = 0;
+    for (let y = 0; y < 128; y += 3) { expect(thick(1, y / 128)).toBeCloseTo(thick(0, y / 128), 6); for (let x = 0; x < 512; x += 3) { const d = thick(x / 512, y / 128); low = Math.min(low, d); high = Math.max(high, d); most = Math.max(most, Math.abs(thick((x + 1) / 512, y / 128) - d)); } }
+    expect(most).toBeLessThan(0.04); expect(low).toBeLessThan(0.36); expect(high).toBeGreaterThan(0.62);
   });
   it('is white under snow, and only then', () => {
     for (const [time] of TIMES) { const snow = lightOf(time, 'snow').snow, of = (w: 'clear' | 'snow') => palette(time, w, skyOf(time, w), snow).land; expect(of('snow')).toBe(snow); expect(of('clear')).not.toBe(snow); }
