@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { Part, shows } from '../src/body/veil';
+import { follows, Part, shows } from '../src/body/veil';
 import { Grip } from '../src/ride/grip';
 import { FRAMES, seat, sit, turned } from '../src/ride/model';
 import { EYES } from '../src/ride/view';
@@ -13,7 +13,7 @@ function rides(make: Kind, { steer = 0, crank = 0, still = 0, busy = 0, braking 
   const g = new Grip(), s = sit(seat(), { make, steer, crank, still, hard: 0, own: true });
   for (let i = 0; i < 20; i++) g.update(0.05, make, s, steer, busy, braking);
   const own = g.own[make], [body] = own.group.children as THREE.Mesh[], eyes = V(0, EYES[make].y, EYES[make].z);
-  const of = (m: THREE.Mesh) => { const { position, part } = m.geometry.attributes; return Array.from({ length: position.count }, (_, i) => ({ p: V().fromBufferAttribute(position, i), part: part.getX(i) })); };
+  const of = (m: THREE.Mesh) => { const { position, part, turns } = m.geometry.attributes; return Array.from({ length: position.count }, (_, i) => ({ p: V().fromBufferAttribute(position, i), part: part.getX(i), turns: turns?.getX(i) ?? 0 })); };
   return { own, body, eyes, feet: s.feet, trunk: of(body), arms: own.arms.map(of) };
 }
 
@@ -26,7 +26,7 @@ describe.each(KINDS)('the own body on the %s', (make) => {
     expect(high.length).toBeGreaterThan(50);
     for (let yaw = -3.1; yaw < 3.2; yaw += 0.2) for (let pitch = -1.55; pitch < 0.7; pitch += 0.15) {
       camera.position.copy(eyes); camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld();
-      for (const { p, part } of high) { q.copy(p).project(camera); if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1 || Math.abs(q.z) > 1) continue; met++; if (shows(part, p.distanceTo(eyes), yaw, pitch)) throw new Error(`${yaw.toFixed(1)} ${pitch.toFixed(2)}: ${p.toArray().map((v) => v.toFixed(2))} at ${p.distanceTo(eyes).toFixed(3)}, part ${part.toFixed(2)}`); }
+      for (const c of high) { const { part } = c, p = follows(c.p.clone(), c.turns, eyes, yaw); q.copy(p).project(camera); if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1 || Math.abs(q.z) > 1) continue; met++; if (shows(part, p.distanceTo(eyes), yaw, pitch)) throw new Error(`${yaw.toFixed(1)} ${pitch.toFixed(2)}: ${p.toArray().map((v) => v.toFixed(2))} at ${p.distanceTo(eyes).toFixed(3)}, part ${part.toFixed(2)}`); }
     }
     expect(met).toBeGreaterThan(0);
   });

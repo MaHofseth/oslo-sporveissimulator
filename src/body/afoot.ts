@@ -3,6 +3,7 @@
  * is really walked, on stairs and in a tram too; it stands still when the player does, and turns a little after the eyes.
  */
 import * as THREE from 'three';
+import type { Pieces } from '../breath';
 import { Holding, loosely } from '../hands/hand';
 import { facing } from '../hands/waves';
 import { bendLeg, Form, HIP, leg, overHeel, SHOULDER, type Leg, type Stance } from './form';
@@ -90,21 +91,24 @@ export class Afoot {
   private drawn = ''; private readonly high = [0, 0]; private readonly short = [0, 0];
   constructor(private readonly material: THREE.Material = veiled(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }))) { this.group.visible = false; this.group.rotation.order = 'YXZ'; }
 
-  /** Made when somebody first gets up. */
-  private make(): Form {
+  private readonly making = this.make();
+  /** Whether all of it is there. */
+  ready = false;
+  /** Makes one more piece of it, in a quiet moment of the drive: its shader is then there, too, before somebody first gets up (src/ahead.ts). */
+  prepare(): void { if (this.making.next().done) this.ready = true; }
+  private *make(): Pieces<void> {
     const { rest: a, legs, group, material } = this;
     legs.forEach((l, i) => this.lay(l, i, 0, 0, 0, 0, 0, 0));
-    const form = new Form({ shoulder: new THREE.Vector3(0, SHOULDERS, BEHIND), hip: new THREE.Vector3(0, HIPS, BEHIND), legs }, 0.11);
-    const body = new THREE.Mesh(form.geometry, material); body.renderOrder = UNDER; group.add(body);
+    const form = this.form = new Form({ shoulder: new THREE.Vector3(0, SHOULDERS, BEHIND), hip: new THREE.Vector3(0, HIPS, BEHIND), legs }, 0.11);
+    const body = new THREE.Mesh(form.geometry, material); body.renderOrder = UNDER; body.frustumCulled = false; group.add(body);
     // The arms hang down, a little bent, and swing from the shoulders.
     a.elbow.set(0.045, -0.3, 0.035); a.wrist.set(0.04, -0.565, -0.045); a.turn.copy(facing([-0.1, -1, -0.22], [-1, 0.1, 0.12]));
     for (const right of [false, true]) {
+      yield;
       const h = new Holding({ fingers: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, loosely('relaxed'), right), m = new THREE.Mesh(handed(h), material);
       h.shape(1, a.turn, a.wrist, a.elbow, a.shoulder, new THREE.Vector3(-0.05, 0, 0));
-      m.position.set(right ? SHOULDER : -SHOULDER, SHOULDERS, BEHIND); this.arms.push(m); group.add(m);
+      m.position.set(right ? SHOULDER : -SHOULDER, SHOULDERS, BEHIND); m.frustumCulled = false; this.arms.push(m); group.add(m);
     }
-    for (const m of group.children) m.frustumCulled = false;
-    return form;
   }
   /** A leg to a foot at (x, z) from the middle, as the body has it, `y` over where one stands. */
   private lay(l: Leg, i: number, x: number, y: number, z: number, yaw: number, pitch: number, drop: number): void {
@@ -119,7 +123,7 @@ export class Afoot {
 
   /** Under the eyes of `w`, which are at `eyes` metres. Gives the right arm, in the world. */
   update(dt: number, w: Walks, eyes: number): Arm {
-    const { steps, group, arms, legs } = this; this.form ??= this.make();
+    const { steps, group, arms, legs } = this; while (!this.ready) this.prepare();
     if (dt > 0) steps.go(dt, w);
     group.position.set(w.x, eyes - EYE, w.z); group.rotation.y = steps.yaw; group.visible = w.pitch < SEEN;
     const c = Math.cos(steps.yaw), s = Math.sin(steps.yaw), ahead = steps.feet.map((f) => -f.x * s - f.z * c);
@@ -135,7 +139,7 @@ export class Afoot {
       if (key !== this.drawn) {
         this.drawn = key;
         legs.forEach((l, i) => { const f = steps.feet[i]; const x = f.x + Math.sin(f.yaw) * short[i], z = f.z + Math.cos(f.yaw) * short[i]; this.lay(l, i, x * c - z * s, high[i] + f.lift - group.position.y, x * s + z * c, f.yaw - steps.yaw, f.pitch, 0); });
-        this.form.walk(legs);
+        this.form!.walk(legs);
       }
     }
     group.updateMatrixWorld(true);

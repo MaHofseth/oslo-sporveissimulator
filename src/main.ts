@@ -2004,7 +2004,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (travel.covers) { sound.passes([], true); return sound.update(service.tram, 0, false, true); }
     if (paused && stir.still(1000)) return sound.rest();
     pixels.show(camera, () => (undo ? film(dt) : draw(dt))); // not in draw(), so that __sim.draw() shows the models as they are
-    if (running && !loading && !undo && !travel.open && !service.loose && (performance.now() - began < 9 || ++full % 4 === 0) && !areas.busy && !world.stats.queued) { const { x, z } = walker ?? (driving ? van! : service.path.pose(service.tram.s)); knock.ahead(x, z); }
+    if (passage && !myself.ready) myself.prepare(); // it is needed as soon as they are up
+    else if (running && !loading && !undo && !travel.open && !service.loose && (performance.now() - began < 9 || ++full % 4 === 0) && !areas.busy && !world.stats.queued) { if (!myself.ready) return myself.prepare(); const { x, z } = walker ?? (driving ? van! : service.path.pose(service.tram.s)); knock.ahead(x, z); }
   });
   hud.show(false);
   menu.tell(); // what has been chosen so far

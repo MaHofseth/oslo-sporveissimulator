@@ -7,7 +7,7 @@ import { type Arm, CAB_SHOULDER, lapped, Seated, SITS, stance } from '../src/bod
 import { Hands, type HandsHost } from '../src/hands';
 import { LeverHand } from '../src/vehicle/cab/hand';
 import { LEVER } from '../src/vehicle/cab/model';
-import { Part, shows } from '../src/body/veil';
+import { follows, Part, shows } from '../src/body/veil';
 import { DESK as SL79_DESK } from '../src/vehicle/sl79/desk';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), EYES = V(0, 2.2, 0), CABS = Object.keys(SITS) as (keyof typeof SITS)[];
@@ -82,7 +82,7 @@ describe('the body in a seat', () => {
 
 describe('what is seen of it', () => {
   /** Every corner in the world of what somebody has on, with the part it belongs to. */
-  const all = (meshes: readonly THREE.Object3D[]) => meshes.flatMap((o) => { const m = o as THREE.Mesh, part = m.geometry.attributes.part; m.updateWorldMatrix(true, false); return corners(m.geometry).map((p, i) => ({ p: p.applyMatrix4(m.matrixWorld), part: part?.getX(i) ?? Part.Arm })); });
+  const all = (meshes: readonly THREE.Object3D[]) => meshes.flatMap((o) => { const m = o as THREE.Mesh, { part, turns } = m.geometry.attributes; m.updateWorldMatrix(true, false); return corners(m.geometry).map((p, i) => ({ p: p.applyMatrix4(m.matrixWorld), part: part?.getX(i) ?? Part.Arm, turns: turns?.getX(i) ?? 0 })); });
   const wheel = { middle: V(-0.41, 0.985, -0.95), lean: -0.42, r: 0.185 };
   const lever = (k: keyof typeof SITS) => { const hand = new LeverHand({ hinge: LEVER, r: 0.0235, reach: 0.138 }, SITS[k]), mesh = hand.wear(new THREE.MeshStandardMaterial()); for (let i = 0; i < 40; i++) hand.step(0.05, tram(1), false); hand.follow(0); return [mesh, ...mesh.children]; };
   const places: [string, THREE.Vector3, number, () => THREE.Object3D[]][] = [
@@ -100,14 +100,44 @@ describe('what is seen of it', () => {
     expect(high.length).toBeGreaterThan(100);
     for (let yaw = -3.1; yaw < 3.2; yaw += 0.2) for (let pitch = -1.55; pitch < 0.7; pitch += 0.15) {
       camera.position.copy(eyes); camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld();
-      for (const { p, part } of high) { q.copy(p).project(camera); if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1 || Math.abs(q.z) > 1) continue; met++; if (shows(part, p.distanceTo(eyes), yaw, pitch)) throw new Error(`${yaw.toFixed(1)} ${pitch.toFixed(2)}: ${p.toArray().map((v) => v.toFixed(2))} at ${p.distanceTo(eyes).toFixed(3)}`); }
+      for (const c of high) { const { part } = c, p = follows(c.p.clone(), c.turns, eyes, yaw); q.copy(p).project(camera); if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1 || Math.abs(q.z) > 1) continue; met++; if (shows(part, p.distanceTo(eyes), yaw, pitch)) throw new Error(`${yaw.toFixed(1)} ${pitch.toFixed(2)}: ${p.toArray().map((v) => v.toFixed(2))} at ${p.distanceTo(eyes).toFixed(3)}`); }
     }
     expect(met).toBeGreaterThan(0);
   });
-  it('is the lap, the shins and the hands, and the chest while one looks ahead', () => {
-    const parts = all(lever('sl79')), is = (yaw: number, part: Part) => parts.filter((c) => Math.floor(c.part) === part && shows(c.part, c.p.distanceTo(EYES), yaw) === 1);
-    expect(is(0, Part.Chest).some(({ p }) => p.y > 1.85 && p.z < 0)).toBe(true); expect(is(1.2, Part.Chest)).toEqual([]);
+  it('is the lap, the shins, the hands and the chest, wherever one looks', () => {
+    const parts = all(lever('sl79')), is = (yaw: number, part: Part) => parts.filter((c) => Math.floor(c.part) === part && shows(c.part, follows(c.p.clone(), c.turns, EYES, yaw).distanceTo(EYES), yaw) === 1);
+    expect(is(0, Part.Chest).some(({ p }) => p.y > 1.85 && p.z < 0)).toBe(true); for (const yaw of [0.7, 1.2, 1.9]) expect(is(yaw, Part.Chest).filter((c) => c.part < 1.25).length).toBe(parts.filter((c) => c.part >= Part.Chest && c.part < 1.25).length);
     for (const yaw of [0, 1.9]) { expect(is(yaw, Part.Lap).length).toBe(parts.filter((c) => c.part === Part.Lap).length); expect(is(yaw, Part.Arm).length).toBeGreaterThan(100); }
+  });
+  it('turns its shoulders with the head and leaves its hips where they are, so that one looks down one\'s own front', () => {
+    for (const [name, eyes, shoulder, on] of places) {
+      const parts = all(on()), { shoulder: from, hip } = lean(eyes, shoulder), rise = from.clone().sub(hip).normalize(), up = (p: THREE.Vector3) => p.clone().sub(from).dot(rise), way = V();
+      const chest = parts.filter((c) => c.part >= Part.Chest && c.part < 1.1 && Math.abs(up(c.p) + 0.05) < 0.05);
+      expect(chest.length, name).toBeGreaterThan(20);
+      for (const yaw of [-2, -0.8, 0.8, 1.6, 2]) {
+        const lag = chest.map(({ p, turns }) => { way.copy(p).sub(eyes).setY(0); const a = Math.atan2(way.x, way.z); way.copy(follows(p.clone(), turns, eyes, yaw)).sub(eyes).setY(0); const d = Math.atan2(way.x, way.z) - a - yaw; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); });
+        expect(Math.max(...lag), `${name} ${yaw}`).toBeLessThan(0.3);
+      }
+      for (const c of parts) if (c.part < 0.5 || up(c.p) < -from.distanceTo(hip)) expect(c.turns).toBeLessThan(0.01);
+    }
+  });
+  it.each(places.filter(([n]) => n !== 'foot'))('is never open: from the eyes in the %s one sees no inside of the clothes, and nothing half clear in the middle of the chest', (_, eyes, __, on) => {
+    const parts = on() as THREE.Mesh[], ray = new THREE.Raycaster(), to = V(); let met = 0;
+    for (const o of parts) { o.updateWorldMatrix(true, false); (o.material as THREE.Material).side = THREE.DoubleSide; }
+    const bodies = parts.filter((o) => o.geometry.attributes.turns).map((o) => ({ o, was: all([o]), back: o.matrixWorld.clone().invert() }));
+    expect(bodies.length).toBe(1);
+    for (const yaw of [-1.9, -0.8, -0.4, 0, 0.4, 0.8, 1.2, 1.9]) {
+      for (const { o, was, back } of bodies) { const { position } = o.geometry.attributes; was.forEach((c, i) => { follows(to.copy(c.p), c.turns, eyes, yaw).applyMatrix4(back); position.setXYZ(i, to.x, to.y, to.z); }); o.geometry.computeBoundingSphere(); }
+      for (let up = -1.5; up < -0.6; up += 0.09) for (let aside = -0.5; aside < 0.55; aside += 0.125) {
+        ray.set(eyes, to.set(aside, 0, -1).applyEuler(new THREE.Euler(up, yaw, 0, 'YXZ')).normalize());
+        const hit = bodies.flatMap(({ o }) => ray.intersectObject(o, false)).map((k) => { const { part } = (k.object as THREE.Mesh).geometry.attributes, f = k.face!; return { far: k.distance, part: Math.max(...[f.a, f.b, f.c].map((v) => part.getX(v))), out: f.normal.dot(ray.ray.direction) < 0, at: k.point }; }).filter((k) => shows(k.part, k.far, yaw, up) > 0.01).sort((a, b) => a.far - b.far)[0];
+        if (!hit) continue; met++;
+        // At the edge of a shoulder that fades there may be a little of its inside, which is dark.
+        if (hit.part < 1.25 || hit.part === Part.Lap) expect(hit.out, `${yaw} ${up.toFixed(2)} ${aside} ${hit.part} ${hit.at.toArray().map((v) => v.toFixed(2))}`).toBe(true);
+        if (hit.part >= Part.Chest && hit.part < 1.25) expect(shows(hit.part, hit.far, yaw, up)).toBe(1);
+      }
+    }
+    expect(met).toBeGreaterThan(30);
   });
   it('has whole forearms where the head is turned, which fade from the elbow up without an end', () => {
     for (const k of ['sl18', 'sl79', 'sl95', 'mx3000'] as const) {
@@ -120,9 +150,9 @@ describe('what is seen of it', () => {
     }
   });
   it('leaves the lamps for low sand and the air gauge in the SL79 in sight', () => {
-    const { m, w, h } = SL79_DESK.faces.rear, ray = new THREE.Raycaster(), to = V(), on = lever('sl79') as THREE.Mesh[]; for (const o of on) { o.updateMatrixWorld(true); (o.material as THREE.Material).side = THREE.DoubleSide; }
+    const { m, w, h } = SL79_DESK.faces.rear, ray = new THREE.Raycaster(), to = V(), on = lever('sl79') as THREE.Mesh[], was = on.map((o) => all([o])); for (const o of on) { o.updateMatrixWorld(true); (o.material as THREE.Material).side = THREE.DoubleSide; }
     for (const u of [0.05, 0.25, 0.5, 0.75, 0.95]) for (const v of [0.2, 0.5, 0.8]) {
-      to.set((u - 0.5) * w, (0.5 - v) * h, 0).applyMatrix4(m).sub(EYES); const far = to.length(), yaw = Math.atan2(-to.x, -to.z); ray.set(EYES, to.normalize());
+      to.set((u - 0.5) * w, (0.5 - v) * h, 0).applyMatrix4(m).sub(EYES); const far = to.length(), yaw = Math.atan2(-to.x, -to.z); on.forEach((o, i) => { const { position, turns } = o.geometry.attributes, back = o.matrixWorld.clone().invert(); if (turns) was[i].forEach((c, k) => { const p = follows(c.p.clone(), c.turns, EYES, yaw).applyMatrix4(back); position.setXYZ(k, p.x, p.y, p.z); }); o.geometry.computeBoundingSphere(); }); ray.set(EYES, to.normalize());
       const met = ray.intersectObjects(on, false).filter((k) => k.distance < far && shows((k.object as THREE.Mesh).geometry.attributes.part?.getX(k.face!.a) ?? Part.Arm, k.distance, yaw));
       expect(met.map((k) => `${u} ${v} ${k.point.toArray().map((x) => x.toFixed(2))} ${yaw.toFixed(2)}`)).toEqual([]);
     }
@@ -138,6 +168,13 @@ describe('the body on foot', () => {
       s.feet.forEach((f, i) => { was[i] = { x: w.x + f.x, z: w.z + f.z }; expect(Math.hypot(f.x, f.z)).toBeLessThan(STRIDE * 0.75); });
     });
     expect(Math.abs(landed - 16 / STRIDE)).toBeLessThan(2); expect(slid).toBeLessThan(0.002);
+  });
+  it('can be made ahead of time, a piece at a time, and is the same then', () => {
+    const whole = new Afoot(), pieces = new Afoot(), all = (b: Afoot) => b.group.children.map((o) => Array.from((o as THREE.Mesh).geometry.attributes.position.array)); let n = 0;
+    while (!pieces.ready) { pieces.prepare(); n++; expect(pieces.group.visible).toBe(false); expect(n).toBeLessThan(10); }
+    expect(n).toBeGreaterThan(2); expect(pieces.group.children.length).toBe(3); const made = [...pieces.group.children];
+    for (const b of [whole, pieces]) b.update(0.016, walks(), 1.65);
+    expect(pieces.group.children).toEqual(made); expect(all(pieces)).toEqual(all(whole)); expect(pieces.group.children.every((o) => !o.frustumCulled)).toBe(true);
   });
   it('stands still when the player does, with both feet under it', () => {
     const w = walks(), s = new Steps(); s.go(0.016, w); walk(w, 2.13, 2, (dt) => s.go(dt, w)); walk(w, 1.5, 0, (dt) => s.go(dt, w));

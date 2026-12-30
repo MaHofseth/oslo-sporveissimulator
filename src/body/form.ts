@@ -33,8 +33,8 @@ const OUTLINE: readonly (readonly [number, number, number, number])[] = [
 ];
 /** The collar, and how the jacket closes: metres from the shoulders, up. */
 const COLLAR = 0.047, CLOSED = -0.2;
-/** The player never sees higher up than this on their own chest: that is where the collar and the neck would begin, and there is nothing there. And where the waist is closed, for when the chest gives way (veil.ts). */
-const TOP = 0.03, WAIST = -0.33;
+/** The player never sees higher up than this on their own chest: that is where the collar and the neck would begin, and there is nothing there. Down from WAIST the trunk is always drawn whole (veil.ts), and from TURNED up it turns all the way with the shoulders. */
+const TOP = 0.03, WAIST = -0.33, TURNED = -0.12, DIP = 0.03;
 /** How far back the neck is over the chest: in life the chin hides it from whoever looks down. */
 const NECK = 0.1;
 const COLUMNS = 40, ROWS = 32;
@@ -70,25 +70,27 @@ export class Form extends Skin {
   /** `hem` is how far below the hips the jacket ends, and `neck` how far back the neck is. */
   constructor(stance: Stance, private readonly hem = 0.06, private readonly neck = NECK) {
     super();
-    this.trunk(stance); const chest = this.n;
-    // The waist, domed a little.
-    this.sheet(4, COLUMNS, true, (s, t, to) => { this.on(WAIST, Math.PI * 2 * t, 0, to); C2.copy(this.top).addScaledVector(this.rise, WAIST * this.long); to.lerp(C2, s * 0.999).addScaledVector(this.rise, 0.035 * Math.sin((s * Math.PI) / 2) - 0.004); }, () => [CLOTH, 0.9]);
+    this.trunk(stance);
+    // Behind the edge of the shirt it is closed by the shade under a chin: a shallow dip, that goes with the chest.
+    this.sheet(5, COLUMNS, true, (s, t, to) => { this.on(TOP, Math.PI * 2 * t, 0, to); C2.copy(this.top).setZ(this.top.z + back(TOP, this.neck)).addScaledVector(this.rise, TOP); to.lerp(C2, s * 0.999).addScaledVector(this.rise, -DIP * Math.sin((s * Math.PI) / 2)); }, (s) => [CLOTH, 0.8 - 0.4 * s]);
     this.legsFrom = this.n; this.legs(stance.legs);
     this.geometry = this.build();
-    this.geometry.setAttribute('part', new THREE.BufferAttribute(this.parts(chest), 1));
+    this.geometry.setAttribute('part', new THREE.BufferAttribute(this.parts(), 1)).setAttribute('turns', new THREE.BufferAttribute(this.turns(), 1));
     this.fadesLast();
     this.geometry.computeBoundingSphere();
   }
-  /** What always stays is drawn first: a chest that is half gone (veil.ts) would else keep the waist and the lap behind it out of the picture, and one would see the street through them. */
+  /** What always stays is drawn first: a shoulder that is half gone (veil.ts) would else keep the lap behind it out of the picture, and one would see the street through it. */
   private fadesLast(): void {
     const { part } = this.geometry.attributes, all = Array.from(this.geometry.index!.array), stays: number[] = [], fades: number[] = [];
     for (let i = 0; i < all.length; i += 3) { const t = all.slice(i, i + 3); (t.every((v) => part.getX(v) === Part.Lap) ? stays : fades).push(...t); }
     this.geometry.setIndex([...stays, ...fades]);
   }
   /** Which part each corner is: the jacket from the waist down goes with the legs, and further up the shoulders are told from the chest. */
-  private parts(chest: number): Float32Array {
-    return new Float32Array(this.n).fill(Part.Lap).map((lap, i) => (i < chest && P.fromArray(this.pos, i * 3).sub(this.top).dot(this.rise) > WAIST * this.long ? Part.Chest + Math.min(0.4, Math.abs(P.x) * 2) : lap));
+  private parts(): Float32Array {
+    return new Float32Array(this.n).fill(Part.Lap).map((lap, i) => (i < this.legsFrom && P.fromArray(this.pos, i * 3).sub(this.top).dot(this.rise) > WAIST * this.long ? Part.Chest + Math.min(0.4, Math.abs(P.x) * 2) : lap));
   }
+  /** How much of the shoulders' turn each corner takes part in: all of it at the chest, and nothing from the hips down. */
+  private turns(): Float32Array { return new Float32Array(this.n).map((_, i) => (i < this.legsFrom ? smooth((P.fromArray(this.pos, i * 3).sub(this.top).dot(this.rise) / this.long + TRUNK) / (TRUNK + TURNED)) : 0)); }
   /** The same trunk on other legs. */
   walk(legs: Stance['legs']): void {
     this.n = this.legsFrom; this.fresh = false; this.legs(legs);
