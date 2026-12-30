@@ -42,6 +42,8 @@ const SLIP_LOSS = 0.9, SETTLED = 15 / 3.6, SCATTERED = 50 / 3.6;
 const SAND_TIME = 3, SAND_REST = 20, SAND_RAMP = 0.2;
 const G = 9.81;
 const NOTCHES = 5;
+/** Seconds the arm on the roof takes to go all the way up or down. */
+const ARM_TIME = 3;
 /** Holding its speed, the tram makes good what it has lost or gained with this much per m/s, and never more than HOLD_MOST, m/s2. */
 const HOLD_GAIN = 0.8, HOLD_MOST = 0.6;
 /** From the small desk at the back of a tram with one cab it only shunts: traction is cut above this. */
@@ -80,6 +82,11 @@ export class Tram {
   doors = 0;
   /** The door switch, on a tram that has one (doors.ts). `doorsOpen` is then the doors released, and the switch says which open. */
   doorSwitch?: DoorSwitch;
+  /** The driver holds the button that lets go of the holding brake: at a standstill it then rolls if the track slopes. */
+  released = false;
+  /** The arm on the roof is wanted up, and how far up it is, 0 to 1. */
+  armUp = true;
+  arm = 1;
   passengers = 0;
   /** Wheels are spinning or sliding. */
   slipping = false;
@@ -96,8 +103,12 @@ export class Tram {
 
   get mass(): number { return this.type.emptyMass + this.passengers * this.type.paxMass; }
   get kmh(): number { return this.v * 3.6; }
+  /** The motors get power only with the arm at the wire. The brakes, the doors and the lamps do without it. */
+  get powered(): boolean { return this.armUp && this.arm === 1; }
   /** At a standstill the holding brake comes on by itself, until there is power. */
   get holding(): boolean { return this.v === 0; }
+  /** Nothing else keeps it standing while the holding brake is let go. */
+  private get rolls(): boolean { return this.released && this.notch >= 0 && !this.emergency && !this.farebrems && !this.superbrake && !this.doorsOpen && this.doors === 0; }
 
   /** `pulls`: the first notch of power is a gentle pull, not cruise control. */
   setNotch(n: number, pulls = false): void {
@@ -111,7 +122,8 @@ export class Tram {
     this.s = s;
     this.v = this.a = this.effort = this.doors = this.sandLevel = this.sandLeft = this.sandRest = 0;
     this.notch = -NOTCHES; this.cruise = undefined; this.pulls = false;
-    this.farebrems = this.emergency = this.boost = this.superbrake = this.doorsOpen = this.slipping = this.sanding = this.overspeed = this.rear = false;
+    this.armUp = true; this.arm = 1;
+    this.farebrems = this.emergency = this.boost = this.superbrake = this.doorsOpen = this.slipping = this.sanding = this.overspeed = this.rear = this.released = false;
   }
 
   /** The sanding button. Says whether any sand came. */
@@ -128,6 +140,7 @@ export class Tram {
   step(dt: number): void {
     const { type } = this;
     this.moveDoors(dt);
+    this.arm = this.armUp ? Math.min(1, this.arm + dt / ARM_TIME) : Math.max(0, this.arm - dt / ARM_TIME);
     this.sandLeft = Math.max(0, this.sandLeft - dt);
     this.sandRest = Math.max(0, this.sandRest - dt);
     // Interlock: no traction until the doors are shut, and the brake is held on.
@@ -136,7 +149,7 @@ export class Tram {
     const top = this.rear ? Math.min(type.topSpeed, SHUNTING) : type.topSpeed;
     this.overspeed = this.v > top + (this.overspeed ? 0 : 1 / 3.6);
     // Too fast there is no more power, but cruise control goes on holding the speed there is, also one that only the super boost reached.
-    const notch = !shut ? Math.min(this.notch, -2) : this.overspeed && !this.boost && (this.notch !== 1 || this.pulls) ? Math.min(this.notch, 0) : this.notch;
+    const notch = !shut ? Math.min(this.notch, -2) : !this.powered ? Math.min(this.notch, 0) : this.overspeed && !this.boost && (this.notch !== 1 || this.pulls) ? Math.min(this.notch, 0) : this.notch;
 
     const mid = this.s - type.length / 2, slope = -G * this.track.grade(mid);
     const drag = 0.015 + 0.0006 * this.v + 0.00012 * this.v * this.v + 6 * Math.abs(this.track.curvature(mid)) * 0.1;
@@ -169,7 +182,7 @@ export class Tram {
     const drive = Math.max(0, wheel) + slope + (boost ? type.boostAccel : lift);
 
     const before = this.v;
-    if (this.v === 0 && (drive <= brake || !(boost || (notch > 0 && !first && !danger)))) { // the holding brake
+    if (this.v === 0 && (drive <= brake || !(boost || this.rolls || (notch > 0 && !first && !danger)))) { // the holding brake
       this.a = 0;
       return;
     }

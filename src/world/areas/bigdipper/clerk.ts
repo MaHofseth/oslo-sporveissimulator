@@ -2,6 +2,7 @@
  * The assistant at the till of Big Dipper, whole, in code: one skinned body and one skinned mesh of hair, with the head of
  * clerkFace.ts on the same bones. Arms reach for places over the counter, so that the hands lie where they should.
  */
+import { atOnce } from '../../../breath';
 import * as THREE from 'three';
 import { bouquet, indoors } from './bouquet';
 import { HEAD, KEY, SIZE, SKIN, clamp, lerp, lit, makeHair, makeHead, merge, paint, random, smooth, surface, type Mouth, type Weight } from './clerkFace';
@@ -182,7 +183,7 @@ export class Clerk {
   readonly group = new THREE.Group();
   /** Not drawn, but a ray hits it. */
   readonly body: THREE.Object3D;
-  private readonly head = makeHead();
+  private readonly head: ReturnType<typeof makeHead>;
   private readonly bones: THREE.Bone[] = [];
   private readonly arms: Arm[];
   private readonly target = V();
@@ -204,7 +205,10 @@ export class Clerk {
   /** Seconds that she smiles more than usual, and how red she is. */
   private warm = 0; private flush = 0; private side = 0;
 
-  constructor(geometry = bouquet()) {
+  /** What takes the longest to make, one after the other with pauses for the page. */
+  static *parts() { const head = makeHead(); yield; const hair = makeHair(SKULL, CHEST); yield; const print = clothes(); yield; const body = makeBody(); yield; return { head, hair, print, body }; }
+  constructor(geometry = bouquet(), { head, hair, print, body } = atOnce(Clerk.parts())) {
+    this.head = head;
     this.group.name = 'Clerk'; this.group.position.set(CLERK.u, 0, -CLERK.v);
     const figure = new THREE.Group(); figure.position.z = STEP; this.group.add(figure); this.figure = figure;
     const bone = (parent: THREE.Object3D, x: number, y: number, z: number) => { const k = new THREE.Bone(); k.position.set(x, y, z); parent.add(k); this.bones.push(k); return k; };
@@ -214,9 +218,9 @@ export class Clerk {
       return { side, upper, fore, hand, fingers, at: side > 0 ? V(0.2, 0.87, 0.04) : V(-0.2, 1.0815, EDGE + 0.05), speed: V(), goal: V(), turn: new THREE.Quaternion(), turnGoal: new THREE.Quaternion(), pole: V(side * 0.4, -0.3, -0.8), poleGoal: V(), curl: 0.3, curlGoal: 0.3 };
     });
     this.group.updateMatrixWorld(true);
-    const skeleton = new THREE.Skeleton(this.bones), hair = makeHair(SKULL, CHEST);
-    const cloth = lit(new THREE.MeshStandardMaterial({ map: clothes(), vertexColors: true, roughness: 0.8 }), '#dcc6b4', '#745a50');
-    for (const [g, mat] of [[makeBody(), cloth], [hair.geometry, hair.material]] as const) {
+    const skeleton = new THREE.Skeleton(this.bones);
+    const cloth = lit(new THREE.MeshStandardMaterial({ map: print, vertexColors: true, roughness: 0.8 }), '#dcc6b4', '#745a50');
+    for (const [g, mat] of [[body, cloth], [hair.geometry, hair.material]] as const) {
       const mesh = new THREE.SkinnedMesh(g, mat); figure.add(mesh); mesh.updateMatrixWorld(true); mesh.bind(skeleton); mesh.receiveShadow = true; mesh.boundingSphere = new THREE.Sphere(V(0, 0.9, 0), 1.4); mesh.raycast = () => {};
     }
     this.head.group.position.set(HEAD.x, HEAD.y - JOINT, HEAD.z - 0.008); this.head.group.scale.setScalar(SIZE); skull.add(this.head.group);

@@ -9,14 +9,14 @@ import * as THREE from 'three';
 import { steady } from '../../shade/cabin';
 import type { Trip } from '../cab/screens';
 import type { Built, Inside } from '../kinds';
-import { Mesher, at, woven } from '../mesh';
+import { flat, Mesher, at, woven } from '../mesh';
 import { saloonOf } from '../old/body';
 import { lightRoom } from '../roomlight';
 import { LIME, SIGN, Signs } from '../signs';
 import { ROOM } from './model';
 import { PANE } from './nose';
 import { AFTER, BIN, BINS, CAB, CEILING, DOORS, FLOOR, LEAF, LEANING, MX3000, SCREENS, SECTIONS, WAY } from './plan';
-import { backAt, C, COVE, DISPLAYS, flat, holds, leaning, LAMPS, PILLAR, polesOf, round, rows, rubber, spans, TOP, WALL, windows, type Row } from './room';
+import { backAt, C, COVE, DISPLAYS, holds, leaning, LAMPS, PILLAR, polesOf, round, rows, rubber, spans, TOP, WALL, windows, type Row } from './room';
 
 const N = {
   square: '#cfd4d2', edge: '#dfe9e6', seam: '#8d8c87', dark: '#24272a', slot: '#2f3335', bin: '#9a9fa1', bag: '#d8dcdc', red: '#c22a22', green: '#1c7a4c', paper: '#eceae2', ink: '#5a5e60', blue: '#2c5fa8', yellow: '#e8c51e',

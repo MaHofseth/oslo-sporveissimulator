@@ -18,6 +18,22 @@ function menuNet(): Plugin {
   };
 }
 
+/** Drives the metro's lines once when the game is built, for their timetables: see src/timepack.ts. */
+function metroTimes(): Plugin {
+  const id = 'virtual:metro-times', here = (file: string) => fileURLToPath(new URL(file, import.meta.url)), map = here('./public/map/network.json');
+  return {
+    name: 'metro-times',
+    resolveId: (asked) => (asked === id ? `\0${id}` : undefined),
+    async load(asked) {
+      if (asked !== `\0${id}`) return undefined;
+      this.addWatchFile(map);
+      const { module, dependencies } = await runnerImport<typeof import('./src/timepack')>(here('./src/timepack.ts'), { configFile: false });
+      for (const file of dependencies) this.addWatchFile(file); // how a train drives may change
+      return `export default ${JSON.stringify(JSON.stringify(module.metroTimes(JSON.parse(readFileSync(map, 'utf8')))))}`;
+    },
+  };
+}
+
 /** Build the module worker in the game's graph so both can reuse the same cached map and geometry files. */
 function townWorker(): Plugin {
   const id = 'virtual:town-worker';
@@ -35,8 +51,12 @@ function townWorker(): Plugin {
   };
 }
 
-/** Fetches the first files with the bar in index.html filling up, and runs them. Written into the page itself, as nothing else is there yet. */
-const FIRST = `const all = FILES, box = document.getElementById('menu-loading'), sum = all.reduce((n, f) => n + f[1], 0);
+/**
+ * Fetches the first files with the bar in index.html filling up, and runs them. Written into the page itself, as nothing else is there yet.
+ * Who has not been here before will see the SL18 by day (recall() in src/choice.ts), so its picture need not wait for them.
+ */
+const FIRST = `try { if (!localStorage.getItem('oslo-tram-sim.choice')) document.head.append(Object.assign(document.createElement('link'), { rel: 'preload', as: 'image', href: PICTURE })); } catch { /* no storage: it comes later */ }
+const all = FILES, box = document.getElementById('first-loading'), sum = all.reduce((n, f) => n + f[1], 0);
 let here = 0;
 await Promise.all(all.map(async ([url]) => {
   try {
@@ -57,7 +77,7 @@ catch (error) {
   message.id = 'failed';
   message.setAttribute('role', 'alert');
   message.textContent = 'Could not load Oslo. Reload to try again.';
-  box.replaceWith(message);
+  box.remove(); document.body.append(message);
 }`;
 
 /** Tells the page which files come after the first one, and how large they are, for the loading bars: see src/download.ts. */
@@ -79,8 +99,10 @@ function later(): Plugin {
       const first = JSON.stringify(bring(named('/index.html'))), whole = html.replace(/<script type="module"[^>]* src="[^"]*"><\/script>/, '');
       if (whole === html || !whole.includes('</body>')) throw new Error('Cannot insert the loading script into index.html');
       const stage = bring(named('/src/stage.ts')), main: [string, number][] = [...bring(named('/src/main.ts')), ['./map/network.json', statSync(fileURLToPath(new URL('./public/map/network.json', import.meta.url))).size]];
+      const picture = Object.values(bundle).find((f) => f.type === 'asset' && f.originalFileNames.includes('src/pictures/front/day-clear/standard.png'));
+      if (!picture) throw new Error('Missing the first picture for the stage');
       page.source = whole.replace('</body>', () => `<script type="application/json" id="later">${JSON.stringify({ stage, main })}</script>
-<script type="module">${FIRST.replace('FILES', () => first)}</script>
+<script type="module">${FIRST.replace('FILES', () => first).replace('PICTURE', () => JSON.stringify(`./${picture.fileName}`))}</script>
 </body>`);
     } },
   };
@@ -89,7 +111,7 @@ function later(): Plugin {
 /** Relative addresses, so that the built game runs from any folder, as on GitHub Pages. */
 export default defineConfig({
   base: './',
-  plugins: [menuNet(), townWorker(), later()],
+  plugins: [menuNet(), metroTimes(), townWorker(), later()],
   // Keep the large, seldom-changing survey and the renderer cached across game updates.
   build: { rolldownOptions: { output: { codeSplitting: {
     includeDependenciesRecursively: false,

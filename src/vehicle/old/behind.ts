@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { Built } from '../kinds';
 
 /** Where the partition stands: metres back from the nose, how far it reaches to the right of the middle, and the floor there. */
-export interface Behind { back: number; right: number; floor: number }
+export interface Behind { back: number; right: number; floor: number; /** Nothing is seen past it while the door in it is shut. */ solid?: true }
 
 /** `large`: longer than a hand's breadth across or along the car, as walls and ceilings are and rails are not. */
 function some(g: THREE.BufferGeometry, keep: (mid: THREE.Vector3, inwards: boolean, large: boolean, own: THREE.Box3) => boolean): THREE.BufferGeometry {

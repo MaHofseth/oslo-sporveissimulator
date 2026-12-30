@@ -10,7 +10,7 @@ import { METRO_PLAN, metroEnds } from '../src/sim/metroplan';
 import { Network } from '../src/sim/network';
 import { Service } from '../src/sim/service';
 import { TRAM } from '../src/sim/tram';
-import { metroLineOf, metroOf, modeOf, pickStop, restore, ride, startsOf, tramLines, turn, type Start } from '../src/pick';
+import { metroLineOf, metroOf, modeOf, pickStop, restore, ride, tramLines, turn, type Start } from '../src/pick';
 import { voiceFile } from '../src/voicefile';
 
 const REAL = 'public/map/network.json', hasMap = existsSync(REAL);
@@ -139,7 +139,8 @@ describe.skipIf(!hasMap)('the metro\'s lines', () => {
     expect(mode.kind === 'line' && net.stops[line('5').dirs[mode.dir].stops[mode.from ?? 0]].name).toBe('Stortinget');
     const back = turn(net, at, (1 - at.tdir) as 0 | 1), other = modeOf(net, [], back);
     expect(other.kind === 'line' && other.dir !== (mode.kind === 'line' && mode.dir) && net.stops[line('5').dirs[other.dir].stops[other.from ?? 0]].name).toBe('Stortinget');
-    expect(startsOf(net, at)).toContain('Hasle');
+    expect(line('5').dirs[at.tdir].stops.slice(0, -1).map((i) => net.stops[i].name)).toContain('Hasle'); // and from there, too
+    const hasle = modeOf(net, [], pickStop(net, at, 'Hasle')); expect(hasle.kind === 'line' && [hasle.line, net.stops[line('5').dirs[hasle.dir].stops[hasle.from ?? 0]].name]).toEqual(['5', 'Hasle']);
     // A station only line 5 calls at, picked on line 1, takes line 5; and roaming stays roaming.
     expect(metroLineOf(net, pickStop(net, c, 'Sognsvann'))?.id).toBe('5');
     const roam = ride(net, at, 'free');

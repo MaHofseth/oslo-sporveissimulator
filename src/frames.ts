@@ -7,6 +7,10 @@ export const GRAPHICS: [Graphics, string][] = [['light', 'Light'], ['balanced', 
  */
 export const SETTINGS: Record<Graphics, { dots: number; fps: number }> = { light: { dots: 1, fps: 30 }, balanced: { dots: 1.5, fps: 60 }, sharp: { dots: 2, fps: 0 } };
 
+/** Whether the picture is made of small blocks (src/pixels.ts). */
+export type Pixelated = 'on' | 'off';
+export const PIXELATED: [Pixelated, string][] = [['on', 'On'], ['off', 'Off']];
+
 /** The pixel ratio to draw at on a screen with `dpr` pixels a point. */
 export const sharpness = (dpr: number, g: Graphics): number => Math.max(1, Math.min(dpr, SETTINGS[g].dots));
 

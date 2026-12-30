@@ -2,6 +2,7 @@
  * The boss of Big Dipper, behind the door marked "kun ansatte", with a haulier's dram: a tumbler the size of a vase that never gets
  * emptier. Skinned like the assistant (clerk.ts). The glass goes where the story wants it and the right hand follows the glass.
  */
+import { atOnce } from '../../../breath';
 import * as THREE from 'three';
 import { clamp, lerp, merge, paint, random, smooth, surface, type Weight } from './clerkFace';
 import { EYES, HEAD, LAMP, LIPS, SIZE, SKIN, lamplit, makeEyes, makeFace, makeHair, makeMouth, sweep, type Mouth } from './bossFace';
@@ -164,7 +165,9 @@ export class Boss {
   private yaw = 0; private pitch = 0; private turnBody = 0; private gazeX = 0; private gazeY = 0; private dart = 0; private dartX = 0; private dartY = 0; private blink = 2; private shut = 0; private brow = 0; private curl = 0;
   private readonly chance = random(31);
 
-  constructor() {
+  /** What takes the longest to make, one after the other with pauses for the page. */
+  static *parts() { const face = makeFace(); yield; const hair = makeHair(SKULL, BROW); yield; const eyes = makeEyes(); yield; const print = clothes(); yield; const body = makeBody(); yield; return { face, hair, eyes, print, body }; }
+  constructor({ face, hair, eyes, print, body } = atOnce(Boss.parts())) {
     this.group.name = 'Boss';
     const bone = (parent: THREE.Object3D, x: number, y: number, z: number) => { const k = new THREE.Bone(); k.position.set(x, y, z); parent.add(k); this.bones.push(k); return k; };
     const hips = bone(this.group, 0, HIP, BACK), chest = bone(hips, 0, WAIST - HIP, 0), neck = bone(chest, 0, NAPE - WAIST, 0.005), skull = bone(neck, 0, JOINT - NAPE, 0.025);
@@ -172,12 +175,12 @@ export class Boss {
     bone(skull, 0, 0.14, 0.07); for (const at of EYES) for (let i = 0; i < 2; i++) { const o = inHead(at); bone(skull, o.x, o.y, o.z); }
     this.arms = [1, -1].map((side) => { const upper = bone(chest, side * SHOULDER.x, SHOULDER.y - WAIST, 0), fore = bone(upper, 0, -UP, 0), hand = bone(fore, 0, -LOW, 0); bone(hand, 0, -KNUCKLE, 0); return { side, upper, fore, hand, at: V(), turn: new THREE.Quaternion(), pole: V() }; });
     this.group.updateMatrixWorld(true);
-    const skeleton = new THREE.Skeleton(this.bones), hair = makeHair(SKULL, BROW), eyes = makeEyes();
+    const skeleton = new THREE.Skeleton(this.bones);
     const si = eyes.geometry.getAttribute('skinIndex'); for (let i = 0; i < si.count; i++) si.setXYZW(i, si.getX(i) + EYE, si.getX(i) + EYE, 0, 0);
     eyes.geometry.scale(SIZE, SIZE, SIZE).translate(HEAD.x, HEAD.y, HEAD.z);
-    const cloth = lamplit(new THREE.MeshStandardMaterial({ map: clothes(), vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), 0.92);
-    for (const [g, mat] of [[makeBody(), cloth], [hair.geometry, hair.material], [eyes.geometry, eyes.material]] as const) { const mesh = new THREE.SkinnedMesh(g, mat); this.group.add(mesh); mesh.updateMatrixWorld(true); mesh.bind(skeleton); mesh.boundingSphere = new THREE.Sphere(V(0, 0.7, 0.1), 1.2); }
-    const head = new THREE.Group(); head.add(makeFace(), this.lips.mesh); head.scale.setScalar(SIZE); head.position.copy(inHead(V())); skull.add(head);
+    const cloth = lamplit(new THREE.MeshStandardMaterial({ map: print, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), 0.92);
+    for (const [g, mat] of [[body, cloth], [hair.geometry, hair.material], [eyes.geometry, eyes.material]] as const) { const mesh = new THREE.SkinnedMesh(g, mat); this.group.add(mesh); mesh.updateMatrixWorld(true); mesh.bind(skeleton); mesh.boundingSphere = new THREE.Sphere(V(0, 0.7, 0.1), 1.2); }
+    const head = new THREE.Group(); head.add(face, this.lips.mesh); head.scale.setScalar(SIZE); head.position.copy(inHead(V())); skull.add(head);
     const { glass, dram, slope } = makeGlass(), grip = new THREE.Group(); this.slope = slope; grip.add(dram, glass); grip.position.copy(GRIP); grip.rotation.x = Math.PI / 2; this.bones[HAND + 4].add(grip); // its axis runs along the thumb's side of the hand
     this.group.traverse((o) => { o.receiveShadow = true; o.raycast = () => {}; });
     for (let i = 0; i < 60; i++) this.update(1 / 30);

@@ -13,7 +13,7 @@
  *
  * It has one cab and doors on the right only, as it turned round in loops at the end of its lines.
  */
-import { CAB_OF, rowsOf } from '../old/layout';
+import { CAB_OF, gateIn, rowsOf } from '../old/layout';
 import type { DoorPlan, Plan, Seat } from '../plan';
 
 export const LENGTH = 22.18, HALF = 1.25, FLOOR = 0.88, CEILING = 2.98, STEP = 0.34;
@@ -66,7 +66,8 @@ export const SL79: Plan = {
     ...BOARDS.map(({ d }) => ({ x: -0.72, d, wide: 0.52, long: 0.12 })),
     { x: 0.695, d: 21.8, wide: 0.5, long: 0.3 }, // the box of the desk at the back (rear.ts)
   ],
-  first: 0.7, last: 21.45, up: [0, 2.65], cab: 2.15, eye: CAB_OF.sl79, inside: 0.55, oneWay: true, shunt: SHUNT,
+  first: 0.7, last: 21.45, up: [0, 2.65], cab: 2.15, eye: CAB_OF.sl79,
+  gate: gateIn([-0.42, 0.1], [FLOOR, CEILING], 2.13, 2.181, [[-0.32, 1.28, 2.34], [0, 1.5, 2.46], [-0.15, 2.15, 2.52]], [0.3, 2.56]), inside: 0.55, oneWay: true, shunt: SHUNT,
   floor(x, back) {
     if (x <= TOP_STEP) return FLOOR;
     for (const { d, leaf } of DOORS) if (Math.abs(back - d) < leaf + 0.09) return FLOOR + (STEP - FLOOR) * Math.min(1, (x - TOP_STEP) / (OUTER - TOP_STEP));

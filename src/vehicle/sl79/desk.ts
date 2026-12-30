@@ -14,8 +14,8 @@ import { CEILING, DOORS, FLOOR, SL79 } from './plan';
 const door = DOORS[0], BLACK = '#141617', METAL = '#c3c7c6', GREY = '#8b9598', SMALL = { w: 0.026, h: 0.022 };
 /** Top of the shelf, and how far it reaches: from the side wall, and forward and back of the driver. */
 const SHELF = 1.6;
-/** Grey metal up to the desk's height, and glass above it. Seen only from far off, so where the glass is divided is judged. */
-export const PARTITION: Partition = { sill: 1.9, top: 2.82, panes: [[-1.12, -0.44], [-0.36, 0.08]], hex: '#aeb4b2' };
+/** Behind the driver a dark wall from floor to ceiling, without a window. The saloon is seen past it, by the steps. That there is a door in it is guessed. */
+export const PARTITION: Partition = { sill: 1.9, top: 2.82, panes: [], door: [-0.42, 0.1], hex: '#23282c' };
 export const DESK: DeskPlan = {
   nose: NOSE, eye: SL79.eye, floor: FLOOR, ledge: 1.5, ceiling: CEILING, back: 2.13, right: 0.14, partition: PARTITION,
   panes: [{ s: [-SCREEN.s, SCREEN.s], y: SCREEN.y }, { s: [-BESIDE.s[1], -BESIDE.s[0]], y: BESIDE.y }, { s: [NOSE.round(door.d - door.leaf), NOSE.round(door.d + door.leaf)], y: [0.95, 2.74], open: true }],

@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { ARCH, AXLES, BOTTOM, FRONT, HUB, REAR, WELL, WHEEL, shell, side, surround } from '../src/car/body';
+import { ARCH, AXLES, BOTTOM, FRONT, HOLES, HUB, REAR, SCREEN, WELL, WHEEL, mirrored, shell, side, spot, surround, windscreen } from '../src/car/body';
+import { decals } from '../src/car/livery';
+import { alloy, backLamps, beacons, clearGlass, covers, darkGlass, dayLamps, dullParts, hub, paintwork, seats, stopLamps, tyre } from '../src/car/trim';
 import { bases } from '../src/car/bases';
 import { Company } from '../src/car/company';
 import { CityGround } from '../src/car/ground';
@@ -263,6 +266,15 @@ describe('walls', () => {
 });
 
 describe('ground', () => {
+  it('carries the van down a steep bank without throwing it up, also where the land under its upper wheels is out of its middle\'s reach', () => {
+    for (const steep of [0.5, 0.6, 0.65, 0.7, 0.8]) for (const way of [0, Math.PI]) { // nose first and tail first
+      const land = (z: number) => steep * Math.max(0, z + 12), bank: Ground = { height: (_x, z, y) => (land(z) - y > 1 ? undefined : land(z)), touch: () => undefined }, car = new Car(bank);
+      car.place(0, land(0), 0, way);
+      expect(Math.abs(car.pitch), `lies on ${steep}`).toBeCloseTo(Math.atan(steep), 2);
+      for (let t = 0; t < 6; t += 1 / 60) { car.step(1 / 60, { ...IDLE, gas: car.z < -14 ? 0 : way ? -0.3 : 0.3 }); expect(car.vy, `${steep}, ${way ? 'tail' : 'nose'} first, at ${car.z.toFixed(1)}`).toBeLessThan(0.5); }
+      expect(car.z).toBeLessThan(-12);
+    }
+  });
   it('carries the van on a bridge, and lets it pass below', () => {
     const e = net.edges.filter((x) => x.bridge).sort((a, b) => b.length - a.length)[0], i = e.y.length >> 1;
     const x = e.p[i * 2], z = e.p[i * 2 + 1], deck = e.y[i], g = new CityGround(net, [], () => deck - 6);
@@ -334,11 +346,11 @@ describe('bodywork', () => {
     for (let i = 0; i < a.length; i += 9) out.push([0, 3, 6].map((k) => [a[i + k], a[i + k + 1], a[i + k + 2]]));
     return out;
   };
-  const open = [...corners(shell(FRONT, REAR, false, true)), ...corners(surround())];
+  const half = [shell(), ...Object.values(HOLES).map(surround)], open = [...half, ...half.map(mirrored)].flatMap(corners);
 
   it('turns the front wheels inside their openings, at full lock either way', () => {
     for (const axle of AXLES) for (const s of [1, -1]) for (const steer of axle < 0 ? [-CAR.lock, 0, CAR.lock] : [0]) {
-      const cx = s * (side(axle, 0.5) - 0.095), c = Math.cos(-steer), n = Math.sin(-steer);
+      const cx = s * hub(axle), c = Math.cos(-steer), n = Math.sin(-steer);
       let far = 0, inner = Infinity;
       for (let k = 0; k < 48; k++) for (const w of [-0.11, 0.11]) {
         const a = (k / 48) * Math.PI * 2, y = WHEEL + WHEEL * Math.sin(a), d = WHEEL * Math.cos(a), x = cx + w * c + d * n, z = axle - w * n + d * c;
@@ -368,17 +380,60 @@ describe('bodywork', () => {
     expect(near).toBeGreaterThan(4 * 30); // and the opening is round
   });
 
-  it('closes the bodywork round each opening without a gap', () => {
-    const loose = (tris: number[][][]) => {
-      const key = (p: number[]) => p.map((v) => Math.round(v * 1e4)).join(), count = new Map<string, number>();
-      for (const t of tris) for (let i = 0; i < 3; i++) { const e = [key(t[i]), key(t[(i + 1) % 3])].sort().join('|'); count.set(e, (count.get(e) ?? 0) + 1); }
-      return [...count].filter(([, n]) => n === 1).map(([e]) => e);
-    };
-    const before = new Set(loose(corners(shell()))), on = (k: string) => {
-      const [x, y, z] = k.split(',').map((v) => Number(v) / 1e4);
-      return Math.abs(x) > 0.3 && AXLES.some((a) => Math.abs(Math.hypot(z - a, y - HUB) - ARCH) < 1e-3);
-    };
-    const left = loose(open).filter((e) => !before.has(e) && !e.split('|').every(on) && !e.split('|').every((k) => Math.abs(Number(k.split(',')[1]) / 1e4 - BOTTOM) < 1e-3)); // the circle, or the bottom of the body
-    expect(left).toEqual([]);
+  it('is closed but for its openings and its underside', () => {
+    const key = (p: number[]) => p.map((v) => Math.round(Math.fround(v) * 1e5)).join(), count = new Map<string, [number, number[][]]>();
+    for (const t of open) for (let i = 0; i < 3; i++) { const e = [t[i], t[(i + 1) % 3]], k = e.map(key).sort().join('|'); count.set(k, [(count.get(k)?.[0] ?? 0) + 1, e]); }
+    const edges = Object.values(HOLES).flatMap(({ outline }) => outline.map((q) => spot(...q).p.toArray())), rims = new Set([...edges, ...edges.map(([x, y, z]) => [-x, y, z])].map(key));
+    // Round the windscreen its own glass closes the body; any other edge that only one triangle has is a gap.
+    const glass = new Set([windscreen(), mirrored(windscreen())].flatMap(corners).flat().map(key));
+    const loose = [...count.values()].filter(([n, e]) => n === 1 && !e.every((p) => rims.has(key(p))) && !e.every((p) => glass.has(key(p))) && !e.every((p) => Math.abs(p[1] - BOTTOM) < 1e-3)).map(([, e]) => e.map((p) => p.map((v) => +v.toFixed(3)).join()).join(' | '));
+    expect(loose).toEqual([]);
+    expect([...count.values()].filter(([n]) => n > 2)).toEqual([]);
+    expect(rims.size).toBeGreaterThan(300); expect(SCREEN.high).toBeLessThan(1.8);
+  });
+
+  it('is as long, wide and high as it is said to be, with its wheels where the driving has them', () => {
+    const all = open.flat(), most = (k: number) => Math.max(...all.map((p) => p[k])), least = (k: number) => Math.min(...all.map((p) => p[k]));
+    expect(least(2)).toBeCloseTo(FRONT, 2); expect(most(2)).toBeCloseTo(REAR, 2);
+    expect(REAR - FRONT).toBeCloseTo(CAR.length, 2); expect(AXLES[1] - AXLES[0]).toBeCloseTo(CAR.wheelbase, 3);
+    expect(2 * most(0)).toBeCloseTo(CAR.width, 1); expect(most(1)).toBeLessThan(CAR.height);
+    expect(HULL.at[2] + HULL.r).toBeCloseTo(CAR.length / 2, 1); expect(Math.abs(FRONT + REAR) / 2).toBeLessThan(0.05);
+  });
+
+  it('has normals that face the way its triangles do, on every part', () => {
+    const parts = { body: shell(), paintwork: paintwork(), darkGlass: darkGlass(), clearGlass: clearGlass(), dull: dullParts(), tyre: tyre(), alloy: alloy(), beacons: beacons(1) };
+    for (const [name, g] of Object.entries(parts)) {
+      const p = g.getAttribute('position'), n = g.getAttribute('normal'), ix = g.index, m = ix?.count ?? p.count, i = (k: number) => ix ? ix.getX(k) : k; let wrong = 0, dead = 0;
+      for (let k = 0; k < m; k += 3) {
+        const [a, b, c] = [i(k), i(k + 1), i(k + 2)], u = [p.getX(b) - p.getX(a), p.getY(b) - p.getY(a), p.getZ(b) - p.getZ(a)], v = [p.getX(c) - p.getX(a), p.getY(c) - p.getY(a), p.getZ(c) - p.getZ(a)];
+        const f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], w = [n.getX(a) + n.getX(b) + n.getX(c), n.getY(a) + n.getY(b) + n.getY(c), n.getZ(a) + n.getZ(b) + n.getZ(c)];
+        if (!Number.isFinite(w[0] + f[0])) dead++; else if (f[0] * w[0] + f[1] * w[1] + f[2] * w[2] < 0) wrong++;
+      }
+      expect([wrong, dead], name).toEqual([0, 0]);
+    }
+    // Seen from beside the van, the faces of all twenty spokes: they were once wound the wrong way, and only their edges were drawn.
+    const g = alloy(), p = g.getAttribute('position'), n = g.getAttribute('normal'), faces = new Set<number>(); let hubs = 0;
+    for (let i = 0; i < p.count; i++) { const r = Math.hypot(p.getY(i), p.getZ(i)); if (r > 0.12 && r < 0.2 && p.getX(i) > 0.08 && n.getX(i) > 0.9) faces.add(Math.round((Math.atan2(p.getZ(i), p.getY(i)) * 10) / Math.PI)); if (r > 0.03 && r < 0.063 && p.getX(i) > 0.08 && n.getX(i) > 0.6) hubs++; }
+    expect(new Set([...faces].map((k) => (k + 20) % 20)).size).toBe(20); expect(hubs).toBeGreaterThan(60); // and the face of the hub
+  });
+
+  it('has a headlamp where the menu looks for one, behind clear glass', () => {
+    const flat = new MeshBasicMaterial({ side: DoubleSide }), lamp = new Mesh(covers(), flat), rest = new Mesh(paintwork(), flat), ray = new Raycaster();
+    for (const s of [-1, 1]) { ray.set(new Vector3(s * 0.74, 0.72, FRONT - 3), new Vector3(0, 0, 1)); expect(ray.intersectObjects([lamp, rest])[0].object).toBe(lamp); }
+  });
+
+  it('never mirrors a word or a mark', () => {
+    let seen = 0;
+    for (const g of decals()) {
+      const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv'), right = new Vector3().fromBufferAttribute(n, 0).negate().cross(new Vector3(0, 1, 0)), last = uv.count - 1; // to the right of whoever looks at it
+      const along = new Vector3().fromBufferAttribute(p, last).sub(new Vector3().fromBufferAttribute(p, 0));
+      expect(Math.sign(along.dot(right))).toBe(Math.sign(uv.getX(last) - uv.getX(0))); expect(uv.getY(last)).toBeGreaterThan(uv.getY(0)); seen++;
+    }
+    expect(seen).toBe(12);
+  });
+
+  it('is not made of more triangles than it needs', () => {
+    const n = (...g: { index: { count: number } | null; getAttribute(n: string): { count: number } }[]) => g.reduce((sum, q) => sum + (q.index?.count ?? q.getAttribute('position').count) / 3, 0);
+    expect(n(paintwork(), darkGlass(), dullParts(), seats(), clearGlass(), covers(), dayLamps(), stopLamps(), backLamps(), beacons(-1), beacons(1), ...decals()) + 4 * n(tyre(), alloy())).toBeLessThan(30000);
   });
 });

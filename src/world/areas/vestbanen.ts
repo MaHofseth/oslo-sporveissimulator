@@ -1,3 +1,4 @@
+import { atOnce, type Pieces } from '../../breath';
 import { atDusk, dark } from '../../shade/dark';
 import { afar } from '../../reach';
 import { rooms } from '../../shade/rooms';
@@ -32,28 +33,31 @@ export class Vestbanen implements Area {
   private readonly places: { group: THREE.Group; sphere: THREE.Sphere }[] = [];
   private readonly tops: THREE.Mesh[] = [];
   /** The quays, the boats and the paving of Aker brygge and Rådhusplassen. */
-  readonly basin: Basin;
+  basin!: Basin;
   /** How much the panes of the Light Hall shine by day: more in bad weather. */
   private dull = 0.16;
-  private readonly mat: Record<'stone' | 'slate' | 'rubble' | 'yellow' | 'glass' | 'decal' | 'top' | 'snow', THREE.MeshStandardMaterial>;
+  private mat!: Record<'stone' | 'slate' | 'rubble' | 'yellow' | 'glass' | 'decal' | 'top' | 'snow', THREE.MeshStandardMaterial>;
 
-  constructor(net: NetworkData) {
+  constructor(net: NetworkData, now = true) { if (now) atOnce(this.build(net)); }
+  /** All of it, with pauses for the page. */
+  *build(net: NetworkData): Pieces<void> {
     const make = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...o });
     // Only the far sides of walls cast shadows, so that sunlit fronts do not shade themselves in stripes.
-    const wall = { side: THREE.DoubleSide, shadowSide: THREE.BackSide }, smooth = plain(), light = panels();
+    const wall = { side: THREE.DoubleSide, shadowSide: THREE.BackSide }, smooth = plain(); yield; const light = panels(); yield;
+    const roof = slate(); yield; const rough = rubble(); yield; const panes = windows(); yield; const small = decals(); yield;
     this.mat = {
-      stone: make({ map: smooth, ...wall }), slate: make({ map: slate(), ...wall }), rubble: make({ map: rubble(), ...wall }),
+      stone: make({ map: smooth, ...wall }), slate: make({ map: roof, ...wall }), rubble: make({ map: rough, ...wall }),
       yellow: make({ map: light, emissiveMap: light, emissive: '#fff6e4', emissiveIntensity: 0.16, roughness: 0.4 }),
-      glass: rooms(make({ map: windows(), roughness: 0.32 })),
-      decal: make({ map: decals(), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
+      glass: rooms(make({ map: panes, roughness: 0.32 })),
+      decal: make({ map: small, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
       top: make({ map: smooth, side: THREE.DoubleSide }),
       snow: make({ vertexColors: false, color: '#eef2f6', side: THREE.DoubleSide }),
     };
     atDusk((by) => { this.mat.yellow.emissiveIntensity = this.dull + by * 0.5; });
     const sites = new Map((net.landmarks ?? []).map((l) => [l.id, l]));
-    for (const { name, rock, ids, build } of PLACES) this.add(name, rock, ids.flatMap((id, i) => { const site = sites.get(id); return site ? [build[i](site)] : []; }));
-    this.add('vigeland', 'rubble', [gate()]);
-    this.basin = new Basin(net); this.group.add(this.basin.group); this.solids.push(...this.basin.solids);
+    for (const { name, rock, ids, build } of PLACES) { yield; this.add(name, rock, ids.flatMap((id, i) => { const site = sites.get(id); return site ? [build[i](site)] : []; })); }
+    yield; this.add('vigeland', 'rubble', [gate()]);
+    yield; this.basin = new Basin(net); this.group.add(this.basin.group); this.solids.push(...this.basin.solids);
   }
 
   private add(name: string, rock: 'slate' | 'rubble', parts: Placed[]): void {

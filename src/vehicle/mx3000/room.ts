@@ -5,12 +5,14 @@
  * against the published ones. In a car's own frame: x to the right, y up from the rail, z back from its middle.
  */
 import * as THREE from 'three';
-import { DOTS, grainTexture, PATCH } from '../../shade/cabin';
+import { grainTexture } from '../../shade/cabin';
 import type { Mesher } from '../mesh';
-import { at, woven } from '../mesh';
+import { at, flat, woven } from '../mesh';
+import { weave } from '../cloth';
 import type { Seat } from '../plan';
 import { SIGN } from '../signs';
-import { AFTER, CAB, CEILING, DOORS, FLOOR, HALF, LEANING, LEAF, MX3000, SCREENS, SECTIONS, WAY } from './plan';
+import { SLIT } from '../old/layout';
+import { AFTER, CAB, CEILING, DOOR, DOORS, FLOOR, HALF, LEANING, LEAF, MX3000, SCREENS, SECTIONS, WAY } from './plan';
 import { PANE } from './nose';
 
 export const C = {
@@ -25,13 +27,6 @@ export const LAMPS = [0.52, 0.74] as const, GRILLE = [0.76, COVE[0][0]] as const
 export const PILLAR = { x: 1.39, z: [LEAF + 0.005, AFTER - 0.012] as const };
 
 const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
-/** A flat piece with straight edges, seen from where `way` points to. */
-export function flat(to: Mesher, ps: readonly THREE.Vector3[], hex: string, way: THREE.Vector3): void {
-  const n = new THREE.Vector3();
-  for (let i = 0; i < ps.length; i++) { const a = ps[i], b = ps[(i + 1) % ps.length]; n.x += (a.y - b.y) * (a.z + b.z); n.y += (a.z - b.z) * (a.x + b.x); n.z += (a.x - b.x) * (a.y + b.y); }
-  n.normalize(); const turn = n.dot(way) < 0; if (turn) n.negate();
-  for (let i = 2; i < ps.length; i++) for (const p of turn ? [ps[0], ps[i], ps[i - 1]] : [ps[0], ps[i - 1], ps[i]]) to.vertex(p, n, hex);
-}
 /** A rectangle with round corners as points round it, in some plane: from (a0, b0) to (a1, b1). */
 export function round(a0: number, a1: number, b0: number, b1: number, r: number, n = 4): [number, number][] {
   return ([[a1 - r, b1 - r, 0], [a0 + r, b1 - r, 1], [a0 + r, b0 + r, 2], [a1 - r, b0 + r, 3]] as const).flatMap(([a, b, q]) => Array.from({ length: n + 1 }, (_, i): [number, number] => { const t = ((q + i / n) * Math.PI) / 2; return [a + r * Math.cos(t), b + r * Math.sin(t)]; }));
@@ -221,24 +216,15 @@ export function saloon(p: { lit: Mesher; signs: Mesher }, i: 0 | 1): void {
   polesOf(lit, i, z, all, false);
   gate(p, to, 1, z); if (i) gate(p, from, -1, z);
   else { // the back of the cab
-    lit.box(HALF * 2 - 0.1, CEILING - FLOOR + 0.04, 0.05, C.wall, 0, (CEILING + FLOOR) / 2 + 0.02, z(CAB)).box(WALL * 2, 0.13, 0.012, C.kick, 0, FLOOR + 0.065, z(CAB) + 0.031);
+    const { half, high } = DOOR, side = HALF - 0.05, up = CEILING + 0.04, bar = (x0: number, x1: number, y0: number, y1: number, hex: string, deep = 0.04, out = 0.005) => lit.box(x1 - x0, y1 - y0, deep, hex, (x0 + x1) / 2, (y0 + y1) / 2, z(CAB) + out);
+    for (const [a, b] of [[-side, -half], [half, side]]) bar(a, b, FLOOR, up, C.wall);
+    for (const [a, b] of [[-WALL, -half], [half, WALL]]) bar(a, b, FLOOR, FLOOR + 0.13, C.kick, 0.012, 0.031);
+    bar(-half, half, FLOOR + high, up, C.wall);
+    bar(SLIT - half, half - SLIT, FLOOR + 0.006, FLOOR + high - 0.006, C.wall); bar(SLIT - half, half - SLIT, FLOOR + 0.006, FLOOR + 0.13, C.kick, 0.012, 0.031); // the door itself (../gate.ts)
     p.signs.face(DISPLAYS.cab.w, DISPLAYS.cab.h, at(0.05, DISPLAYS.cab.y, z(CAB) + 0.032), SIGN.side);
   }
 }
 
-/** What the floor and the seats are made of: a grey floor strewn with small pale chips, and ribbed cloth with rows of blue squares, and between them pale outlined ones and tiny dots. */
-function weave(): Uint8Array {
-  let seed = 11; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647, n = DOTS, data = new Uint8Array(n * n * 4), mm = n / (PATCH * 1000);
-  for (let i = 0; i < n * n; i++) { const x = i % n, rib = 1 + 0.13 * Math.sin((2 * Math.PI * 128 * x) / n) + 0.16 * (rand() - 0.5); data[i * 4] = 121; data[i * 4 + 1] = 127.5 * rib; data[i * 4 + 3] = 255; }
-  const box = (cx: number, cy: number, w: number, h: number, put: (k: number, edge: boolean) => void) => { for (let v = -h; v <= h; v++) for (let u = -w; u <= w; u++) put(((((cy + v) % n) + n) % n) * n + ((((cx + u) % n) + n) % n), Math.abs(u) > w - 1.5 || Math.abs(v) > h - 1.5); };
-  for (let k = 0; k < 2600; k++) { const r = rand(), w = rand() > 0.75 ? 1 : 0, by = r > 0.3 ? 185 + 70 * rand() : 60 + 25 * rand(); box(Math.floor(rand() * n), Math.floor(rand() * n), w, rand() > 0.6 ? w : 0, (i) => { data[i * 4] = by; }); }
-  const cell = n / 5, at0 = (a: number) => Math.round(a * cell);
-  for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) {
-    box(at0(x + 0.25), at0(y + 0.25), Math.round(8.5 * mm), Math.round(8.5 * mm), (i) => { data[i * 4 + 2] = 185; });
-    box(at0(x + 0.75), at0(y + 0.75), Math.round(5 * mm), Math.round(6 * mm), (i, edge) => { if (edge) data[i * 4 + 3] = 150; });
-    for (const [u, v] of [[0.75, 0.25], [0.25, 0.75]]) box(at0(x + u), at0(y + v), 1, 1, (i) => { data[i * 4 + 3] = 185; });
-  }
-  return data;
-}
+/** The cloth that the trams have too, and a floor strewn with small pale chips. */
 let woven3000: THREE.DataTexture | undefined;
 export const grain = (): THREE.DataTexture => (woven3000 ??= grainTexture(weave()));

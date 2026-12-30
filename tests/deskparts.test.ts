@@ -11,11 +11,12 @@ function parts(d: DeskPlan): Part[] {
   for (const k of d.items) {
     const w = k.w ?? bw, h = k.h ?? bh;
     if (k.kind === 'switch') { const r = Math.max(w ? (w + 0.004) / 2 : 0, (0.016 * Math.max(0.034, w)) / 0.036); out.push({ id: k.id, ...at(k.face, k.u, k.v), hx: r, hy: r, round: !w, square: false }); }
-    else if (k.round) out.push({ id: k.id, ...at(k.face, k.u, k.v), hx: w / 2 + 0.0055, hy: w / 2 + 0.0055, round: true, square: false });
+    else if (k.round) { const r = w / 2 + (k.edge === 0 ? 0.0072 : 0.0055); out.push({ id: k.id, ...at(k.face, k.u, k.v), hx: r, hy: r, round: true, square: false }); } // the SL95's have a broad ring
+    else if (k.edge === 0) out.push({ id: k.id, ...at(k.face, k.u, k.v), hx: w / 2 + 0.002, hy: h / 2 + 0.002, round: false, square: true }); // no border of its own: they may touch, but not overlap
     else out.push({ id: k.id, ...at(k.face, k.u, k.v), hx: w / 2 + 0.004, hy: h / 2 + 0.004, round: false, square: true }); // the black border round the cap
   }
-  for (const g of d.gauges) { const r = g.round ? 0.0095 : 0.006; out.push({ id: `${g.show} ${g.look}`, ...at(g.face, g.u, g.v), hx: g.w / 2 + r, hy: g.h / 2 + r, round: !!g.round, square: false }); }
-  for (const s of d.sticks) out.push({ id: s.id, ...at(s.face, s.u, s.v), hx: 0.021, hy: 0.021, round: true, square: false }); // the rubber boot
+  for (const g of d.gauges) { const r = g.out ? 0.002 : g.round ? 0.0095 : 0.006; out.push({ id: `${g.show} ${g.look}`, ...at(g.face, g.u, g.v), hx: g.w / 2 + r, hy: g.h / 2 + r, round: !!g.round, square: false }); }
+  for (const s of d.sticks) out.push({ id: s.id, ...at(s.face, s.u, s.v), hx: s.foot ?? 0.021, hy: s.foot ?? 0.021, round: true, square: false }); // the rubber boot
   return out;
 }
 

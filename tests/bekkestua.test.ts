@@ -115,6 +115,18 @@ describe.skipIf(!hasMap)('line 13 beyond Øraker', () => {
     for (const s of [...a, ...b]) if (s.name === 'Jar') expect(own(s)).toBe(true);
   });
 
+  it('lets the SL79 set out from Bekkestua with everybody on board, as the platform there is on the side without doors', () => {
+    const s = lineUp(HOME, 'Bekkestua', SL79), list = served(s), waiting = s.waiting(stops[home.stops[0]].id), had = s.tram.passengers;
+    expect(P79.doors.every((d) => d.side === -s.current!.site.side)).toBe(true);
+    s.embark();
+    expect([s.tram.doorsOpen, s.current!.site.name]).toEqual([false, 'Jar']);
+    expect(s.tram.passengers).toBe(Math.min(SL79.capacity, had + waiting));
+    expect(run([s], 600, () => list.length > 2)).toEqual([]);
+    expect(list.map((q) => [q.name, q.side])).toEqual([['Bekkestua', -1], ['Jar', 1], ['Øraker', 1]]);
+    // It is the only place on any line of trams where a drive can begin and the platform is on the left.
+    for (const l of lines) if (!metroIds.has(l.id)) for (const d of l.dirs) for (const i of d.stops.slice(0, -1)) if (d !== home || i !== home.stops[0]) expect(stops[i].side, stops[i].name).toBe(1);
+  });
+
   // ---------- the buffers ----------
 
   it('has buffers where the tracks end at Bekkestua, and nowhere else does a line end closer than 10 m to the end of its track', () => {

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { dark, duskOn, indoors } from '../shade/dark';
 import type { Tram } from '../sim/tram';
 import { canvasTexture } from './signs';
-import { LET, sl18 } from './sl18';
+import { LET, plainSky, sl18 } from './sl18';
 import { Glass } from './cab/glass';
 import { CONTROLS, FACES, LIVE, PAGE, SLOW, spot, uv, type CabControl, type Control } from './cab/layout';
 import { LEVER, ZONES, blindGeometry, blocked, cabDetail, cabGlass } from './cab/model';
@@ -41,15 +41,13 @@ export class CabControls {
   private readonly lit = new Map<string, boolean>();
   private readonly bright = new Map<string, number>();
   private clock = 0;
-  /** Seconds left of raising the pantograph again after the green button. */
-  private raising = 0;
   private liveKey = '';
   private slowKey = '';
   readonly tells = true;
 
   constructor(mirror: THREE.Material) {
     paintPage(this.page.c);
-    const { envMap } = sl18().material.paint, { knobs, caps, faces, live, slow, mirror: pictures, head } = this.parts;
+    const envMap = plainSky(), { knobs, caps, faces, live, slow, mirror: pictures, head } = this.parts;
     this.materials = {
       knobs: indoors(duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, envMap, envMapIntensity: 0.35 })), ...LET, cabGlass()),
       faces: indoors(duskOn(new THREE.MeshStandardMaterial({ map: this.page.texture, roughness: 0.6, envMap, envMapIntensity: 0.18 })), ...LET, cabGlass()),
@@ -60,7 +58,7 @@ export class CabControls {
     add(knobs.geometry, this.materials.knobs); add(faces, this.materials.faces);
     add(caps.geometry, new THREE.MeshBasicMaterial({ map: this.page.texture, vertexColors: true, toneMapped: false, fog: false }));
     add(live, this.materials.live); add(slow, this.materials.slow); add(pictures, mirror);
-    add(head, new THREE.MeshBasicMaterial({ map: this.live.texture, toneMapped: false, fog: false, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), 4);
+    add(head, new THREE.MeshBasicMaterial({ map: this.live.texture, toneMapped: false, fog: false, transparent: true, depthWrite: false }), 4);
     this.cloth = add(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true, opacity: 0.7 }), 5);
     this.cloth.visible = false;
     this.group.add(this.glass.group);
@@ -122,7 +120,6 @@ export class CabControls {
     else if (name === 'wiper') this.glass.mode = (this.glass.mode + 1) % 4;
     else if (name === 'washer') this.glass.wash();
     else if (name === 'turn:left' || name === 'turn:right') { const to = name === 'turn:left' ? -1 : 1; s.turn = s.turn === to ? 0 : to; this.clock = 0; }
-    else if (name === 'power') this.raising = 3;
     else if (name === 'view') s.stopView = !s.stopView;
     else if (name in s) { const k = name as 'hazard'; s[k] = !s[k]; if (k === 'hazard') this.clock = 0; }
     this.glass.heated = s.defrost || s.fan;
@@ -131,7 +128,7 @@ export class CabControls {
   // --- every frame ---
 
   /** All that goes on while nobody is in the cab to look. */
-  tick(dt: number): void { this.clock += dt; this.raising = Math.max(0, this.raising - dt); }
+  tick(dt: number): void { this.clock += dt; }
 
   update(tram: Tram, shown: Shown, stopRequest: boolean, dt: number): void {
     const s = this.set, held = new Set(this.down.values()), test = this.down.has('cab:test'), { knobs, caps } = this.parts, closed = shut(tram);
@@ -141,8 +138,8 @@ export class CabControls {
     // Lamps, as in the real cab.
     const fast = this.clock % 0.5 < 0.25, releasing = tram.doorsOpen && (tram.doors ?? 1) < 1 ? fast : tram.doorsOpen, stopped = danger(tram);
     const on: Record<string, boolean> = {
-      frontLeft: s.frontLeft, frontRight: s.frontRight, fan: s.fan, light: !s.light, power: this.raising > 0 ? fast : true, defrost: s.defrost,
-      tcu: tram.slipping && fast, traction: closed && !stopped, brake: (tram.holding ?? tram.v === 0) || tram.notch < 0 || stopped, stop: stopRequest && closed,
+      frontLeft: s.frontLeft, frontRight: s.frontRight, fan: s.fan, light: !s.light, power: tram.powered || (tram.armUp && fast), defrost: s.defrost,
+      tcu: tram.slipping && fast, traction: closed && !stopped && tram.powered, brake: (tram.holding ?? tram.v === 0) || tram.notch < 0 || stopped, stop: stopRequest && closed,
       hazard: s.hazard && !!this.blink, washer: held.has('washer'), override: s.override, pointsLeft: !!shown.points && !shown.points.locked && (shown.points.right || fast), pointsRight: !!shown.points && !shown.points.locked && (!shown.points.right || fast),
       pa: held.has('pa'), radio: held.has('radio'), horn: held.has('horn'), boost: tram.boost, doorsLeft: shown.doorSide < 0 && releasing, doorsRight: shown.doorSide > 0 && releasing,
       doorsOpen: tram.doorsOpen, doorsClose: closed, flash: held.has('flash'), sand: !!tram.sanding,
@@ -184,9 +181,9 @@ export class CabControls {
     const bright = [1, 0.75, 0.5, 0.3][s.dim]; this.materials.live.color.setScalar(bright * (1 - 0.25 * dark.value)); this.materials.slow.color.setScalar(bright * (1 - 0.5 * dark.value)); // no glare at night
 
     // Screens, only when something on them has changed.
-    const extras: Extras = { stopView: s.stopView, high: this.beam === 2, indicator: s.hazard ? 2 : s.turn, blink: !!this.blink, pantograph: !this.raising, talking: held.has('radio') };
+    const extras: Extras = { stopView: s.stopView, high: this.beam === 2, indicator: s.hazard ? 2 : s.turn, blink: !!this.blink, pantograph: tram.powered, talking: held.has('radio') };
     const { points } = shown, key = [Math.round(tram.kmh), Math.round(tram.s / 10), Math.round(tram.effort * 8), tram.notch, tram.emergency, tram.farebrems, tram.slipping, tram.sanding, tram.doorsOpen, Math.round((tram.doors ?? 0) * 8), tram.passengers,
-      shown.limit, shown.road, shown.doorSide, shown.line, shown.text, points?.right, points?.locked, shown.trip?.stops[0]?.name, s.stopView, extras.high, extras.indicator, extras.indicator && extras.blink, extras.pantograph, Math.floor(Date.now() / 60000)].join('|');
+      shown.limit, shown.doorSide, shown.line, shown.text, points?.right, points?.locked, shown.trip?.stops[0]?.name ?? shown.ahead?.name, tram.armUp, s.stopView, extras.high, extras.indicator, extras.indicator && extras.blink, extras.pantograph, Math.floor(Date.now() / 60000)].join('|');
     if (key !== this.liveKey) { this.liveKey = key; paintLive(this.live.c, tram, shown, extras); this.live.texture.needsUpdate = true; }
     const slow = slowKey(tram, shown, extras);
     if (slow !== this.slowKey) { this.slowKey = slow; paintSlow(this.slow.c, tram, shown, extras); this.slow.texture.needsUpdate = true; }

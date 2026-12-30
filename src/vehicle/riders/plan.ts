@@ -4,7 +4,7 @@
  * Places are on a straight tram: x to the right, z metres back from the nose. Whoever draws them bends that to the
  * sections. A yaw of 0 looks to the front of the tram.
  */
-import { opens, SL18, unitOf, type Plan } from '../plan';
+import { opens, SEAT_BACK, SL18, unitOf, type Plan } from '../plan';
 
 /** A seat, or a spot to stand on. */
 export interface Place {
@@ -22,13 +22,18 @@ export interface Place {
 }
 /** Hips rest this far behind the middle of the cushion, with the back against the rest; thighs are so long. */
 const HIP = 0.05, THIGH = 0.42;
+/** So far from a pole, sideways past it. */
+const PAST = 0.14;
 
 function placesIn({ seats, poles, stands, sections, cab, aisle }: Plan): Place[] {
   const out: Place[] = seats.map((s) => {
     if (s.tip) { const z = sections[s.section].centre + s.z, side = Math.sign(s.x); return { seat: true, x: s.x + side * HIP, z, yaw: (side * Math.PI) / 2, hold: 0, front: z, row: z, mate: -1, tight: false, across: s.x - side * (THIGH - HIP) }; }
     const z = sections[s.section].centre + s.z, window = Math.abs(s.x) > 0.8 || (!!aisle && seats.some((o) => o.section === s.section && o.z === s.z && o.x * s.x > 0 && Math.abs(o.x) < Math.abs(s.x))), /* past others on the way in */ f = s.facing, pole = poles.find((p) => Math.abs(p.x - s.x) < 0.15 && (p.d - z) * f > 0 && (p.d - z) * f < 0.5);
-    const front = z + f * (THIGH - HIP);
-    return { seat: true, x: pole ? pole.x : s.x, z: z - f * HIP, yaw: f < 0 ? 0 : Math.PI, hold: 0, front, row: window ? Math.max(z + f * 0.6, cab + 0.25) : front, /* not into the wall behind the driver */ mate: seats.findIndex((o) => o !== s && o.section === s.section && o.z === s.z && o.x * s.x > 0), tight: !!pole };
+    // Between rows that look the same way there is less room: sideways in, close behind the backs of the row ahead.
+    const front = z + f * (THIGH - HIP), ahead = Math.min(Infinity, ...seats.filter((o) => o.section === s.section && !o.tip && o.facing === f && o.x * s.x > 0 && (o.z - s.z) * f > 0.3).map((o) => (o.z - s.z) * f - SEAT_BACK - 0.1)), // nor into a pole beside their way in
+      post = Math.min(Infinity, ...poles.filter((p) => p.x * s.x > 0 && Math.abs(p.x) < Math.abs(s.x)).map((p) => (p.d - z) * f).filter((v) => v > 0.3 && v < 0.6 + PAST).map((v) => v - PAST)),
+      in_ = Math.min(0.6, Math.max(THIGH - HIP, Math.min(ahead, post)));
+    return { seat: true, x: pole ? pole.x : s.x, z: z - f * HIP, yaw: f < 0 ? 0 : Math.PI, hold: 0, front, row: window ? Math.max(z + f * in_, cab + 0.25) : front, /* not into the wall behind the driver */ mate: seats.findIndex((o) => o !== s && o.section === s.section && o.z === s.z && o.x * s.x > 0), tight: !!pole };
   });
   for (const { x, d, yaw, hold } of stands) out.push({ seat: false, x, z: d, yaw, hold, front: 0, row: 0, mate: -1, tight: false });
   return out;

@@ -1,3 +1,4 @@
+import type { Pieces } from '../../../breath';
 import * as THREE from 'three';
 import { noise, type Cell } from '../../landmarks/builder';
 
@@ -26,11 +27,11 @@ export const CERAMIC = { wide: 2.28, panel: 0.38, course: 1.8 };
  * Fluted ceramic with a dark green glaze that ran down: deep teal where it gathered in the flutes, thin and pale on the
  * ridges, brown in places near the top of a course. Colour and normals.
  */
-export function ceramic(): { map: THREE.Texture; normalMap: THREE.Texture } {
+export function* ceramic(): Pieces<{ map: THREE.Texture; normalMap: THREE.Texture }> {
   const S = 1024, a = board(S), b = board(S), A = a.createImageData(S, S), B = b.createImageData(S, S), streaks = soft(205, 15, 1), clouds = soft(18, 7, 2), tones = Float32Array.from({ length: 48 }, (_, i) => noise(((i % 24 >> 2) + (i > 23 ? 6 : 0)) * 3.3 + 1) * 0.5 + noise((i % 24) * 1.9 + (i > 23 ? 40 : 0)) * 0.5), c = [0, 0, 0];
   const mix = (to: readonly number[], t: number) => { for (let k = 0; k < 3; k++) c[k] += (to[k] - c[k]) * t; };
   const black = [24, 52, 47], teal = [36, 94, 88], moss = [68, 106, 92], pale = [156, 182, 166], brown = [160, 120, 76];
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+  for (let y = 0; y < S; y++) { if (y % 64 === 0) yield; for (let x = 0; x < S; x++) {
     const px = (x / S) * 6, panel = Math.floor(px), along = (px - panel) * 4, flute = panel * 4 + Math.floor(along), s = (along % 1) * 2 - 1, d = Math.abs(s);
     const down = (y / S) * 2, row = Math.floor(down), f = down - row;
     const streak = streaks(x / 5, y / 70), cloud = clouds(x / 57, y / 146.3), tone = tones[flute + row * 24];
@@ -47,7 +48,8 @@ export function ceramic(): { map: THREE.Texture; normalMap: THREE.Texture } {
     const nx = joint ? 0 : (d < 0.86 ? -s * 0.62 : (-Math.sign(s) * 0.533 * (1 - d)) / 0.14) + (streak - 0.5) * 0.12, ny = f < 0.006 ? 0.22 : foot < 0.016 ? -0.4 : (cloud - 0.5) * 0.06;
     B.data[i] = 127.5 + nx * 127; B.data[i + 1] = 127.5 + ny * 127; B.data[i + 2] = 127.5 + Math.sqrt(Math.max(0.2, 1 - nx * nx - ny * ny)) * 127;
     A.data[i + 3] = B.data[i + 3] = 255;
-  }
+  } }
+  yield;
   a.putImageData(A, 0, 0); b.putImageData(B, 0, 0);
   return { map: texture(a, true), normalMap: texture(b, true, false) };
 }

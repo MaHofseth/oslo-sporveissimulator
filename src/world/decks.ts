@@ -93,6 +93,8 @@ export class Deck {
   readonly gaps: [number, number][][] = [[], []];
   /** The island inside a closed line: the outer edge of its kerb all round, level with the top of the kerb, and the middle. */
   readonly isle?: { rim: Spot3[]; middle: Spot3 };
+  /** Metres from each station to the next, for `find`, which is asked hundreds of thousands of times. */
+  private readonly steps: Float64Array;
 
   constructor(readonly plan: DeckPlan) {
     for (const [side, a, b] of plan.openings ?? []) this.gaps[side].push([a, b]);
@@ -116,6 +118,7 @@ export class Deck {
       const last = fine.length - 1, u = Math.max(0, Math.min(1, (s - along[k]) / (along[k + 1] - along[k] || 1))), a = fine[k], b = fine[k + 1], c = closed && k < 1 ? fine[last - 1 + k] : fine[Math.max(0, k - 1)], d = closed && k + 2 > last ? fine[k + 2 - last] : fine[Math.min(last, k + 2)], l = between(c, d) || 1, [left, right] = this.half(s);
       this.stations.push({ s, x: a[0] + (b[0] - a[0]) * u, z: a[1] + (b[1] - a[1]) * u, y: a[2] + (b[2] - a[2]) * u, dx: (d[0] - c[0]) / l, dz: (d[1] - c[1]) / l, l: left, r: right });
     }
+    this.steps = Float64Array.from({ length: Math.max(0, this.stations.length - 1) }, (_, i) => Math.hypot(this.stations[i + 1].x - this.stations[i].x, this.stations[i + 1].z - this.stations[i].z));
     const xs = this.stations.map((q) => q.x), zs = this.stations.map((q) => q.z), w = Math.max(...this.stations.map((q) => Math.max(q.l, q.r))) + this.beam + 1;
     this.box = [Math.min(...xs) - w, Math.min(...zs) - w, Math.max(...xs) + w, Math.max(...zs) + w];
     if (closed && plan.island !== undefined) {
@@ -135,7 +138,9 @@ export class Deck {
   }
 
   at(s: number): Station {
-    const l = this.stations, f = l.findIndex((q) => q.s >= s), i = Math.max(1, f < 0 ? l.length - 1 : f), a = l[i - 1], b = l[i], t = Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s || 1))), m = (p: number, q: number): number => p + (q - p) * t;
+    const l = this.stations; let f = 0; // the first that is not before it
+    for (let end = l.length; f < end;) { const mid = (f + end) >> 1; if (l[mid].s >= s) end = mid; else f = mid + 1; }
+    const i = Math.max(1, Math.min(l.length - 1, f)), a = l[i - 1], b = l[i], t = Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s || 1))), m = (p: number, q: number): number => p + (q - p) * t;
     const dx = m(a.dx, b.dx), dz = m(a.dz, b.dz), d = Math.hypot(dx, dz) || 1;
     return { s, x: m(a.x, b.x), y: m(a.y, b.y), z: m(a.z, b.z), dx: dx / d, dz: dz / d, l: m(a.l, b.l), r: m(a.r, b.r) };
   }
@@ -173,10 +178,14 @@ export class Deck {
   find(x: number, z: number, more = 0): Found | undefined {
     const b = this.box;
     if (x < b[0] || z < b[1] || x > b[2] || z > b[3]) return undefined;
-    let best: Found | undefined, near = Infinity, wide = 0, beyond = 0;
-    for (let i = 1; i < this.stations.length; i++) {
-      const p = this.stations[i - 1], q = this.stations[i], ux = q.x - p.x, uz = q.z - p.z, l = Math.hypot(ux, uz), raw = ((x - p.x) * ux + (z - p.z) * uz) / (l * l), t = Math.max(0, Math.min(1, raw)), d = Math.hypot(x - p.x - ux * t, z - p.z - uz * t);
+    let best: Found | undefined, near = Infinity, wide = 0, beyond = 0, most = Infinity;
+    const { stations, steps } = this;
+    for (let i = 1; i < stations.length; i++) {
+      const p = stations[i - 1], q = stations[i], ux = q.x - p.x, uz = q.z - p.z, l = steps[i - 1], raw = ((x - p.x) * ux + (z - p.z) * uz) / (l * l), t = raw > 0 ? (raw < 1 ? raw : 1) : raw <= 0 ? 0 : raw, ox = x - p.x - ux * t, oz = z - p.z - uz * t;
+      if (ox * ox + oz * oz > most) continue; // surely further off: spares the slow Math.hypot
+      const d = Math.hypot(ox, oz);
       if (d >= near) continue;
+      most = d * d * (1 + 1e-9);
       const side = ((z - p.z) * ux - (x - p.x) * uz) / l;
       near = d; wide = side < 0 ? p.l + (q.l - p.l) * t : p.r + (q.r - p.r) * t;
       beyond = !this.closed && ((i === 1 && raw < 0) || (i === this.stations.length - 1 && raw > 1)) ? Math.abs(raw - t) * l : 0; // past an end

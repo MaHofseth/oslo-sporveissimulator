@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { EdgeData, NetworkData } from '../src/map';
-import { fold, Pantograph, TOP } from '../src/vehicle/pantograph';
+import { fold, FOLDED, Pantograph, TOP } from '../src/vehicle/pantograph';
 import { roof } from '../src/world/land';
 import { WIRE, wireOver, type Pose } from '../src/world/tracks';
 
@@ -56,6 +56,16 @@ describe('the pantograph', () => {
       }
     }
     expect(low).toBeGreaterThan(50); expect(least).toBeGreaterThan(4.75);
+  });
+  it('folds down on the roof without power, its elbow never through the roof, and comes up to the same height', () => {
+    const { section, p } = make(); let last = TOP;
+    p.follow(open, 0);
+    for (let up = 0.98; up > 0; up -= 0.02) {
+      p.follow(open, 0, up); expect(p.top).toBeLessThanOrEqual(last); last = p.top;
+      const elbow = p.mesh.skeleton.bones[1].position; expect(elbow.y).toBeGreaterThan(3.6);
+    }
+    p.follow(open, 0, 0); expect(p.top).toBeCloseTo(FOLDED, 6); expect(highest(section, p)).toBeLessThan(FOLDED + 0.05);
+    p.follow(open, 0, 1); expect(p.top).toBeCloseTo(TOP, 6); expect(highest(section, p)).toBeCloseTo(TOP + 0.0175, 2);
   });
   it('draws the head where it says it is, and goes up again', () => {
     const { section, p } = make(), t = net.edges.map((e) => track(e, false)).find((t) => { for (let s = 0; s < t.end; s++) if (wireOver(t.pose(s)) < WIRE - 0.2) return true; return false; })!;

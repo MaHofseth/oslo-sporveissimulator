@@ -4,7 +4,7 @@
  */
 import type { LineData, Link, NetworkData, StopSite } from '../map';
 import type { Timetable } from './fleet';
-import { buildTimetable } from './service';
+import { buildTimetable, knownTimes } from './service';
 import { MX3000 } from './drives';
 import { key, Network } from './network';
 import { METRO_PLAN, type MetroPlan } from './metroplan';
@@ -104,12 +104,17 @@ const departures = (every: MetroPlan['every'][number], offset: number): number[]
   return out;
 };
 
-/** The same, line by line with a pause before each, as driving them all takes a second: buildTimetable keeps what it has driven. */
-export async function metroTimetableSoon(network: Network, pause: () => Promise<unknown>): Promise<Timetable['days']> {
-  for (const { id } of METRO_PLAN) if (network.data.lines.some((l) => l.id === id && isMetroLine(network.data, l))) for (const dir of [0, 1] as const) {
-    await pause();
-    buildTimetable(network, { kind: 'line', line: id, dir }, 'clear', undefined, MX3000);
-  }
+/** Seconds to each stop as the game's own train drives, by line, there and back. */
+export type OwnTimes = Record<string, number[][]>;
+/** Drives all the lines, which takes a second. The built game has it done beforehand (src/timepack.ts). */
+export function ownTimes(network: Network): OwnTimes {
+  const out: OwnTimes = {};
+  for (const { id } of METRO_PLAN) if (network.data.lines.some((l) => l.id === id && isMetroLine(network.data, l))) out[id] = ([0, 1] as const).map((dir) => buildTimetable(network, { kind: 'line', line: id, dir }, 'clear', undefined, MX3000));
+  return out;
+}
+/** Metro timetables from times that are known already. */
+export function metroTimetableOf(network: Network, times: OwnTimes): Timetable['days'] {
+  for (const [id, both] of Object.entries(times)) both.forEach((t, dir) => knownTimes(network, id, dir as 0 | 1, MX3000, t));
   return metroTimetable(network);
 }
 /**

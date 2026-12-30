@@ -89,7 +89,7 @@ export function paintPage(c: C): void {
   const screw = (f: Face, u: number, v: number) => { const [x, y] = on(f, u, v), r = px(f, 0.0035); shadow(x, y, r * 1.1, 0.5); c.fillStyle = '#141617'; disc(c, x, y, r); c.strokeStyle = '#4b5053'; c.lineWidth = r * 0.25; disc(c, x, y, r * 0.72, false); };
   for (const [u, v] of [[0.565, 0.08], [0.565, 0.86], [0.945, 0.24], [0.93, 0.88]]) screw(right, u, v);
   for (const [u, v] of [[0.05, 0.1], [0.95, 0.07], [0.05, 0.93], [0.95, 0.93]]) screw(radio, u, v);
-  for (const [u, v] of [[0.62, 0.26], [0.95, 0.24], [0.95, 0.5], [0.55, 0.55]]) screw(desk, u, v);
+  for (const [u, v] of [[0.07, 0.66], [0.94, 0.36], [0.94, 0.97], [0.07, 0.97]]) screw(desk, u, v);
 
   // Legends round the switches: [switch, [word, across, down in units of the ring], ...].
   const legends: [string, ...[string, number, number][]][] = [
@@ -123,9 +123,9 @@ export function paintPage(c: C): void {
   { const k = CONTROLS.find((q) => q.id === 'turn')!, [x, y] = on(shelf, k.u, k.v), r = px(shelf, RING); c.strokeStyle = INK; c.lineWidth = 2.5; for (const s of [-1, 1]) { const a = x + s * r * 1.75; path(c, a - s * 10, y - 5, a, y - 5, a, y - 12, a + s * 14, y, a, y + 12, a, y + 5, a - s * 10, y + 5); c.closePath(); c.stroke(); } }
   // Desk: scale beside the controller, and the plate it stands on.
   { const u = (PIVOT.x - BOARD.x) / desk.w + 0.5, v = (PIVOT.z - BOARD.z) / desk.h + 0.5, m = 0.026;
-    c.strokeStyle = 'rgb(0 0 0 / .55)'; c.lineWidth = 2; { const [x, y] = on(desk, u - 0.36, v - 0.07); c.beginPath(); c.roundRect(x, y, px(desk, 0.235), px(desk, 0.2), 14); c.stroke(); }
-    for (const [t, d] of [['PÅDRAG', -1.7], ['0', -0.35], ['BREMS', 0.8], ['FAREBREMS', 1.9]] as const) text(desk, u - 0.062, v + (d * m) / desk.h, t, t.length > 6 ? 8.5 : 7.5, 'right', t === 'FAREBREMS' ? '#ff6a55' : INK);
-    const [x, y] = on(desk, u + 0.062, v), s = px(desk, m); c.strokeStyle = INK; c.lineWidth = 2;
+    c.strokeStyle = 'rgb(0 0 0 / .55)'; c.lineWidth = 2; { const [x, y] = on(desk, u - 0.11 / desk.w, v - 0.07); c.beginPath(); c.roundRect(x, y, px(desk, 0.172), px(desk, 0.2), 14); c.stroke(); }
+    for (const [t, d] of [['PÅDRAG', -1.7], ['0', -0.35], ['BREMS', 0.8], ['FAREBREMS', 1.9]] as const) text(desk, u - 0.03 / desk.w, v + (d * m) / desk.h, t, t.length > 6 ? 8.5 : 7.5, 'right', t === 'FAREBREMS' ? '#ff6a55' : INK);
+    const [x, y] = on(desk, u + 0.03 / desk.w, v), s = px(desk, m); c.strokeStyle = INK; c.lineWidth = 2;
     for (const k of [-1, 1]) { path(c, x, y + k * s * 0.15, x, y + k * s * 1.9, x + s * 0.7, y + k * s * 1.9); c.closePath(); c.stroke(); } }
   // Frames of the screens are modelled; the dark round them is printed.
   for (const [name, f, s] of [['hmi', centre, SCREENS.hmi], ['dial', centre, SCREENS.dial], ['tetra', radio, SCREENS.tetra], ['times', right, SCREENS.times], ['mirror', right, SCREENS.mirror]] as const) {

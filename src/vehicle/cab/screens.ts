@@ -14,7 +14,7 @@ export function next(c: C, a: Ahead, x: number, y: number, size: number, w: numb
 /** The next stops, with `at` and `time` in seconds from the start of the shift, and how many seconds late the tram is. */
 export interface Trip { time: number; late: number; stops: { name: string; at: number }[] }
 export interface Shown {
-  limit: number; /** Street tramway: the limit is shown as a road sign. */ road: boolean; doorSide: number; line: string; text: string; fleet: string;
+  limit: number; doorSide: number; line: string; text: string; fleet: string;
   points?: { right: boolean; locked: boolean }; trip?: Trip; /** The next stop, on a line or not. */ ahead?: Ahead;
 }
 /** Set with the switches in the cab. */
@@ -41,29 +41,32 @@ export function paintLive(c: C, tram: Tram, s: Shown, e: Extras): void {
   c.fillStyle = '#000'; c.fillRect(0, 0, ...LIVE);
   page(c, DIAL, '#0b0c0d', () => dial(c, tram, kmh, s.limit));
   page(c, HMI, '#07090c', (w, h) => main(c, w, h, tram, kmh, s, e));
-  // The head-up display is drawn as light only: black is clear glass.
-  page(c, HUD, '#000', (w) => {
-    const far = kmh > 99 ? 134 : 92; // the boost goes past a hundred
-    word(c, String(kmh), far, 50, kmh > 99 ? 80 : 92, '#b8ffcf', 'right', 700); word(c, 'km/h', far + 10, 68, 28, '#8fe0ac', 'left');
-    word(c, s.trip?.stops[0]?.name ?? '', w - 6, 50, 34, '#b8ffcf', 'right', 600, 297 - far);
-  });
+  // The head-up display: clear glass with bright figures. The dark glow round them keeps them readable over snow and sunlit ground. Cleared a little wider, or its edge shows.
+  c.save(); c.clearRect(HUD[0] - 7, HUD[1] - 7, HUD[2] + 14, HUD[3] + 14); c.beginPath(); c.rect(...HUD); c.clip(); c.translate(HUD[0], HUD[1]);
+  c.shadowColor = 'rgb(0 0 0 / .8)'; c.shadowBlur = 14;
+  const far = kmh > 99 ? 158 : 118, stop = s.trip?.stops[0]?.name ?? s.ahead?.name ?? ''; // the boost goes past a hundred
+  for (let i = 0; i < 2; i++) { // twice, for a denser glow
+    word(c, String(kmh), far, 58, kmh > 99 ? 84 : 96, '#c9ffdb', 'right', 700); word(c, 'km/h', far + 8, 76, 28, '#c9ffdb', 'left', 700);
+    word(c, stop, HUD[2] - 14, 60, 38, '#c9ffdb', 'right', 700, 296 - far);
+  }
+  c.restore();
 }
 
-/** The speedometer: a ring of light, three figures, the odometer, and a field for one short word. */
+/** The speedometer: a ring of light that shows the speed, the tram's top speed in the middle, the odometer, and a field for one short word. */
 function dial(c: C, tram: Tram, kmh: number, limit: number): void {
-  const a0 = Math.PI * 0.7, sweep = Math.PI * 1.6, cx = 200, cy = 200, r = 160, angle = (v: number) => a0 + (Math.min(v, 100) / 100) * sweep;
+  const a0 = Math.PI * 0.7, sweep = Math.PI * 1.6, cx = 200, cy = 200, r = 156, angle = (v: number) => a0 + (Math.min(v, 100) / 100) * sweep;
   const ray = (a: number, from: number, to: number) => line(c, cx + Math.cos(a) * from, cy + Math.sin(a) * from, cx + Math.cos(a) * to, cy + Math.sin(a) * to);
   for (const [k, colour] of [[198, '#26292b'], [190, '#101213'], [186, '#060708']] as const) { c.fillStyle = colour; c.beginPath(); c.arc(cx, cy, k, 0, 7); c.fill(); }
   for (let v = 0; v <= 100; v += 2) { const big = v % 10 === 0; c.strokeStyle = '#e6eaeb'; c.lineWidth = big ? 5 : 2.4; ray(angle(v), r - (big ? 16 : 8), r); }
-  for (let v = 0; v <= 100; v += 10) word(c, String(v), cx + Math.cos(angle(v)) * (r - 38), cy + Math.sin(angle(v)) * (r - 38), 30, '#f1f4f4');
+  for (let v = 0; v <= 100; v += 10) word(c, String(v), cx + Math.cos(angle(v)) * (r - 34), cy + Math.sin(angle(v)) * (r - 34), 30, '#f1f4f4');
   // One lamp for each kilometre an hour.
-  c.lineWidth = 6;
-  for (let v = 0; v <= 100; v++) { c.strokeStyle = v <= kmh && kmh ? '#ff3a28' : '#2a0d0b'; ray(angle(v), r + 6, r + 21); }
-  c.strokeStyle = '#ffd24a'; c.lineWidth = 34; c.beginPath(); c.arc(cx, cy, r + 10, angle(limit) - 0.022, angle(limit) + 0.022); c.stroke();
+  c.lineWidth = 7;
+  for (let v = 0; v <= 100; v++) { c.strokeStyle = v <= kmh && kmh ? '#ff3a28' : '#2a0d0b'; ray(angle(v), r + 5, r + 28); }
+  c.strokeStyle = '#ffd24a'; c.lineWidth = 36; c.beginPath(); c.arc(cx, cy, r + 11, angle(limit) - 0.022, angle(limit) + 0.022); c.stroke();
   const note = danger(tram) ? '_BRK' : kmh === 0 ? 'ZERO' : '';
   c.fillStyle = '#1a0807'; c.fillRect(140, 100, 120, 34); c.fillRect(118, 256, 164, 34);
   word(c, note, cx, 119, 32, '#ff4a36', 'center', 700);
-  word(c, String(kmh), cx, 182, kmh > 99 ? 92 : 104, '#ff3a28', 'center', 700);
+  word(c, String(Math.round(tram.type.topSpeed * 3.6)), cx, 182, 104, '#f1f4f4', 'center', 700);
   word(c, 'km/h', cx, 238, 26, '#f1f4f4'); word(c, 'km', cx, 308, 26, '#f1f4f4');
   word(c, (Math.max(0, tram.s) / 1000).toFixed(2).padStart(7, '0'), cx, 274, 32, '#ff4a36', 'center', 700);
 }
@@ -90,11 +93,12 @@ function main(c: C, w: number, h: number, tram: Tram, kmh: number, s: Shown, e: 
   word(c, `MODUS: ${tram.notch === 0 ? 'N' : 'F'}  ${kmh} km/t`, 480, 17, 21, '#fff', 'left'); word(c, clock(Date.now() / 1000), w - 10, 17, 21, '#fff', 'right');
   c.fillStyle = '#0d1014'; c.fillRect(0, 32, w, 46);
   icons(c, tram, e, 10, 37);
-  if (stop) stopView(c, w, tram, s); else drivingView(c, w, tram, kmh, s);
+  if (stop) stopView(c, w, tram, s); else drivingView(c, w, tram);
 
   // One line saying what needs attention.
   const [note, back, ink] = danger(tram) ? [tram.emergency ? 'NØDBREMS' : 'FAREBREMS', '#d3231b', '#fff'] : tram.slipping ? ['HJULSLIPP', '#ffa23c', '#111']
     : tram.doorsOpen ? ['DØRER ÅPNE', '#ffe14d', '#111'] : tram.doors ? ['DØRER LUKKES', '#ffa23c', '#111']
+    : !tram.powered ? [tram.armUp ? 'STRØMAVTAKER OPP' : 'STRØMAVTAKER NEDE', '#ffa23c', '#111']
     : s.points && !s.points.locked ? ['VEKSEL KAN LEGGES', '#2f7fe0', '#fff'] : s.points ? ['VEKSEL LÅST', '#6b4d1d', '#ffd9a0'] : ['DØRER LUKKET', '#16202c', '#a9c3de'];
   c.fillStyle = back; c.fillRect(0, keyTop - 92, w, 86); word(c, note, w / 2, keyTop - 47, 70, ink, 'center', 700, w - 30);
 
@@ -108,18 +112,11 @@ function main(c: C, w: number, h: number, tram: Tram, kmh: number, s: Shown, e: 
   });
 }
 
-/** The limit and the points, then a side view of the tram with the pull and the brake of each bogie under it. */
-function drivingView(c: C, w: number, tram: Tram, kmh: number, s: Shown): void {
+/** The controller and the pull, then a side view of the tram with the pull and the brake of each bogie under it. */
+function drivingView(c: C, w: number, tram: Tram): void {
   const g = c.createLinearGradient(0, 78, 0, 290); g.addColorStop(0, '#2a2f35'); g.addColorStop(1, '#14171a'); c.fillStyle = g; c.fillRect(0, 78, w, 212);
-  // Speed limit, as the sign beside the track.
-  const over = kmh > s.limit + 3;
-  if (s.road) {
-    c.fillStyle = over ? '#ffd24a' : '#f7f5ee'; c.strokeStyle = '#d3222a'; c.lineWidth = 24; c.beginPath(); c.arc(112, 184, 82, 0, 7); c.fill(); c.stroke();
-  } else { c.fillStyle = '#f2c81c'; c.fillRect(16, 88, 192, 192); c.strokeStyle = over ? '#e02a1c' : '#111'; c.lineWidth = 14; c.strokeRect(29, 101, 166, 166); }
-  word(c, String(s.limit), 112, 192, s.road ? 98 : 122, '#111', 'center', 700, 150);
-  pointsAhead(c, 236, 88, 192, s.points);
   // Pull of the motors, in kilowatts as felt by the rails.
-  const pull = Math.round(Math.min(900, Math.max(0, tram.effort) * tram.mass * tram.v / 1000) / 10) * 10, cx = 620, cy = 196, r = 78, a = (v: number) => Math.PI * 0.75 + (v / 900) * Math.PI * 1.5;
+  const pull = Math.round(Math.min(900, Math.max(0, tram.effort) * tram.mass * tram.v / 1000) / 10) * 10, cx = 520, cy = 196, r = 78, a = (v: number) => Math.PI * 0.75 + (v / 900) * Math.PI * 1.5;
   word(c, 'TREKKRAFT', cx, 98, 22, '#e8ecef'); c.lineWidth = 20; c.strokeStyle = '#5a6168'; c.beginPath(); c.arc(cx, cy, r, a(0), a(900)); c.stroke();
   if (pull) { c.strokeStyle = '#19b53c'; c.beginPath(); c.arc(cx, cy, r, a(0), a(pull)); c.stroke(); }
   for (let v = 0; v <= 900; v += 150) { c.strokeStyle = '#e8ecef'; c.lineWidth = 3; line(c, cx + Math.cos(a(v)) * 92, cy + Math.sin(a(v)) * 92, cx + Math.cos(a(v)) * 100, cy + Math.sin(a(v)) * 100); }
@@ -132,7 +129,7 @@ function drivingView(c: C, w: number, tram: Tram, kmh: number, s: Shown): void {
   c.fillStyle = '#2f86ff'; c.beginPath(); c.moveTo(x0 + 42, y0 + 3); c.quadraticCurveTo(x0 + 10, y0 + 10, x0 + 4, y0 + 32); c.lineTo(x0 + 42, y0 + 32); c.closePath(); c.fill();
   for (const x of cuts.slice(1, -1)) line(c, x, y0, x, y0 + tall);
   ['C1', 'S1', 'R', 'S2', 'C2'].forEach((t, i) => { const x = (cuts[i] + cuts[i + 1]) / 2 + (i === 0 ? 16 : i === 4 ? -16 : 0); box(c, x - 19, y0 + 11, 38, 26, 4, '#cfd4d8'); word(c, t, x, y0 + 25, 20, '#111', 'center', 700); });
-  { const x = w / 2; c.strokeStyle = '#28c04a'; c.lineWidth = 3; line(c, x - 14, y0 - 3, x + 10, y0 - 13, x - 4, y0 - 20); line(c, x - 18, y0 - 21, x + 12, y0 - 21); }
+  { const x = w / 2; c.strokeStyle = tram.powered ? '#28c04a' : '#ff4a35'; c.lineWidth = 3; line(c, x - 14, y0 - 3, x + 10, y0 - 13, x - 4, y0 - 20); line(c, x - 18, y0 - 21, x + 12, y0 - 21); }
   // Bars: pull above the line, brake below it.
   const mid = 396, drive = Math.max(0, Math.min(1, tram.effort / 1.5)), brake = Math.max(0, Math.min(1, -tram.effort / 2.2), tram.v === 0 && tram.notch <= 0 ? 0.35 : 0);
   c.strokeStyle = '#59626a'; c.lineWidth = 2; line(c, 70, mid, w - 70, mid);
@@ -145,19 +142,19 @@ function drivingView(c: C, w: number, tram: Tram, kmh: number, s: Shown): void {
   for (let n = 5; n >= -5; n--) {
     const on = n !== 0 && (n > 0 ? tram.notch >= n : tram.notch <= n);
     c.fillStyle = n === 0 ? '#9fb3c8' : danger(tram) && n < 0 ? '#ff4a35' : on ? (n > 0 ? '#28c04a' : '#ffb04a') : '#333a41';
-    c.fillRect(446, 92 + (5 - n) * 17, 62, n === 0 ? 8 : 13);
+    c.fillRect(249, 92 + (5 - n) * 17, 62, n === 0 ? 8 : 13);
   }
 }
 
 /** The fork ahead, with the way it lies lit, and a lock when it can no longer be set. */
-function pointsAhead(c: C, x: number, y: number, size: number, points: Shown['points']): void {
+function pointsAhead(c: C, x: number, y: number, size: number, points: NonNullable<Shown['points']>): void {
   c.save(); c.translate(x, y); c.scale(size / 196, size / 196);
   box(c, 0, 0, 196, 196, 12, '#05070a');
   c.lineCap = 'round'; c.lineJoin = 'round';
-  const way = (right: boolean, on: boolean) => { const k = right ? 1 : -1; c.strokeStyle = on ? (points!.locked ? '#ffb04a' : '#59b1ff') : '#3a424a'; c.lineWidth = on ? 26 : 16; line(c, 98, 174, 98, 120, 98 + k * 58, 56);
+  const way = (right: boolean, on: boolean) => { const k = right ? 1 : -1; c.strokeStyle = on ? (points.locked ? '#ffb04a' : '#59b1ff') : '#3a424a'; c.lineWidth = on ? 26 : 16; line(c, 98, 174, 98, 120, 98 + k * 58, 56);
     if (on) line(c, 98 + k * 12, 40, 98 + k * 64, 36, 98 + k * 64, 86); };
-  if (points) { way(!points.right, false); way(points.right, true); } else { c.strokeStyle = '#3a424a'; c.lineWidth = 16; line(c, 98, 174, 98, 30); }
-  if (points?.locked) { c.fillStyle = '#ffb04a'; c.fillRect(16, 142, 40, 34); c.strokeStyle = '#ffb04a'; c.lineWidth = 7; c.beginPath(); c.arc(36, 142, 13, Math.PI, 0); c.stroke(); }
+  way(!points.right, false); way(points.right, true);
+  if (points.locked) { c.fillStyle = '#ffb04a'; c.fillRect(16, 142, 40, 34); c.strokeStyle = '#ffb04a'; c.lineWidth = 7; c.beginPath(); c.arc(36, 142, 13, Math.PI, 0); c.stroke(); }
   c.restore();
 }
 
@@ -205,7 +202,7 @@ export function paintSlow(c: C, tram: Tram, s: Shown, e: Extras): void {
     word(c, t ? `${late < 0 ? '-' : '+'}${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : '--:--', 14, 23, 30, late > 20 ? '#ff8a6b' : late < -60 ? '#ffd24a' : '#6fe08c', 'left', 700);
     word(c, s.line ? `Linje ${s.line}` : 'Ingen tur', w / 2, 23, 26, '#fff', 'center', 700); word(c, clock(t ? began + t.time : Date.now() / 1000), w - 14, 23, 26, '#dfe6ea', 'right');
     word(c, `${s.line} ${s.text}`.trim(), w / 2, h - 21, 24, '#dfe6ea', 'center', 600, w - 120); c.strokeStyle = '#dfe6ea'; c.lineWidth = 3; for (const y of [-30, -22, -14]) line(c, 16, h + y, 40, h + y);
-    pointsAhead(c, 28, 66, 132, s.points);
+    if (s.points) pointsAhead(c, 28, 66, 132, s.points);
     // The tram, with its front and rear doors red when open.
     c.strokeStyle = '#aab4ba'; c.lineWidth = 3; c.beginPath(); c.moveTo(14, 286); c.quadraticCurveTo(22, 246, 52, 244); c.lineTo(176, 244); c.lineTo(176, 286); c.closePath(); c.stroke();
     c.fillStyle = '#aab4ba'; for (let i = 0; i < 4; i++) c.fillRect(82 + i * 16, 252, 11, 12);

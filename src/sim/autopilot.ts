@@ -21,7 +21,7 @@ export function autopilot(service: Service, traffic: Traffic = FREE): void {
     return;
   }
   // Already a little past the marker is as good as it gets, so serve the stop from there.
-  if (service.atStop && service.toStop < 2.5) { if (service.doorMode === 'off') service.setDoorMode('asked'); service.toggleDoors(); return; } // a switched-off door switch goes to the middle first
+  if (service.atStop && service.toStop < 2.5) { if (service.doorMode === 'off') service.setDoorMode('asked'); if (!tram.doorsOpen) service.toggleDoors(); return; } // a switched-off door switch goes to the middle first, which on the SL95 opens them
   const buffers = path.deadEnd && path.end - tram.s - 0.2; // close up to them: at Gaustadalléen the rear is only just off the points then
   if (buffers !== false && tram.v === 0 && buffers < 2.5 && service.changeEnds()) return service.ownTrack();
 

@@ -85,6 +85,25 @@ describe('controls of the SL18', () => {
       expect(at(grade, 2, 0, 'clear', 3).v).toBeGreaterThan(0.2);
     }
   });
+  describe('the arm on the roof', () => {
+    const moving = (notch: number) => { const tram = new Tram(flat); tram.v = 10; tram.setNotch(notch); return run(tram, 2); };
+    it('takes the power with it when it goes down: the tram rolls out, and cruise control lets go', () => {
+      for (const notch of [1, 5]) {
+        const tram = moving(notch), was = tram.v; tram.armUp = false;
+        expect(tram.powered).toBe(false);
+        run(tram, 4); expect(tram.arm).toBe(0); expect(tram.effort).toBeCloseTo(0, 6); expect(tram.cruise).toBeUndefined();
+        const v = tram.v; run(tram, 5); expect(tram.v).toBeLessThan(v); expect(tram.v).toBeLessThan(was + 1.5);
+      }
+    });
+    it('leaves the brakes alone, and gives no power until it is all the way up', () => {
+      const tram = moving(-5); tram.v = 10; tram.armUp = false; run(tram, 12); expect(tram.v).toBe(0);
+      tram.setNotch(5); run(tram, 5); expect(tram.v).toBe(0);
+      tram.armUp = true; run(tram, 2.8); expect([tram.powered, tram.v]).toEqual([false, 0]);
+      run(tram, 3); expect(tram.powered).toBe(true); expect(tram.v).toBeGreaterThan(1);
+    });
+    it('is up again on a tram that is put somewhere else', () => { const tram = moving(0); tram.armUp = false; run(tram, 4); tram.park(50); expect(tram.powered).toBe(true); });
+  });
+
   describe('cruise control, the first notch of power', () => {
     const KINDS = Object.entries({ SL18: TRAM, SL95, SL79, MX3000, MX6 });
     it.each(KINDS)('keeps the speed of the %s, on the flat and on hills, whatever the weather', (_, type) => {

@@ -73,13 +73,14 @@ export class Depots {
 
     const halls = list.filter((b) => b.hall).sort((a, b) => size(b.ring) - size(a.ring));
     const openings: Opening[] = [], boards: THREE.Mesh[] = [], board = signboard(d.name);
-    halls.forEach((b) => {
-      const style = d.id === 'grefsen' ? GREFSEN : size(b.ring) < 600 ? HOLTET_NEW : HOLTET;
+    for (const b of halls) {
+      yield; const style = d.id === 'grefsen' ? GREFSEN : size(b.ring) < 600 ? HOLTET_NEW : HOLTET;
       openings.push(...hall(out, inner, solid, rails, b.ring, { ...style, eave: Math.max(style.eave, Math.min(style.roof === 'flat' ? b.h : 0, 9)) }).openings);
-    });
+    }
     for (const b of list) if (!b.hall) {
       const area = size(b.ring);
       if (area < 25) continue;
+      yield;
       if (d.id === 'holtet' && area < 400 && b.h < 8) {
         // The wooden house beside the 1917 hall is red in photographs; the colour of the other is a guess.
         const beside = halls.some((h) => h.ring.some((p) => b.ring.some((q) => p.distanceTo(q) < 8)));
@@ -96,12 +97,12 @@ export class Depots {
 
     const yard: Yard = { rails, halls: halls.map((b) => b.ring), buildings: list.map((b) => b.ring), area, surface: d.id === 'grefsen' ? 'setts' : 'asphalt', tint: d.id === 'grefsen' ? '#a39c92' : '#77787a' };
     yards.push(yard);
-    yield; paving(out, yard);
-    yield; grooves(out, yard);
-    yield; fence(out, yard);
-    masts(out, yard);
-    clutter(out, inner, yard);
-    markings(inner, yard);
+    yield; yield* paving(out, yard);
+    yield; yield* grooves(out, yard);
+    yield; yield* fence(out, yard);
+    yield; masts(out, yard);
+    yield; clutter(out, inner, yard);
+    yield; markings(inner, yard);
     yield;
 
     const near = new THREE.Group(), insides = inner.meshes(this.materials.all);

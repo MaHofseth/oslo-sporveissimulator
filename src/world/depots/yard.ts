@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Pieces } from '../../breath';
 import { fan, inside, pieces, rgb, toRing, type Kit, type RGB, type Ring, type Vec3 } from './kit';
 import type { Rails } from './rails';
 import { CLEAR, type Opening } from './building';
@@ -30,12 +31,13 @@ function ground(y: Yard) {
  * The dark groove inside each rail of the yard, and the thin seal outside it, as in the streets. Without them a rail let into
  * the setts is a line of steel 7 cm wide on grey stone, and in shadow or from afar there is nothing to tell the two apart.
  */
-export function grooves(kit: Kit, y: Yard): void {
+export function* grooves(kit: Kit, y: Yard): Pieces<void> {
   const { rails } = y, { up, room } = ground(y), dark = rgb('#1b1916'), seal = rgb('#3a3631'), head = 0.036;
   for (const id of rails.depot.tracks) {
     const length = rails.net.edges[id].length, n = Math.max(1, Math.ceil(length));
     let last: ReturnType<Rails['sample']> | undefined;
     for (let k = 0; k <= n; k++) {
+      if (k % 16 === 0) yield;
       const p = rails.sample(id, (length * k) / n), paved = room(p.x, p.z) > 0.3 && !indoors(y.halls, p.x, p.z) && (!y.area || inside(y.area, p.x, p.z));
       if (last && paved) {
         const q = last, h = (m: typeof p) => Math.min(m.y + 0.04, Math.max(m.y, up(m.x, m.z)) + 0.012); // over the paving, under the rail head
@@ -53,7 +55,7 @@ export function grooves(kit: Kit, y: Yard): void {
   }
 }
 
-export function paving(kit: Kit, y: Yard): void {
+export function* paving(kit: Kit, y: Yard): Pieces<void> {
   const { rails } = y, color = rgb(y.tint), { up, room, reach } = ground(y);
   let ring = y.area;
   if (!ring) {
@@ -74,16 +76,20 @@ export function paving(kit: Kit, y: Yard): void {
     });
     if (out.length > 2) cells.set(key, [...(cells.get(key) ?? []), out]);
   };
-  pieces(ring, 3, (piece, cx, cz) => {
+  const cut: [piece: Ring, cx: number, cz: number][] = []; pieces(ring, 3, (...one) => { cut.push(one); });
+  for (const [n, [piece, cx, cz]] of cut.entries()) {
+    if (n % 16 === 0) yield;
     const key = cell(cx, cz);
-    if (!piece.some((p) => indoors(y.halls, p.x, p.y))) return lay(piece, key);
+    if (!piece.some((p) => indoors(y.halls, p.x, p.y))) { lay(piece, key); continue; }
     seed.push(key);
     pieces(piece, y.area ? 2 : 1, (small) => lay(small, key)); // finer along the walls, so little of it ends up under the floor inside
-  });
+  }
   // Only what hangs together with a hall: no loose patches between the lines.
   const todo = y.area ? [...cells.keys()] : seed, seen = new Set(todo);
   const rim = new Map<string, [THREE.Vector2, THREE.Vector2]>(), at = (p: THREE.Vector2) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+  let done = 0;
   for (const key of todo) {
+    if (done++ % 32 === 0) yield;
     for (const part of cells.get(key) ?? []) {
       fan(kit, y.surface, part, up, color, true, y.surface === 'setts' ? 1 / 3 : 1 / 4);
       part.forEach((p, i) => { const q = part[(i + 1) % part.length]; if (!rim.delete(`${at(q)} ${at(p)}`)) rim.set(`${at(p)} ${at(q)}`, [p, q]); });
@@ -93,6 +99,7 @@ export function paving(kit: Kit, y: Yard): void {
   }
   // An edge that reaches into the ground, as the ground may lie a little lower than the paving.
   for (const [p, q] of rim.values()) {
+    if (done++ % 32 === 0) yield;
     if (p.distanceTo(q) < 0.15) continue;
     const a = up(p.x, p.y), b = up(q.x, q.y);
     kit.quad('plain', [q.x, b - 0.8, q.y], [p.x, a - 0.8, p.y], [p.x, a, p.y], [q.x, b, q.y], rgb('#77736b'));
@@ -100,13 +107,14 @@ export function paving(kit: Kit, y: Yard): void {
 }
 
 /** Metal bar fence on the mapped site boundary, with a sliding gate pushed open where tracks pass. */
-export function fence(kit: Kit, y: Yard): void {
+export function* fence(kit: Kit, y: Yard): Pieces<void> {
   if (!y.area) return;
   const { rails, area } = y, post = rgb('#4a5257'), H = 1.9;
-  area.forEach((p, i) => {
+  for (const [i, p] of area.entries()) {
     const q = area[(i + 1) % area.length], len = p.distanceTo(q), dx = (q.x - p.x) / len, dz = (q.y - p.y) / len, n = Math.max(1, Math.round(len / 2.6));
     let open = false;
     for (let k = 0; k < n; k++) {
+      if (k % 8 === 0) yield;
       const a = (len * k) / n, b = (len * (k + 1)) / n, at = (t: number): [number, number] => [p.x + dx * t, p.y + dz * t];
       const spots = [a, (a + b) / 2, b].map(at);
       const near = Math.min(...spots.map(([x, z]) => rails.distance(x, z, REACH + 1)));
@@ -125,7 +133,7 @@ export function fence(kit: Kit, y: Yard): void {
       }
       open = near < CLEAR + 0.15 && rails.distance(...spots[1], 4, (_, d) => d) < 4;
     }
-  });
+  }
 }
 
 /** Tall lighting masts, spread out beside the yard tracks. */

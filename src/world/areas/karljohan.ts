@@ -1,3 +1,4 @@
+import { atOnce, type Pieces } from '../../breath';
 import { flood } from '../../shade/flood';
 import { afar } from '../../reach';
 import { rooms } from '../../shade/rooms';
@@ -39,7 +40,7 @@ export class KarlJohan implements Area {
   readonly group = new THREE.Group();
   readonly solids: THREE.Object3D[] = [];
   /** Walls, stone and roofs, which the houses along the street share (see karljohansgate.ts). */
-  readonly mat: Record<Material, THREE.MeshStandardMaterial>;
+  mat!: Record<Material, THREE.MeshStandardMaterial>;
   readonly snow = new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.95, shadowSide: THREE.DoubleSide });
   private readonly leaf = foliage(new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }));
   private readonly parts: { group: THREE.Group; sphere: THREE.Sphere; sight: number }[] = [];
@@ -48,18 +49,22 @@ export class KarlJohan implements Area {
   private summer: THREE.Object3D[] = []; // hidden in snow
   private weather: Weather = 'clear';
   /** Settles when the things that need the height of the ground are in place, or when it could not be had. */
-  readonly ready: Promise<void>;
+  ready!: Promise<void>;
   private terrain?: Terrain;
   /** The ground failed to load, so it is asked for again. */
   private missing = false;
 
-  constructor(private readonly net: NetworkData) {
+  constructor(private readonly net: NetworkData, now = true) { if (now) atOnce(this.build()); }
+  /** All of it, with pauses for the page. */
+  *build(): Pieces<void> {
+    const { net } = this;
     // Both sides of walls are drawn, so that hairline gaps show more wall, not sky. Only their far sides cast shadows.
     const make = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...o });
-    const wall = (map: THREE.Texture) => make({ map, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), smooth = plaster();
+    const wall = (map: THREE.Texture) => make({ map, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), smooth = plaster(); yield;
+    const bricks = red(); yield; const pale = buff(); yield; const cut = ashlar(); yield; const panes = glass(); yield; const small = decals(); yield;
     this.mat = {
-      red: wall(red()), buff: flood(wall(buff()), 'slottet', 'university'), plaster: flood(wall(smooth), 'slottet', 'university', 'akershus'), stone: flood(wall(ashlar()), 'slottet', 'university', 'akershus'), glass: rooms(make({ map: glass(), roughness: 0.32 })),
-      decal: make({ map: decals(), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
+      red: wall(bricks), buff: flood(wall(pale), 'slottet', 'university'), plaster: flood(wall(smooth), 'slottet', 'university', 'akershus'), stone: flood(wall(cut), 'slottet', 'university', 'akershus'), glass: rooms(make({ map: panes, roughness: 0.32 })),
+      decal: make({ map: small, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
       top: make({ map: smooth, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }),
     };
     const places = new Map((net.landmarks ?? []).map((l) => [l.id, l])), leaves = new Leaves();
@@ -68,12 +73,12 @@ export class KarlJohan implements Area {
       for (const [id, { bearing, build }] of Object.entries(cluster)) {
         const l = places.get(id);
         if (!l) continue;
-        const at = frame(l.p, bearing), c = Math.cos(at.turn), s = Math.sin(at.turn);
+        yield; const at = frame(l.p, bearing), c = Math.cos(at.turn), s = Math.sin(at.turn);
         works.push({ at, works: build(leaves, (u, v) => [at.x + c * u - s * v, at.z - s * u - c * v]) });
       }
-      if (works.length) this.draw(works);
+      yield; if (works.length) this.draw(works);
     }
-    const crowns = new THREE.Mesh(leaves.geometry(), this.leaf);
+    yield; const crowns = new THREE.Mesh(leaves.geometry(), this.leaf);
     crowns.castShadow = crowns.receiveShadow = true;
     this.parts.at(-1)?.group.add(crowns); // the museums come last
     this.setWeather('clear');

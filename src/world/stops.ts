@@ -93,18 +93,18 @@ export class Stops {
       yield;
       const c = middle(list[0]), origin = new THREE.Vector3(Math.round(c.x), Math.round(c.y), Math.round(c.z)), o: [number, number, number] = [origin.x, origin.y, origin.z];
       const area: Area = { solid: new Builder(o), glass: new Builder(o), faces: new Faces(o, atlas) };
-      for (const p of list) buildPlatform(p, area, atlas);
+      for (const p of list) { buildPlatform(p, area, atlas); yield; }
       const group = new THREE.Group();
       built.push({ area, group });
       const body = new THREE.Mesh(area.solid.geometry(), solid);
       body.castShadow = body.receiveShadow = true;
-      group.add(body);
+      group.add(body); yield;
       if (area.glass.idx.length) { const g = new THREE.Mesh(area.glass.geometry(), glass); g.renderOrder = 3; g.receiveShadow = true; group.add(g); }
       for (const m of group.children) m.position.copy(origin);
       const sphere = body.geometry.boundingSphere!.clone();
       sphere.radius += 1;
       const crowd = new Crowd(this.wardrobe, Math.max(1, list.reduce((n, p) => n + p.slots.length, 0)), origin, sphere);
-      group.add(crowd.mesh);
+      group.add(crowd.mesh); yield;
       const block: Block = { group, sphere: new THREE.Sphere(sphere.center.clone().add(origin), sphere.radius), crowd, places: [], stale: true };
       for (const p of list) {
         const m = middle(p), place: Place = { p, folk: new Folk(p.slots, p.site.id), area: block, x: m.x, z: m.z, house: p.items.find((i) => i.kind === 'shelter' && i.plan), here: new Uint8Array(p.slots.length), walkers: [], boarding: false, shown: -1 };
@@ -117,6 +117,7 @@ export class Stops {
     yield;
     const map = atlas.texture(), signs = this.signs(map);
     for (const { area, group } of built) {
+      yield;
       const m = new THREE.Mesh(area.faces.geometry(), signs);
       m.position.copy(group.children[0].position);
       group.add(m);

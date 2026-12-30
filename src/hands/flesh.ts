@@ -3,6 +3,7 @@
  * lies close flows together as skin does. After that every bit of it goes with the joint it is nearest to (`Flesh.lay`), whichever way the hand is held.
  * Palm down, fingers along -z, thumb to the left, the wrist in the origin.
  */
+import { atOnce, type Pieces } from '../breath';
 import * as THREE from 'three';
 import { BENDS, FINGERS, joints, PARTS, ROOT, SIZE, THUMB } from './waves';
 
@@ -111,17 +112,19 @@ interface Body {
 const SKIN = new THREE.Color('#d79f7f'), PALM = new THREE.Color('#e0a88e'), RED = new THREE.Color('#c97f65'), TIP = new THREE.Color('#dc9479'), FOLD = new THREE.Color('#b87559'), NAIL = new THREE.Color('#e8ab99'), EDGE = new THREE.Color('#ecd0c1'), MOON = new THREE.Color('#ecc6b6');
 const hill = (v: number, wide: number) => Math.exp(-(v * v) / (wide * wide));
 
-function make(): Body {
+function* making(): Pieces<Body> {
   // A grid of distances, then one point in every cell the skin goes through (surface nets), each pulled onto it.
   const n = FROM.map((f, k) => Math.ceil((TO[k] - f) / STEP) + 1), [nx, ny, nz] = n, grid = new Float32Array(nx * ny * nz), cell = new Int32Array(nx * ny * nz).fill(-1);
   const id = (i: number, j: number, k: number) => i + nx * (j + ny * k), points: number[] = [], index: number[] = [];
   const COARSE = 4, reach = STEP * COARSE;
   for (let k = 0; k < nz; k += COARSE) for (let j = 0; j < ny; j += COARSE) for (let i = 0; i < nx; i += COARSE) {
+    if (i + j === 0) yield;
     const half = (COARSE - 1) / 2, d = field(FROM[0] + (i + half) * STEP, FROM[1] + (j + half) * STEP, FROM[2] + (k + half) * STEP), far = Math.abs(d) > reach * 1.3; // nothing of the skin in here
     for (let c = k; c < Math.min(nz, k + COARSE); c++) for (let b = j; b < Math.min(ny, j + COARSE); b++) for (let a = i; a < Math.min(nx, i + COARSE); a++) grid[id(a, b, c)] = far ? d : field(FROM[0] + a * STEP, FROM[1] + b * STEP, FROM[2] + c * STEP);
   }
   const N = new THREE.Vector3();
   for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    if (i + j === 0) yield;
     let sx = 0, sy = 0, sz = 0, m = 0;
     for (let e = 0; e < 12; e++) {
       const axis = e >> 2, u = e & 1, v = (e >> 1) & 1, a = axis === 0 ? [0, u, v] : axis === 1 ? [u, 0, v] : [u, v, 0], b = [...a]; b[axis] = 1;
@@ -166,6 +169,7 @@ function make(): Body {
   // Nails face as they are bent.
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(body.pos, 3)); g.setIndex(index); g.computeVertexNormals(); const flat = g.attributes.normal;
   for (let i = 0; i < count; i++) {
+    if (i % 64 === 0) yield;
     const x = points[i * 3], y = points[i * 3 + 1], z = points[i * 3 + 2], nail = i >= skin ? nails[i - skin] : undefined;
     if (nail) N.set(flat.getX(i), flat.getY(i), flat.getZ(i)); else slope(x, y, z, N).normalize();
     N.toArray(body.nor, i * 3);
@@ -202,6 +206,9 @@ function make(): Body {
   return body;
 }
 let body: Body | undefined;
+const make = (): Body => atOnce(making());
+/** Makes the skin ahead of the first hand, a little at a time. */
+export function* fleshSoon(): Pieces<void> { if (!body) { const made = yield* making(); body ??= made; } }
 
 /** Between two ways to be turned. A straight mix, put right, is near enough for a joint. */
 function blend(a: THREE.Quaternion, b: THREE.Quaternion, w: number, out: THREE.Quaternion): THREE.Quaternion {

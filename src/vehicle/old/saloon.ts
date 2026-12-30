@@ -14,6 +14,8 @@ export interface Fittings {
   colours: { cloth: string; /** Under a tip-up seat. */ shell?: string; thread: string; aisle: string; mat: string; button: string; rail: string; strap: string; notice: string };
   /** Screens across the car: how far back and how high. */ screens: readonly (readonly [section: number, d: number, y: number])[];
   /** What hangs on the poles by the doors to press, where it is not a button at every pole and a plate beside each door. Says whether this pole has one. */ press?: (m: Mesher, pole: Plan['poles'][number], z: number) => boolean;
+  /** All of it its own, and none of what follows here. */ own?: (m: Mesher, screens: Mesher, section: number, z: (d: number) => number) => void;
+  /** What its screens show, if not what they all do. */ display?: () => Pick<Display, 'texture' | 'show'>;
   /** More of its own. */ extra?: (m: Mesher, section: number, z: (d: number) => number) => void;
 }
 interface Made { lit: THREE.BufferGeometry; screens: THREE.BufferGeometry; /** The tip-up seats as they are with somebody on them, by their place among the plan's seats. */ tips: (readonly [seat: number, cushion: THREE.BufferGeometry])[] }
@@ -21,6 +23,7 @@ const made = new Map<Fittings, Made[]>();
 
 function section(f: Fittings, i: number): Made {
   const m = new Mesher(true), screens = new Mesher(), { plan, colours: c, wall } = f, { centre, from, to } = plan.sections[i], z = (d: number) => d - centre;
+  if (f.own) { f.own(m, screens, i, z); return { lit: lightRoom(m, saloonOf(plan, i, f.room)).build(), screens: screens.build(), tips: [] }; }
   woven.add(c.cloth).add(c.thread);
   for (const s of plan.seats) if (s.section === i && !s.tip) { // a raised cushion, and a grip at the corner by the aisle
     const { x, z: q, facing: g } = s, y = plan.floor(0, q + centre), lean = -g * 0.12, back = q - g * 0.22;
@@ -58,9 +61,10 @@ function section(f: Fittings, i: number): Made {
 export class Cosy implements Inside {
   private readonly made: THREE.Mesh[] = [];
   private readonly tips = new Map<number, THREE.Mesh>();
-  private readonly display = new Display();
+  private readonly display: Pick<Display, 'texture' | 'show'>;
   /** `built` are the sections of the model it goes into, whose light it shares. */
   constructor(f: Fittings, sections: readonly THREE.Object3D[], built: readonly Built[]) {
+    this.display = f.display?.() ?? new Display();
     let parts = made.get(f);
     if (!parts) made.set(f, parts = f.plan.sections.map((_, i) => { const p = section(f, i); if (built[i].turned) for (const g of [p.lit, p.screens, ...p.tips.map(([, t]) => t)]) g.rotateY(Math.PI); return p; })); // as the section itself is laid, or its light would be the wrong way round
     const screen = new THREE.MeshBasicMaterial({ map: this.display.texture, toneMapped: false });

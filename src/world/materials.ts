@@ -1,5 +1,6 @@
 import { FIELDS } from '../shade/chunks';
 import * as THREE from 'three';
+import { atOnce, type Pieces } from '../breath';
 import { indexed } from '../lean';
 import type { Weather } from '../sim/tram';
 import { RIPPLES } from '../shade/air';
@@ -49,7 +50,8 @@ export class Materials {
   readonly spruceFar = this.trees.spruceFar;
   readonly wildFar = this.trees.wildFar;
 
-  constructor(private readonly anisotropy: number) {
+  /** With `now` false the pictures of the houses are left to finish(). */
+  constructor(private readonly anisotropy: number, now = true) {
     // Two layers of small waves pass through each other. Far off the picture they come from is blurred, so they cannot shimmer, and
     // the water gets rougher instead: that draws out the path of the sun. The sky it mirrors is added in src/shade/.
     this.sea.defines = { ...this.sea.defines, AIR_SMOOTH: '', AIR_ROOFS: '.1', AIR_BELOW: '(airHaze * .6)' };
@@ -86,7 +88,7 @@ export class Materials {
         #endif`);
     };
     this.sign = new THREE.MeshStandardMaterial({ map: this.numbers(), roughness: 0.7, alphaTest: 0.5 });
-    this.facade = this.facades();
+    this.facade = this.facades(); if (now) atOnce(this.finish());
     this.paving = new Paving(anisotropy); this.walk = this.paving.material;
   }
 
@@ -130,10 +132,17 @@ export class Materials {
     return t;
   }
 
+  /** Paints the pictures of the houses, one at a time. To be done once, before anything is drawn. */
+  finish!: () => Pieces<void>;
   /** All facades in one array texture, so a block of houses is a single draw call. */
   private facades(): THREE.MeshStandardMaterial {
-    const W = 1024, H = 256, shop = wares().image as HTMLCanvasElement, pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, 250, 250, 0, 0, 256, 256); }), garages], data = new Uint8Array(W * H * 4 * pictures.length).fill(255);
-    pictures.forEach((draw, layer) => {
+    const W = 1024, H = 256; let shop!: HTMLCanvasElement; const pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, 250, 250, 0, 0, 256, 256); }), garages], data = new Uint8Array(W * H * 4 * pictures.length).fill(255);
+    this.finish = function* () {
+      shop = wares().image as HTMLCanvasElement;
+      for (const [layer, draw] of pictures.entries()) { yield; paint(draw, layer); }
+      yield; tex.needsUpdate = true;
+    };
+    const paint = (draw: (typeof pictures)[number], layer: number): void => {
       if (!draw) return; // bare walls
       const canvas = document.createElement('canvas');
       canvas.width = W; canvas.height = H;
@@ -144,12 +153,12 @@ export class Materials {
       // Panes are bluish and nothing else is; shop windows have a warm light in them. Their alpha says how much they mirror.
       for (let i = 0; i < img.length; i += 4) if (((layer + 1 < ROOFING || (layer + 1 >= STREET && layer + 1 <= LIT[0])) && img[i + 2] - img[i] > 8) || (layer + 1 > LIT[0] && layer + 1 <= LIT[1]) || (layer === 2 && isPane((i / 4) % W, Math.floor(i / 4 / W)))) img[i + 3] = 0;
       for (let y = 0; y < H; y++) data.set(img.subarray(y * W * 4, (y + 1) * W * 4), (layer * H + H - 1 - y) * W * 4); // bottom row first
-    });
+    };
     const tex = new THREE.DataArrayTexture(data, W, H, pictures.length);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.generateMipmaps = true; tex.anisotropy = this.anisotropy; tex.needsUpdate = true;
+    tex.generateMipmaps = true; tex.anisotropy = this.anisotropy;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.87 });
     m.onBeforeCompile = (s) => {
       s.uniforms.facades = { value: tex }; s.uniforms.roofTint = this.roofTint;

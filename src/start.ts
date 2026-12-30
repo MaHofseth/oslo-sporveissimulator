@@ -4,11 +4,12 @@
  * everything in it stands between the player and the menu (tests/firstload.test.ts).
  */
 import packed from 'virtual:menu-net';
+import { Departure } from './departure';
 import { download, later, loadNetwork, loadTimetable } from './download';
+import { opened, until } from './breath';
 import { failed } from './failed';
-import { Menu } from './menu';
 import { unpack } from './menunet';
-import { onward, part } from './progress';
+import { onward, part, unseen } from './progress';
 import { openEarly } from './sound/context';
 
 /** How far the bar on the start button goes until the town is there. The rest is for the streets round the start (src/main.ts). */
@@ -16,26 +17,26 @@ const TOWN = 0.6;
 
 async function begin(): Promise<void> {
   const files = later();
-  /** Of the vehicles, and of everything after them: how much is there. */
-  let shown: Menu | undefined, town = 0;
-  const vehicles = download(files.stage, (share) => shown?.arriving(share * 0.9)).then(() => import('./stage')); // asked for at once, though the menu does not wait for it
+  const vehicles = download(files.stage, unseen).then(() => import('./stage')); // asked for at once, though the menu does not wait for it
   vehicles.catch(() => {}); // told of below
-  const menu = shown = new Menu(unpack(JSON.parse(packed)));
-  /** What was to be driven, if the player is done before the town is. */
-  let wish: Parameters<Menu['onStart']> | undefined;
+  const menu = new Departure(unpack(JSON.parse(packed)));
+  /** How much of the town is there, and what was to be driven, if the player is done before it is. */
+  let town = 0, wish: Parameters<Departure['onStart']> | undefined;
   const wait = () => menu.busy('Loading Oslo…', town * TOWN), told = onward((share) => { town = share; if (wish) wait(); });
   menu.onStart = (...drive) => { wish = drive; openEarly(); wait(); };
-  menu.show(); menu.arriving(0);
+  menu.show();
   try {
     const { Stage } = await vehicles, stage = new Stage(menu);
-    await Promise.race([stage.drawn, new Promise((done) => setTimeout(done, 3000))]); // in a tab that is not on top nothing is drawn
-    menu.arriving(); menu.fetchMap();
+    // The town would slow the first vehicle down. But in a tab that is not on top nothing is drawn, and whoever has pressed the button wants the town.
+    const from = performance.now(); let drawn = false; void stage.drawn.then(() => { drawn = true; });
+    await until(() => drawn || performance.now() - from > (document.hidden || wish ? 3000 : 15000));
+    opened();
+    menu.fetchMap();
     const timetable = loadTimetable();
     await download(files.main, part(told, 0, 0.3)); // the network among them
     const [{ play }, network, table] = await Promise.all([import('./main'), loadNetwork(), timetable]);
     await play(menu, stage, network, table, part(told, 0.3, 1));
   } catch (e) {
-    menu.arriving();
     menu.busy();
     menu.onStart = () => location.reload();
     throw e;

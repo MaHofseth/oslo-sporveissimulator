@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NetworkData, StopSite } from '../src/map';
-import { savedCars } from '../src/menu';
+import { savedCars } from '../src/choice';
 import { autopilot } from '../src/sim/autopilot';
 import { carsFor, carsOn, holdsSix, markerShift, metroDrive, platformOf, SIX } from '../src/sim/cars';
 import { carsOf, COUPLING, isMX, MX3000, MX6 } from '../src/sim/drives';

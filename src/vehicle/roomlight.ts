@@ -12,7 +12,7 @@ export interface Saloon {
   /** The panes of the doors, which are no part of the section's own shape: 1 for the right side, -1 for the left. */
   panes?: readonly { side: number; z: readonly [number, number]; y: readonly [number, number] }[];
   poles?: readonly { x: number; z: number }[];
-  /** What its floor and seats are made of, where that is its own (shade/cabin.ts). */ grain?: () => THREE.DataTexture;
+  /** What its floor and seats are made of, where that is its own (shade/cabin.ts). */ grain?: () => THREE.DataTexture; thread?: THREE.Color;
 }
 const soft = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const inside = ({ plan, ceiling, wall, from, to, back }: Saloon, p: THREE.Vector3): boolean => p.z >= from && p.z <= to && Math.abs(p.x) <= wall + 0.12 && p.y <= ceiling + 0.2 && p.y - plan.floor(p.x, back(p.z)) >= -0.1;

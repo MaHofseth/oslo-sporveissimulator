@@ -223,6 +223,14 @@ export class Sound {
   pick(): void { this.burst(5200, 900, 0.12, 0.12); }
   /** A door nobody has oiled. */
   hinge(): void { this.burst(1800, 700, 0.07, 0.5); this.strike([620, 655], 0.03, 0.4, 0.05); this.burst(420, 120, 0.12, 0.12); }
+  /** The door to the cab: its catch, and then it turns and stops. Shut, the catch comes last. */
+  gate(open: boolean): void {
+    this.strike([380, 910], 0.05, 0.08, open ? 0 : 0.68); this.burst(1500, 400, 0.09, 0.07, open ? 0 : 0.68);
+    this.burst(520, 160, 0.05, 0.5, 0.08);
+    if (open) this.burst(420, 90, 0.12, 0.12, 0.66);
+  }
+  /** Somebody gets up from the driver's seat, or sits down: cloth, and the spring under it. */
+  seat(): void { this.burst(1300, 280, 0.08, 0.28); this.burst(320, 80, 0.12, 0.22, 0.06); }
   scan(): void { this.strike([1980], 0.1, 0.09); }
   paid(): void { this.strike([1320], 0.12, 0.14); this.strike([1760], 0.14, 0.3, 0.13); }
   /** What the hands do: water out of a toy, water landing, a mouthful, a lighter, breath through a cigarette, and a glass being filled. */

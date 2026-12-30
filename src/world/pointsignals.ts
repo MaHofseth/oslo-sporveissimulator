@@ -1,3 +1,4 @@
+import { atOnce, type Pieces } from '../breath';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Link } from '../map';
@@ -59,14 +60,16 @@ export function onPlatform(network: Network): (x: number, z: number, y?: number)
 }
 
 /** One signal for every track that leads into points where a tram can go two ways. */
-export function placePointSignals(network: Network): PointSignal[] {
+export const placePointSignals = (network: Network): PointSignal[] => atOnce(pointSignalsSoon(network));
+export function* pointSignalsSoon(network: Network): Pieces<PointSignal[]> {
   const platform = onPlatform(network), gap = toTrack(network), { edges, signals } = network.data;
   const taken = signals.map((s) => { const p = network.pose(s.edge, s.s, s.dir); return [p.x - p.dz * 2.15, p.z + p.dx * 2.15]; });
   const out: PointSignal[] = [];
-  edges.forEach((e, edge) => {
+  for (const [edge, e] of edges.entries()) {
     for (const dir of [1, -1] as const) {
       const approach = { edge, dir };
       if (network.exits(approach).length < 2) continue;
+      yield;
       if (network.led(approach, false) !== undefined || network.berths(approach)) continue; // the metro's signals set those, and no driver
       // Try a little further back when there is no room between the tracks beside the points.
       const spots = [BEFORE, 12, 14, 17, 20, 8, 6].filter((d) => d < e.length - 0.5);
@@ -86,7 +89,7 @@ export function placePointSignals(network: Network): PointSignal[] {
       taken.push([x, z]);
       out.push({ approach, x, y: p.y, z, dx: p.dx, dz: p.dz });
     }
-  });
+  }
   return out;
 }
 
@@ -106,8 +109,8 @@ export class PointSignals {
   private near: number[] = [];
   private tick = 0;
 
-  constructor(network: Network) {
-    this.signals = placePointSignals(network);
+  constructor(network: Network, signals = placePointSignals(network)) {
+    this.signals = signals;
     const up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     this.matrices = this.signals.map((s) => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z),
       new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-s.dx, -s.dz)), one)); // local z faces the driver

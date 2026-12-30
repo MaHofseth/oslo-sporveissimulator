@@ -17,6 +17,12 @@ export const spotOf = (network: Network, at: { edge: number; dir: 1 | -1; s: num
 /** Every stop by name, then the depots. `keep` leaves some platforms out, as the start menu's tram and metro maps do. */
 export function places(network: Network, keep: (site: StopSite) => boolean = () => true): Place[] {
   const { stops, lines, depots } = network.data, by = new Map<string, StopSite[]>();
+  /** Which lines call at each platform, and where they go on to from it the first time. */
+  const calling = new Map<StopSite, { id: string; to: string; next?: StopSite }[]>();
+  for (const l of lines) for (const d of l.dirs) {
+    const met = new Set<StopSite>();
+    d.stops.forEach((i, k) => { const site = stops[i]; if (met.has(site)) return; met.add(site); const to = { id: l.id, to: d.to, next: stops[d.stops[k + 1]] }, list = calling.get(site); if (list) list.push(to); else calling.set(site, [to]); });
+  }
   for (const site of stops) if (keep(site)) by.set(site.name, [...(by.get(site.name) ?? []), site]);
   const out: Place[] = [...by].sort(([a], [b]) => a.localeCompare(b, 'nb')).map(([name, sites]) => {
     const at = sites.map((site) => spotOf(network, site)), mean = (k: 'x' | 'z') => at.reduce((sum, p) => sum + p[k], 0) / at.length;
@@ -36,12 +42,11 @@ export function places(network: Network, keep: (site: StopSite) => boolean = () 
     return best < 25 ? { x, z } : at;
   }
   function platform(site: StopSite): Platform {
-    const calls = lines.flatMap((l) => l.dirs.filter((d) => d.stops.some((i) => stops[i] === site)).map((d) => ({ id: l.id, to: d.to, next: stops[d.stops[d.stops.findIndex((i) => stops[i] === site) + 1]] })));
-    const onward = calls.filter((c) => c.next), lead = calls.length ? undefined : after(site);
-    return {
-      site, lines: [...new Set(calls.map((c) => c.id))], next: lead ?? onward[0]?.next.name,
-      towards: lead ? [lead] : [...new Set(onward.map((c) => c.to))],
-    };
+    const calls = calling.get(site) ?? [], onward = calls.filter((c) => c.next);
+    if (calls.length) return { site, lines: [...new Set(calls.map((c) => c.id))], next: onward[0]?.next!.name, towards: [...new Set(onward.map((c) => c.to))] };
+    let found = false, lead: string | undefined; // following the track takes a while, and the menu asks for few of them
+    const led = () => { if (!found) { found = true; lead = after(site); } return lead; };
+    return { site, lines: [], get next() { return led(); }, get towards() { const to = led(); return to ? [to] : []; } };
   }
   /** Where the track leads from a platform no line calls at. */
   function after(site: StopSite): string | undefined {

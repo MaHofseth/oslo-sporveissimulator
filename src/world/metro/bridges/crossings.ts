@@ -7,7 +7,7 @@
  */
 import { Cut } from '../../cuts/cut';
 import { FINE_STEP, Site, type Rails } from '../../cuts/site';
-import { Deck, type DeckPlan, type Spot3 } from '../../decks';
+import { Deck, type DeckPlan, type Spot3, type Station } from '../../decks';
 import { inside } from '../../index2d';
 import { ROADS, type Road } from './roads';
 import { UNDERS, type Over, type Under } from './survey';
@@ -38,15 +38,17 @@ class Shaped extends Site {
   /** WEST: where a deck lies on the land or over it (`under`), its height as it is, not faded into the map's towards the edge of the box. */
   private keep?: (x: number, z: number) => number | undefined;
   private tracks: readonly Rails[] = [];
-  constructor(s: { x0: number; z0: number; nx: number; ground: string }, cuts: readonly Cut[], shape: (x: number, z: number, h: number, at: (x: number, z: number) => number) => number, keep?: (x: number, z: number, at: (x: number, z: number) => number) => number | undefined, tracks: readonly (readonly P[])[] = []) {
+  /** Its heights as `shape` made them, for another with the same land and other cuttings. */
+  readonly made: string;
+  constructor(s: { x0: number; z0: number; nx: number; ground: string }, cuts: readonly Cut[], shape: string | ((x: number, z: number, h: number, at: (x: number, z: number) => number) => number), keep?: (x: number, z: number, at: (x: number, z: number) => number) => number | undefined, tracks: readonly (readonly P[])[] = []) {
     const h = s.ground.trim().split(/\s+/).map((v) => 100 + Number(v) / 100), nx = s.nx, nz = h.length / nx;
     const at = (x: number, z: number): number => {
       const fx = Math.max(0, Math.min(nx - 1.001, (x - s.x0) / FINE_STEP)), fz = Math.max(0, Math.min(nz - 1.001, (z - s.z0) / FINE_STEP)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i;
       return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + nx] * (1 - u) + h[k + nx + 1] * u) * v;
     };
-    const shaped = h.map((y, k) => shape(s.x0 + (k % nx) * FINE_STEP, s.z0 + Math.floor(k / nx) * FINE_STEP, y, at));
-    super(s.x0, s.z0, nx, shaped.map((y) => Math.round((y - 100) * 100)).join(' '), cuts);
-    this.tracks = tracks; this.keep = keep && ((x, z) => keep(x, z, at)); this.uncover(tracks);
+    const made = typeof shape === 'string' ? shape : h.map((y, k) => Math.round((shape(s.x0 + (k % nx) * FINE_STEP, s.z0 + Math.floor(k / nx) * FINE_STEP, y, at) - 100) * 100)).join(' ');
+    super(s.x0, s.z0, nx, made, cuts);
+    this.made = made; this.tracks = tracks; this.keep = keep && ((x, z) => keep(x, z, at)); this.uncover(tracks);
   }
   override surface(x: number, z: number, coarse: number): number {
     const y = this.keep?.(x, z); if (y === undefined) return super.surface(x, z, coarse);
@@ -64,10 +66,16 @@ class Shaped extends Site {
 
 /** The surveyed rail nearest a place. */
 const nearest = (l: readonly P[], x: number, z: number): { d: number; y: number } | undefined => {
-  let best: { d: number; y: number } | undefined;
-  for (const p of l) { const d = Math.hypot(p.x - x, p.z - z); if (d < (best?.d ?? Infinity)) best = { d, y: p.y }; }
-  return best;
+  let best: P | undefined, near = Infinity, most = Infinity;
+  for (const p of l) {
+    const ax = p.x - x, az = p.z - z; if (ax * ax + az * az > most) continue; // surely further off: spares the slow Math.hypot
+    const d = Math.hypot(ax, az); if (d < near) { near = d; most = d * d * (1 + 1e-9); best = p; }
+  }
+  return best && { d: near, y: best.y };
 };
+const tips = new Map<Deck, readonly [Station, Station]>();
+/** The cross-sections at the two ends of a deck. */
+const tipsOf = (d: Deck): readonly [Station, Station] => { let t = tips.get(d); if (!t) tips.set(d, (t = [d.at(0), d.at(d.length)])); return t; };
 /**
  * The land under decks, this crossing's first: just below the underside over the span, at the road where it lies on the land, and so
  * round the end nearest (L14: of any of them, so that where decks side by side end at heights a little apart, as Plogveien and the
@@ -79,11 +87,11 @@ function beneath(decks: readonly Deck[], x: number, z: number, at: (x: number, z
   // end or go on side by side, as low as the lowest of them, but no more than a kerb's height under the highest.
   // Where it ends on another's deck, as the cycleway east of Ryen does on Europaveien's, the land under that is filled up all the same.
   const ends: number[] = [], onto = (own: Deck, y: number): boolean => decks.some((d) => { const f = d === own ? undefined : d.find(x, z, 0); return !!f && Math.abs(f.y - y) < 0.15; });
-  for (const d of decks) for (const s of [0, d.length]) { const q = d.at(s), on = ((x - q.x) * q.dx + (z - q.z) * q.dz) * (s ? 1 : -1), side = (z - q.z) * q.dx - (x - q.x) * q.dz; if (on >= 0 && on < 3 && side > -q.l - 0.3 && side < q.r + 0.3 && (at(x, z) > q.y - DEEP - (on < 1 ? 0.5 : 0) || onto(d, q.y))) ends.push(q.y); }
+  for (const d of decks) for (const s of [0, d.length]) { const q = tipsOf(d)[s ? 1 : 0], on = ((x - q.x) * q.dx + (z - q.z) * q.dz) * (s ? 1 : -1), side = (z - q.z) * q.dx - (x - q.x) * q.dz; if (on >= 0 && on < 3 && side > -q.l - 0.3 && side < q.r + 0.3 && (at(x, z) > q.y - DEEP - (on < 1 ? 0.5 : 0) || onto(d, q.y))) ends.push(q.y); }
   if (ends.length) { for (const d of decks) { const f = d.find(x, z, 0); if (f) ends.push(f.y); } return Math.max(Math.min(...ends), Math.max(...ends) - 0.12) - 0.03; }
   const low = under(0) ?? under(1.5); if (low !== undefined) return low;
   let best: { o: number; y: number } | undefined;
-  for (const d of decks) for (const s of [0, d.length]) { const q = d.at(s), o = Math.hypot(x - q.x, z - q.z) - Math.max(q.l, q.r); if (o < 5.5 && o < (best?.o ?? Infinity) && at(x, z) > q.y - DEEP) best = { o, y: q.y - 0.03 }; } // not out over the tracks deep below it (Bjørnsletta)
+  for (const d of decks) for (const s of [0, d.length]) { const q = tipsOf(d)[s ? 1 : 0], o = Math.hypot(x - q.x, z - q.z) - Math.max(q.l, q.r); if (o < 5.5 && o < (best?.o ?? Infinity) && at(x, z) > q.y - DEEP) best = { o, y: q.y - 0.03 }; } // not out over the tracks deep below it (Bjørnsletta)
   return best?.y;
 }
 
@@ -192,7 +200,7 @@ function over(r: Road, i: number): OverPlace {
   // WEST: round an island platform (roads.ts) the cutting goes on along the tracks only as far as its walls keep 2.3 m from every track,
   // no further than the survey has the tracks, and within its own land.
   // So it does where the tracks part soon after the bridge, as by the points at Bjørnsletta, and a wall would stand on one of them.
-  const all = o.tracks.map((t) => points(t)), known = (t: readonly P[], x: number, z: number): boolean => { const n = nearest(t, x, z); return !!n && n.d < 1.9; };
+  const all = o.tracks.map((t) => points(t)), rows = all.flat(), known = (t: readonly P[], x: number, z: number): boolean => { const n = nearest(t, x, z); return !!n && n.d < 1.9; };
   const parted = !r.island && probe.stations.some((q) => [-r.half, r.half].some((w) => all.some((t) => known(t, q.x - q.dz * w, q.z + q.dx * w))));
   const rails = r.island || parted || o.platforms ? all : [];
   if (rails.length > 1 && under0.length) {
@@ -222,17 +230,17 @@ function over(r: Road, i: number): OverPlace {
     low: (x, z) => Math.min(...all.map((t) => nearest(t, x, z)).map((n) => (n && n.d < 2.4 ? n.y + 0.08 : Infinity))) });
   // The trams' track beside it, as at Øraker, has the land at its rails as the map's has, and so has the metro's own further on (`further`).
   const trams = [...o.trams ?? [], ...o.further ?? []].map((t) => points(t)), near = trams.flat();
-  const site = new Shaped(o, [cut], (x, z, h, at) => {
-    const u = beneath([deck, ...others], x, z, at); if (u !== undefined) return u;
+  const roads = [deck, ...others], site = new Shaped(o, [cut], (x, z, h, at) => {
+    const u = beneath(roads, x, z, at); if (u !== undefined) return u;
     const y = beside(x, z, h, at), t = near.length ? level(near, x, z) : undefined; if (!t || probe.find(x, z, 1)) return y;
     return t.d < LEVEL ? t.y - FLOOR : t.y - FLOOR + ((y - t.y + FLOOR) * (t.d - LEVEL)) / BLEND;
-  }, (x, z, at) => beneath([deck, ...others], x, z, at), [...all, ...trams]);
+  }, (x, z, at) => beneath(roads, x, z, at), [...all, ...trams]);
   function beside(x: number, z: number, h: number, at: (x: number, z: number) => number): number {
     // Beside the walls the land comes up to them as it lies further out, where Kartverket's cutting has ended.
     const f = probe.find(x, z, FILL + BLEND + 2);
     // Past the ends of the cutting the land lies no higher than the rails on the track: its 5 m squares slope between their corners, so a
     // little way out from it too, and from there as steep as a bank.
-    if (!f) { const n = nearest(all.flat(), x, z); return n && n.d < 9 ? Math.min(h, n.y - FLOOR + Math.max(0, n.d - 5) * 1.5) : h; }
+    if (!f) { const n = nearest(rows, x, z); return n && n.d < 9 ? Math.min(h, n.y - FLOOR + Math.max(0, n.d - 5) * 1.5) : h; }
     const past = f.s < Math.max(a, 0.01) || f.s > Math.min(b, probe.length - 0.01);
     const q = probe.at(f.s), side = Math.sign(f.side) || 1, half = side < 0 ? q.l : q.r, w = Math.abs(f.side) - half, o2 = side * (half + FILL + BLEND), out = Math.max(h, at(q.x - q.dz * o2, q.z + q.dx * o2));
     // L14: on the track past the ends of the cutting the land lies no higher than the rails: Kartverket's 5 m grid can catch the road's
@@ -240,7 +248,7 @@ function over(r: Road, i: number): OverPlace {
     if (w < 0 && past) return Math.min(h, q.y + cut.lean(f.s, f.side));
     const by = w < FILL ? Math.max(out, q.y + 1.2) : h + (out - h) * Math.max(0, 1 - (w - FILL) / BLEND);
     // Never over the rails of a track that has parted from the others, past the ends of the deck.
-    const n = past ? nearest(all.flat(), x, z) : undefined;
+    const n = past ? nearest(rows, x, z) : undefined;
     return n && n.d < 8 ? Math.min(by, n.y - FLOOR + Math.max(0, n.d - 5) * 1.5) : by; // its 5 m squares slope between their corners
   }
   return { road: r, site, cut, deck };
@@ -313,7 +321,7 @@ function underpass(u: Under, deeper = 0): UnderPlace | undefined {
   // The cutting to either side takes some of the land off the ends of the tunnel, so they are drawn in till what is left is high enough.
   for (let tries = 0; ; tries++) {
     const cut = new Cut({ name: u.name, kind: 'path', line, half: [half, half], covered: [[a, b]], inner: half - 0.1, clear: HEAD, meets: true, rail: 'bars', flush: stairs && [[-1, b, deck.length], [1, b, deck.length]] });
-    const site = new Shaped(u, [cut], (x, z, h) => shape(x, z, h), undefined, tracks), low = (s0: number): boolean => { const q = cut.deck.at(s0); return site.surface(q.x, q.z, q.y) - q.y <= HEAD + ROOF; };
+    const site = new Shaped(u, [cut], ground.made, undefined, tracks), low = (s0: number): boolean => { const q = cut.deck.at(s0); return site.surface(q.x, q.z, q.y) - q.y <= HEAD + ROOF; };
     const lowA = [0, 0.5, 1, 1.5, 2, 3].some((d) => low(a + d)), lowB = [0, 0.5, 1, 1.5, 2, 3].some((d) => low(b - d));
     if ((!lowA && !lowB) || tries > 40) {
       // Where the land by the track is too low for the tunnel to reach out from under it, the whole of it lies a little deeper (Haslum).

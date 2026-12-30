@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { FACES, SCREENS, type Name } from '../src/vehicle/cab/layout';
+import { BOARD_SIDE, CONTROLS, FACES, PIVOT, RING, SCREENS, type Name } from '../src/vehicle/cab/layout';
+import { CUSHION, HAND } from '../src/vehicle/cab/model';
 import { EYE, K, REACH, skin } from '../src/vehicle/sl18';
 
 /** A module as the box it is built in: its face, and 9 cm of housing behind it. */
@@ -15,6 +16,9 @@ function gap(a: ReturnType<typeof box>, b: ReturnType<typeof box>): number {
     return Math.max(Math.min(...da) - Math.max(...db), Math.min(...db) - Math.max(...da));
   }));
 }
+
+/** Whether a place is inside a closed line. */
+const within = (line: THREE.Vector2[], p: THREE.Vector2): boolean => line.reduce((inside, a, i) => { const b = line[(i + 1) % line.length]; return a.y > p.y !== b.y > p.y && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) ? !inside : inside; }, false);
 
 describe("the SL18's desk", () => {
   it('has its radio by the side window, clear of the left module and of the desk', () => {
@@ -34,6 +38,19 @@ describe("the SL18's desk", () => {
   });
   it('has the other modules clear of each other', () => {
     expect(gap(box('left'), box('centre'))).toBeGreaterThan(0); expect(gap(box('centre'), box('right'))).toBeGreaterThan(0);
+  });
+  it('has a side console no wider than its cushion and its controller need, clear of the seat', () => {
+    const { w, m } = FACES.desk, x = m.elements[12];
+    expect(w).toBeLessThan(0.36); expect(BOARD_SIDE).toBeLessThan(-0.23); // the seat begins there
+    expect(PIVOT.x - 0.07).toBeGreaterThan(x - w / 2); expect(PIVOT.x + 0.06).toBeLessThan(BOARD_SIDE);
+  });
+  it('has the cushion and the rest for the hand on the console, clear of each other, of the controller and of the knobs', () => {
+    const f = FACES.desk, x0 = PIVOT.x - f.m.elements[12], y0 = f.m.elements[14] - PIVOT.z, edge = new THREE.Shape(f.outline.map(([u, v]) => new THREE.Vector2((u - 0.5) * f.w, (0.5 - v) * f.h))).getPoints();
+    const [cushion, hand] = [CUSHION, HAND].map((s) => s.getSpacedPoints(120).map((p) => new THREE.Vector2(p.x + x0, p.y + y0))), away = (a: THREE.Vector2[], b: THREE.Vector2[]) => Math.min(...a.map((p) => Math.min(...b.map((q) => p.distanceTo(q)))));
+    for (const p of [...cushion, ...hand]) expect(within(edge, p), `${p.x} ${p.y}`).toBe(true);
+    expect(away(cushion, hand)).toBeGreaterThan(0.015);
+    for (const k of CONTROLS.filter((c) => c.face === 'desk')) expect(away([new THREE.Vector2((k.u - 0.5) * f.w, (0.5 - k.v) * f.h)], [...cushion, ...hand]), k.id).toBeGreaterThan(RING + 0.01);
+    for (const p of hand) expect(Math.abs(p.x - x0) > 0.025 || Math.abs(p.y - y0) > 0.052, 'the slot of the controller').toBe(true);
   });
   it('shows the whole screen of the radio on its face', () => { expect(SCREENS.tetra.w).toBeLessThan(FACES.radio.w - 0.04); expect(SCREENS.tetra.h).toBeLessThan(FACES.radio.h - 0.04); });
 });

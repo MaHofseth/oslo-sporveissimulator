@@ -145,6 +145,7 @@ export class Hud {
     if (sig && sig.s - tram.s < 200) notes.push(`Signal ${{ stop: 'at stop', ready: 'about to clear', go: 'clear', ending: 'about to stop' }[sig.aspect]} in ${Math.max(0, Math.round(sig.s - tram.s))} m`);
     if (path.deadEnd && path.end - tram.s < 150) notes.unshift(`Track ends in ${Math.max(0, Math.round(path.end - tram.s))} m`);
     if (loose) notes.length = 0;
+    if (!tram.powered && !loose) notes.unshift(tram.armUp ? 'Power on its way' : metro ? 'No power: the main breaker is open' : 'No power: the pantograph is down');
     if (tram.superbrake && tram.v > 0) notes.unshift('Super brake');
     else if (tram.slipping) notes.unshift('Wheels slipping: ease off');
     else if (tram.sanding) notes.unshift('Sanding');

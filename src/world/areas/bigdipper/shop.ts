@@ -1,4 +1,5 @@
 /** The inside of Big Dipper: bins and shelves of records to take, the counter, the listening corner and a small stage. Everything that shines is baked into vertex colours. */
+import { atOnce, type Pieces } from '../../../breath';
 import * as THREE from 'three';
 import { office, officeGlass, staffLeaf } from './office';
 import { DOOR, FURNITURE, OFFICE, ROOM, STAFF_DOOR, TILL, WINDOW, type Block, type RecordInfo } from './place';
@@ -38,38 +39,41 @@ const quadIndex = (quads: number) => Array.from({ length: quads * 6 }, (_, i) =>
 export class Shop {
   readonly group = new THREE.Group();
   readonly solids: THREE.Object3D[] = [];
-  readonly sleeves: THREE.Mesh;
+  sleeves!: THREE.Mesh;
   /** Around the staff door, to point at. Never drawn, and not in `solids`. */
   readonly staff = new THREE.Mesh(new THREE.BoxGeometry(1.06, 2.2, 0.36).translate((STAFF_DOOR[0] + STAFF_DOOR[1]) / 2, 1.1, -ROOM.v1 + 0.02), new THREE.MeshBasicMaterial({ visible: false }));
-  private readonly leaf: THREE.Mesh; private readonly back = new THREE.Group(); // the office, drawn while the door is open
+  private leaf!: THREE.Mesh; private readonly back = new THREE.Group(); // the office, drawn while the door is open
   private readonly slots: Slot[] = [];
-  private readonly lit: Float32Array; // colours of `sleeves` at rest
-  private readonly art: THREE.MeshBasicMaterial; private readonly print: THREE.MeshBasicMaterial;
-  private readonly disc: THREE.Mesh; private readonly halo: THREE.MeshBasicMaterial; private readonly pile: THREE.Mesh;
+  private lit!: Float32Array; // colours of `sleeves` at rest
+  private art!: THREE.MeshBasicMaterial; private print!: THREE.MeshBasicMaterial;
+  private disc!: THREE.Mesh; private halo!: THREE.MeshBasicMaterial; private pile!: THREE.Mesh;
   private readonly moving = new Set<number>(); private chosen?: number;
   private readonly held = new Map<number, THREE.BufferGeometry>();
   private time = 0;
 
-  constructor() {
+  constructor(now = true) { if (now) atOnce(this.build()); }
+  /** Everything in it, with pauses for the page. */
+  *build(): Pieces<void> {
     const atlas = new THREE.CanvasTexture(drawSleeves()); atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 8;
     this.art = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true });
-    this.print = new THREE.MeshBasicMaterial({ map: prints(), vertexColors: true });
+    yield; this.print = new THREE.MeshBasicMaterial({ map: prints(), vertexColors: true });
     const things = new Bake(), stock = new Bake(); // furniture and prints; sleeves nobody can take
-    for (const r of RUNS) this.bins(r, things, stock);
-    furniture(things); front(things, stock); counter(things); listening(things, stock); stage(things); ceiling(things); backShelves(things, stock); starSign(things);
-    this.sleeves = this.stand(things);
+    for (const r of RUNS) { yield; this.bins(r, things, stock); }
+    yield; furniture(things); front(things, stock); yield; counter(things); listening(things, stock); yield; stage(things); ceiling(things); yield; backShelves(things, stock); starSign(things);
+    yield; this.sleeves = this.stand(things);
     this.lit = (this.sleeves.geometry.getAttribute('color').array as Float32Array).slice();
 
-    const d = DECK, vinyl = new Bake().at(d.u, d.y, -d.v); vinyl.add(new THREE.CylinderGeometry(0.15, 0.15, 0.004, 40), '#ffffff', { cell: cell('vinyl'), k: 1.2 });
+    yield; const d = DECK, vinyl = new Bake().at(d.u, d.y, -d.v); vinyl.add(new THREE.CylinderGeometry(0.15, 0.15, 0.004, 40), '#ffffff', { cell: cell('vinyl'), k: 1.2 });
     this.disc = new THREE.Mesh(vinyl.geometry().translate(-d.u, -d.y, d.v), this.print); this.disc.position.set(d.u, d.y, -d.v);
     this.halo = new THREE.MeshBasicMaterial({ map: this.print.map, vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false });
     const halo = new THREE.Mesh(halos(), this.halo); halo.renderOrder = 3;
     this.pile = new THREE.Mesh(new THREE.BufferGeometry(), this.art); this.pile.visible = false;
-    this.group.add(new THREE.Mesh(room(), new THREE.MeshBasicMaterial({ map: worn(), vertexColors: true })), new THREE.Mesh(things.geometry(), this.print), new THREE.Mesh(stock.geometry(), this.art), this.sleeves, this.disc, halo, this.pile);
-    const inside = new Bake(), glass = new Bake(); office(inside); officeGlass(glass);
+    yield; const wear = worn(); yield; const hall = room(); yield; const all = things.geometry(); yield; const rest = stock.geometry(); yield;
+    this.group.add(new THREE.Mesh(hall, new THREE.MeshBasicMaterial({ map: wear, vertexColors: true })), new THREE.Mesh(all, this.print), new THREE.Mesh(rest, this.art), this.sleeves, this.disc, halo, this.pile);
+    yield; const inside = new Bake(), glass = new Bake(); office(inside); officeGlass(glass);
     const shine = new THREE.Mesh(glass.geometry(), this.halo); shine.renderOrder = 3;
     this.back.add(new THREE.Mesh(inside.geometry(), this.print), shine);
-    this.leaf = new THREE.Mesh(staffLeaf(), this.print); this.leaf.position.set(STAFF_DOOR[0], 0, -OFFICE.v0);
+    yield; this.leaf = new THREE.Mesh(staffLeaf(), this.print); this.leaf.position.set(STAFF_DOOR[0], 0, -OFFICE.v0);
     this.group.add(this.back, this.leaf, this.staff);
     this.staffDoor(0);
     this.walls();

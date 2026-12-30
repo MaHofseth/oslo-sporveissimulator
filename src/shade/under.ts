@@ -46,6 +46,8 @@ const quiet = <T extends THREE.Mesh>(m: T): T => { m.raycast = () => {}; m.castS
 /** Under one thing: goes into its group, whose ground is at 0. */
 export const under = (wide: number, long: number, soft = 0.5): THREE.Mesh => quiet(new THREE.Mesh(patch(wide, long, soft), material));
 
+export const isUnder = (m: THREE.Mesh): boolean => m.material === material;
+
 /** Under every copy of an instanced mesh, wherever they are and however many: it reads the same places. */
 export function underAll(of: THREE.InstancedMesh, wide: number, long: number, soft = 0.4): THREE.InstancedMesh {
   const m = quiet(new THREE.InstancedMesh(patch(wide, long, soft), material, 0));

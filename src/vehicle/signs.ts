@@ -3,7 +3,7 @@ import * as THREE from 'three';
 export const FONT = '"Helvetica Neue", Arial, sans-serif';
 
 /** Areas of the sign texture, as [left, bottom, right, top] texture coordinates. */
-export const SIGN = { front: [0, 0.505, 1, 1], side: [0, 0.255, 0.745, 0.495], fleet: [0.01, 0.01, 0.365, 0.24] } satisfies Record<string, [number, number, number, number]>;
+export const SIGN = { front: [0, 0.505, 1, 1], side: [0, 0.255, 0.745, 0.495], fleet: [0.01, 0.01, 0.365, 0.24], maker: [0.4, 0.01, 0.735, 0.24] } satisfies Record<string, [number, number, number, number]>;
 
 export function canvasTexture(w: number, h: number): { c: CanvasRenderingContext2D; texture: THREE.CanvasTexture } {
   const canvas = document.createElement('canvas');
@@ -20,6 +20,16 @@ export const GREEN: Ink = { on: '#8dffa6', off: '#11181a', back: '#07090a' }, AM
 /** The metro's displays, a yellower green. */
 export const LIME: Ink = { on: '#c6f257', off: '#14180c', back: '#07090a' };
 export const BLIND: Ink = { on: '#f6f1dc', off: '', back: '#0b0c0d', blind: true };
+
+/** The maker's badge on the front of the SL18, traced from a photograph: a C drawn out into an A, whose bar runs on into an F. */
+function maker(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  c.save(); c.translate(x, y); c.scale(w / 570, h / 192); c.fillStyle = '#c9cdcf';
+  const shape = (...lines: [number, number][]) => { c.beginPath(); for (const [a, b] of lines) c.lineTo(a, b); c.closePath(); c.fill(); };
+  c.beginPath(); c.moveTo(250, 0); c.lineTo(72, 0); c.arc(72, 72, 72, -Math.PI / 2, Math.PI / 2, true); c.lineTo(545, 144); c.lineTo(545, 100); c.lineTo(72, 100); c.arc(72, 72, 28, Math.PI / 2, -Math.PI / 2); c.lineTo(250, 44); c.closePath(); c.fill();
+  shape([186, 192], [306, 0], [398, 0], [398, 192], [350, 192], [350, 40], [334, 40], [240, 192]);
+  shape([426, 0], [570, 0], [564, 46], [472, 46], [472, 192], [426, 192]);
+  c.restore();
+}
 
 /** Destination displays (LED matrix) and the fleet number, all on one texture. */
 export class Signs {
@@ -38,6 +48,7 @@ export class Signs {
     this.matrix(0, 256, 768, 128, 128, line, text);
     c.fillStyle = '#f4f8fa'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `500 112px ${FONT}`;
     c.fillText(String(this.fleet), 192, 452, 370);
+    maker(c, 409.6, 389, 343, 118);
     texture.needsUpdate = true;
   }
 

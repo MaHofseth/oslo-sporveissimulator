@@ -3,7 +3,7 @@
  * In the middle, the driver releases them and passengers open each door themselves at its button, so only the doors somebody
  * wants open, and they close by themselves once nobody uses them. Down, all doors on the platform side open.
  */
-import { SL79 } from './drives';
+import { SL79, SL95 } from './drives';
 import type { Drive } from './tram';
 
 export type DoorMode = 'off' | 'asked' | 'all';
@@ -25,17 +25,20 @@ export class DoorSwitch {
    * seconds at a door. Says how long the busiest door is wanted, the time the stop then takes: 0 if nobody comes.
    */
   ask(people: number, each: number, random: () => number): number {
-    if (people <= 0) return 0;
-    const n = this.count, base = Math.floor(people / n), from = Math.floor(random() * n) % n;
+    const usable = this.usable, n = usable.length;
+    if (people <= 0 || !n) return 0;
+    const base = Math.floor(people / n), from = Math.floor(random() * n) % n;
     let longest = 0;
     for (let k = 0; k < n; k++) {
-      const i = (from + k) % n, here = base + (k < people - base * n ? 1 : 0);
+      const i = usable[(from + k) % n], here = base + (k < people - base * n ? 1 : 0);
       if (!here) continue;
       this.calls[i] = Math.max(this.calls[i], PRESS + here * each + LINGER);
       longest = Math.max(longest, this.calls[i]);
     }
     return longest;
   }
+  /** The doors that passengers can open themselves. */
+  get usable(): readonly number[] { return this.calls.map((_, i) => i); }
   /** Somebody stands at a door, or walks out through it: it opens, or stays open a moment longer. */
   hold(door: number, s = 1): void { if (this.mode === 'asked' && door >= 0 && door < this.count) this.calls[door] = Math.max(this.calls[door], s); }
   /** The calls run out while the doors are released, and are forgotten once they close. */
@@ -46,5 +49,62 @@ export class DoorSwitch {
   any(released: boolean): boolean { return this.calls.some((_, i) => this.open(i, released)); }
 }
 
-/** The trams that have a door switch: only the SL79. */
-export const switchFor = (d: Drive): DoorSwitch | undefined => (d === SL79 ? new DoorSwitch(SL79_DOORS) : undefined);
+/** The SL95's doors as its plan numbers them (vehicle/sl95/plan.ts), on each side from the front. The drivers' names for them are 1 to 4. The first on the right is the front door; the last on the left is the front door of the other end. */
+export const SL95_DOORS = { left: [1, 3, 4, 6], right: [0, 2, 3, 5] } as const;
+/** Seconds a leaf of the SL95 takes to open or close. */
+const LEAF_TIME = 3;
+/** Seconds its doors stay open after the last one through, or after the handle has been put back in the middle. */
+export const SHUTS = 4;
+/**
+ * The SL95 has a door handle for each side, a grey stick: up the doors are shut, in the middle they are released, and passengers
+ * open the ones they want, and down all on that side open. After the drivers' manual, chapter 7: the front door stays open once
+ * somebody has opened it, until the driver shuts it; the driver can also open or shut it with a button of its own, take the other
+ * three on the right out of the passengers' hands and work each by itself, and force all doors of a side open. The left side is
+ * locked until a safety switch is on. `mode` only says how the doors are open while they are: shut, both handles are up.
+ */
+export class DoorHandles extends DoorSwitch {
+  /** The side in use. */
+  side: 1 | -1 = 1;
+  /** The safety switch for the left side is on. */
+  unlocked = false;
+  /** All doors of the side were forced open. */
+  forced = false;
+  /** The doors are not released: only what the driver has opened by itself stands open. */
+  alone = false;
+  /** Doors on the right that only the driver opens and shuts. */
+  readonly manual = new Set<number>();
+  /** What the driver has done with single doors since they were all shut. */
+  private readonly own = new Map<number, boolean>();
+  /** How far open each door is, 0 to 1. */
+  private readonly ajar: number[];
+  constructor() { super(7); this.ajar = this.calls.map(() => 0); }
+
+  /** The doors of the side in use. */
+  get here(): readonly number[] { return this.side > 0 ? SL95_DOORS.right : SL95_DOORS.left; }
+  override get usable(): readonly number[] { return this.here.filter((i) => !this.manual.has(i)); }
+  override open(door: number, released: boolean): boolean {
+    if (!released) return false;
+    const own = this.own.get(door); if (own !== undefined) return own;
+    if (this.alone || !this.here.includes(door)) return false;
+    if (this.forced) return door !== SL95_DOORS.left[3]; // the front door of the other end stays shut
+    return !this.manual.has(door) && super.open(door, released);
+  }
+  /** The driver opens or shuts one door. Says whether it is open now. */
+  work(door: number, released: boolean): boolean { const to = !this.open(door, released); this.own.set(door, to); if (!to) this.calls[door] = 0; return to; }
+  /** Whether the driver has left a door open by hand. */
+  get worked(): boolean { return [...this.own.values()].some(Boolean); }
+  /** A door is given back to the passengers, and shuts unless somebody wants it. */
+  giveBack(door: number): void { this.manual.delete(door); this.own.delete(door); }
+  override step(dt: number, released: boolean): void {
+    const front = SL95_DOORS.right[0], stays = released && !this.alone && this.calls[front] > 0;
+    super.step(dt, released);
+    if (stays) this.calls[front] = Math.max(this.calls[front], 0.5); // the front door waits for the driver
+    if (!released) { this.own.clear(); this.forced = this.alone = false; }
+    for (let i = 0; i < this.count; i++) this.ajar[i] = this.open(i, released) ? Math.min(1, this.ajar[i] + dt / LEAF_TIME) : Math.max(0, this.ajar[i] - dt / LEAF_TIME);
+  }
+  /** Whether a door is not quite shut, as the lamps on the desk say. */
+  isAjar(door: number): boolean { return this.ajar[door] > 0; }
+}
+
+/** The trams whose doors open one by one: the SL79 with a door switch, and the SL95 with its two handles. */
+export const switchFor = (d: Drive): DoorSwitch | undefined => (d === SL79 ? new DoorSwitch(SL79_DOORS) : d === SL95 ? new DoorHandles() : undefined);

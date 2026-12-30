@@ -8,7 +8,8 @@ import { bases } from '../src/car/bases';
 import type { NetworkData } from '../src/map';
 import { pack } from '../src/menupack';
 import { unpack, type MenuNet } from '../src/menunet';
-import { along, modeOf, onMetro, pickAny, restore } from '../src/pick';
+import { along, metroLines, modeOf, onMetro, pickAny, restore } from '../src/pick';
+import { carsFor } from '../src/sim/cars';
 import { withMetro } from '../src/sim/metrolines';
 import { Network } from '../src/sim/network';
 import { places } from '../src/sim/travel';
@@ -41,7 +42,7 @@ it('builds the game and worker without circular imports or pulling the game into
 describe('what comes before the start menu', () => {
   const first = [...brings(resolve('src/start.ts'))], stage = [...brings(resolve('src/stage.ts'))];
   it('has no graphics and no town in it', () => {
-    expect(first).toContain('src/menu.ts');
+    expect(first).toContain('src/departure.ts');
     expect(first.filter((f) => f.startsWith('three') || f.startsWith('src/world/') || f.startsWith('src/vehicle'))).toEqual([]);
   });
   it('and the vehicles come without the town', () => {
@@ -64,6 +65,9 @@ describe('the start menu\'s own map', () => {
     expect(told(small)).toEqual(told(net));
     const a = places(new Network(small)), b = places(new Network(net));
     a.forEach((p, i) => expect(Math.hypot(p.x - b[i].x, p.z - b[i].z), p.name).toBeLessThan(20)); // about a pixel with the whole map in view
+  });
+  it('lets as many cars run as the whole map does, from every station', () => {
+    for (const l of metroLines(net)) l.dirs.forEach((d, dir) => d.stops.slice(0, -1).forEach((_, from) => { const mode = { kind: 'line' as const, line: l.id, dir: dir as 0 | 1, from }; expect(carsFor(small, mode, 6), `${l.id} ${dir} ${from}`).toEqual(carsFor(net, mode, 6)); }));
   });
   it('leads every pick to the same drive', () => {
     const from = bases(net), near = bases(small);

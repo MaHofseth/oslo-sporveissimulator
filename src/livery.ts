@@ -11,7 +11,7 @@ export const typeOf = (l: Livery): Kind => (l === 'sl95' || l === 'mx3000' ? l :
 export type Choosable = Livery | 'car';
 export interface Skin { id: Choosable; name: string }
 /** The vehicles in the order they stand in the menu, and what each can look like, the everyday one first. */
-export const VEHICLES: readonly { id: Kind | 'car'; name: string; skins: readonly Skin[]; /** Said beside the name, where there is something to say. */ note?: string }[] = [
+export const VEHICLES: readonly { id: Kind | 'car'; name: string; skins: readonly Skin[] }[] = [
   { id: 'sl18', name: 'SL18', skins: [
     { id: 'standard', name: 'Standard' },
     { id: 'christmas', name: 'Juletrikken' },

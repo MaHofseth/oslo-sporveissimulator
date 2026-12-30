@@ -7,7 +7,7 @@ import type { EdgeData, LineData, NetworkData, StopSite } from './map';
 
 /** `p` in decimetres, each point told from the one before. */
 type Edge = Omit<EdgeData, 'y' | 'limits' | 'lines' | 'next' | 'own' | 'cut' | 'bank' | 'between' | 'bridge' | 'tunnel'> & { /** Ways on at a and at b, as key() in sim/network.ts counts them. */ on: [number[], number[]] };
-type Stop = Omit<StopSite, 'outline' | 'shelter' | 'own' | 'from' | 'to'>;
+type Stop = Omit<StopSite, 'outline' | 'shelter' | 'own' | 'from' | 'to'> & Partial<Pick<StopSite, 'from' | 'to'>>;
 type Dir = Omit<LineData['dirs'][number], 'path'> & { path: number[] };
 export interface MenuNet extends Pick<NetworkData, 'nodes' | 'chunkSize'> { lines: { id: string; dirs: Dir[] }[]; edges: Edge[]; stops: Stop[]; depots: Pick<NetworkData['depots'][number], 'id' | 'name' | 'start'>[] }
 
@@ -19,7 +19,7 @@ export function unpack(menu: MenuNet): NetworkData {
     ...menu, signals: [], chunks: [],
     lines: menu.lines.map((l) => ({ ...l, dirs: l.dirs.map((d) => ({ ...d, path: links(d.path) })) })),
     edges: menu.edges.map(({ on, p, ...e }) => ({ ...e, p: summed(p), y: new Array<number>(p.length / 2).fill(0), limits: [{ s: 0, v: 30 }], lines: [], next: { a: links(on[0]), b: links(on[1]) } })),
-    stops: menu.stops.map((s) => ({ ...s, from: s.s, to: s.s })),
+    stops: menu.stops.map((s) => ({ from: s.s, to: s.s, ...s })),
     depots: menu.depots.map((d) => ({ ...d, tracks: [], buildings: [] })),
   };
 }

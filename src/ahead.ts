@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { breathe } from './breath';
+import { compiled, worn } from './dress';
 import { unseen, type Told } from './progress';
 
 /** What has been put somewhere since the last look, whether that is in the scene yet or not. */
@@ -14,25 +15,13 @@ THREE.Object3D.prototype.add = function (...things) {
   return this;
 };
 
-const LONGEST = 1500; // ms until something is shown whatever its shader says
 /** Milliseconds of a picture that go to making shaders and sending pictures over, and how many layers of a stack go at once. */
 const PICTURE = 3, LAYERS = 4;
 /** The same for each go behind the menu or the curtain, where no picture waits. */
-const BEHIND = 60;
+const BEHIND = 20;
 type Drawn = THREE.Object3D & { material?: THREE.Material | THREE.Material[]; geometry?: THREE.BufferGeometry; instanceColor?: unknown; isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
 /** What decides which shader a thing gets, apart from the material itself. */
 const kindOf = (o: Drawn) => { const color = o.geometry?.attributes.color; return `${o.isInstancedMesh ? 'i' : ''}${o.instanceColor ? 'c' : ''}${o.isSkinnedMesh ? 's' : ''}${o.receiveShadow ? 'r' : ''}${color ? color.itemSize : ''}${o.type}`; };
-
-/** The pictures a thing wears: in its material's own fields, and in what has been added to its shader. */
-function worn(renderer: THREE.WebGLRenderer, o: Drawn): THREE.Texture[] {
-  const all = new Set<THREE.Texture>(), take = (v: unknown) => { const t = v as THREE.Texture | null; if (t?.isTexture && !t.isRenderTargetTexture && t.version) all.add(t); };
-  for (const m of Array.isArray(o.material) ? o.material : [o.material!]) {
-    Object.values(m).forEach(take);
-    const { uniforms } = renderer.properties.get(m) as { uniforms?: Record<string, { value: unknown }> };
-    for (const u of Object.values(uniforms ?? {})) take(u?.value);
-  }
-  return [...all];
-}
 
 /**
  * Shaders made in the background, and pictures sent to the graphics card ahead of time. The first thing of a new kind would otherwise stop the
@@ -119,9 +108,7 @@ export class Ahead {
   }
 
   private make(one: { o: Drawn; mask: number }): void {
-    // Only this one, as if it were a scene of its own in the light of the real one.
-    const few = { traverse: (f: (o: THREE.Object3D) => void) => f(one.o), traverseVisible: () => {} } as unknown as THREE.Object3D;
-    const made: Promise<unknown> = Promise.race([(async () => this.renderer.compileAsync(few, this.camera, this.scene))(), new Promise((done) => setTimeout(done, LONGEST))]).catch(() => {})
+    const made: Promise<unknown> = compiled(this.renderer, one.o, this.camera, this.scene)
       .then(() => { this.making.delete(made); this.dressing.push({ ...one, wears: worn(this.renderer, one.o) }); });
     this.making.add(made);
   }

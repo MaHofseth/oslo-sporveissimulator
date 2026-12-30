@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Made } from '../shade/cabin';
+import { finishOf } from './finish';
 
 const colours = new Map<string, THREE.Color>();
 const colour = (hex: string) => colours.get(hex) ?? colours.set(hex, new THREE.Color(hex)).get(hex)!;
@@ -26,6 +27,7 @@ export class Mesher {
   vertex(p: THREE.Vector3, n: THREE.Vector3, hex: string, u = 0, v = 0): void {
     const c = colour(hex), k = this.baked && Math.min(c.r, c.g, c.b) < WHITE ? above(n.y, n.z) : 1;
     if (this.baked) u = this.bar ? Made.Gloss : woven.has(hex) ? Made.Cloth : 0; // unlit parts have no texture: see `made`
+    else if (!u && !v) u = finishOf(hex); // nor have painted ones
     this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z); this.col.push(c.r * k, c.g * k, c.b * k); this.uvs.push(u, v);
   }
 
@@ -72,8 +74,9 @@ export class Mesher {
     return this.add(new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false }).translate(0, 0, -width / 2).rotateY(Math.PI / 2), hex, at(x, 0, 0));
   }
 
-  /** A flat rectangle facing +z of its own frame, with texture coordinates. */
-  face(w: number, h: number, m: THREE.Matrix4, uv: [number, number, number, number] = [0, 0, 1, 1], hex = '#fff'): this {
+  /** A flat rectangle facing +z of its own frame, with texture coordinates; one with a colour and none of those is painted. */
+  face(w: number, h: number, m: THREE.Matrix4, uv?: [number, number, number, number], hex?: string): this {
+    uv ??= hex && !this.baked ? [0, 0, 0, 0] : [0, 0, 1, 1]; hex ??= '#fff';
     const n = new THREE.Vector3(0, 0, 1).transformDirection(m);
     for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]])
       this.vertex(new THREE.Vector3((i - 0.5) * w, (j - 0.5) * h, 0).applyMatrix4(m), n, hex, uv[0] + i * (uv[2] - uv[0]), uv[1] + j * (uv[3] - uv[1]));
@@ -117,16 +120,31 @@ export class Mesher {
 
   /** Cuts triangles bigger than `least` (m2) until no side is longer than `most`, so that light and shade put into the corners can change across big ones. */
   fine(most: number, least = 0): this {
-    const from = [this.pos, this.nor, this.col, this.uvs], size = [3, 3, 3, 2], to: number[][] = [[], [], [], []], todo: number[][][] = [];
-    for (let v = this.vertices - 3; v >= 0; v -= 3) todo.push([0, 1, 2].map((k) => from.flatMap((a, i) => a.slice((v + k) * size[i], (v + k + 1) * size[i]))));
-    for (let t = todo.pop(); t; t = todo.pop()) {
-      const l = [0, 1, 2].map((k) => { const a = t![k], b = t![(k + 1) % 3]; return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }), k = l.indexOf(Math.max(...l));
-      const q = (l[0] + l[1] + l[2]) / 2, area = Math.sqrt(Math.max(0, q * (q - l[0]) * (q - l[1]) * (q - l[2])));
-      if (l[k] > most && area > least) { const a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3], m = a.map((q, i) => (q + b[i]) / 2); todo.push([a, m, c], [m, b, c]); continue; }
-      for (const v of t) { let at = 0; size.forEach((n, i) => { for (let q = 0; q < n; q++) to[i].push(v[at++]); }); }
+    const from = [this.pos, this.nor, this.col, this.uvs], size = [3, 3, 3, 2], to: number[][] = [[], [], [], []], todo: number[][][] = [], { pos } = this, short = most * most * (1 - 1e-9);
+    const side = (a: number, b: number): number => { const x = pos[a] - pos[b], y = pos[a + 1] - pos[b + 1], z = pos[a + 2] - pos[b + 2]; return x * x + y * y + z * z; };
+    for (let v = 0; v < this.vertices; v += 3) {
+      const at = v * 3;
+      if (side(at, at + 3) < short && side(at + 3, at + 6) < short && side(at + 6, at) < short) { // as nearly all of them are: kept as it is
+        for (let i = 0; i < 4; i++) for (let q = v * size[i], end = (v + 3) * size[i]; q < end; q++) to[i].push(from[i][q]);
+        continue;
+      }
+      todo.push([0, 1, 2].map((k) => from.flatMap((a, i) => a.slice((v + k) * size[i], (v + k + 1) * size[i]))));
+      for (let t = todo.pop(); t; t = todo.pop()) {
+        const l = [0, 1, 2].map((k) => { const a = t![k], b = t![(k + 1) % 3]; return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }), k = l.indexOf(Math.max(...l));
+        const q = (l[0] + l[1] + l[2]) / 2, area = Math.sqrt(Math.max(0, q * (q - l[0]) * (q - l[1]) * (q - l[2])));
+        if (l[k] > most && area > least) { const a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3], m = a.map((q, i) => (q + b[i]) / 2); todo.push([a, m, c], [m, b, c]); continue; }
+        for (const v of t) { let at = 0; size.forEach((n, i) => { for (let q = 0; q < n; q++) to[i].push(v[at++]); }); }
+      }
     }
     [this.pos, this.nor, this.col, this.uvs] = to;
     return this;
+  }
+
+  /** All of this and then all of the other, as a new one. */
+  and(other: Mesher): Mesher {
+    const all = new Mesher(this.baked);
+    for (const k of ['pos', 'nor', 'col', 'uvs'] as const) all[k] = [...this[k], ...other[k]];
+    return all;
   }
 
   /** The places of all corners, three to a triangle. */
@@ -170,4 +188,12 @@ export function cell(to: Mesher, grid: THREE.Vector3[][], normals: THREE.Vector3
     const n = normals[a][b];
     to.vertex(inset ? grid[a][b].clone().addScaledVector(n, -inset) : grid[a][b], inset ? n.clone().negate() : n, hex);
   }
+}
+
+/** A flat piece with straight edges, seen from where `way` points to. */
+export function flat(to: Mesher, ps: readonly THREE.Vector3[], hex: string, way: THREE.Vector3): void {
+  const n = new THREE.Vector3();
+  for (let i = 0; i < ps.length; i++) { const a = ps[i], b = ps[(i + 1) % ps.length]; n.x += (a.y - b.y) * (a.z + b.z); n.y += (a.z - b.z) * (a.x + b.x); n.z += (a.x - b.x) * (a.y + b.y); }
+  n.normalize(); const turn = n.dot(way) < 0; if (turn) n.negate();
+  for (let i = 2; i < ps.length; i++) for (const p of turn ? [ps[0], ps[i], ps[i - 1]] : [ps[0], ps[i - 1], ps[i]]) to.vertex(p, n, hex);
 }

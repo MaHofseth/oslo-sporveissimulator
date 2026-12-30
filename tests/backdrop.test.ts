@@ -42,7 +42,7 @@ describe('the map of Oslo behind the tram network', () => {
   it('has nothing beyond its box, where the fade ends', () => {
     for (const l of layers) for (const [x, z] of lines[l].flat()) expect(x >= west && x <= east && z >= north && z <= south, `${l} ${x} ${z}`).toBe(true);
   });
-  // The size of the map and how far in it is zoomed, as in NetworkMap.draw. Beside the choices the land goes on 34 px below it, under the credits.
+  // The size of the map and how far in it is zoomed, as in NetworkMap.draw, with 34 px of land to spare below it.
   const seen = (w: number, h: number, zoom: number, dragged: boolean, fit = fits[0]) => {
     const { x0, x1, z0, z1 } = fit, [px, pz] = pads(w, h), k = zoom * Math.min((w - 2 * px) / (x1 - x0), (h - 2 * pz) / (z1 - z0)), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
     return [(dragged ? x0 : mx) - w / 2 / k, (dragged ? z0 : mz) - h / 2 / k, (dragged ? x1 : mx) + w / 2 / k, (dragged ? z1 : mz) + (h / 2 + (w > 440 ? 34 : 0)) / k];
@@ -76,17 +76,27 @@ describe('the map of Oslo behind the tram network', () => {
     expect(inside(stop('Majorstuen'), lines.forest)).toBe(false);
   });
 
+  it('is not covered by the network in front, whatever the pointer is at', () => { // the van's map was once `car`, and so got the background of a tile pointed at
+    const css = readFileSync('src/departure.css', 'utf8'), set = readFileSync('src/menumap.ts', 'utf8').match(/this\.svg\.setAttribute\('class', ([^;]+)\);/)![1];
+    expect(set).not.toContain('${'); // only words that can be read here
+    const words = [...set.matchAll(/'([^']*)'/g)].flatMap((m) => m[1].split(' ')).filter(Boolean), start = css.indexOf('\n  .map {'), rest = css.slice(0, start) + css.slice(css.indexOf('\n  }', start));
+    expect(words).toEqual(['small']);
+    for (const word of words) expect(rest, word).not.toMatch(new RegExp(`\\.${word}\\b`));
+  });
+
   it('leaves everything in front of it its contrast', () => {
-    const css = readFileSync('src/style.css', 'utf8'), vars = Object.fromEntries([...css.matchAll(/(--[\w-]+): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
+    const css = readFileSync('src/departure.css', 'utf8'), vars = Object.fromEntries([...css.matchAll(/(--[\w-]+): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]])), own = css.slice(css.indexOf('\n  .map {'));
     const light = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
     const contrast = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-    const value = (rule: RegExp) => { const v = css.match(rule)![1]; return v.startsWith('#') ? v : vars[v.slice(4, -1)]; };
-    const grounds = [vars['--solid'], ...['forest', 'park', 'water'].map((c) => value(new RegExp(`\\.backdrop \\.${c} \\{ fill: ([^;]+)`)))];
-    const names = [vars['--dim'], ...['main', 'stop', 'other', 'sea'].map((c) => value(new RegExp(`#menu \\.map \\.${c} \\{[^}]*?fill: ([^;]+)`))), value(/:is\(\.sea, \.land\) \{[^}]*?fill: ([^;]+)/)];
+    const value = (rule: RegExp) => { const v = own.match(rule)![1]; return v.startsWith('#') ? v : vars[v.slice(4, -1)]; };
+    const page = value(/\.map \{[^}]*?background: ([^;]+)/), grounds = [page, ...['forest', 'park', 'water'].map((c) => value(new RegExp(`\\.backdrop \\{[^\\n]*?\\.${c} \\{ fill: ([^;]+)`)))];
+    // Every name is as the first of these says, but for those of the other lines, of what is to come, and of the land and the sea.
+    const names = [value(/\n {4}text \{[^}]*?fill: ([^;]+)/), ...['\\.other', 'text\\.coming', ':is\\(\\.sea, \\.land\\)', '\\} \\.sea'].map((c) => value(new RegExp(`${c} \\{[^}]*?fill: ([^;]+)`)))];
+    expect(new Set([...grounds, ...names]).size, 'each found by itself').toBe(grounds.length + names.length - 1); // the other lines and what is to come are alike
     for (const g of grounds) {
-      expect(contrast(g, vars['--solid']), g).toBeLessThan(1.4); // quiet
+      expect(contrast(g, page), g).toBeLessThan(1.4); // quiet
       for (const n of names) expect(contrast(n, g), `${n} on ${g}`).toBeGreaterThan(4.5);
-      expect(contrast(value(/\.map \.base \{ stroke: ([^;]+)/), g), `the lines on ${g}`).toBeGreaterThan(1.5);
+      expect(contrast(value(/\n {4}\.base \{ stroke: ([^;]+)/), g), `the lines on ${g}`).toBeGreaterThan(1.5);
     }
   });
 });

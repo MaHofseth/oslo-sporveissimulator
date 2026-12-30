@@ -12,21 +12,33 @@ import { at, type Mesher } from '../mesh';
 import type { Nose } from './nose';
 
 /** A flat panel: its middle and how it lies, its size, and where it is on the printed page. */
-export interface Plate { m: THREE.Matrix4; w: number; h: number; art: Rect }
+export interface Plate {
+  m: THREE.Matrix4; w: number; h: number; art: Rect;
+  /** Its corners, clockwise in metres from the top left of its box, where it is not square. */ outline?: readonly (readonly [number, number])[];
+  /** False where it lies in no frame of its own, but on what `body` draws; `print` then does the edges and the screws as well. */ framed?: false;
+}
 export interface Item extends CabControl {
-  id: string; face: string; u: number; v: number; kind: 'button' | 'lamp' | 'switch'; colour?: Colour;
+  id: string; face: string; u: number; v: number; kind: 'button' | 'lamp' | 'switch' | 'rocker'; colour?: Colour;
   /** A word on the button where there is no sign for it, and what is printed below it: only on those that are not on the real tram. */
   text?: string; name?: string;
   /** Metres, where it is not as big as most; a switch's is that of the metal plate behind it, and 0 for none. */
   w?: number; h?: number; round?: boolean;
+  /** A rocker has a far half and a near one. What the near one does, where that is something else, and which is down at rest: the far one (1), the near one (-1) or neither (0). */
+  low?: CabControl; rest?: 1 | 0 | -1;
+  /** How wide the black border round it is, where not as round most: 0 where several lie in one frame. */ edge?: number;
+  /** How far a button stands out, where not as most. */ out?: number;
 }
 /** An instrument: a dial in a square frame, a white meter with its needle hinged at the foot, or a lit green display. A `round` dial sits in a ring instead. */
-export interface Gauge { show: 'speed' | 'pull' | 'press' | 'volt'; look: 'dial' | 'meter' | 'display'; face: string; u: number; v: number; w: number; h: number; round?: boolean }
+export interface Gauge { show: 'speed' | 'pull' | 'press' | 'volt'; look: 'dial' | 'meter' | 'display'; face: string; u: number; v: number; w: number; h: number; round?: boolean;
+  /** How far out its face is, in a case that `furnish` draws. */ out?: number;
+  /** Draws it, where it is unlike those of the others. */ draw?: (c: CanvasRenderingContext2D, rect: Rect, tram: Tram, limit: number) => void }
+/** Something to press that is no button: a box round `m`. */
+export interface Zone extends CabControl { m: THREE.Matrix4; half: THREE.Vector3 }
 /**
  * A small stick in a rubber boot, with something to do on either side. It stays over while `keeps` says so. The door switch
  * (`keeps: 'doors'`) has three ways instead, up, middle and down, and stands where the tram's door switch is (sim/doors.ts).
  */
-export interface Stick { id: string; face: string; u: number; v: number; tall: number; boot: string; ways: readonly [CabControl, CabControl] | readonly [CabControl, CabControl, CabControl]; keeps?: 'turn' | 'doors' }
+export interface Stick { id: string; face: string; u: number; v: number; tall: number; boot: string; ways: readonly [CabControl, CabControl] | readonly [CabControl, CabControl, CabControl]; keeps?: 'turn' | 'doors'; /** For one so tall that it is taken by its head: how far apart its three ways are there. */ apart?: number; /** How far its foot reaches, metres, where it has a shape of its own. */ foot?: number }
 /** An opening in the body round the cab, as metres round the nose and height. */
 export interface Pane { s: readonly [number, number]; y: readonly [number, number]; /** A door, with no glass of its own. */ open?: boolean }
 /** The glass in the wall between the cab and the saloon, the edges of the door in it, and the colour of that wall. */
@@ -49,18 +61,30 @@ export interface DeskPlan {
   pivot: THREE.Vector3; neutral: { face: string; u: number; v: number }; stop: { face: string; u: number; v: number; r: number };
   /** Where the controller does not stand upright: how far it leans from upright towards the driver, and how far it is turned; and a ball other than the usual one, so far out from the hinge. */
   tilt?: readonly [lean: number, yaw: number]; knob?: { r: number; reach: number };
-  /** The screen that was added in the last years, where there is one. */
-  added?: Omit<Plate, 'art'>;
+  /** How far the controller goes, as a share of what most do. */ throw?: number;
+  /** The screen that was added in the last years, where there is one; how much bigger its case is, and how much of the picture it shows, in pixels, where not all. */
+  added?: Omit<Plate, 'art'> & { case?: readonly [number, number]; picture?: readonly [number, number] };
   /** The wall behind the driver is glass from `sill` to `top`, by panes given as metres to the right of the middle; one of them may be in a door. Else it is closed, and nothing can be seen through it. */
   partition?: Partition;
+  /** Draws what stands behind the driver and beside them, where that is more than a wall across; `on` takes places from the nose to the cab. */ beside?: (to: Mesher, on: THREE.Matrix4) => void;
   /** A desk with no cab round it, in among the seats: no sun blind, pedals or walls of its own. Its panels stand in frames as in a cab. */
   bare?: boolean;
   /** Plain boxes that the panels stand on, also seen from outside: width, height, depth, colour and middle. */
   stands: readonly (readonly [w: number, h: number, d: number, hex: string, x: number, y: number, z: number])[];
+  /** Draws what the panels lie on and all that is under and ahead of them, also seen from outside: then there is no plain ledge with a skirt and pedals. */
+  body?(to: Mesher, p: DeskPlan): void;
+  /** Shapes of its own for the controls that move, by id: switches, sticks, `lever` and `stopButton`, and more that only move (`Desk.moves`). Drawn in the frame that they turn in. */
+  shapes?: Readonly<Record<string, { m?: THREE.Matrix4; build(to: Mesher, m: THREE.Matrix4): void }>>;
+  /** More that can be pressed. */
+  zones?: readonly Zone[];
+  /** The printed page: its size, and where the pictures of the buttons begin and how big each is; where not PAGE and CAPS. */
+  page?: { size: readonly [number, number]; caps: { y: number; size: number } };
+  /** Draws a button's picture its own way, and says whether it did. A rocker has one with the far half down, and one (`lit`) with the near half down. */
+  cap?(c: CanvasRenderingContext2D, rect: Rect, k: Item, lit: boolean): boolean;
   /** All else round the driver, and what is printed on the panels besides the buttons' shadows. */
   furnish(to: Mesher, p: DeskPlan): void;
-  print(on: (face: string, u: number, v: number) => [x: number, y: number, px: number], c: CanvasRenderingContext2D, word: (t: string, x: number, y: number, size: number, align?: CanvasTextAlign) => void): void;
-  colours: { panel: string; plastic: string; lining: string; low: string; ceiling: string; frame: string; seat: string; cushion: string; /** Down the middle of the seat. */ stripe?: string; knob: string; floor: string; ink: string };
+  print(on: (face: string, u: number, v: number) => [x: number, y: number, px: number], c: CanvasRenderingContext2D, word: (t: string, x: number, y: number, size: number, align?: CanvasTextAlign) => void, p: DeskPlan): void;
+  colours: { panel: string; plastic: string; lining: string; low: string; ceiling: string; frame: string; seat: string; cushion: string; /** Down the middle of the seat, and how wide. */ stripe?: string; wide?: number; knob: string; floor: string; ink: string };
   /** Buttons: width and height; and whether they rock instead of going in. */
   button: readonly [number, number]; rocks: boolean;
   /** Top of the scale on the speedometer. */
@@ -83,7 +107,7 @@ export interface DeskPlan {
 
 /** Everything there is to do, by id. The plans pick a place and a colour for each. */
 const DOES: Record<string, [action: string, label: string, more?: Partial<Item>]> = {
-  power: ['cab:power', 'Høyspent: pantograph and main breaker'], shutdown: ['KeyP', 'Nedstenging: pause (P)'], test: ['cab:test', 'Lampetest: lights every lamp while held', { hold: true }],
+  power: ['cab:power', 'Høyspent: takes the power off, pantograph down, or on again'], shutdown: ['KeyP', 'Nedstenging: pause (P)'], test: ['cab:test', 'Lampetest: lights every lamp while held', { hold: true }],
   fan: ['cab:fan', 'Varmevifte førerrom: cab heater'], defrost: ['cab:defrost', 'Defrost: heats the windscreen'], light: ['cab:light', 'Lys førerrom: cab light'],
   traction: ['cab:traction', 'Traksjonssløyfe: lit when there can be power', { text: 'KLAR' }], brake: ['cab:brake', 'Bremsesløyfe: lit while a brake is on'], stop: ['cab:stop', 'Stoppanmodning: somebody wants to get off'],
   tcu: ['cab:tcu', 'Hjulslipp: flashes when the wheels slip', { text: 'SLIPP' }], doorsLit: ['cab:doorsLit', 'Dører: lit while any door is open', { text: 'DØR' }], pointsLit: ['cab:pointsLit', 'Veksel: lit while the points ahead can be set', { text: 'VEKS' }],
@@ -124,6 +148,7 @@ export const plate = (x: number, y: number, z: number, back: number, yaw: number
 
 /** The printed page with all panels, then a dark and a lit picture of every button. */
 export const PAGE = [1024, 1024] as const, CAPS = { y: 744, size: 56 };
+export const pageOf = (p: DeskPlan): NonNullable<DeskPlan['page']> => p.page ?? { size: PAGE, caps: CAPS };
 /** Pictures that change: the speed and the two smaller instruments, and the little screen that was added later. */
 export const LIVE = [768, 384] as const, DIAL: Rect = [0, 0, 384, 384], DISPLAY: Rect = [0, 0, 384, 216], PULL: Rect = [390, 0, 186, 186], PRESS: Rect = [390, 192, 186, 186], VOLT: Rect = [582, 0, 186, 186];
 export const rectOf = (g: Gauge): Rect => (g.show === 'pull' ? PULL : g.show === 'press' ? PRESS : g.show === 'volt' ? VOLT : g.look === 'display' ? DISPLAY : DIAL);

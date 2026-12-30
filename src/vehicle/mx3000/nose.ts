@@ -14,7 +14,7 @@ export const PANE = [1.9, 2.98] as const, BAND = [1.8, 3.08] as const, SILL = 1.
 export const CHIN = 0.95;
 /** The dark mask on the front, how far round from the middle and from where to where; across its top a band of dark glass
  * with the display in the middle and a small round lamp either side. */
-export const MASK = { s: 1.33, y: [1.14, 3.42] as const }, STRIP = { s: 1.2, y: [2.97, 3.36] as const }, DISPLAY = { s: 0.62, y: [3.05, 3.29] as const }, MARKER = { s: 0.92, y: 3.165 };
+export const MASK = { s: 1.33, y: [1.14, 3.42] as const }, STRIP = { s: 1.2, y: [2.97, 3.36] as const }, DISPLAY = { s: 0.62, y: [3.03, 3.31] as const, w: 1.2, h: 0.232, mid: 3.17 }, MARKER = { s: 0.92, y: 3.165 };
 /** The three windows: the middle one in the emergency door, whose outline goes on down to the foot of the white. */
 export const CENTRE = { s: 0.46, y: [1.6, 2.84] as const }, SCREEN = { s: [0.62, 1.2] as const, y: [1.68, 2.84] as const }, DOOR = { s: [0.53, 0.555] as const, y: [CHIN + 0.01, STRIP.y[0]] as const };
 /** The headlamps, in wedges at the lower corners of the mask: from its foot at `s` up to its edge at `y`, the lamp in the outer corner. */

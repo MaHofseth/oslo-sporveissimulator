@@ -4,7 +4,8 @@ import { airAt, CLOUDS, isSmall, Pace, RIPPLES, ROUND, WIND, within } from './ai
 import { DOME, FIELDS, patch } from './chunks';
 import { sunlight } from './cabin';
 import { atDusk, dark, darken } from './dark';
-import { SIZE, weatherMap } from './noise';
+import { calmly } from '../breath';
+import { SIZE, weather as clouds } from './noise';
 import { Glows } from './glows';
 import { nookMap, WIDE } from './nooks';
 import { GLOW, LAMP, lamps, moving, POOL, Rows } from './lamps';
@@ -13,9 +14,11 @@ import { Posts } from './posts';
 import { Roofs, SPAN } from './roofs';
 
 /** The numbers every shader reads: one array for all materials, as three.js copies colours and vectors for each material but not this. */
-const air = new Float32Array(FIELDS * 4), map = new THREE.DataTexture(weatherMap(), SIZE, SIZE);
+const air = new Float32Array(FIELDS * 4), map = new THREE.DataTexture(new Uint8Array(4), 1, 1);
+/** The clouds and the wind take a moment to work out. Nothing should be drawn before they are there. */
+export const aired: Promise<void> = calmly(clouds()).then((data) => { map.image = { data, width: SIZE, height: SIZE }; map.needsUpdate = true; });
 map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter;
-map.generateMipmaps = true; map.needsUpdate = true;
+map.generateMipmaps = true;
 map.clone = () => map; // the same for everybody, too
 const pools = new Pools(), roofs = new Roofs(), uniforms = { air: { value: air }, airMap: { value: map }, airPools: { value: pools.target.texture }, airRoofs: { value: roofs.texture }, airNooks: { value: nookMap.texture } };
 const missed = patch(THREE.ShaderChunk as unknown as Record<string, string>);
@@ -24,10 +27,12 @@ for (const { uniforms: own } of Object.values(THREE.ShaderLib)) if ('fogColor' i
 Object.assign(THREE.UniformsLib.fog, uniforms); // for shaders written from scratch
 
 export { atDusk, dark };
+/** The light in a studio: as in air.ts, with `room` for how much of the day gets into vehicles, and `soft` for the edges of shadows. */
+export interface Mood { dark: number; sun: number; sunlight: string; fill: number; above: string; below: string; haze: string; zenith: string; glow: string; room: number; wet: number; soft: number }
 
 /** How bright the ground is right under a street lamp. */
 const POWER = 6;
-const dye = new THREE.Color();
+const dye = new THREE.Color(), FLIP = new THREE.Matrix4().makeScale(1, -1, 1);
 /** A colour as on the screen, into three numbers. */
 function put(at: number, color: string): void { dye.set(color).getRGB(dye, THREE.SRGBColorSpace); air[at] = dye.r; air[at + 1] = dye.g; air[at + 2] = dye.b; }
 
@@ -89,23 +94,42 @@ export class Sky {
    * both, so they are lent out for as long as that scene is being drawn. `from` is where the light comes from, and `reach` how
    * far from the middle it throws shadows, metres.
    */
-  static studio(scene: THREE.Scene, backdrop: string): { from(x: number, y: number, z: number, reach?: number): void } {
+  static studio(scene: THREE.Scene, backdrop: string): { from(x: number, y: number, z: number, reach?: number): void; mood(m: Mood): void; over(eye: number, snow: number): void; shades(): void; mirrored(draw: () => void): void } {
     air[15] = isSmall(innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches) ? 0 : 1; // as the town's sky sets it, which may come later
     const sun = new THREE.DirectionalLight('#fff3e2', 3), fill = new THREE.HemisphereLight('#cfe2f2', '#59656c', 1.5), way = new THREE.Vector3(), own = new Float32Array(air.length), kept = new Float32Array(air.length);
-    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+    sun.castShadow = true; sun.shadow.autoUpdate = false; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
     Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 5, far: 90 });
     scene.fog = new THREE.Fog(backdrop, 1e5, 2e5); // none to be seen, but with it the shaders are those of the town
     scene.add(sun, sun.target, fill);
     const ink = (at: number, color: string) => { dye.set(color).getRGB(dye, THREE.SRGBColorSpace); own[at] = dye.r; own[at + 1] = dye.g; own[at + 2] = dye.b; };
     ink(0, '#8fb0c6'); ink(4, '#2b4657'); ink(8, '#2a2419'); ink(16, backdrop);
     own.set([0.62, 0.78, 0.92, 0, 0.9, 0.78, 0.6, 1], 52); own[19] = 1; own[27] = 1.2; own[28] = 1; own[29] = 1; // sheen and rim, and not a cloud
-    scene.onBeforeRender = (renderer) => { kept.set(air); own[15] = air[15]; air.set(own); renderer.toneMappingExposure = 1; };
+    // Its vehicles mirror the floor they stand on, which is half as light as the page, or it would wash out their colours; that of the first pass stays when the second has none.
+    const floor = () => { const b = scene.background as THREE.Color | null; if (b?.isColor) { b.getRGB(dye, THREE.SRGBColorSpace); own[16] = dye.r * 0.46; own[17] = dye.g * 0.46; own[18] = dye.b * 0.46; } };
+    scene.onBeforeRender = (renderer) => { floor(); kept.set(air); own[15] = air[15]; air.set(own); renderer.toneMappingExposure = 1; };
     scene.onAfterRender = () => air.set(kept);
     return {
       from(x, y, z, reach = 21) {
         way.set(x, y, z).normalize().toArray(own, 12); sun.position.copy(way).multiplyScalar(24 + reach);
         const eye = sun.shadow.camera;
         if (eye.right !== reach) { Object.assign(eye, { left: -reach, right: reach, top: reach, bottom: -reach, far: 48 + reach * 2 }); eye.updateProjectionMatrix(); }
+      },
+      /** Another time of day, or other weather. */
+      mood(m) {
+        sun.intensity = m.sun; sun.color.set(m.sunlight); sun.shadow.radius = m.soft; fill.intensity = m.fill; fill.color.set(m.above); fill.groundColor.set(m.below);
+        ink(0, m.haze); ink(4, m.zenith); ink(8, m.glow); own[25] = m.wet; own[31] = m.dark; own[19] = 1 + 0.3 * m.wet;
+        own.set([0.62 * m.room, 0.78 * m.room, 0.92 * m.room, 0, 0.9 * m.room, 0.78 * m.room, 0.6 * m.room, m.room > 0.2 ? 1 : 0], 52);
+        darken(m.dark);
+      },
+      /** How high the eye is, and from what height up snow lies on whatever faces the sky; 0 for none. */
+      over(eye, snow) { own[46] = eye; own[50] = snow; },
+      /** The shadows are drawn anew with the next picture, and kept from then on: call it when the light or what stands in it is another. */
+      shades() { sun.shadow.needsUpdate = true; },
+      /** Draws what has been turned upside down under the ground as if it stood on it: with the light from below, and the shadows it has above. */
+      mirrored(draw) {
+        const { shadow } = sun, was = shadow.matrix.clone(), due = shadow.needsUpdate, turn = () => { sun.position.y *= -1; fill.position.y *= -1; own[13] *= -1; };
+        shadow.needsUpdate = false; shadow.matrix.multiply(FLIP); turn();
+        try { draw(); } finally { shadow.needsUpdate = due; shadow.matrix.copy(was); turn(); }
       },
     };
   }

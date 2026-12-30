@@ -1,4 +1,5 @@
 /** The outside of the two houses with Big Dipper in them, in the frame of place.ts: green ceramic, and white concrete beside it. */
+import { atOnce, type Pieces } from '../../../breath';
 import * as THREE from 'three';
 import type { Weather } from '../../../sim/tram';
 import { noise, type Cell } from '../../landmarks/builder';
@@ -179,18 +180,21 @@ export class House {
   readonly group = new THREE.Group();
   /** Never drawn: coarse walls for collisions. */
   readonly solids: THREE.Object3D[] = [];
-  private readonly mat: Record<Skin, THREE.MeshStandardMaterial>;
-  private readonly snow: THREE.Mesh;
+  private mat!: Record<Skin, THREE.MeshStandardMaterial>;
+  private snow!: THREE.Mesh;
   /** Corners of the sliding leaves, in two of the meshes. */
   private readonly moving: { at: THREE.BufferAttribute; from: number; to: number; way: number; shut: Float32Array }[] = [];
   private open = 0;
 
-  constructor() {
+  constructor(now = true) { if (now) atOnce(this.build()); }
+  /** All of it, with pauses for the page. */
+  *build(): Pieces<void> {
     const kit = new Kit(), make = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
     const leaves = green(kit);
-    white(kit);
+    yield; white(kit);
+    yield; const glaze = yield* ceramic(); yield; const cast = concrete(); yield;
     this.mat = {
-      ceramic: make({ ...ceramic(), normalScale: new THREE.Vector2(1, 1) }), concrete: make({ map: concrete() }), metal: make({ metalness: 0.1 }),
+      ceramic: make({ ...glaze, normalScale: new THREE.Vector2(1, 1) }), concrete: make({ map: cast }), metal: make({ metalness: 0.1 }),
       pane: make({ ...windows(), emissive: '#ffffff' }), clear: make({ map: reflection(), roughness: 0.08, transparent: true, depthWrite: false, side: THREE.DoubleSide }), snow: make({ roughness: 0.95 }),
     };
     const mesh = (skin: Skin) => {
@@ -199,7 +203,8 @@ export class House {
       this.group.add(m);
       return m;
     };
-    const [, , , metal, clear] = (['ceramic', 'concrete', 'pane', 'metal', 'clear'] as const).map(mesh);
+    const made: THREE.Mesh[] = []; for (const skin of ['ceramic', 'concrete', 'pane', 'metal', 'clear'] as const) { yield; made.push(mesh(skin)); }
+    const [, , , metal, clear] = made;
     this.snow = mesh('snow');
     for (const { skin, from, to, way } of leaves) { const a = (skin === 'metal' ? metal : clear).geometry.attributes.position as THREE.BufferAttribute; this.moving.push({ at: a, from, to, way, shut: (a.array as Float32Array).slice(from * 3, to * 3) }); }
     this.solids.push(...walls());

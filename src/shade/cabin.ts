@@ -20,6 +20,7 @@ export interface Room {
   from: number; to: number; /** The windows' lower and upper edge. */ pane: readonly [number, number];
   map: THREE.DataTexture;
   /** A picture of what its floor and seats are made of, if not the usual one (`grain`). Besides that one's red and green it may have blue threads, in blue, and pale ones, where it is less than solid. */ grain?: () => THREE.DataTexture;
+  /** The colour of those blue threads, if not that of the metro. */ thread?: THREE.Color;
 }
 /** Rows of the picture: the first are what stands where, the rest how open the sides are, from close by them to right across. */
 export const ROWS = 64, FAR = 32, LOW = 0.2, TALL = 1.6;
@@ -158,7 +159,7 @@ export function steady(g: THREE.BufferGeometry, m: THREE.Material): THREE.Buffer
   g.setAttribute('slow', new THREE.BufferAttribute(out, 2)); return g;
 }
 const LIGHT = /* glsl */`
-  varying vec2 vRoomLit; uniform sampler2D roomGrain;
+  varying vec2 vRoomLit; uniform sampler2D roomGrain; uniform vec3 roomThread;
   #ifdef AIR_LIT
     ${TOWN}
     // The sun on a floor or a seat: through a pane, past what stands in between, and past the houses and trees outside.
@@ -209,7 +210,7 @@ const LIGHT = /* glsl */`
     #ifdef AIR_LIT
       if (airFull > .5 && made > 1.5) {
         // What things are made of, from a small picture (grain). Its smaller copies are even, so it fades out before it is finer than the dots on the screen.
-        if (made < 3.5) { vec4 g = texture2D(roomGrain, (made < 2.5 || flat_ > .6 ? at.xz : abs(normal.x) > .6 ? at.zy : at.xy) * ${n(1 / PATCH)}); albedo *= 2. * (made < 2.5 ? g.r : g.g); if (made > 2.5) albedo = mix(albedo, vec3(.022, .07, .42), g.b) + (1. - g.a) * .22; }
+        if (made < 3.5) { vec4 g = texture2D(roomGrain, (made < 2.5 || flat_ > .6 ? at.xz : abs(normal.x) > .6 ? at.zy : at.xy) * ${n(1 / PATCH)}); albedo *= 2. * (made < 2.5 ? g.r : g.g); if (made > 2.5) albedo = mix(albedo, roomThread, g.b) + (1. - g.a) * .22; }
         float shine = 0.;
         vec3 eye = -normalize(vAir) * mat3(modelMatrix);
         if (made > 3.5 || made < 2.5) { float graze = 1. - max(dot(normal, eye), 0.); graze *= graze; graze *= graze * graze; shine = made > 3.5 ? .035 + .5 * graze : max(.17 * graze - .014, 0.); }
@@ -238,8 +239,9 @@ const PANE = /* glsl */`
     return seen * (dark * dark * (.045 + .34 * graze));
   }`;
 
+const BLUE = new THREE.Color(0.022, 0.07, 0.42);
 const uniformsOf = (r: Room) => ({
-  roomGrain: { value: r.grain?.() ?? grainMap() }, roomMap: { value: r.map }, roomBox: { value: new THREE.Vector4(r.wall, r.ceiling, r.lamp, r.floor) },
+  roomGrain: { value: r.grain?.() ?? grainMap() }, roomThread: { value: r.thread ?? BLUE }, roomMap: { value: r.map }, roomBox: { value: new THREE.Vector4(r.wall, r.ceiling, r.lamp, r.floor) },
   roomSpan: { value: new THREE.Vector4(r.from, 1 / (r.to - r.from), 0, 1 / (r.ceiling - LOW)) }, roomSill: { value: new THREE.Vector2(...r.pane) },
 });
 /** The haze of the town (chunks.ts), for a room seen from down the street. In the colour of the horizon, whichever way: from inside there is next to none. */

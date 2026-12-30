@@ -3,6 +3,7 @@
  * Far away a tram is only where the timetable says. Near the player it is a Service of its own, driven by the
  * autopilot: it keeps its stops, its signals and its distance, and may run late.
  */
+import { atOnce, type Pieces } from '../breath';
 import { autopilot, type Traffic } from './autopilot';
 import { otherStarts } from './berths';
 import { metroBlocks } from './metroblocks';
@@ -65,7 +66,7 @@ export class Fleet {
   /** Those in front of the player, and in front of them. They do not wait for their timetable, so that nobody has to stand behind them for it. */
   private pressed: Service[] = [];
 
-  constructor(private readonly network: Network, private readonly table: Timetable, private readonly random: () => number = Math.random, private readonly near = NEAR) { this.narrows = narrows(network); }
+  constructor(private readonly network: Network, private readonly table: Timetable, private readonly random: () => number = Math.random, private readonly near = NEAR, narrow = atOnce(narrowsSoon(network))) { this.narrows = narrow; }
 
   /**
    * A new shift at a certain time. Whoever drives a line gets the nearest departure from stop `from` of it, and the clock is
@@ -367,12 +368,13 @@ export class Fleet {
 }
 
 /** Places where the tracks of two lines, or both directions of one, nearly lie on top of each other without meeting at points. */
-function narrows({ data: { edges, lines } }: Network): Narrow[] {
+export function* narrowsSoon({ data: { edges, lines } }: Network): Pieces<Narrow[]> {
   const used = [...new Set(lines.flatMap((l) => l.dirs.flatMap((d) => d.path.map((k) => k.edge))))], cells = new Map<string, [edge: number, i: number][]>(), out: Narrow[] = [];
   const cell = (x: number, z: number) => `${Math.floor(x / 5)}_${Math.floor(z / 5)}`;
   for (const e of used) for (let i = 0; i < edges[e].p.length; i += 2) { const k = cell(edges[e].p[i], edges[e].p[i + 1]), l = cells.get(k); if (l) l.push([e, i]); else cells.set(k, [[e, i]]); }
   const spans = new Map<string, [from: number, to: number]>();
   for (const e of used) {
+    yield;
     const a = edges[e];
     for (let i = 0; i < a.p.length; i += 2) for (const dx of [-5, 0, 5]) for (const dz of [-5, 0, 5]) for (const [o, j] of cells.get(cell(a.p[i] + dx, a.p[i + 1] + dz)) ?? []) {
       const b = edges[o], n = a.p.length / 2 - 1;

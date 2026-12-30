@@ -198,10 +198,10 @@ function levelled(all: Level | Flyover): LevelPlace {
   }
   // The land: under a bridge, nearer its deck than any rails on the ground, below the deck; in a cutting, where it has a wall, as the land
   // beyond the wall lies, so that what is left of it meets the wall's top, and where it has none, at its floor.
+  const bare = open.flat();
   const grid = h.map((y, k) => {
-    const x = box[0] + (k % nx) * FINE_STEP, z = box[1] + Math.floor(k / nx) * FINE_STEP;
-    const ground = Math.min(...open.flat().map((q) => Math.hypot(q.x - x, q.z - z)));
-    for (const d of decks) for (const q of d) { const o = Math.hypot(q.x - x, q.z - z); if (o < 5 && o < ground) y = Math.min(y, q.y - DECK - EARTH); }
+    const x = box[0] + (k % nx) * FINE_STEP, z = box[1] + Math.floor(k / nx) * FINE_STEP; let ground: number | undefined;
+    for (const d of decks) for (const q of d) { if (Math.abs(q.x - x) > 5) continue; const o = Math.hypot(q.x - x, q.z - z); if (o < 5 && o < (ground ??= Math.min(...bare.map((q) => Math.hypot(q.x - x, q.z - z))))) y = Math.min(y, q.y - DECK - EARTH); }
     return y;
   });
   const at = (x: number, z: number): number => {

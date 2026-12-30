@@ -26,7 +26,10 @@ export interface Face { m: THREE.Matrix4; w: number; h: number; /** Corners as f
 export const PAGE = [2048, 2048] as const, TREAD: Rect = [530, 1110, 480, 480], CAPS = { y: 1640, size: 96 };
 const right = panel(664, 482, 0.785);
 /** The middle of the flat part of the left module. The controller, the rests for the arm and the emergency call go with it. */
-export const BOARD = new THREE.Vector3(-0.49, 1.665, -0.38);
+export const BOARD = new THREE.Vector3(-0.422, 1.665, -0.38);
+const WIDE = 0.34;
+/** Its side towards the driver. */
+export const BOARD_SIDE = BOARD.x + WIDE * 0.49;
 export const FACES = {
   centre: { m: panel(405, 480, 0.95), w: 0.58, h: 0.34, outline: [[0.005, 0.055], [0.25, 0.012], [0.5, 0], [0.75, 0.012], [0.995, 0.055], [0.955, 1], [0.045, 1]], round: 0.028, art: [0, 0, 1160, 680] },
   left: { m: panel(94, 443, 0.82), w: 0.46, h: 0.2, outline: [[0.005, 0.27], [0.4, 0.08], [0.8, 0], [1, 0.03], [0.985, 1], [0.06, 1], [0, 0.88]], round: 0.02, art: [1166, 0, 880, 383] },
@@ -35,7 +38,7 @@ export const FACES = {
   /** The flat panel under the mirror screen. */
   shelf: { m: right.clone().multiply(at(-0.02, -0.146, 0.004, -0.72)).multiply(at(0, -0.078, 0)), w: 0.37, h: 0.15, outline: [[0, 0.06], [0.04, 0], [1, 0], [0.99, 0.62], [0.83, 1], [0.24, 1], [0, 0.22]], round: 0.008, art: [1166, 750, 740, 300] },
   /** The flat part of the left module, beside the driver. Level, with forward towards the top of the page. */
-  desk: { m: at(BOARD.x, BOARD.y, BOARD.z, -Math.PI / 2), w: 0.48, h: 0.84, outline: [[0.04, 0.345], [0.77, 0.024], [0.92, 0.05], [0.99, 0.17], [0.99, 0.99], [0.02, 0.99]], round: 0.012, art: [0, 690, 520, 910] },
+  desk: { m: at(BOARD.x, BOARD.y, BOARD.z, -Math.PI / 2), w: WIDE, h: 0.84, outline: [[0.04, 0.3], [0.6, 0.024], [0.9, 0.035], [0.99, 0.12], [0.99, 0.99], [0.02, 0.99]], round: 0.012, art: [0, 690, 368, 910] },
   /** The radio stands by itself in front of the side window, beside the rest for the arm: turned to the driver, its front edge a hand's breadth behind the left module. */
   radio: { m: facing(new THREE.Vector3(-0.885, 1.835, -0.29)), w: 0.35, h: 0.26, outline: [[0.015, 0.05], [0.25, 0.012], [0.5, 0], [0.75, 0.012], [0.985, 0.05], [1, 1], [0, 1]], round: 0.028, art: [530, 690, 540, 400] },
 } satisfies Record<string, Face>;
@@ -69,7 +72,7 @@ export const CONTROLS: Control[] = [
   cap('fan', 'left', 0.37, 0.385, 'orange', 'cab:fan', 'Varmevifte førerrom: cab heater'),
   cap('light', 'left', 0.462, 0.37, 'blue', 'cab:light', 'Lys førerrom: cab light'),
   knob('blind', 'left', 0.565, 0.4, 'cab:blind', 'Solskjerm: sun blind down or up'),
-  cap('power', 'left', 0.11, 0.765, 'green', 'cab:power', 'Høyspent: pantograph and main breaker'),
+  cap('power', 'left', 0.11, 0.765, 'green', 'cab:power', 'Høyspent: takes the pantograph down, and the power with it, or up again'),
   knob('saloon', 'left', 0.2, 0.765, 'cab:saloon', 'Kupélys: passenger light'),
   cap('shutdown', 'left', 0.29, 0.765, 'red', 'KeyP', 'Nedstenging: pause (P)'),
   knob('dim', 'left', 0.382, 0.765, 'cab:dim', 'Dimmer: brightness of the screens'),
@@ -105,14 +108,14 @@ export const CONTROLS: Control[] = [
   cap('doorsRight', 'shelf', 0.49, 0.71, 'white', 'doors:right', 'Aktivere høyre dører: release the right doors'),
   cap('doorsClose', 'shelf', 0.67, 0.71, 'yellow', 'doors:close', 'Lukke dører: close doors (D)'),
   // Flat part of the left module.
-  knob('key', 'desk', 0.1, 0.5, 'KeyR', 'Førerbordnøkkel: change ends (R)'),
-  knob('direction', 'desk', 0.19, 0.4, 'KeyR', 'Retningsvelger: change ends (R)'),
-  knob('heater', 'desk', 0.93, 0.115, 'cab:heater', 'Varme fotbrett: foot heater'),
+  knob('key', 'desk', 0.123, 0.399, 'KeyR', 'Førerbordnøkkel: change ends (R)'),
+  knob('direction', 'desk', 0.197, 0.31, 'KeyR', 'Retningsvelger: change ends (R)'),
+  knob('heater', 'desk', 0.906, 0.115, 'cab:heater', 'Varme fotbrett: foot heater'),
 ];
 /** Outer radius of a button's ring, and of the cap in it. */
 export const RING = 0.0148, RADIUS = 0.0113, BIG = 1.35;
 /** Where the controller is hinged. Forward is power. */
-export const PIVOT = new THREE.Vector3(BOARD.x + 0.165, BOARD.y, BOARD.z - 0.26);
+export const PIVOT = new THREE.Vector3(BOARD.x + 0.097, BOARD.y, BOARD.z - 0.26);
 export const MUSHROOM = { u: 0.105, v: 0.2, r: 0.034 };
 
 /** Pictures that change: the main screen, the dial and the head-up display on one page, the two slow screens on another. */

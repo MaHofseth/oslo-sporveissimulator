@@ -1,3 +1,4 @@
+import { atOnce, type Pieces } from '../../breath';
 import { afar } from '../../reach';
 /**
  * The metro's bridges and its short tunnels under houses, beyond what tracks.ts draws for every bridge and tunnel (the deck with its
@@ -52,7 +53,9 @@ export interface Abutment { x: number; z: number; y: number; dx: number; dz: num
 interface Sample { x: number; z: number; y: number; dx: number; dz: number; tunnel: boolean }
 
 /** The ends of the metro's bridges that meet track on the ground, those of two tracks side by side taken together. The scenery's own (Forskningsparken) are left to it. */
-export function abutments(net: Pick<NetworkData, 'edges'> & Partial<Pick<NetworkData, 'stops'>>): Abutment[] {
+type Tracks = Pick<NetworkData, 'edges'> & Partial<Pick<NetworkData, 'stops'>>;
+export const abutments = (net: Tracks): Abutment[] => atOnce(abutmentsSoon(net));
+export function* abutmentsSoon(net: Tracks): Pieces<Abutment[]> {
   const ends: { x: number; z: number; y: number; dx: number; dz: number; climb: number; edge: number }[] = [];
   net.edges.forEach((e, edge) => {
     if (!e.third || !e.bridge || e.own) return;
@@ -65,9 +68,9 @@ export function abutments(net: Pick<NetworkData, 'edges'> & Partial<Pick<Network
   });
   const out: Abutment[] = [], used = new Set<number>(), track: { x: number; z: number; edge: number }[] = [];
   net.edges.forEach((e, edge) => { if (e.third && !e.tunnel) for (let k = 0; k < e.y.length; k++) track.push({ x: e.p[k * 2], z: e.p[k * 2 + 1], edge }); });
-  ends.forEach((a, i) => {
-    if (used.has(i)) return;
-    used.add(i);
+  for (const [i, a] of ends.entries()) {
+    if (used.has(i)) continue;
+    yield; used.add(i);
     const group = [a];
     ends.forEach((b, j) => { if (!used.has(j) && Math.hypot(b.x - a.x, b.z - a.z) < PAIR && a.dx * b.dx + a.dz * b.dz > 0.9) { used.add(j); group.push(b); } });
     // Across the first, to its right: where each lies, and along it, where the deck begins.
@@ -97,7 +100,7 @@ export function abutments(net: Pick<NetworkData, 'edges'> & Partial<Pick<Network
       }
     }
     out.push(b);
-  });
+  }
   return out;
 }
 
@@ -267,12 +270,12 @@ export class MetroStructures implements Area {
   private readonly sites: Site[];
   private sight = SIGHT.clear;
 
-  constructor(private readonly net: NetworkData) {
+  constructor(private readonly net: NetworkData, ends = abutments(net)) {
     this.terrain = new Terrain(net, import.meta.env.BASE_URL);
     lend((key) => this.terrain.cells.get(key)?.data?.roads); // these are drawn before the world has the roads beside them, which lift the land by the walls
     // The abutments a chunk at a time, the houses one by one.
     const chunks = new Map<string, Abutment[]>();
-    for (const b of abutments(net)) { const k = `${Math.floor(b.x / net.chunkSize)}_${Math.floor(b.z / net.chunkSize)}`; chunks.set(k, [...(chunks.get(k) ?? []), b]); }
+    for (const b of ends) { const k = `${Math.floor(b.x / net.chunkSize)}_${Math.floor(b.z / net.chunkSize)}`; chunks.set(k, [...(chunks.get(k) ?? []), b]); }
     this.sites = [
       ...[...chunks.values()].map((list): Site => {
         const xs = list.map((b) => b.x), zs = list.map((b) => b.z);

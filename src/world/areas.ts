@@ -46,7 +46,7 @@ import { Tjuvholmen } from './areas/tjuvholmen';
 import { Toyen } from './areas/toyen';
 import { Trondheimsveien } from './areas/trondheimsveien';
 import { Vestbanen } from './areas/vestbanen';
-import { Crossings } from './crossings';
+import { Crossings, gatesSoon } from './crossings';
 import { Undergrounds } from './areas/undergrounds';
 import { Roa } from './areas/roa';
 import { Saeter } from './areas/saeter';
@@ -54,7 +54,7 @@ import { Vista } from './ekebergline/vista';
 import { Youngstorget } from './areas/youngstorget';
 import { StHanshaugen } from './areas/sthanshaugen';
 import { East } from './structures/east';
-import { MetroStructures } from './metro/structures';
+import { abutmentsSoon, MetroStructures } from './metro/structures';
 import { town } from './structures/town';
 import { structures as west } from './structures/west';
 import { PICTURE, Turns } from './turns';
@@ -70,7 +70,7 @@ export interface Area {
 }
 
 /** How many pieces they are built in, about: only for the loading bar. */
-const PIECES = 55;
+const PIECES = 261;
 
 export class Areas implements Area {
   readonly group = idle(new THREE.Group());
@@ -83,15 +83,15 @@ export class Areas implements Area {
   private readonly turns = new Turns(this.all);
 
   /** The same as `new Areas(net)`, with pauses for the page. */
-  static async soon(net: NetworkData, told: Told = unseen): Promise<Areas> { const areas = new Areas(net, false); await calmly(areas.build(net), (n) => told(n / PIECES)); return areas; }
+  static async soon(net: NetworkData, told: Told = unseen): Promise<Areas> { const areas = new Areas(net, false); await calmly(areas.build(net), (n) => told(Math.min(1, n / PIECES))); return areas; }
   constructor(net: NetworkData, now = true) { if (now) atOnce(this.build(net)); }
 
   private *build(net: NetworkData): Pieces<void> {
     this.dipper = yield* BigDipper.making(net);
-    const square = new KarlJohan(net);
+    yield; const square = new KarlJohan(net, false); yield* square.build();
     this.all.push(this.dipper, square);
-    const rest: (() => Area)[] = [() => new Bogstad(), () => new KarlJohansGate(net, square), () => new Lokka(net, square), () => new Frogner(net, square), () => new Vestbanen(net), () => new Bjorvika(net), () => new Eufemia(net), () => new Stortorvet(net), () => new Briskeby(net, square), () => new Bislett(net, square), () => new Gaustad(net), () => new Forskningsparken(net), () => new Ekeberg(net, square), () => new Akershus(net, square), () => new Sinsen(), () => new Storo(net), () => new OsloS(net), () => new Storgata(net, square), () => new Sentrum(net, square), () => new Homansbyen(net, square), () => new Majorstuen(net, square), () => new North(net, square), () => new Trondheimsveien(net), () => new InTown(net), () => (this.crossings = new Crossings(net)), () => new Vista(), () => new Saeter(), () => skoyen(), () => filipstad(), () => new Gronland(net), () => new Enerhaugen(net), () => new Churches(), () => new LandmarksWest(), () => new StationsWest(), () => new StationsEast(), () => new Liabakken(), () => new LmEast(), () => new Toyen(net), () => new Undergrounds(net), () => new Youngstorget(net), () => new StHanshaugen(net), () => new Gravlund(net), () => new Frognerparken(net), () => new Akerselva(), () => new East(net), () => town(net), () => new MetroStructures(net), () => west(), () => new Roa(net), () => new Tjuvholmen(net)];
-    for (const make of rest) { yield; this.all.push(make()); }
+    const areas = this, rest: (() => Area | Pieces<Area>)[] = [() => new Bogstad(), () => new KarlJohansGate(net, square), () => new Lokka(net, square), () => new Frogner(net, square), function* () { const a = new Vestbanen(net, false); yield* a.build(net); return a; }, () => new Bjorvika(net), () => new Eufemia(net), () => new Stortorvet(net), () => new Briskeby(net, square), () => new Bislett(net, square), () => new Gaustad(net), () => new Forskningsparken(net), () => new Ekeberg(net, square), () => new Akershus(net, square), () => new Sinsen(), () => new Storo(net), () => new OsloS(net), () => new Storgata(net, square), () => new Sentrum(net, square), () => new Homansbyen(net, square), () => new Majorstuen(net, square), () => new North(net, square), () => new Trondheimsveien(net), () => new InTown(net), function* () { return (areas.crossings = new Crossings(net, yield* gatesSoon(net))); }, () => new Vista(), () => new Saeter(), () => skoyen(), () => filipstad(), () => new Gronland(net), () => new Enerhaugen(net), () => new Churches(), () => new LandmarksWest(), () => new StationsWest(), () => new StationsEast(), () => new Liabakken(), () => new LmEast(), () => new Toyen(net), () => new Undergrounds(net), () => new Youngstorget(net), () => new StHanshaugen(net), () => new Gravlund(net), () => new Frognerparken(net), () => new Akerselva(), () => new East(net), () => town(net), function* () { return new MetroStructures(net, yield* abutmentsSoon(net)); }, () => west(), () => new Roa(net), () => new Tjuvholmen(net)];
+    for (const make of rest) { yield; const made = make(); this.all.push('next' in made ? yield* made : made); }
     this.solids.push(...this.all.flatMap((a) => a.solids));
     this.group.add(...this.all.map((a) => a.group));
   }

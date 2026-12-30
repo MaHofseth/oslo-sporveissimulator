@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DOOR_MODES, DoorSwitch, LINGER, PRESS, SL79_DOORS, switchFor } from '../src/sim/doors';
+import { DOOR_MODES, DoorHandles, DoorSwitch, LINGER, PRESS, SL79_DOORS, switchFor } from '../src/sim/doors';
 import { SL79, SL95 } from '../src/sim/drives';
 import { Service } from '../src/sim/service';
 import { TRAM } from '../src/sim/tram';
@@ -12,11 +12,12 @@ import { hasMap, loadMap } from './sim-shared';
 const DOORS = [0, 1, 2, 3];
 
 describe('the door switch of the SL79', () => {
-  it('has three positions, up, middle and down, on the stick right of the speedometer, and only the SL79 has one', () => {
+  it('has three positions, up, middle and down, on the stick right of the speedometer, and the SL18 has none', () => {
     expect(DOOR_MODES).toEqual(['off', 'asked', 'all']);
     expect(SL79_DOORS).toBe(SL79_PLAN.doors.length);
     expect(switchFor(SL79)?.mode).toBe('asked'); // where it stands in service
-    expect([switchFor(SL95), switchFor(TRAM)]).toEqual([undefined, undefined]);
+    expect(switchFor(TRAM)).toBeUndefined();
+    expect(switchFor(SL95)).toBeInstanceOf(DoorHandles); // two handles of its own: tests/sl95doors.test.ts
     const stick = DESK.sticks.find((s) => s.keeps === 'doors')!;
     expect([stick.u, stick.v, stick.ways]).toEqual([0.664, 0.55, WAYS.doors]);
     expect(stick.ways.map((w) => w.action)).toEqual(DOOR_MODES.map((m) => `doors:mode:${m}`));

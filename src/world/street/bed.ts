@@ -5,6 +5,7 @@
  * Where things made by hand stand on the land (bridges, decks, Majorstuen, Gaustad) the road comes back to the land as it was. land.ts
  * answers with it, for everyone who asks how high the ground is, and the worker draws the ground finer where it moves it (laid.ts). No graphics.
  */
+import { atOnce, type Pieces } from '../../breath';
 import type { ChunkData, NetworkData } from '../../map';
 import type { Cut } from '../cuts/cut';
 import { streetHeight } from '../decks';
@@ -72,14 +73,18 @@ export class Rails {
   private readonly low = new Map<number, number[]>(); // the same as far as FAR, and what kind it is, but not where walls hold up the land beside them (STOPS)
   /** The lines CLEAR metres out on either side, in pieces of LONG points: ax, az, bx, bz, by the squares their boxes touch (STOPS). */
   private readonly sides = new Map<number, number[]>();
-  constructor(net: Pick<NetworkData, 'edges'>) {
+  constructor(net: Pick<NetworkData, 'edges'>, now = true) { if (now) atOnce(this.lay(net)); }
+  /** Works them out, with a pause after every track. */
+  *lay(net: Pick<NetworkData, 'edges'>): Pieces<void> {
     // How many tracks in the open end at a place: where one stops at a tunnel's mouth or a bridge, its lines go on PAST metres.
     const ends = new Map<string, number>(), end = (e: NetworkData['edges'][number], k: number): string => `${Math.round(e.p[k * 2] * 10)},${Math.round(e.p[k * 2 + 1] * 10)}`;
     for (const e of net.edges) if (!e.tunnel && !e.bridge) for (const k of [0, e.y.length - 1]) ends.set(end(e, k), (ends.get(end(e, k)) ?? 0) + 1);
     // Where a track comes out of a tunnel straight into a cutting of a place with land of its own, as at Røa, its first point lies on the edge between them, and has walls if the next one has.
-    const held = (e: NetworkData['edges'][number], k: number): boolean => { if (walled(e, k)) return true; const n = e.y.length - 1; if ((k && k !== n) || n < 2 || !e.next?.[k ? 'b' : 'a']?.some((l) => net.edges[l.edge]?.tunnel)) return false; const q = k ? n - 1 : 1; return !!placeAt(e.p[q * 2], e.p[q * 2 + 1])?.floor(e.p[q * 2], e.p[q * 2 + 1]) && walled(e, q); };
+    let own: (boolean | undefined)[] = []; const wall = (e: NetworkData['edges'][number], k: number): boolean => (own[k] ??= walled(e, k)); // of the track at hand: each point is asked for many times
+    const held = (e: NetworkData['edges'][number], k: number): boolean => { if (wall(e, k)) return true; const n = e.y.length - 1; if ((k && k !== n) || n < 2 || !e.next?.[k ? 'b' : 'a']?.some((l) => net.edges[l.edge]?.tunnel)) return false; const q = k ? n - 1 : 1; return !!placeAt(e.p[q * 2], e.p[q * 2 + 1])?.floor(e.p[q * 2], e.p[q * 2 + 1]) && walled(e, q); };
     for (const e of net.edges) {
       if (e.tunnel || e.bridge) continue;
+      yield; own = [];
       const out = (k: number, o: number): [number, number] => { const a = Math.max(0, k - 1), b = Math.min(e.y.length - 1, k + 1), dx = e.p[b * 2] - e.p[a * 2], dz = e.p[b * 2 + 1] - e.p[a * 2 + 1], l = Math.hypot(dx, dz) || 1; return [e.p[k * 2] - (dz / l) * o, e.p[k * 2 + 1] + (dx / l) * o]; };
       for (let k = 0; k + 1 < e.y.length; k += LONG) { const q = Math.min(e.y.length - 1, k + LONG); if (held(e, k) && held(e, q)) continue; for (const o of [-CLEAR, CLEAR]) {
         const seg = [...out(k, o), ...out(q, o)], ux = seg[2] - seg[0], uz = seg[3] - seg[1], l = Math.hypot(ux, uz) || 1;
@@ -514,6 +519,8 @@ export function lend(roads: (key: string) => readonly Road[] | undefined): void 
  * Lays the roads into the land that land.ts gives: `roads(key)` is the list of roads of a chunk, as long as it is loaded.
  * The main thread, the worker that makes the ground and the tests each call it once.
  */
+/** The rails that pave() needs, worked out ahead of it with pauses for the page. */
+export function* railsSoon(net: Pick<NetworkData, 'edges'>): Pieces<void> { if (rails) return; const own = new Rails(net, false); yield* own.lay(net); rails ??= own; }
 export function pave(net: Pick<NetworkData, 'edges' | 'chunkSize'>, roads: (key: string) => readonly Road[] | undefined, platforms?: readonly Platform[]): (x: number, z: number) => Bed | undefined {
   rails ??= new Rails(net); const shelves = shelvesOf(net, platforms);
   let li = NaN, lj = NaN, lb: Bed | undefined; // the last asked for, as most asks come from the chunk before

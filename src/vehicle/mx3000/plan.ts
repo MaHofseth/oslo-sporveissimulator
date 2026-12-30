@@ -11,7 +11,7 @@
  * The floor is as high as the metro's platforms. To get on and off at the low ones of the trams it has steps down inside every
  * doorway, which the real one has not: a liberty, as is running on tram track at all.
  */
-import { rowsOf } from '../old/layout';
+import { rowsOf, SLIT } from '../old/layout';
 import type { Block, DoorPlan, Plan, Seat, Stand } from '../plan';
 import { COUPLING } from '../../sim/drives';
 
@@ -72,12 +72,16 @@ const HANGING: Block[] = BINS.flatMap(({ d, e }) => [1, -1].map((s) => ({ x: s *
 export const WELL = 1.1, LOW = 0.34;
 export const inDoor = (back: number): boolean => DOORS.some((d) => Math.abs(back - d.d) < d.leaf + 0.05);
 
+/** The door to the cab: half the width of its opening, and how high that is over the floor. */
+export const DOOR = { half: 0.366, high: 1.886 } as const;
 export const MX3000: Plan = {
   length: LENGTH, half: HALF, pivots: PIVOTS, axles: [[0, BOGIES[0]], [1, SECTIONS[1].centre], [2, BOGIES[5]]],
   // Every car rests on its own two bogies.
   sections: SECTIONS.map((s, i) => ({ ...s, rests: [BOGIES[i * 2], BOGIES[i * 2 + 1]] as const, hangs: [false, false] as const })),
   doors: DOORS, seats: SEATS, stands: STANDS, poles: POLES, blocks: [...CABS, ...NICHES, ...HANGING],
-  first: CAB + 0.3, last: LENGTH - CAB - 0.3, up: [0, CAB + 0.45], cab: CAB, eye: [0, 1.45], inside: 1.2, oneWay: false, aisle,
+  first: CAB + 0.3, last: LENGTH - CAB - 0.3, up: [0, CAB + 0.45], cab: CAB, eye: [0, 1.45],
+  // Hinged on the right, and turns out into the saloon until it nearly lies along the wall: the box on it keeps it off.
+  gate: { leaf: { x: [-DOOR.half + SLIT - 0.002, DOOR.half - SLIT + 0.002], y: [FLOOR + 0.002, FLOOR + DOOR.high - 0.004], d: [CAB - 0.1, CAB + 0.07] }, swings: { x: DOOR.half - SLIT, d: CAB + 0.027, by: 2.75 }, way: [[0.2, 1.38, 2.5], [0.5, 1.72, 2.72], [-0.03, 2.36, 2.77]], clear: [-0.42, 2.95] }, inside: 1.2, oneWay: false, aisle,
   floor(x, back) {
     const a = Math.abs(x);
     if (a <= WELL || !inDoor(back)) return FLOOR;

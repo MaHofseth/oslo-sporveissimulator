@@ -7,7 +7,9 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Mesher, at } from '../mesh';
 import type { DeskPlan } from '../old/desk';
+import { SLIT } from '../old/layout';
 import { past, walls, within } from '../old/shell';
+import { DOOR } from './plan';
 import { BACK, BOX, BOX_AT, HOUSING, LEFT, LEFT_AT, MONITORS, PICTURE, RIGHT, RIGHT_AT, SHELF, STRIP, TOP, edges, light } from './layout';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -34,13 +36,20 @@ export function cabShell(p: DeskPlan): Mesher {
   // The lining of the body, with more places along the sides for the shade to change at.
   walls(to, p, [0.45, 0.7, 1.2, 1.6, 2.0].flatMap((d) => [nose.round(d), -nose.round(d)]));
   // Floor and ceiling follow the rounded corners of the front; the wall behind has a door to the saloon.
-  const front = (y: number) => within(p, 0, y, 0.035).z, wide = (z: number, y: number) => Math.abs(within(p, nose.round(Math.min(p.back, z + eye[1])), y, 0.035).x);
+  const front = (y: number) => within(p, 0, y, 0.035).z, wide = (z: number, y: number) => { // where the skin, which leans back, is no further forward than this
+    let near = 0, far = nose.round(p.back);
+    for (let k = 0; k < 16; k++) { const s = (near + far) / 2; if (within(p, s, y, 0.035).z < z + 0.02) near = s; else far = s; }
+    return Math.abs(within(p, near, y, 0.035).x);
+  };
   const squeeze = (y: number) => (v: THREE.Vector3) => { v.x = (v.x / 1.52) * Math.min(1.52, wide(v.z, y)); };
   grid(to, V(-1.52, F, front(F + 0.02)), V(-1.52, F, BACK), V(1.52, F, front(F + 0.02)), 11, 10, c.floor, squeeze(F + 0.02));
   grid(to, V(-1.52, TOP, BACK), V(-1.52, TOP, front(TOP - 0.02)), V(1.52, TOP, BACK), 9, 8, c.ceiling, squeeze(TOP - 0.02));
-  grid(to, V(-1.52, F, BACK), V(-1.52, TOP, BACK), V(1.52, F, BACK), 6, 8, c.lining);
-  to.box(0.66, 1.96, 0.03, C.door, 0, F + 0.98, BACK - 0.012).box(0.34, 0.4, 0.008, C.glass, 0, F + 1.5, BACK - 0.03).box(0.03, 0.14, 0.04, C.dark, 0.26, F + 1.05, BACK - 0.04);
-  for (const x of [-0.335, 0.335]) to.box(0.012, 1.98, 0.035, C.seam, x, F + 0.99, BACK - 0.012);
+  const { half, high } = DOOR, leaf = half - SLIT, lintel = F + high;
+  grid(to, V(-1.52, F, BACK), V(-1.52, TOP, BACK), V(-half, F, BACK), 6, 3, c.lining); grid(to, V(half, F, BACK), V(half, TOP, BACK), V(1.52, F, BACK), 6, 3, c.lining); grid(to, V(-half, lintel, BACK), V(-half, TOP, BACK), V(half, lintel, BACK), 1, 2, c.lining);
+  // The door (../gate.ts), its hinges on the right, and what it shuts against.
+  to.box(leaf * 2, high - 0.012, 0.02, C.door, 0, F + high / 2, BACK + 0.004).box(0.34, 0.4, 0.008, C.glass, 0, F + 1.5, BACK - 0.008).box(0.03, 0.14, 0.03, C.dark, -0.28, F + 1.05, BACK - 0.02);
+  for (const s of [-1, 1]) to.box(0.06, high + 0.03, 0.014, C.seam, s * (half - 0.006), F + (high + 0.03) / 2, BACK - 0.014);
+  to.box(half * 2, 0.03, 0.014, C.seam, 0, lintel + 0.003, BACK - 0.014);
   // A tall cabinet of switches behind to the right, a locker to the left with the fire extinguisher on it.
   to.box(0.74, 2.95 - F, 0.32, C.cabinet, 1.12, (F + 2.95) / 2, BACK - 0.16).box(0.5, 0.55, 0.01, C.dark, 1.08, 2.45, BACK - 0.325);
   for (const [i, j] of [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [2, 2]]) to.box(0.05, 0.05, 0.02, '#c9cdcc', 0.94 + i * 0.13, 2.62 - j * 0.15, BACK - 0.33);
@@ -85,5 +94,6 @@ export function cabShell(p: DeskPlan): Mesher {
   for (const x of [-0.27, 0.27]) pad(0.05, 0.14, 0.42, 0.02, x, 1.52, 0.22, c.seat);
   to.add(new THREE.CylinderGeometry(0.07, 0.11, 1.45 - F, 10), C.rubber, at(0, (1.45 + F) / 2, 0.22)).add(new THREE.CylinderGeometry(0.24, 0.26, 0.03, 12), C.rubber, at(0, F + 0.015, 0.22));
   // Nothing square may stick out through the sides where the body narrows towards the front.
-  return to.bend((v) => { const over = past(p, v); if (over > 0.004) v.x -= Math.sign(v.x + eye[0]) * (over + 0.03); }).fine(0.4, 0.05).shade(light);
+  // The walls end at the floor: further down they would be seen from outside, under the front.
+  return to.bend((v) => { v.y = Math.max(v.y, F - 0.02); const over = past(p, v); if (over > 0.004) v.x -= Math.sign(v.x + eye[0]) * (over + 0.03); }).fine(0.4, 0.05).shade(light);
 }

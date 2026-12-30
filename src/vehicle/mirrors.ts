@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { SL18 } from './plan';
 import { mirrorPicture, reflection } from '../reflection';
 
-const W = 256, H = 384;
+/** How far in a folded mirror looks. */
+const W = 256, H = 384, FOLDED = 1.1;
 /** Where the pictures are taken: x to either side and height, metres back from the nose, how far they look down and out, and how wide. With a camera at the rear doors, how far back that is. */
 export interface MirrorView { x: number; y: number; d: number; down: number; out: number; angle: number; rear?: number; sections: readonly { centre: number }[] }
 /** The SL18's rear door camera sits just behind the last bellows, looking back at the last doors. */
@@ -35,6 +36,12 @@ export class Mirrors {
     });
     this.rear = new THREE.PerspectiveCamera(72, W / H, 0.1, 60);
     last.add(this.rear);
+  }
+
+  /** The driver aims the glass, both to the right and down in radians, and folds a mirror in: then it only shows the tram's own side. */
+  aim(right: number, down: number, folded: readonly [left: boolean, right: boolean]): void {
+    const { view } = this;
+    this.front.forEach((c, i) => { const side = i ? 1 : -1; c.rotation.set(-view.down - down, Math.PI + side * (view.out - (folded[i] ? FOLDED : 0)) + right, 0, 'YXZ'); });
   }
 
   /** Which side has its doors open: 1 right, -1 left, 0 none. */

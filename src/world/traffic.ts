@@ -42,7 +42,7 @@ export class Traffic {
   private readonly puffs: Puff[] = [];
   private readonly ear = new THREE.Vector3();
 
-  constructor(net: NetworkData, city: City) {
+  constructor(net: NetworkData, city: City, rails = new Rails(net)) {
     const tracks: Spot[] = [], platforms = new Set<string>();
     for (const e of net.edges) {
       if (e.depot || e.tunnel || e.bridge) continue;
@@ -58,7 +58,6 @@ export class Traffic {
         for (let o = 1.5; o <= 4.5; o += 0.5) platforms.add(cell(e.p[i] + ux * f - (uz / l) * o * k, e.p[i + 1] + uz * f + (ux / l) * o * k));
       }
     }
-    const rails = new Rails(net);
     this.drivers = new Drivers({ rails: (x, z) => rails.away(x, z), streets: (x, z) => city.streets(x, z), height: (x, z, y) => { const land = city.height(x, z), h = land === undefined || y === undefined ? land : support(x, y, z, land); return h === undefined ? undefined : h === land ? h + walks.rise(x, z) : h; }, bridge: (x, z, dx, dz, low) => (low ? bottom(x, z) : streetHeight(x, z, dx, dz)), blocked: (x, z) => platforms.has(cell(x, z)), bikes: city.bikes && ((x, z) => city.bikes!(x, z)), barriers: shut, tracks });
     const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.1 }), trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
     const make = (geo: THREE.BufferGeometry, mat: THREE.Material, n: number, shadow = true) => {

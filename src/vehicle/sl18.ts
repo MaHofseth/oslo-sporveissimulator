@@ -7,29 +7,39 @@
  * Those measurements are in plan.ts. Heights other than those, the wheelbase, the wheels and all colours are judged from photographs.
  */
 import * as THREE from 'three';
-import { duskOn, indoors } from '../shade/dark';
+import { atOnce, type Pieces } from '../breath';
+import { coated } from '../shade/coat';
+import { indoors } from '../shade/dark';
+import { Finish, finished } from './finish';
+import { panes } from './panes';
 import { Mesher, at, cell, loft } from './mesh';
 import { C, DOME, HEAD, REACH, ROWS, SILL, across, cabColour, skin, skinNormal } from './cab/shape';
 import { cabGlass, cabShell } from './cab/model';
-import { CAB_END, CEILING, DOORS, EYE, FLOOR, HALF, HALF_WHEELBASE, K, PIVOTS, POLES, SEATS, SECTIONS, SEAT_DEPTH, SL18, TOTAL, WHEEL_BOX } from './plan';
+import { CAB_END, CEILING, DOORS, EYE, FLOOR, HALF, HALF_WHEELBASE, K, PIVOTS, POLES, SECTIONS, SL18, TOTAL } from './plan';
+import { C as IN, cabPanes, CLOTH, LAMPS, saloon } from './room';
+import { hang } from './display';
 import { SIGN } from './signs';
 import { lightRoom, type Saloon } from './roomlight';
 import { dimmer, litWithin } from '../shade/cabin';
 import { roomParts } from './roommap';
 import { DOWN, GAP, HINGE, REST, UP, tip } from './cab/wiper';
 
+// Its windows' black band is lacquered; what is under it and between its sections is not.
+finished(Finish.Paint, C.black);
+
 export { DOME, REACH, ROWS, across, cabColour, skin, skinNormal };
 export { CAB_END, DOORS, EYE, HALF, HALF_WHEELBASE, K, PIVOTS, SECTIONS, TOTAL };
 
 /** A textured patch lying on the cab front. */
 function decal(to: Mesher, z: (d: number) => number, s: number, y0: number, y1: number, uv: readonly number[]): void {
-  const grid = [y0, (y0 + y1) / 2, y1].map((y) => Array.from({ length: 13 }, (_, j) => { const v = skin(s * (j / 6 - 1) || 1e-6, y, 0.006); v.z = z(v.z); return v; }));
+  const grid = [0, 1, 2, 3, 4].map((a) => y0 + (a / 4) * (y1 - y0)).map((y) => Array.from({ length: 13 }, (_, j) => { const v = skin(s * (j / 6 - 1) || 1e-6, y, 0.006); v.z = z(v.z); return v; }));
   loft(grid, (i, j, normals) => {
     for (const [a, b] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j], [i + 1, j + 1], [i, j + 1]])
-      to.vertex(grid[a][b], normals[a][b], '#fff', uv[2] - (b / 12) * (uv[2] - uv[0]), uv[1] + (a / 2) * (uv[3] - uv[1]));
+      to.vertex(grid[a][b], normals[a][b], '#fff', uv[2] - (b / 12) * (uv[2] - uv[0]), uv[1] + (a / 4) * (uv[3] - uv[1]));
   });
 }
 
+const inside = (v: number, [a, b]: readonly [number, number]) => v > a && v < b;
 interface Parts { paint: Mesher; glass: Mesher; lit: Mesher; signs: Mesher }
 const parts = (): Parts => ({ paint: new Mesher(), glass: new Mesher(), lit: new Mesher(true), signs: new Mesher() });
 
@@ -54,7 +64,7 @@ function hull(p: Parts, z: (d: number) => number, from: number, to: number, o: {
       const y = (ROWS[i][0] + ROWS[i + 1][0]) / 2, c = colourAt((line[j] + line[j + 1]) / 2, y);
       if (c === 'hole') return;
       cell(c === 'glass' ? p.glass : p.paint, grid, normals, i, j, c === 'glass' ? '#fff' : c);
-      if (c !== 'glass' && y > FLOOR && y < CEILING) cell(p.lit, grid, normals, i, j, C.panel, 0.03);
+      if (c !== 'glass' && y > FLOOR && y < CEILING) cell(p.lit, grid, normals, i, j, IN.wall, 0.03);
     });
     // Black collars closing the body towards the bellows.
     for (const d of o.caps) {
@@ -71,13 +81,10 @@ function hull(p: Parts, z: (d: number) => number, from: number, to: number, o: {
     }
     if (o.cover) p.paint.box(0.02, 0.05, 0.11, C.amber, side * 1.325, 0.93, z(o.cover));
   }
-  // Roof deck between the blue edges, floor and ceiling.
+  // Roof deck between the blue edges.
   const mid = z((from + to) / 2), long = z(to) - z(from);
   p.paint.box(1.6, 0.04, long, C.under, 0, 3.23, mid);
   for (const s of [1, -1]) p.paint.box(0.02, 0.17, long, C.under, s * 0.79, 3.31, mid);
-  p.lit.box(2.4, 0.03, long, C.floor, 0, FLOOR - 0.015, mid);
-  p.lit.box(2.56, 0.03, long, C.ceiling, 0, CEILING + 0.015, mid);
-  for (const s of [1, -1]) p.lit.box(0.14, 0.02, long - 0.2, C.strip, s * 0.62, CEILING - 0.01, mid);
   // Underframe.
   p.paint.box(2.24, 0.16, long - 0.1, C.under, 0, 0.25, mid);
   if (o.cover) for (const a of [-HALF_WHEELBASE, HALF_WHEELBASE]) {
@@ -89,47 +96,64 @@ function hull(p: Parts, z: (d: number) => number, from: number, to: number, o: {
   }
 }
 
-/** `facing` is -1 towards the front, 1 towards the back. */
-function seat(lit: Mesher, x: number, z: number, facing: number, y = FLOOR): void {
-  lit.box(0.45, 0.07, SEAT_DEPTH, C.seat, x, y + 0.45, z);
-  lit.box(0.45, 0.6, 0.06, C.seat, x, y + 0.78, z - facing * 0.22, -facing * 0.12);
-  lit.box(0.4, 0.42, 0.3, C.frame, x, y + 0.21, z - facing * 0.04);
-}
-const poles = (lit: Mesher, section: number) => { for (const p of POLES) if (p.section === section) { const z = (p.d - SECTIONS[section].centre) * K; lit.rod([p.x, FLOOR, z], [p.x, CEILING, z], 0.02, C.yellow, 6); } };
-const seats = (lit: Mesher, section: number) => { for (const s of SEATS) if (s.section === section) seat(lit, s.x, s.z, s.facing); };
-/** The boxes over the wheels, and the rails by the seats there. */
-function overWheels(lit: Mesher, z: (d: number) => number, c: number): void {
-  for (const s of [1, -1]) {
-    lit.box(WHEEL_BOX.wide, WHEEL_BOX.high, WHEEL_BOX.long, C.panel, s * WHEEL_BOX.x, FLOOR + WHEEL_BOX.high / 2, z(c));
-    lit.rod([s * 0.5, 2.15, z(c - 1.7)], [s * 0.5, 2.15, z(c + 1.7)], 0.016, C.yellow, 6);
+/** Where the headlights are, after photographs of 413: the disc, the hollow it lies in, which is wider on the side towards the middle, and the piece of the body that is cut out for them. */
+const LAMP = { s: 0.8, y: 0.9, r: 0.172, hollow: { s: 0.772, r: 0.207 }, cut: { s: [0.55, 1], y: [0.667, 1.14] } } as const;
+/** How far in the disc lies there. It is flatter than the body, which bends away outwards: deep towards the middle, nearly even with the body at the other edge. */
+const sunk = (s: number) => THREE.MathUtils.clamp(0.02 + (LAMP.s - Math.abs(s)) * 0.09, 0.004, 0.04);
+/** A flat round shape laid into the hollow of a headlight and bent with it, `out` metres off its bottom: x is to the right for somebody looking at it. */
+export function laid<G extends THREE.BufferGeometry>(shape: G, s: number, out: number): G {
+  const at = shape.attributes.position, normal = shape.attributes.normal;
+  for (let i = 0; i < at.count; i++) {
+    const a = s - at.getX(i), y = LAMP.y + at.getY(i), p = skin(a, y, out - sunk(a)), n = skinNormal(a, y);
+    at.setXYZ(i, p.x, p.y, p.z * K); normal.setXYZ(i, n.x, n.y, n.z);
   }
+  return shape;
 }
-const infoScreen = (lit: Mesher, x: number, z: number, ry = 0) => { lit.box(0.06, 0.36, 0.6, C.frame, x, 2.2, z, 0, ry); lit.box(0.07, 0.3, 0.54, C.info, x, 2.2, z, 0, ry); };
-
-/** Disc, ring of light and lens of one headlight; the same unit shows red at the rear. */
-function lamp(p: Parts, z: (d: number) => number, s: number, colour: string): void {
-  const spot = skin(s, 0.9), n = skinNormal(s, 0.9), right = new THREE.Vector3(0, 1, 0).cross(n).normalize();
-  const turn = new THREE.Matrix4().makeBasis(right, n.clone().cross(right), n);
-  const on = (off: number) => turn.clone().setPosition(spot.x + n.x * off, spot.y + n.y * off, z(spot.z) + n.z * off);
-  const flat = on(0).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
-  p.paint.add(new THREE.CylinderGeometry(0.16, 0.175, 0.05, 28), C.black, flat);
-  p.lit.add(new THREE.RingGeometry(0.122, 0.15, 28), colour, on(0.027));
-  p.lit.add(new THREE.CircleGeometry(0.045, 16), colour, on(0.028));
+/** The line display behind the top of the windscreen. */
+const DISPLAY = { s: 0.72, y: [2.62, 2.97], w: 1.24, h: 0.25, mid: 2.83 } as const;
+/** Where the columns of the front's surface are, from the middle and out to the side. */
+const COLUMNS = [0.13, 0.28, 0.42, LAMP.cut.s[0], 0.72, 0.86, LAMP.cut.s[1], 1.09, 1.105, 1.25, 1.42, 1.62, 1.84, 2.05, 2.12, 2.42, 2.72, REACH.at(-1)!];
+/** A point on the front as it is drawn, in flat pieces between the columns and rows, `out` metres off it. */
+function facet(s: number, y: number, out: number): THREE.Vector3 {
+  const i = THREE.MathUtils.clamp(COLUMNS.findIndex((h) => h > Math.abs(s)), 1, COLUMNS.length - 1), j = THREE.MathUtils.clamp(ROWS.findIndex(([h]) => h > y), 1, ROWS.length - 1), side = Math.sign(s);
+  const [a, b, c, d] = [COLUMNS[i - 1], COLUMNS[i], ROWS[j - 1][0], ROWS[j][0]], u = (Math.abs(s) - a) / (b - a), v = (y - c) / (d - c);
+  return skin(side * a, c, out).lerp(skin(side * b, c, out), u).lerp(skin(side * a, d, out).lerp(skin(side * b, d, out), u), v);
+}
+/** The body round a headlight: from the edge of what is cut out in to the rim, and from there down to the disc. */
+function hollow(p: Parts, z: (d: number) => number, side: number): void {
+  const { s: S, y: Y, r, hollow: h, cut } = LAMP, corners = cut.s.flatMap((s) => cut.y.map((y) => Math.atan2(y - Y, s - S)));
+  const turns = [...Array.from({ length: 48 }, (_, i) => -Math.PI + (i / 48) * 2 * Math.PI), ...corners].sort((a, b) => a - b); turns.push(turns[0] + 2 * Math.PI);
+  const rings = [-1, 0, 0.5, 1, 1.12, 1.3, 1.5, 1.75, 2].map((t) => turns.map((a) => {
+    const c = Math.cos(a), n = Math.sin(a), far = Math.min((c > 0 ? cut.s[1] - S : S - cut.s[0]) / Math.max(1e-6, Math.abs(c)), (n > 0 ? cut.y[1] - Y : Y - cut.y[0]) / Math.max(1e-6, Math.abs(n)));
+    const edge = [S + c * far, Y + n * far], rim = [h.s + c * h.r, Y + n * h.r], disc = [S + c * r, Y + n * r], under = [S + c * (far + 0.015), Y + n * (far + 0.015)], [from, to, k] = t < 0 ? [under, under, 0] : t < 1 ? [edge, rim, t] : [rim, disc, t - 1];
+    const s = from[0] + (to[0] - from[0]) * k, y = from[1] + (to[1] - from[1]) * k, v = t > 0 ? skin(side * s, y, t > 1 ? -sunk(s) * (1 - (1 - k) ** 2) : 0) : facet(side * s, y, t < 0 ? -0.004 : 0); // the edge fits the flat pieces beside it, and a little goes in under them, so that there is no crack
+    v.z = z(v.z); return v;
+  }));
+  if (side < 0) for (const ring of rings) ring.reverse(); // or it would be seen from the inside only
+  loft(rings, (i, j, normals) => cell(p.paint, rings, normals, i, j, C.blue));
+}
+/** One headlight: a black disc, the ring of light and the lens. The same unit shows red at the rear, where the lens is dark. */
+function lamp(p: Parts, z: (d: number) => number, s: number, lead: boolean): void {
+  hollow(p, z, Math.sign(s));
+  const on = at(0, 0, z(0)), colour = lead ? C.lamp : C.tail;
+  p.paint.add(laid(new THREE.RingGeometry(0.001, LAMP.r + 0.003, 64, 4), s, 0.001), C.black, on);
+  p.lit.add(laid(new THREE.RingGeometry(0.122, 0.15, 64), s, 0.004), colour, on);
+  p.lit.add(laid(new THREE.RingGeometry(0.001, lead ? 0.045 : 0.08, 40, 2), s, 0.004), lead ? colour : '#2a2e31', on);
 }
 
 /** An end section. `lead` is the end showing white lights. */
 function endSection(lead: boolean): Parts {
   const p = parts(), o = SECTIONS[0].centre, z = (d: number) => (d - o) * K;
-  const half = [0.13, 0.28, 0.44, 0.58, 0.72, 0.86, 1.0, 1.09, 1.105, 1.25, 1.42, 1.62, 1.84, 2.05, 2.12, 2.42, 2.72, REACH.at(-1)!];
-  const ss = [...half.map((s) => -s).reverse(), ...half], rows = [...ROWS, ...DOME];
+  const ss = [...COLUMNS.map((s) => -s).reverse(), ...COLUMNS], rows = [...ROWS, ...DOME];
   const grid = rows.map(([y]) => ss.map((s) => { const v = skin(s, y); v.z = z(v.z); return v; }));
   loft(grid, (i, j, normals) => {
-    const s = Math.abs(ss[j] + ss[j + 1]) / 2, y = (rows[i][0] + rows[i + 1][0]) / 2, c = cabColour(s, y);
+    const s = Math.abs(ss[j] + ss[j + 1]) / 2, y = (rows[i][0] + rows[i + 1][0]) / 2, c = s < DISPLAY.s && inside(y, DISPLAY.y) ? 'glass' : cabColour(s, y);
+    if (inside(s, LAMP.cut.s) && inside(y, LAMP.cut.y)) return; // the headlight's own piece goes there
     cell(c === 'glass' ? p.glass : p.paint, grid, normals, i, j, c === 'glass' ? '#fff' : c);
   });
   hull(p, z, CAB_END, SECTIONS[0].to, { doors: [DOORS[0]], windows: [[3.92, 5.3], [5.42, 6.8]], cover: o, caps: [SECTIONS[0].to] });
   p.paint.slab([[z(0.75), 0.17], [z(0.75), 0.33], [z(2.4), 0.33], [z(2.4), 0.17]], 1.7, C.under);
-  for (const s of [-0.8, 0.8]) lamp(p, z, s, lead ? C.lamp : C.tail);
+  for (const s of [-0.8, 0.8]) lamp(p, z, s, lead);
   if (!lead) for (const s of [-0.12, 0, 0.12]) { const v = skin(s || 1e-6, 2.94, 0.01); p.lit.box(0.11, 0.035, 0.012, C.tail, v.x, v.y, z(v.z), 0.4); }
   // Cameras in place of mirrors, and side repeaters.
   for (const s of [1, -1]) {
@@ -145,15 +169,11 @@ function endSection(lead: boolean): Parts {
   // Roof equipment.
   p.paint.slab([[z(1.75), 3.25], [z(1.75), 3.42], [z(2.5), 3.6], [z(7.1), 3.6], [z(7.1), 3.25]], 1.5, C.roof);
   for (const [a, b] of [[2.55, 3.7], [3.78, 5.3], [5.38, 7.05]]) p.paint.box(1.3, 0.05, (b - a) * K, C.plate, 0, 3.625, z((a + b) / 2));
-  // Saloon.
-  p.lit.box(2.5, 2.2, 0.04, C.panel, 0, 1.45, z(CAB_END + 0.03));
-  p.lit.box(0.75, 1.95, 0.05, '#39424a', 0.1, 1.34, z(CAB_END + 0.035));
-  seats(p.lit, 0); overWheels(p.lit, z, o);
-  poles(p.lit, 0);
-  for (const s of [1, -1]) { infoScreen(p.lit, s * 1.1, z(6.98), 0); }
+  saloon(p.lit, 0, z);
   // Displays.
-  decal(p.signs, z, 0.62, 2.65, 2.9, SIGN.front);
-  decal(p.signs, z, 0.24, 0.82, 0.98, SIGN.fleet);
+  hang(p, skin, at(0, 0, z(0)).scale(new THREE.Vector3(1, 1, K)), DISPLAY);
+  decal(p.signs, z, 0.4, 0.77, 1.03, SIGN.fleet); // digits 17 cm high, level with the lamps, after a photograph of 413
+  decal(p.signs, z, 0.16, 0.49, 0.6, SIGN.maker);
   for (const s of [1, -1]) p.signs.face(1.02, 0.17, at(s * 1.322, 2.4, z(4.61), 0, (s * Math.PI) / 2), SIGN.side);
   return p;
 }
@@ -166,11 +186,7 @@ function hungSection(): Parts {
     p.paint.box(1.4, h - 3.24, (b - a) * K, C.roof, 0, (h + 3.24) / 2, z((a + b) / 2));
     p.paint.box(1.2, 0.03, (b - a) * K - 0.16, C.plate, 0, h + 0.01, z((a + b) / 2));
   }
-  for (const s of [1, -1]) {
-    p.lit.rod([s * 0.6, 2.15, z(8.4)], [s * 0.6, 2.15, z(13.9)], 0.016, C.yellow, 6);
-    infoScreen(p.lit, s * 1.1, z(8.16));
-  }
-  seats(p.lit, 1); poles(p.lit, 1);
+  saloon(p.lit, 1, z);
   return p;
 }
 
@@ -178,7 +194,7 @@ function hungSection(): Parts {
 function middleSection(): Parts {
   const p = parts(), { from, to, centre: o } = SECTIONS[2], z = (d: number) => (d - o) * K;
   hull(p, z, from, to, { doors: [], windows: [[15.53, 17.02], [17.146, 18.636]], cover: o, caps: [from, to] });
-  seats(p.lit, 2); poles(p.lit, 2); overWheels(p.lit, z, o);
+  saloon(p.lit, 2, z);
   for (const s of [1, -1]) p.signs.face(1.02, 0.17, at(s * 1.322, 2.4, z(16.275), 0, (s * Math.PI) / 2), SIGN.side);
   p.paint.box(1.3, 0.2, 1.1, C.roof, 0, 3.34, z(15.85));
   // What the pantograph (pantograph.ts) stands on.
@@ -202,11 +218,11 @@ function leaf(dir: number): { paint: Mesher; glass: Mesher } {
     if (a > 0.1 && a < 0.72 && y > 0.43 && y < 2.47 && (y < 1.09 || y > 1.15)) return cell(glass, grid, normals, i, j, '#fff');
     const c = a < 0.035 ? C.yellow : C.black;
     cell(paint, grid, normals, i, j, c);
-    cell(paint, grid, normals, i, j, c, 0.035);
+    cell(paint, grid, normals, i, j, IN.door, 0.035); // blue from inside
   });
   // Edges, seen when the door stands open, and the push button.
   for (const [v, c] of [[0.002, C.yellow], [LEAF - 0.002, C.black]] as const) paint.box(0.035, HEAD - 0.44, 0.004, c, HALF - 0.016, (HEAD + 0.44) / 2, v * dir);
-  if (dir > 0) paint.add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12), C.yellow, at(HALF + 0.01, 1.3, 0.068, 0, 0, Math.PI / 2));
+  if (dir > 0) paint.add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12), C.yellow, at(HALF + 0.01, 1.3, 0.068, 0, 0, Math.PI / 2)).add(new THREE.CircleGeometry(0.035, 12), C.yellow, at(HALF - 0.037, 1.5, 0.068, 0, -Math.PI / 2));
   return { paint, glass };
 }
 
@@ -232,7 +248,7 @@ function bellows(): THREE.BufferGeometry {
       }
     }
     // Gangway floor and ceiling.
-    for (const [y, n, c] of [[FLOOR, 1, C.floor], [2.4, -1, '#fff']] as const) {
+    for (const [y, n, c] of [[FLOOR, 1, IN.floor], [2.4, -1, IN.wall]] as const) {
       const v = (x: number, t: number) => { m.vertex(new THREE.Vector3(x, y, (a + (b - a) * t) * K), new THREE.Vector3(0, n, 0), c); skinned(1, t); };
       for (const [x, t] of n > 0 ? [[-1, 0], [-1, 1], [1, 1], [-1, 0], [1, 1], [1, 0]] : [[-1, 0], [1, 1], [-1, 1], [-1, 0], [1, 0], [1, 1]]) v(x * 1.15, t);
     }
@@ -245,8 +261,10 @@ function bellows(): THREE.BufferGeometry {
 
 /** How much of the sun and of the sky gets into the cab, most of it glass, on the whole. */
 export const LET = [0.55, 0.85] as const;
-function materials() {
-  // A plain sky to reflect, for this tram only: the scene has none, and glass without one is just dark.
+let plain: THREE.DataTexture | undefined;
+/** A plain sky for the desks to reflect: the scene has none, and glass without one is just dark. The outside works its own out (src/shade/coat.ts). */
+export function plainSky(): THREE.DataTexture {
+  if (plain) return plain;
   const sky = new Uint8Array(32 * 16 * 4);
   for (let j = 0; j < 16; j++) for (let i = 0; i < 32; i++) {
     const up = j / 15, k = up > 0.5 ? 150 + 70 * Math.min(1, (1 - up) * 4) : 70 + 30 * up;
@@ -257,43 +275,60 @@ function materials() {
   envMap.colorSpace = THREE.SRGBColorSpace;
   envMap.magFilter = envMap.minFilter = THREE.LinearFilter;
   envMap.needsUpdate = true;
+  return (plain = envMap);
+}
+function materials() {
   return {
-    paint: duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05, envMap, envMapIntensity: 0.2 })),
-    bellows: litWithin(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), '(normal.y > .9 && position.y < 1.4) || normal.y < -.9', true),
+    paint: coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05 }), 'parts'),
+    bellows: litWithin(coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), 'dull'), '(normal.y > .9 && position.y < 1.4) || normal.y < -.9', true),
     /** As the paint, but one of its own, as one material for both skinned and plain meshes would be set up anew at each change. */
-    arm: duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05, envMap, envMapIntensity: 0.2 })),
+    arm: coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05 }), 'parts'),
     trim: indoors(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), ...LET, cabGlass()),
-    glass: duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, color: '#0d1418', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false, envMap, envMapIntensity: 1.6 }), 0.12),
+    glass: coated(new THREE.MeshStandardMaterial({ vertexColors: true, color: '#0d1418', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }), 'glass'),
     lit: Object.assign(new THREE.MeshBasicMaterial({ vertexColors: true }), { color: dimmer }),
     /** Door leaves: the paint, but lit by the lamps on board from behind. */
-    leaf: litWithin(duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05, envMap, envMapIntensity: 0.2 })), 'normal.x < -.5'),
+    leaf: litWithin(coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05 }), 'leaf'), 'normal.x < -.5'),
   };
 }
 
 /** The saloon of a section, for the light in it. The last two are as the first two. */
-export const roomOf = (i: number): Saloon => { const { from, to, centre } = SECTIONS[i], doors = DOORS.filter((d) => d.section === i); return { plan: SL18, section: i, ceiling: CEILING, wall: 1.27, lamp: 0.62,
+export const roomOf = (i: number): Saloon => { const { from, to, centre } = SECTIONS[i], doors = DOORS.filter((d) => d.section === i); return { plan: SL18, section: i, ceiling: CEILING, wall: 1.27, lamp: (LAMPS[0] + LAMPS[1]) / 2, ...CLOTH,
   panes: doors.flatMap(({ d, leaf: w }) => [1, -1].flatMap((side) => [-1, 1].map((e) => ({ side, z: ((a, b) => [Math.min(a, b), Math.max(a, b)] as const)((d + e * w * 0.125 - centre) * K, (d + e * w * 0.9 - centre) * K), y: [0.43, 2.47] as const })))),
-  poles: POLES.filter((p) => p.section === i).map((p) => ({ x: p.x, z: (p.d - centre) * K })), from: ((i ? from : CAB_END) - centre) * K, to: (to - centre) * K, back: (z) => z / K + centre }; };
+  poles: POLES.filter((p) => p.section === i && p.foot < 0.2).map((p) => ({ x: p.x, z: (p.d - centre) * K })), from: ((i ? from : CAB_END) - centre) * K, to: (to - centre) * K, back: (z) => z / K + centre }; };
 
-function build() {
-  const front = endSection(true), rear = endSection(false), hung = hungSection(), middle = middleSection();
-  const done = (p: Parts, i: number) => ({ paint: p.paint.build(), glass: p.glass.build(), lit: lightRoom(p.lit, roomOf(i)).build(), signs: p.signs.triangles ? p.signs.build() : undefined, ...roomParts(roomOf(i), p.glass.corners, p.lit.corners) });
+function* build() {
+  const front = endSection(true); yield;
+  const rear = endSection(false); yield;
+  const hung = hungSection(); yield;
+  const middle = middleSection(); yield;
+  // The tinted panes behind the driver go with the windows, but let no daylight in (roommap.ts), and are kept by themselves too, for whoever looks back from the seat.
+  const tint = new Mesher(); cabPanes(tint, (d) => (d - SECTIONS[0].centre) * K);
+  function* done(p: Parts, i: number) {
+    const lit = lightRoom(p.lit, roomOf(i)).build(); yield;
+    const room = roomParts(roomOf(i), p.glass.corners, p.lit.corners); yield;
+    return { paint: p.paint.build(), glass: (i ? p.glass : p.glass.and(tint)).build(), lit, signs: p.signs.triangles ? p.signs.build() : undefined, ...room };
+  }
   const ahead = leaf(-1), behind = leaf(1);
   /** The windows of the cab are clearer than the tinted ones of the saloon: one can see who drives. */
   const clear = <T extends { glass: THREE.BufferGeometry }>(part: T, end: number) => {
     const { position: at, color } = part.glass.attributes, rgba = new Float32Array(at.count * 4);
     for (let i = 0; i < at.count; i++) rgba.set([color.getX(i), color.getY(i), color.getZ(i), at.getZ(i) < end ? 0.5 : 1], i * 4);
-    part.glass.setAttribute('color', new THREE.BufferAttribute(rgba, 4));
+    panes(part.glass).setAttribute('color', new THREE.BufferAttribute(rgba, 4));
     return part;
   }, cab = (CAB_END - SECTIONS[0].centre) * K + 0.01;
+  const built = { front: clear(yield* done(front, 0), cab), rear: clear(yield* done(rear, 0), cab), hung: clear(yield* done(hung, 1), -Infinity), middle: clear(yield* done(middle, 2), -Infinity), bellows: bellows() };
+  yield;
   return {
-    front: clear(done(front, 0), cab), rear: clear(done(rear, 0), cab), hung: clear(done(hung, 1), -Infinity), middle: clear(done(middle, 2), -Infinity), bellows: bellows(),
+    ...built,
     // In the order of `dir`: the leaf ahead of the meeting edge, then the one behind it.
     leaves: [ahead, behind].map((l) => clear({ paint: l.paint.build(), glass: l.glass.build() }, -Infinity)),
-    trim: cabShell().build(), material: materials(),
+    trim: cabShell().build(), tint: clear({ glass: tint.build() }, -Infinity).glass, material: materials(),
   };
 }
 
-let model: ReturnType<typeof build> | undefined;
+type Sl18 = ReturnType<typeof build> extends Pieces<infer M> ? M : never;
+let model: Sl18 | undefined;
 /** Built once and shared by every tram. */
-export const sl18 = () => (model ??= build());
+export const sl18 = (): Sl18 => (model ??= atOnce(build()));
+/** The same, piece by piece, for the menu. */
+export function* sl18Soon(): Pieces<Sl18> { const m = model ?? (yield* build()); return (model ??= m); }

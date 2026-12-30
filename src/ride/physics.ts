@@ -2,6 +2,7 @@
  * How a bicycle and an electric scooter go. Made for fun: they lean and turn at a touch, keep steady when it goes fast, and never throw
  * anybody off by themselves. No graphics here, and nothing of the city but what `Ground` and `Rails` answer.
  */
+import { atOnce, type Pieces } from '../breath';
 import type { Contact, Ground } from '../car/physics';
 import type { NetworkData } from '../map';
 import type { Weather } from '../sim/tram';
@@ -236,8 +237,12 @@ const swayed = (wobble: number, shake: number) => wobble * 0.13 * Math.sin(shake
 /** All rails in the streets, to be asked about a wheel. */
 export class Rails implements Tracks {
   private readonly cells = new Map<number, number[]>(); // ax, az, dx, dz, length of each piece of track
-  constructor(net: Pick<NetworkData, 'edges'>) {
+  constructor(net: Pick<NetworkData, 'edges'>, now = true) { if (now) atOnce(this.lay(net)); }
+  /** The same as `new Rails(net)`, with pauses. */
+  static *soon(net: Pick<NetworkData, 'edges'>): Pieces<Rails> { const rails = new Rails(net, false); yield* rails.lay(net); return rails; }
+  private *lay(net: Pick<NetworkData, 'edges'>): Pieces<void> {
     for (const { p, tunnel } of net.edges) if (!tunnel) for (let i = 2; i < p.length; i += 2) {
+      if (i === 2) yield;
       const ax = p[i - 2], az = p[i - 1], l = Math.hypot(p[i] - ax, p[i + 1] - az);
       if (l < 1e-6) continue;
       for (const k of new Set([-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [key(ax + a, az + b), key(p[i] + a, p[i + 1] + b)])))) { const list = this.cells.get(k), piece = [ax, az, (p[i] - ax) / l, (p[i + 1] - az) / l, l]; if (list) list.push(...piece); else this.cells.set(k, piece); }

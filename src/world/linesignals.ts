@@ -1,8 +1,9 @@
+import { atOnce, type Pieces } from '../breath';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Link } from '../map';
 import { flip, type Network } from '../sim/network';
-import { onPlatform, placePointSignals, toTrack } from './pointsignals';
+import { onPlatform, placePointSignals, toTrack, type PointSignal } from './pointsignals';
 import { closed, crossed } from './crossings';
 import { MetroSignals } from './metro/signals';
 
@@ -112,10 +113,12 @@ function ahead(network: Network, from: Place, to: Place, most = 2000): number | 
 }
 
 /** All signals that fit the map; one with no track under it, or no room beside it, is left out. */
-export function placeLineSignals(network: Network): LineSignal[] {
+export const placeLineSignals = (network: Network): LineSignal[] => atOnce(lineSignalsSoon(network, placePointSignals(network)));
+/** The same in pieces. `points` are the signals for points, which take their room first. */
+export function* lineSignalsSoon(network: Network, points: readonly PointSignal[]): Pieces<LineSignal[]> {
   const out: LineSignal[] = [], gap = toTrack(network), platform = onPlatform(network);
   const taken = [
-    ...placePointSignals(network).map((s) => [s.x, s.z]),
+    ...points.map((s) => [s.x, s.z]),
     ...network.data.signals.map((s) => { const p = network.pose(s.edge, s.s, s.dir); return [p.x - p.dz * 2.15, p.z + p.dx * 2.15]; }),
   ];
   const add = (at: Place, sign: Pick<LineSignal, 'name' | 'letter' | 'lamps' | 'when' | 'otherwise'>) => {
@@ -133,21 +136,24 @@ export function placeLineSignals(network: Network): LineSignal[] {
   };
 
   // Red until the tram passes the next signal, yellow until it passes the one after. S 43 can only show those two.
-  const places = [...BLOCK, BLOCK_END].map((b) => snap(network, b.x, b.z));
+  const places: (Place | undefined)[] = []; for (const b of [...BLOCK, BLOCK_END]) { yield; places.push(snap(network, b.x, b.z)); }
+  yield;
   const blocks = BLOCK.map((_, i) => {
     const a = places[i], b = places[i + 1], far = a && b && ahead(network, a, b);
     return a && far !== undefined ? stretch(network, a, far) : [];
   });
-  BLOCK.forEach(({ n }, i) => {
+  for (const [i, { n }] of BLOCK.entries()) {
     const at = places[i], last = i === BLOCK.length - 1;
-    if (!at || !blocks[i].length) return;
+    if (!at || !blocks[i].length) continue;
+    yield;
     const when: LineSignal['when'] = [{ aspect: 'stop', spans: blocks[i], sameWay: false }];
     if (!last) when.push({ aspect: 'caution', spans: blocks[i + 1], sameWay: false });
     add(at, { name: n, letter: 'S', lamps: last ? ['stop', 'caution'] : ['stop', 'caution', 'clear'], when, otherwise: last ? 'caution' : 'clear' });
-  });
+  }
   const v = snap(network, V_SIGNAL.x, V_SIGNAL.z);
   if (v) add(v, { name: V_SIGNAL.n, letter: 'V', lamps: ['caution', 'clear'], when: [{ aspect: 'caution', spans: stretch(network, v, V_SIGNAL.area), sameWay: false }], otherwise: 'clear' });
   for (const c of CROSSINGS) {
+    yield;
     const at = snap(network, c.x, c.z);
     if (at) add(at, { name: c.n, letter: 'P', lamps: ['stop', 'pass'], when: [{ aspect: 'pass', spans: [...stretch(network, at, APPROACH, true).map((a) => ({ ...a, before: true })), ...stretch(network, at, c.over)], sameWay: true }], otherwise: 'stop' });
   }
@@ -181,8 +187,8 @@ export class LineSignals {
   private near: number[] = [];
   private tick = 0;
 
-  constructor(network: Network) {
-    this.signals = placeLineSignals(network);
+  constructor(network: Network, signals = placeLineSignals(network)) {
+    this.signals = signals;
     const up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), n = Math.max(1, this.signals.length);
     this.matrices = this.signals.map((s) => new THREE.Matrix4().compose(new THREE.Vector3(s.x, s.y, s.z),
       new THREE.Quaternion().setFromAxisAngle(up, Math.atan2(-s.dx, -s.dz)), one)); // local z faces the driver

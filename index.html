@@ -7,6 +7,14 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M10 1h12M12 1l4 4 4-4M9 28l-3 4M23 28l3 4' fill='none' stroke='%237b8791' stroke-width='2'/><path d='M4 10q0-6 6-6h12q6 0 6 6v18h-24z' fill='%235fa3da'/><path d='M4 10q0-3 2-4h20q2 1 2 4z' fill='%23e2e6e9'/><path d='M2 12h2v6h-2zM28 12h2v6h-2z' fill='%237b8791'/><path d='M8 6h16v4h1v10h-18v-10h1z' fill='%23101315'/><path d='M10 8h2M14 8h8' stroke='%23ffa62b' stroke-width='2'/><path d='M8 11h16v8h-16z' fill='%23d3e6f0'/><path d='M8 22h16v2h-16z' fill='%23101315'/><path d='M8 23h4M20 23h4' stroke='%23fffbea' stroke-width='2'/><path d='M4 26h24v2h-24z' fill='%23e2e6e9'/></svg>">
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/hud.css">
+  <link rel="stylesheet" href="/src/departure.css">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/fonts/SchibstedGrotesk.woff2">
+  <!-- The five vehicles down the left side, in the paint they mostly wear. -->
+  <link rel="preload" as="image" href="/src/pictures/standard.png">
+  <link rel="preload" as="image" href="/src/pictures/sl95.png">
+  <link rel="preload" as="image" href="/src/pictures/sl79.png">
+  <link rel="preload" as="image" href="/src/pictures/mx3000.png">
+  <link rel="preload" as="image" href="/src/pictures/car.png">
   <script async src="https://martinhofseth.com/js/analytics.js"></script>
 </head>
 <body>
@@ -106,9 +114,11 @@
     <div id="notices" role="status"></div>
   </div>
 
-  <main id="menu">
-    <div id="menu-loading" class="loading" role="progressbar" aria-label="Loading Oslo…" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Loading Oslo…</span><b>0%</b><div><i></i></div></div>
-    <p id="credits"><span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Terrain and houses © <a href="https://www.kartverket.no/" target="_blank" rel="noopener">Kartverket</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).<span class="rest"> Timetable: <a href="https://data.entur.no/" target="_blank" rel="noopener">Entur</a> (<a href="https://data.norge.no/nlod/en/2.0" target="_blank" rel="noopener">NLOD</a>). Sounds cut from recordings by <a href="https://freesound.org/s/719466/" target="_blank" rel="noopener">alexarje</a>, <a href="https://freesound.org/s/565057/" target="_blank" rel="noopener">Garuda1982</a> and <a href="https://freesound.org/s/254656/" target="_blank" rel="noopener">YleArkisto</a> (CC BY 4.0), <a href="https://freesound.org/s/499133/" target="_blank" rel="noopener">KrystofJakobe</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) and others (CC0).</span></span></p>
+  <!-- The frame of the start page, for as long as src/departure.ts is on its way: it looks as it will then. -->
+  <main id="depart" style="--line:#6b7277;--on:#ffffff;--way:#fff">
+    <form><div class="page"><div class="side"><div class="game"><strong>Oslo<br>Sporveissimulator</strong></div><section class="fleet"></section></div><div class="main"></div></div>
+      <button class="go" disabled><div id="first-loading" class="loading" role="progressbar" aria-label="Loading Oslo…" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span>Loading Oslo…</span><b>0%</b><div><i></i></div></div></button></form>
+    <p id="credits" hidden><span>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Terrain and houses © <a href="https://www.kartverket.no/" target="_blank" rel="noopener">Kartverket</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).<span class="rest"> Timetable: <a href="https://data.entur.no/" target="_blank" rel="noopener">Entur</a> (<a href="https://data.norge.no/nlod/en/2.0" target="_blank" rel="noopener">NLOD</a>). Sounds cut from recordings by <a href="https://freesound.org/s/719466/" target="_blank" rel="noopener">alexarje</a>, <a href="https://freesound.org/s/565057/" target="_blank" rel="noopener">Garuda1982</a> and <a href="https://freesound.org/s/254656/" target="_blank" rel="noopener">YleArkisto</a> (CC BY 4.0), <a href="https://freesound.org/s/499133/" target="_blank" rel="noopener">KrystofJakobe</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>) and others (CC0).</span></span></p>
   </main>
 
   <dialog id="report">

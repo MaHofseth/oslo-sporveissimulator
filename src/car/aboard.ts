@@ -4,6 +4,7 @@
  * and seats never move, and only the way from there out into the world bends with the sections. No graphics here.
  */
 import { frames, lay, opens, SEAT_BACK, SEAT_DEPTH, SEAT_HALF, SL18, type DoorPlan, type Frame, type Plan } from '../vehicle/plan';
+import { awayFromLeaf } from '../vehicle/gate';
 import type { Pose } from '../sim/types';
 
 /** Half as wide as somebody is in here, where everybody is careful. Wide enough to keep the eyes out of the walls. */
@@ -36,6 +37,8 @@ export class Aboard {
   /** The side on which the doors open, and how far they are, 0 to 1. */
   side: 1 | -1 = 1;
   gap = 0;
+  /** How far the door to the cab is open, 0 to 1. Its leaf then stands out in the saloon, and one walks round it. */
+  leaf = 0;
   private readonly lies: Frame[];
   private readonly spot = { x: 0, y: 0, z: 0, yaw: 0 };
   private readonly boxes: readonly Box[];
@@ -49,9 +52,39 @@ export class Aboard {
   }
 
   /** Can one stand here? */
-  free(x: number, back: number): boolean {
+  free(x: number, back: number): boolean { return this.clear(x, back) && this.toLeaf(x, back) >= SLIM; }
+  /** Can one step there from where one is? Always away from the leaf, so that nobody is caught behind it. */
+  private onto(x: number, back: number): boolean { return this.through(x, back) && this.clear(x, back) && this.toLeaf(x, back) >= Math.min(SLIM, this.toLeaf(this.x, this.back) - 1e-6); }
+  /** In or out of the cab only by its doorway, however long the step. */
+  private through(x: number, back: number): boolean { const { booth } = this.plan; return !booth || booth.holds(x, back) === booth.holds(this.x, this.back) || booth.fits((x + this.x) / 2, (back + this.back) / 2); }
+  /** On the driver's side of the door to the cab, where there is room to stand there. */
+  get inCab(): boolean { return this.inside && !!this.plan.booth?.holds(this.x, this.back); }
+  private toLeaf(x: number, back: number): number { return this.leaf > 0 || this.plan.booth ? awayFromLeaf(this.plan.gate, this.leaf, x, back) : Infinity; }
+  /** Would the door to the cab, once it is open, cut somebody here off from the way to the seat, and so from the rest of the saloon? */
+  cornered(): boolean {
+    const { x, back, leaf, plan: { up: [ux, ud], gate: { clear: [, far] } } } = this, step = 0.04, seen = new Set<string>(), todo: [number, number][] = [[0, 0]];
+    if (back > far + 0.6 || this.inCab) return false;
+    this.leaf = 1;
+    let way = false;
+    while (!way && todo.length) {
+      const [i, j] = todo.pop()!, px = x + i * step, pb = back + j * step, key = `${i} ${j}`;
+      if (pb > far + 0.6 || seen.has(key) || !this.free(px, pb) || Math.abs(px) > this.inner) continue;
+      seen.add(key); way = Math.hypot(px - ux, pb - ud) < step;
+      todo.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+    }
+    this.leaf = leaf;
+    return !way;
+  }
+  /** The same but for the door to the cab. */
+  private clear(x: number, back: number): boolean {
     if (back < this.plan.first || back > this.plan.last) return false;
-    const off = Math.abs(x);
+    const off = Math.abs(x), { booth } = this.plan;
+    if (booth) { // the cab is another room until its door stands open
+      const cab = booth.holds(x, back);
+      if (cab !== booth.holds(this.x, this.back) && this.leaf < 0.5) return false;
+      if (booth.fits(x, back)) return true;
+      if (cab) return false;
+    }
     if (off > this.inner) return this.gap >= AJAR && x * this.side > 0 && !!this.doorway(back);
     if (off > GANGWAY - SLIM && this.narrow.some(([a, b]) => back > a && back < b)) return false;
     for (const o of this.boxes) if (x > o.x0 && x < o.x1 && back > o.b0 && back < o.b1) return false;
@@ -60,8 +93,8 @@ export class Aboard {
   private doorway(back: number) { return this.plan.doors.find((d) => within(d, back) && opens(d, this.side)); }
 
   /** Where that is in the world, on the floor, and which way is ahead there. Between sections it is a mix of the two. */
-  at(x: number, back: number, to: { x: number; y: number; z: number; yaw: number } = { x: 0, y: 0, z: 0, yaw: 0 }) {
-    const { sections } = this.plan, h = this.plan.floor(x, back), last = sections.length - 1;
+  at(x: number, back: number, to: { x: number; y: number; z: number; yaw: number } = { x: 0, y: 0, z: 0, yaw: 0 }, h = this.plan.floor(x, back)) {
+    const { sections } = this.plan, last = sections.length - 1;
     let i = 0;
     while (i < last && back > sections[i + 1].from) i++;
     const a = this.lies[i], end = sections[i].to;
@@ -73,6 +106,8 @@ export class Aboard {
     to.yaw = a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * t;
     return to;
   }
+  /** How much the tram climbs there. */
+  climbs(back: number): number { const { sections } = this.plan; let i = 0; while (i < sections.length - 1 && back > sections[i + 1].from) i++; return this.lies[i].pitch; }
   /** The other way round: the place in the tram of somewhere in the world beside one of its sections, and how far above the floor, which is `h` high there. */
   private from(p: { x: number; y: number; z: number }, section: number, h: number): { x: number; back: number; above: number } {
     const f = this.lies[section], ox = p.x - f.x, oz = p.z - f.z, c = Math.cos(f.yaw), s = Math.sin(f.yaw);
@@ -99,8 +134,10 @@ export class Aboard {
     const { yaw, ...to } = this.at(x, back);
     Object.assign(w, to, { yaw: yaw + turn });
   }
-  /** Up from the driver's seat, through the door behind it; or with `rear` away from the desk at the back, into the saloon. */
-  rise(w: Somebody, rear = false): void { if (rear && this.plan.shunt) this.enter(w, ...this.plan.shunt, 0); else this.enter(w, ...this.plan.up, Math.PI); }
+  /** Up from the driver's seat, through the door behind it, or to stand inside it where there is room; or with `rear` away from the desk at the back, into the saloon. */
+  rise(w: Somebody, rear = false): void { const { shunt, booth, up } = this.plan; if (rear && shunt) this.enter(w, ...shunt, 0); else this.enter(w, ...(booth?.stand ?? up), Math.PI); }
+  /** Where one steps back to when the door to the cab is about to move. */
+  get refuge(): readonly [x: number, back: number] { const { booth, gate } = this.plan; return this.inCab ? booth!.stand : gate.clear; }
   /** In by a door, whether it is open or not. */
   climb(w: Somebody, { index, side }: Door): void { const { doors, first, last } = this.plan; this.enter(w, side * 0.7, Math.max(first + 0.1, Math.min(last - 0.1, doors[index].d)), (side * Math.PI) / 2); }
 
@@ -126,12 +163,12 @@ export class Aboard {
     this.back += this.reach(0, db);
     // Against the corner of a seat, a pole or a door, one steps aside.
     const lostX = dx - (this.x - x), lostB = db - (this.back - back);
-    if (Math.abs(lostB) > 1e-3 && Math.abs(lostB) > Math.abs(dx) * 0.5) this.x += this.aside(lostB, (by, on) => this.free(this.x + by, this.back + on));
-    else if (Math.abs(lostX) > 1e-3 && Math.abs(lostX) > Math.abs(db) * 0.5) this.back += this.aside(lostX, (by, on) => this.free(this.x + on, this.back + by));
+    if (Math.abs(lostB) > 1e-3 && Math.abs(lostB) > Math.abs(dx) * 0.5) this.x += this.aside(lostB, (by, on) => this.onto(this.x + by, this.back + on));
+    else if (Math.abs(lostX) > 1e-3 && Math.abs(lostX) > Math.abs(db) * 0.5) this.back += this.aside(lostX, (by, on) => this.onto(this.x + on, this.back + by));
     const to = this.at(this.x, this.back, this.spot);
     // On the outer side of a bend the way through the bellows is longer than it is on straight track: nobody runs there.
     const far = Math.hypot(to.x - wx, to.z - wz), most = Math.hypot(mx, mz) * 1.2;
-    if (far > most) { const k = most / far, nx = x + (this.x - x) * k, nb = back + (this.back - back) * k; if (this.free(nx, nb)) { this.x = nx; this.back = nb; this.at(nx, nb, to); } }
+    if (far > most) { const k = most / far, nx = x + (this.x - x) * k, nb = back + (this.back - back) * k; if (this.onto(nx, nb)) { this.x = nx; this.back = nb; this.at(nx, nb, to); } }
     if (Math.abs(this.x) >= OUT) {
       if (room(to.x, to.z, to.y)) this.inside = false; else { this.x = Math.sign(this.x) * (OUT - 0.02); this.at(this.x, this.back, to); }
     }
@@ -140,7 +177,7 @@ export class Aboard {
   }
   /** How much of a short step is free. */
   private reach(dx: number, db: number): number {
-    const by = dx || db, ok = (t: number) => this.free(this.x + dx * t, this.back + db * t);
+    const by = dx || db, ok = (t: number) => this.onto(this.x + dx * t, this.back + db * t);
     if (!by || ok(1)) return by;
     let t = 0;
     for (let k = 0.5; k > 0.05; k /= 2) if (ok(t + k)) t += k;
@@ -160,7 +197,7 @@ export class Aboard {
   /** Doors that close on somebody push them in or out, whichever is nearer. True while they do. */
   squeeze(w: Somebody, dt: number, room: (x: number, z: number, y: number) => boolean): boolean {
     const off = Math.abs(this.x), s = Math.sign(this.x);
-    if (!this.inside || off <= this.inner || this.free(this.x, this.back)) return false;
+    if (!this.inside || off <= this.inner || this.clear(this.x, this.back)) return false;
     const out = this.at(s * OUT, this.back, this.spot), outwards = off > this.plan.half && room(out.x, out.z, out.y);
     this.x = s * (outwards ? Math.min(OUT, off + SQUEEZE * dt) : Math.max(this.inner, off - SQUEEZE * dt));
     const to = this.at(this.x, this.back, this.spot);
@@ -190,11 +227,12 @@ export class Aboard {
     return best;
   }
   /** Which way they look, seen from the front of the tram. */
-  private turn(w: Somebody): number { return w.yaw - this.at(this.x, this.back, this.spot).yaw; }
-  /** At the door of the cab, and not with their back to it. */
+  turn(w: { yaw: number }): number { return w.yaw - this.at(this.x, this.back, this.spot).yaw; }
+  /** At the door of the cab, and not with their back to it; or in the cab, where one can stand there. */
   atCab(w: Somebody, rear = false): boolean {
     const { shunt } = this.plan;
     if (rear && shunt) return this.inside && this.back > shunt[1] - 0.9 && Math.cos(this.turn(w)) < -0.3; // at the desk at the back, looking out at that end
+    if (this.plan.booth) return this.inCab;
     return this.inside && this.back < this.plan.cab + 1.3 && Math.cos(this.turn(w)) > 0.3;
   }
   /** Within `far` metres of the tram. */

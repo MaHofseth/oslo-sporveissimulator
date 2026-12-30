@@ -1,6 +1,6 @@
 import './travel.css';
 import type { NetworkData, StopSite } from './map';
-import { color, onColor, pairs } from './menu';
+import { color, onColor, pairs } from './menumap';
 import { Bar, onward, part, type Told } from './progress';
 import type { Network } from './sim/network';
 import type { Service } from './sim/service';

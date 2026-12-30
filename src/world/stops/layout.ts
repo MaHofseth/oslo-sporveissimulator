@@ -241,7 +241,9 @@ const twinned = (net: NetworkData, site: StopSite): boolean => net.stops.some((o
 const kept = new WeakMap<NetworkData, Platform[]>();
 /** Every platform of a network. The game has them worked out piece by piece behind the menu first (`plot`), and both the land and Stops then use those. */
 export const layout = (net: NetworkData): Platform[] => kept.get(net) ?? atOnce(plots(net));
-export async function plot(net: NetworkData, told: Told = unseen): Promise<void> { kept.set(net, await calmly(plots(net), (n) => told(n / net.stops.length))); }
+/** Pauses for each platform, about: only for the loading bar. */
+const STEPS = 9;
+export async function plot(net: NetworkData, told: Told = unseen): Promise<void> { kept.set(net, await calmly(plots(net), (n) => told(Math.min(1, n / net.stops.length / STEPS)))); }
 
 function* plots(net: NetworkData): Pieces<Platform[]> {
   const tracks = new Tracks(net.edges);
@@ -254,7 +256,8 @@ function* plots(net: NetworkData): Pieces<Platform[]> {
   const named = new Map<string, StopSite[]>();
   for (const s of net.stops) named.set(s.name, [...(named.get(s.name) ?? []), s]);
 
-  const make = ({ site, pieces }: (typeof spans)[number]): Platform => {
+  yield;
+  const make = function* ({ site, pieces }: (typeof spans)[number]): Pieces<Platform> {
     const length = pieces.reduce((n, p) => n + p.to - p.from, 0), own = pieces[pieces.length - 1];
     const at = (q: number): Frame => along(net.edges, pieces, q);
     const marker = length - Math.max(0, Math.min(own.to - own.from, site.dir === 1 ? own.to - site.s : site.s - own.from));
@@ -292,7 +295,8 @@ function* plots(net: NetworkData): Pieces<Platform[]> {
     const known = raw.filter((v): v is number => v !== undefined && v > 2.2).sort((a, b) => a - b);
     const wall = WALLS[site.name] ?? Infinity, typical = Math.max(3.1, Math.min(7.5, wall, known.length > count * 0.3 ? known[known.length >> 1] : fallback));
     const wish = raw.map((v) => Math.max(typical - 1, Math.min(typical + 1, v ?? typical)));
-    const one = ISLANDS.has(site.name), limit = frames.map((f) => reach(f, one ? 7.5 : Math.min(wall, typical + 1)));
+    const one = ISLANDS.has(site.name), limit: ReturnType<typeof reach>[] = [];
+    for (const f of frames) { limit.push(reach(f, one ? 7.5 : Math.min(wall, typical + 1))); if (limit.length % 8 === 0) yield; }
     // Nor does it slope down towards buffers there: one walks round them.
     const end = (q: number): boolean => { const f = at(q); return one && net.nodes.some((n) => n.buffers && Math.hypot(n.x - f.x, n.z - f.z) < 4); }, shut = [end(0), end(length)];
     const sections: Section[] = frames.map((f, i) => {
@@ -322,7 +326,7 @@ function* plots(net: NetworkData): Pieces<Platform[]> {
     const platform: Platform = { site, length, marker, runs, items: [], slots: [], calls: calls[site.id] ?? [], big, look: row?.look ?? look(site.name), letter: LETTERED.has(site.name) ? 'ABCDEF'[family.indexOf(site)] : undefined, design: DESIGNS[site.name], deep: (metro && net.edges[site.edge].tunnel) || undefined, metro: metro || undefined, six: (metro && sixCall(net, site)) || undefined };
     if (open(net, platform) && runs.length) { footings(site.name, runs.flat()); platform.ways = waysOf(platform, room(platform, tracks)); }
     else if (platform.metro && platform.deep && !site.own && !shellOf(site.name)) platform.ways = []; // the plain halls: the same boards, no fences, lamps or roofs
-    furnish(platform, tracks, at);
+    yield; furnish(platform, tracks, at); yield;
     if (twinned(net, site)) { platform.twin = true; platform.items = platform.items.filter((i) => i.kind === 'marker'); return platform; }
     // STNW2: some stations underground have their own (areas/undergrounds/shells.ts); the marker where trains stop and the column with the name stay.
     if (platform.deep && shellOf(site.name)?.furniture === false) platform.items = platform.items.filter((i) => i.kind === 'marker' || i.kind === 'column');
@@ -330,7 +334,7 @@ function* plots(net: NetworkData): Pieces<Platform[]> {
     return platform;
   };
   const out: Platform[] = [];
-  for (const span of spans) { out.push(make(span)); yield; }
+  for (const span of spans) { out.push(yield* make(span)); yield; }
   // Behind buffers the platforms on both sides are one floor.
   for (const p of out) if (ISLANDS.has(p.site.name) && !p.twin && !p.metro && p.runs.length) { const floor = round(net, tracks, p, out.filter((o) => o !== p && o.site.name === p.site.name)); if (floor) { p.runs.push(floor); p.runs.sort((a, b) => a[0].q - b[0].q); } }
   // Two platforms of a station back to back are one island: no fence between them.

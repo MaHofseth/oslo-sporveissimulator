@@ -5,13 +5,12 @@ import { beside, boxOf, covered, crowd, keyStations, pads, settled, tight, withi
 import { withMetro } from '../src/sim/metrolines';
 import { bases } from '../src/car/bases';
 import type { NetworkData } from '../src/map';
-import { anyOf, along, board, drive, HOME, metroOf, bothOf, metroLineOf, metroLines, modeOf, nearest, onMetro, pickAny, pickStop, railOf, restore, roam, siteOf, startIndex, startsOf, step, take, tramLines, turn, type Start } from '../src/pick';
+import { anyOf, along, board, drive, HOME, metroOf, bothOf, metroLineOf, metroLines, modeOf, nearest, onMetro, pickAny, pickStop, railOf, restore, roam, siteOf, startIndex, step, take, turn, type Start } from '../src/pick';
 import { festive, nameOf, typeOf, vehicleOf, VEHICLES } from '../src/livery';
 import { farther } from '../src/camera/outside';
-import { Flight, rolled, ZOOM, zoomed } from '../src/camera/showroom';
+import { Flight, rolled, Turntable } from '../src/camera/showroom';
 import { FLY } from '../src/camera/wings';
-import { Menu } from '../src/menu';
-import { frame } from '../src/showroom';
+import { orbit } from '../src/showroom';
 import { MX3000, MX6, SL79, SL95 } from '../src/sim/drives';
 import { TRAM } from '../src/sim/tram';
 import { Network } from '../src/sim/network';
@@ -58,11 +57,6 @@ describe('picking a stop in the start menu', () => {
     expect(on('13', 0, 'Ljabru')).toMatchObject({ what: '13', dir: 1 });
     expect(on('13', 0, 'Jomfrubråten')).toMatchObject({ what: '13', dir: 1 });
     expect(modeOf(net, from, on('13', 0, 'Bekkestua'))).toEqual({ kind: 'line', line: '13', dir: 0 });
-  });
-  it('lets a tram with doors on its right only begin where the platform is on that side: from Bekkestua at Jar', () => {
-    const l13 = net.lines.find((l) => l.id === '13')!, out = l13.dirs.findIndex((d) => d.from === 'Bekkestua') as 0 | 1, at = (dir: 0 | 1, name: string, right: boolean) => { const m = modeOf(net, from, on('13', dir, name), right); return m.kind === 'line' && net.stops[l13.dirs[m.dir].stops[m.from ?? 0]].name; };
-    expect(at(out, 'Bekkestua', false)).toBe('Bekkestua'); expect(at(out, 'Bekkestua', true)).toBe('Jar');
-    for (const l of tramLines(net)) l.dirs.forEach((d, i) => d.stops.slice(0, -1).forEach((s) => { if (net.stops[s].side === 1) expect(modeOf(net, from, on(l.id, i as 0 | 1, net.stops[s].name), true)).toEqual(modeOf(net, from, on(l.id, i as 0 | 1, net.stops[s].name))); }));
   });
   it('roams from a stop no line calls at', () => {
     const closed = { ...net, lines: net.lines.filter((l) => l.id !== '11') }; // as on the real streets
@@ -336,7 +330,9 @@ describe('the vehicle chosen first', () => {
   });
   it('offers every place to start in a list', () => {
     for (const c of [...all, ...deep, { ...fresh, what: 'car', metro: true }]) {
-      const list = startsOf(net, c), deeper = metroOf(net, c);
+      const deeper = metroOf(net, c), line = deeper ? undefined : net.lines.find((l) => l.id === c.what);
+      // As the start menu has them: along the line in order, all but the last, or else every place of the network.
+      const list = line ? line.dirs[c.dir].stops.slice(0, -1).map((i) => net.stops[i].name) : (deeper ? halls : trams).map((p) => p.name);
       expect(new Set(list).size).toBe(list.length);
       for (const name of list) {
         const mode = modeOf(net, from, pickStop(net, c, name));
@@ -368,29 +364,49 @@ describe('the vehicle chosen first', () => {
 });
 
 describe('the showroom', () => {
-  it('fills the stage with every vehicle from all sides, and cuts nothing off', () => {
-    const focus = 900 / 2 / Math.tan((26 * Math.PI) / 360);
-    for (const size of [{ long: 34.2, wide: 2.65, high: 4 }, { long: 22.2, wide: 2.65, high: 4 }, { long: 4.95, wide: 2.1, high: 2.05 }, { long: MX6.length, wide: 2.65, high: 4 }]) for (const [w, h] of [[1200, 450], [340, 300], [800, 170]]) for (let yaw = -3; yaw < 3; yaw += 0.37) {
-      const { off, x, y } = frame(size, yaw, 0.17, focus, w, h), camera = new THREE.PerspectiveCamera(26, 1, 0.1, 1000), at = new THREE.Vector3();
-      camera.position.set(Math.sin(yaw) * Math.cos(0.17) * off, size.high / 2 + Math.sin(0.17) * off, -Math.cos(yaw) * Math.cos(0.17) * off);
+  it('fills the stage with every vehicle as it is first seen, and cuts nothing off however it is turned', () => {
+    const all = [['sl18', { long: 34.2, wide: 2.65, high: 4 }], ['sl79', { long: 22.2, wide: 2.65, high: 5.2 }], ['mx3000', { long: MX6.length, wide: 2.65, high: 4 }]] as const, tilt = 0.05, first = 0.88;
+    for (const [id, size] of all) for (const [w, h] of [[1200, 450], [340, 300], [800, 170]]) for (let turn = 0; turn < 6.28; turn += 0.37) {
+      const yaw = first + turn, { focus, off, x, y, ...air } = orbit(id, size, yaw, first, w, h), camera = new THREE.PerspectiveCamera((Math.atan(450 / focus) * 360) / Math.PI, 1, 0.1, 1000), at = new THREE.Vector3();
+      camera.position.set(Math.sin(yaw) * Math.cos(tilt) * off, size.high / 2 + Math.sin(tilt) * off, -Math.cos(yaw) * Math.cos(tilt) * off);
       camera.lookAt(0, size.high / 2, 0); camera.updateMatrixWorld();
       let wide = 0, high = 0;
       for (const a of [-0.5, 0.5]) for (const b of [0, 1]) for (const c of [-0.5, 0.5]) {
         at.set(a * size.wide, b * size.high, c * size.long).project(camera);
         wide = Math.max(wide, Math.abs(at.x * 450 - x) * 2); high = Math.max(high, Math.abs(-at.y * 450 - y) * 2);
       }
-      expect(Math.max(wide / w, high / h), `${size.long} m at ${yaw.toFixed(1)} in ${w} by ${h}`).toBeLessThan(1.02);
-      expect(Math.max(wide / w, high / h)).toBeGreaterThan(0.95);
+      const what = `${id}, ${size.long} m at ${yaw.toFixed(1)} in ${w} by ${h}`; expect(Math.max(wide / w, high / h), what).toBeLessThan(1.001);
+      expect(Math.max(air.w / w, air.h / h), what).toBeCloseTo(1, 6); // with the air round it for the shadow and the pantograph
+      if (!turn) expect(wide / air.w, what).toBeGreaterThan(0.9);
     }
+  });
+});
+
+describe('the van in the showroom', () => {
+  /** How far it turns in so many seconds, and the most in one picture. */
+  const run = (t: Turntable, seconds: number, fps = 60) => { let by = 0, most = 0; for (let i = 0; i < seconds * fps; i++) { const d = t.step(1 / fps); by += d; most = Math.max(most, Math.abs(d)); } return { by, most }; };
+  const thrown = () => { const t = new Turntable(); t.grab(); t.push(-0.2); t.release(false); return t; };
+  it('follows the hand without a jerk, and stands still in it', () => {
+    const t = new Turntable(); t.grab(); t.push(1);
+    const { by, most } = run(t, 1); expect(by).toBeCloseTo(1, 3); expect(most).toBeLessThan(0.35); expect(t.moving).toBe(false);
+    t.release(false); expect(run(t, 1).by).toBe(0); // held still before it was let go of
+  });
+  it('runs on the way it was thrown, slower and slower, as far at any frame rate, and comes to rest', () => {
+    const t = thrown(), first = run(t, 0.5).by, then = run(t, 0.5).by;
+    expect(first).toBeLessThan(then); expect(then).toBeLessThan(0); run(t, 5); expect(t.moving).toBe(false);
+    expect(run(thrown(), 1, 30).by).toBeCloseTo(run(thrown(), 1, 120).by, 6);
+  });
+  it('stops where the hand left it for whoever asks for less motion, and when it is taken hold of', () => {
+    const t = new Turntable(); t.grab(); t.push(0.5); t.release(true); expect(run(t, 2).by).toBeCloseTo(0.5, 3);
+    const u = thrown(); run(u, 0.1); u.grab(); expect(run(u, 1).by).toBe(0);
   });
 });
 
 describe('the camera in the showroom', () => {
   const flight = () => new Flight(new THREE.Vector3(0, 5, 50), new THREE.Vector3(0, 0, -1));
-  it('zooms in when scrolling up, and only so far', () => {
+  it('goes closer when scrolling up, and away when scrolling down', () => {
     const roll = (deltaY: number) => Math.exp(rolled({ deltaY, deltaMode: 0, ctrlKey: false }));
-    expect(zoomed(1, roll(-100))).toBeGreaterThan(1); expect(zoomed(1, roll(100))).toBeLessThan(1);
-    expect(zoomed(1, roll(-1e4))).toBe(ZOOM.max); expect(zoomed(1, roll(1e4))).toBe(ZOOM.min);
+    expect(roll(-100)).toBeGreaterThan(1); expect(roll(100)).toBeLessThan(1);
   });
   it('takes off looking the way it is told', () => {
     const to = new THREE.Vector3(0.5, -0.3, 0.8).normalize(), ahead = new THREE.Vector3(0, 0, -1).applyEuler(new Flight(new THREE.Vector3(0, 5, 0), to).look);
@@ -448,28 +464,5 @@ describe('the Christmas lights', () => {
       }
     }
     for (const s of stickers) { p.copy(s.at(0, 0)); expect(Math.abs(p.x)).toBeLessThan(half + 0.06); expect(p.y).toBeGreaterThan(0.35); expect(p.y).toBeLessThan(1.65); expect(Number.isFinite(p.z)).toBe(true); }
-  });
-});
-
-describe('while a drive loads', () => {
-  /** Only what is needed of the page: a whole menu cannot be made without one. */
-  const closed: string[] = [], shown: [number, string][] = [], dialog = (name: string) => ({ close: () => { closed.push(name); } });
-  const parts = { root: { hidden: false }, form: { inert: false }, list: dialog('controls'), prefs: dialog('settings'), label: () => {}, bar: { show: (share: number, text: string) => { shown.push([share, text]); } } };
-  const menu = Object.assign(Object.create(Menu.prototype), parts) as Menu;
-  it('lets nobody change the settings or go back until it is done', () => {
-    menu.busy('Loading the streets…'); expect(parts.form.inert).toBe(true);
-    menu.busy(); expect(parts.form.inert).toBe(false);
-  });
-  it('says how far it is, for the next step to go on from there', () => {
-    menu.busy('Loading Oslo…', 0.4); expect(shown.at(-1)).toEqual([0.4, 'Loading Oslo…']); expect(menu.loaded).toBe(0.4);
-    menu.busy(); expect(menu.loaded).toBe(0);
-  });
-  it('closes an open dialog before the menu goes, or the page behind could not be clicked', () => {
-    menu.hide();
-    expect(parts.root.hidden).toBe(true); expect(closed.sort()).toEqual(['controls', 'settings']);
-  });
-  it('is locked as a whole: the settings, the controls and the way back are all in the form', () => {
-    const markup = readFileSync('src/menu.ts', 'utf8'), form = markup.slice(markup.indexOf('<form class="trip"'), markup.indexOf('<dialog class="sheet prefs"'));
-    expect(form).toContain('class="back quiet"'); expect(form).toContain('${tools}');
   });
 });

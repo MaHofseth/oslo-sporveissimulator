@@ -1,3 +1,4 @@
+import { atOnce, type Pieces } from '../breath';
 import * as THREE from 'three';
 import type { NetworkData } from '../map';
 import { Network } from '../sim/network';
@@ -58,9 +59,10 @@ const CLEAR = 2.6, CLOSE = 2.15, BESIDE = 0.9, TIGHT = 0.45, AXLE = 1.05, UP = 1
  * who come and -1 to their left, so the arm goes from the post along (dz, -dx) * side. `out` is true for the arms over the way out, which come down last.
  */
 export interface Gate { crossing: number; x: number; y: number; z: number; dx: number; dz: number; side: 1 | -1; arm: number; out: boolean }
-export function gates(net: NetworkData): Gate[] {
-  const network = new Network(net);
-  return CROSSINGS.flatMap((c, crossing) => {
+export const gates = (net: NetworkData): Gate[] => atOnce(gatesSoon(net));
+export function* gatesSoon(net: NetworkData): Pieces<Gate[]> {
+  const network = new Network(net), out: Gate[] = [];
+  const at = (c: (typeof CROSSINGS)[number], crossing: number): Gate[] => {
     let near = 9, y = 0, nx = 0, nz = 0; const rails: [number, number][] = [];
     net.edges.forEach((e, i) => { if (Math.hypot(e.p[0] - c.x, e.p[1] - c.z) > e.length + 30) return; for (let s = 0; s <= e.length; s += 0.5) { const p = network.pose(i, s, 1), m = Math.hypot(p.x - c.x, p.z - c.z); if (m < 30) rails.push([p.x, p.z]); if (m < near) { near = m; y = p.y; nx = -p.dz; nz = p.dx; } } });
     if (near > 8) return [];
@@ -79,7 +81,9 @@ export function gates(net: NetworkData): Gate[] {
       const side = c.by && ((c.x - c.by[0]) * -c.dz + (c.z - c.by[1]) * c.dx) * k < 0 ? -1 : 1;
       return c.kind === 'double' ? [gate(k, 1, false), gate(k, -1, true)] : [gate(k, side, false)];
     });
-  });
+  };
+  for (const [i, c] of CROSSINGS.entries()) { yield; out.push(...at(c, i)); }
+  return out;
 }
 /** Whether a place lies in the street at one of them, where nothing can stand. */
 export function crossed(x: number, z: number): boolean {
@@ -124,8 +128,8 @@ export class Crossings implements Area {
   private time = 0;
   private lit = -1;
 
-  constructor(net: NetworkData) {
-    this.gates = gates(net); const n = Math.max(1, this.gates.length), paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+  constructor(net: NetworkData, all = gates(net)) {
+    this.gates = all; const n = Math.max(1, this.gates.length), paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
     const main = (g: Gate): boolean => !g.out && !CROSSINGS[g.crossing].by, posts = [true, false].map((cross) => { // only those that cars come to have the cross
       const mine = this.gates.filter((g) => main(g) === cross), m = new THREE.InstancedMesh(geometry(post(cross)), paint, Math.max(1, mine.length)); m.count = mine.length; mine.forEach((g, i) => { turn(g); m.setMatrixAt(i, at); }); return m;
     });

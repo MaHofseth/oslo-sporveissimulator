@@ -22,7 +22,8 @@ import { walks, type Spot } from './sidewalks/walks';
 import { MARK_RANGE, street } from './street/look';
 import { RAIL } from './tracks';
 import { plot } from './stops/layout';
-import { pave } from './street/bed';
+import { calmly } from '../breath';
+import { pave, railsSoon } from './street/bed';
 
 import type { Aspect } from '../sim/service';
 type GroundMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -123,8 +124,9 @@ export class World {
   static async soon(net: NetworkData, opts: Options, told: Told = unseen): Promise<World> {
     const world = new World(net, opts, false);
     try {
+      await calmly(world.materials.finish());
       await plot(net, told);
-      world.pave(net);
+      await calmly(railsSoon(net)); world.pave(net);
       return world;
     } catch (e) { world.dispose(); throw e; }
   }
@@ -144,7 +146,7 @@ export class World {
     this.send({ type: 'init', net, base: new URL(opts.baseUrl, document.baseURI).href });
     if (paveNow) this.pave(net);
     walks.open(this.size, (key) => this.send({ type: 'walks', id: 0, key }));
-    this.materials = new Materials(opts.anisotropy);
+    this.materials = new Materials(opts.anisotropy, paveNow);
     for (const e of net.edges) for (let i = 0; i < e.p.length; i += 20) {
       for (const [dx, dz] of [[0, 0], [45, 0], [-45, 0], [0, 45], [0, -45]]) this.nearTrack.add(`${Math.floor((e.p[i] + dx) / TILE)}_${Math.floor((e.p[i + 1] + dz) / TILE)}`);
     }

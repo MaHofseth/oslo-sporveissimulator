@@ -6,7 +6,7 @@ import { Network } from '../src/sim/network';
 import { Service } from '../src/sim/service';
 import { toStop } from '../src/sim/travel';
 import { Riders } from '../src/vehicle/riders';
-import { CAB_END, CEILING, DOORS, FLOOR, frames, HALF, K, lay, POLES, SEATS, SECTIONS, SEAT_DEPTH, SEAT_HALF, TOTAL, WHEEL_BOX } from '../src/vehicle/plan';
+import { CAB_END, CEILING, DOORS, FLOOR, frames, HALF, K, lay, POLES, SEATS, SECTIONS, SEAT_DEPTH, SEAT_HALF, SL18, TOTAL } from '../src/vehicle/plan';
 import { Cabin, doorstep, LENGTH, MOST, OUTSIDE, PASS, PLACES, SEATED, type Rider } from '../src/vehicle/riders/plan';
 
 const dice = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -18,7 +18,7 @@ function inside(x: number, z: number, own?: number): string | undefined {
   const i = SEATS.findIndex((s, i) => i !== own && Math.abs(s.x - x) < SEAT_HALF + BODY - 0.03 && Math.abs(seatAt(s) - z) < SEAT_DEPTH / 2 + BODY - 0.03);
   if (i >= 0) return `seat ${i}`;
   if (own === undefined && POLES.some((p) => Math.hypot(p.x - x, p.d * K - z) < BODY)) return 'a pole';
-  if (SECTIONS.some((s) => s.bogie && Math.abs(Math.abs(x) - WHEEL_BOX.x) < WHEEL_BOX.wide / 2 + BODY && Math.abs(z - s.centre * K) < WHEEL_BOX.long / 2 + BODY && own === undefined)) return 'a wheel box';
+  if (own === undefined && SL18.blocks.some((b) => Math.abs(x - b.x) < b.wide / 2 + BODY && Math.abs(z - b.d * K) < b.long / 2 + BODY)) return 'a shelf or a pad';
   if (z < CAB_END * K + BODY || z > LENGTH - CAB_END * K - BODY) return 'a cab';
   if (Math.abs(x) > HALF - 0.04 - BODY && !DOORS.some((d) => Math.abs(d.d * K - z) < d.leaf - 0.2)) return 'the wall';
   return undefined;
@@ -74,8 +74,8 @@ class Stop {
 }
 
 describe('people in the tram', () => {
-  it('has a place for 44 to sit and 36 to stand, clear of the furniture and of each other', () => {
-    expect([SEATED, MOST]).toEqual([44, 80]);
+  it('has a place for 56 to sit and 36 to stand, clear of the furniture and of each other', () => {
+    expect([SEATED, MOST]).toEqual([56, 92]);
     const bad: string[] = [];
     PLACES.forEach((p, i) => {
       const hit = inside(p.x, p.z, p.seat ? i : undefined);
@@ -87,6 +87,21 @@ describe('people in the tram', () => {
     expect(1.88 * 1.07 + FLOOR).toBeLessThan(CEILING); // the tallest, with a bobble hat
   });
 
+  it('has the seats of the real one: 56 in all, 12, 8, 16, 8 and 12 from front to back, and the same seen from either end', () => {
+    expect(SECTIONS.map((_, i) => SEATS.filter((s) => s.section === i).length)).toEqual([12, 8, 16, 8, 12]);
+    const as = (list: readonly (typeof SEATS)[number][]) => list.map((s) => `${s.section} ${s.x.toFixed(3)} ${s.z.toFixed(3)} ${s.facing}`).sort();
+    expect(as(SEATS.map((s) => ({ ...s, section: 4 - s.section, x: -s.x, z: -s.z, facing: -s.facing as 1 | -1 })))).toEqual(as(SEATS));
+    // Between the doors the rows on a side all look the same way; over the wheels they stand back to back.
+    for (const i of [1, 3]) for (const side of [1, -1]) expect(new Set(SEATS.filter((s) => s.section === i && s.x * side > 0).map((s) => s.facing)).size).toBe(1);
+  });
+
+  it('has no pole in a doorway or where one walks along the tram', () => {
+    for (const p of POLES) {
+      expect(DOORS.some((d) => Math.abs(d.d - p.d) < d.leaf - 0.1), `at ${p.d}`).toBe(false);
+      if (Math.abs(p.d - TOTAL / 2) < TOTAL / 2 - 3) expect(Math.abs(p.x), `at ${p.d}`).toBeGreaterThan(0.4); // but for those by the cabs, that one walks round
+    }
+  });
+
   it('seats people before any of them stand, spread out and by the windows first', () => {
     const c = new Cabin(dice(5));
     c.fill(16);
@@ -94,7 +109,7 @@ describe('people in the tram', () => {
     expect(seats.every((p) => p.seat)).toBe(true);
     expect(seats.filter((p) => Math.abs(p.x) > 0.8).length).toBeGreaterThan(10);
     expect(new Set(seats.map((p) => Math.floor(p.z / 7))).size).toBeGreaterThan(3);
-    c.fill(44); expect(c.riders.every((r) => PLACES[r.place].seat && r.sit === 1)).toBe(true);
+    c.fill(56); expect(c.riders.every((r) => PLACES[r.place].seat && r.sit === 1)).toBe(true);
     c.fill(500); expect(c.riders.length).toBe(MOST);
   });
 
@@ -145,13 +160,13 @@ describe('people in the tram', () => {
 
   it('keeps everybody where they are when the tram is driven from its other end, and puts them in place after fast travel', () => {
     const s = new Stop(dice(21)), c = s.cabin;
-    c.fill(80); c.ready(6); s.run(2, false);
+    c.fill(MOST); c.ready(6); s.run(2, false);
     const where = c.riders.map((r) => [r.x, r.z]);
     c.turn();
     c.riders.forEach((r, i) => { expect(r.x).toBeCloseTo(-where[i][0]); expect(r.z).toBeCloseTo(TOTAL * K - where[i][1]); if (r.state === 'there') expect([PLACES[r.place].x, PLACES[r.place].z].map((v) => v.toFixed(3))).toEqual([r.x, r.z].map((v) => v.toFixed(3))); });
     s.run(1, false);
     c.jump();
-    expect(c.riders.length).toBe(80);
+    expect(c.riders.length).toBe(MOST);
     expect(c.riders.every((r) => r.state === 'there')).toBe(true);
   });
 

@@ -72,7 +72,7 @@ export function roomPicture(s: Saloon, glass: Corners, solid: Corners): { data: 
 export function roomFor(s: Saloon, glass: Corners, solid: Corners): Room {
   const { data, pane } = roomPicture(s, glass, solid), map = new THREE.DataTexture(data, LONG, ROWS + FAR);
   map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
-  return { wall: s.wall, ceiling: s.ceiling, lamp: s.lamp, floor: s.plan.floor(0, s.back((s.from + s.to) / 2)), from: s.from, to: s.to, pane, map, grain: s.grain };
+  return { wall: s.wall, ceiling: s.ceiling, lamp: s.lamp, floor: s.plan.floor(0, s.back((s.from + s.to) / 2)), from: s.from, to: s.to, pane, map, grain: s.grain, thread: s.thread };
 }
 
 /** The panes as seen from in here: turned round, and a little way in. */

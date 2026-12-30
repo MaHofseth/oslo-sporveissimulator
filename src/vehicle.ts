@@ -1,6 +1,5 @@
 import type { Ahead } from './sim/ahead';
 import { moving } from './shade/lamps';
-import { suburban } from './sim/rules';
 import * as THREE from 'three';
 import { steady } from './shade/cabin';
 import { behind } from './vehicle/old/behind';
@@ -10,8 +9,10 @@ import { festive, type Livery } from './livery';
 import type { Service } from './sim/service';
 import type { Tram } from './sim/tram';
 import { CabControls, type CabControl, type Shown, type Trip } from './vehicle/cab';
+import { takes } from './vehicle/gate';
 import { KINDS, type Controls, type Inside, type TramKind } from './vehicle/kinds';
 import { Christmas } from './vehicle/christmas';
+import { CabDoor } from './vehicle/door';
 import { Driver } from './vehicle/driver';
 import { Lights } from './vehicle/lights';
 import { Mirrors } from './vehicle/mirrors';
@@ -53,8 +54,15 @@ export class Vehicle {
   /** The desk at the back (`plan.shunt`). It stands in its corner of the last section, and is there whenever the inside is shown. */
   private shunt?: Controls;
   private readonly trim: THREE.Mesh;
+  /** The door to the front cab, once it has been opened, and how far open it is and is to be. */
+  private cabDoor?: CabDoor;
+  private ajar = 0;
+  private wish = 0;
+  private readonly fronts: THREE.Mesh[] = [];
   /** The saloon behind the driver, for a cab with glass in the wall at its back, and whether it can be seen just now. */
   private saloonBehind?: THREE.Mesh;
+  /** And what is seen beside it of the steps at the first door. */
+  private entry?: THREE.Mesh;
   private readonly rearWall = new THREE.Box3();
   private looksBack = false;
   private eyes?: THREE.Camera;
@@ -90,9 +98,10 @@ export class Vehicle {
       const s = this.sections[i], body = new THREE.Group();
       if (part.turned) body.rotation.y = Math.PI; // the back half is the front half turned round
       mesh(body, part.paint, material.paint, true);
-      mesh(body, part.room ? steady(part.lit, part.room) : part.lit, part.room ?? material.lit);
+      const lit = mesh(body, part.room ? steady(part.lit, part.room) : part.lit, part.room ?? material.lit);
       if (part.panes) this.panes.push({ body, ...part.panes });
-      mesh(body, part.glass, material.glass).renderOrder = 1;
+      const glass = mesh(body, part.glass, material.glass); glass.renderOrder = 1;
+      if (!i) this.fronts.push(lit, glass);
       if (part.signs) mesh(body, part.signs, sign).renderOrder = 2;
       // The cab at the back, and those in the middle where two units are coupled: each the front one's, turned round or not.
       if ((i === last && !plan.oneWay) || coupledAfter(plan, i) || (i > 0 && coupledAfter(plan, i - 1))) mesh(body, m.trim, material.trim).position.set(eye[0], 0, eye[1] - sections[0].centre);
@@ -156,12 +165,29 @@ export class Vehicle {
   furnish(on: boolean): void {
     this.furnished = on;
     on ||= this.rear && this.seated; // the desk at the back stands in the saloon
-    if (on) (this.saloon ??= this.kind.inside?.(this.sections) ?? new Saloon(this.sections)).show(this.destination.line, this.destination.text, this.trip);
+    if (on && !this.saloon) { this.saloon = this.kind.inside?.(this.sections) ?? new Saloon(this.sections); this.hang(); }
+    if (on) this.saloon!.show(this.destination.line, this.destination.text, this.trip);
     if (this.saloon) this.saloon.visible = on;
     for (const p of this.panes) {
       if (on && !p.mesh) { p.body.add((p.mesh = new THREE.Mesh(p.geometry, p.material))); p.mesh.renderOrder = 1; }
       if (p.mesh) p.mesh.visible = on;
     }
+  }
+  /** How far open the door between the front cab and the saloon is, 0 to 1. */
+  get gate(): number { return this.ajar; }
+  /** Whether it is open, or about to be. */
+  get gateOpen(): boolean { return this.wish > 0; }
+  /** Opens or shuts it, or as far as one says; with `now` it is there at once. It stays so whoever comes and goes. */
+  openGate(to: number, now = false): void { this.wish = to; if (now) this.ajar = to; this.hang(); }
+  /** Whatever the leaf is part of: made when it first moves, and once more when there is more to see in here. */
+  private hang(): void {
+    const { plan } = this.kind; if (!this.cabDoor && !this.wish) return;
+    if (!this.cabDoor) this.group.add((this.cabDoor = new CabDoor(plan.gate, plan.sections[0].centre)).group);
+    const door = this.cabDoor, x = plan.eye[0], z = plan.eye[1] - plan.sections[0].centre;
+    door.take(this.trim, x, z); // first, as it hangs in the section while one drives from the back
+    for (const m of this.fronts) door.take(m);
+    for (const o of this.sections[0].children) if (o instanceof THREE.Mesh && !o.rotation.y) door.take(o);
+    for (const o of [this.saloonBehind, ...(this.saloonBehind?.children ?? [])]) if (o) door.take(o as THREE.Mesh, 0, 0, true);
   }
   /** Somebody on board wants to get off. */
   setStopRequest(on: boolean): void { this.stopRequest = on; }
@@ -180,8 +206,10 @@ export class Vehicle {
   private backView(): void {
     const { plan } = this.kind, m = this.kind.model(), { behind: wall } = m, { centre } = plan.sections[0], [x, d] = plan.eye; if (!wall) return;
     const { entry, saloon } = behind(m.parts[0], wall, centre), mat = m.parts[0].room ?? m.material.lit, to = this.driver!.controls.group;
-    for (const g of [entry, saloon]) { const o = new THREE.Mesh(g, mat); o.position.set(-x, 0, centre - d); to.add(o); this.saloonBehind = o; }
-    this.saloonBehind!.visible = false;
+    const add = (g: THREE.BufferGeometry, by: THREE.Material) => { const o = new THREE.Mesh(g, by); o.position.set(-x, 0, centre - d); return o; };
+    to.add((this.entry = add(entry, mat)), (this.saloonBehind = add(saloon, mat)));
+    if (m.tint) { const o = add(m.tint, m.material.glass); o.renderOrder = 1; this.saloonBehind.add(o); o.position.set(0, 0, 0); }
+    this.saloonBehind.visible = false; this.hang();
     this.rearWall.set(new THREE.Vector3(-plan.half - x, 0.3, wall.back - d), new THREE.Vector3(plan.half - x, 3, wall.back - d + 0.05));
   }
   /** Whether the wall behind the driver is in the picture, so that driving forwards costs nothing. */
@@ -191,7 +219,10 @@ export class Vehicle {
       this.cab.updateWorldMatrix(true, false); camera.updateMatrixWorld();
       this.looksBack = sight.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(this.cab.matrixWorld)).intersectsBox(this.rearWall);
     } else this.looksBack = false;
-    if (this.saloonBehind) this.saloonBehind.visible = this.looksBack;
+    if (this.saloonBehind) this.saloonBehind.visible = this.looksBack && (this.ajar > 0 || !this.kind.model().behind?.solid);
+    if (this.entry) this.entry.visible = cab;
+    // From the saloon one looks in at the desk through the glass, so close by it is drawn too, as it was left.
+    if (!cab && this.driver && this.furnished && !this.rear) this.driver.controls.group.visible = this.cab.position.distanceTo(camera.position) < 7;
   }
   /** The control in the cab that a ray hits, if any. */
   pick(ray: THREE.Raycaster): CabControl | undefined { return this.desk?.pick(ray.ray); }
@@ -258,7 +289,7 @@ export class Vehicle {
     const s = this.sections, { plan, arm } = this.kind, rear = this.rear = tram.rear && !!plan.shunt && !!this.kind.shunt;
     lay((back) => this.track.pose(tram.s - this.behind(back)), this.lies, plan);
     this.lies.forEach((f, i) => { s[i].position.set(f.x, f.y, f.z); s[i].rotation.set(f.pitch, f.yaw, 0, 'YXZ'); });
-    if (arm) this.pantograph?.follow(this.track, tram.s - this.behind(arm.head));
+    if (arm) this.pantograph?.follow(this.track, tram.s - this.behind(arm.head), tram.arm);
 
     // The view swings with the body of the section the driver is in, not with the bare track. At the back it looks the other way.
     const [x, d] = rear ? plan.shunt! : plan.eye, at = rear ? s[s.length - 1] : s[0];
@@ -272,6 +303,9 @@ export class Vehicle {
     this.cab.rotation.copy(at.rotation);
     this.cab.translateX(x).translateZ(d - plan.sections[rear ? s.length - 1 : 0].centre);
     if (rear) this.cab.rotation.set(-at.rotation.x, at.rotation.y + Math.PI, 0);
+
+    const swung = dt / takes(this.kind.plan.gate); this.ajar += Math.max(-swung, Math.min(swung, this.wish - this.ajar));
+    this.cabDoor?.set(this.ajar, s[0]);
 
     // Three seconds, as on the real tram. With a door switch each door opens only when it is wanted (sim/doors.ts).
     const sw = tram.doorSwitch;
@@ -292,9 +326,10 @@ export class Vehicle {
     if (this.driver) {
       const { mirrors, lights } = this.driver, controls = this.desk!;
       mirrors.setDoors(this.doorGap > 0 ? this.doorSide : 0);
+      if (controls.aim && controls.folded) mirrors.aim(controls.aim.out, controls.aim.down, controls.folded);
       this.driver.controls.group.visible = insideCab && !rear;
       if (!insideCab) controls.tick(dt);
-      else controls.update(tram, { limit, road: !suburban(this.cab.position.x, this.cab.position.z), doorSide: this.doorSide, points: this.points, trip: this.trip, ahead: controls.tells ? this.ahead : undefined, fleet: String(this.fleet), ...this.destination }, this.stopRequest, dt);
+      else controls.update(tram, { limit, doorSide: this.doorSide, points: this.points, trip: this.trip, ahead: controls.tells ? this.ahead : undefined, fleet: String(this.fleet), ...this.destination }, this.stopRequest, dt);
       // Seen from the nose, left and right are the other way round when it goes backwards, and the brake lights are then in front.
       const turning = rear && controls.turning !== 2 ? -controls.turning : controls.turning;
       lights.set(this.beam, !rear && (tram.notch < 0 || tram.emergency || tram.farebrems || tram.v === 0), turning, insideCab);
@@ -303,6 +338,12 @@ export class Vehicle {
     if (moving.dark) this.shine();
   }
 
+  private shown?: Lights;
+  /** Headlights for one that is only looked at. */
+  headlights(on: boolean): void {
+    if (!this.shown) this.group.add((this.shown = new Lights(this.skeleton, this.kind.lamps)).group);
+    this.shown.set(on ? 1 : 0, false, 0, false);
+  }
   /** In the dark light falls out of its windows, and its lamps are seen. What the player's own headlights throw is in Sky.beam. */
   private shine(): void {
     const { sections } = this.kind.plan;

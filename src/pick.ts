@@ -42,12 +42,6 @@ function starts(net: NetworkData, dir: Dir | undefined, name: string | undefined
 /** The stop a trip starts from, as an index into those of the direction. */
 export const startIndex = (net: NetworkData, dir: Dir, site: number | undefined): number => Math.max(0, starts(net, dir, siteOf(net, site)?.name));
 
-/** The same for a tram with doors on its right only (the SL79): it cannot take anybody on where the platform is on its left, as on the way out from the buffers at Bekkestua. */
-export function boardsFrom(net: NetworkData, dir: Dir, from: number, right: boolean): number {
-  const i = right ? dir.stops.findIndex((s, k) => k >= from && net.stops[s].side === 1) : from;
-  return i < 0 || i > dir.stops.length - 2 ? from : i;
-}
-
 /** Metres along the path to each stop. */
 export function along(net: NetworkData, dir: Dir): number[] {
   const out: number[] = [];
@@ -146,13 +140,6 @@ export function board(net: NetworkData, c: Start, car: boolean, last: string): S
   return drive(net, { ...c, ...at }, last);
 }
 
-/** The stops a drive can start from, by name: those along the line in order, or every tram stop, or every metro station. */
-export function startsOf(net: NetworkData, c: Start): string[] {
-  const metro = metroOf(net, c), line = metro ? metroLineOf(net, c) : tramLine(net, c.what), dir = metro ? c.tdir : c.dir;
-  if (line) return line.dirs[dir].stops.slice(0, -1).map((i) => net.stops[i].name);
-  return [...new Set(net.stops.filter((s) => onMetro(net, s) === metro).map((s) => s.name))].sort((a, b) => a.localeCompare(b, 'nb'));
-}
-
 /** The other direction, from the same stop if trams that way go on from it. */
 export function turn(net: NetworkData, c: Start, dir: 0 | 1): Start {
   const metro = metroLineOf(net, c);
@@ -203,14 +190,14 @@ export function baseAt(net: NetworkData, bases: Base[], c: Start): Base | undefi
   return bases.find((b) => (name === undefined ? b.id === c.base : b.name === name));
 }
 
-export function modeOf(net: NetworkData, bases: Base[], c: Start, right = false): Mode | CarShift {
+export function modeOf(net: NetworkData, bases: Base[], c: Start): Mode | CarShift {
   const line = tramLine(net, c.what), site = siteOf(net, c.site) && { site: c.site };
   if (c.what === 'car') { const base = baseAt(net, bases, c); return base ? { kind: 'car', from: base.id } : { kind: 'car', from: c.base, ...site }; }
   const metro = metroLineOf(net, c);
   if (metro) { const from = startIndex(net, metro.dirs[c.tdir], c.station); return { kind: 'line', line: metro.id, dir: c.tdir, ...(from > 0 && { from }) }; }
   if (metroOf(net, c)) return { kind: 'free', depot: c.depot, site: stationOf(net, c) };
   if (!line) return { kind: 'free', depot: c.depot, ...site };
-  const from = boardsFrom(net, line.dirs[c.dir], startIndex(net, line.dirs[c.dir], c.site), right);
+  const from = startIndex(net, line.dirs[c.dir], c.site);
   return { kind: 'line', line: line.id, dir: c.dir, ...(from > 0 && { from }) };
 }
 

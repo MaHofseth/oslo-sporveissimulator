@@ -37,10 +37,10 @@ export class BigDipper implements Area {
   /** Its parts take a while each, so there is a pause after every one. */
   static *making(net: NetworkData): Pieces<BigDipper> {
     const blossoms = bouquet(), bucket = new Bucket(blossoms); yield;
-    const shop = new Shop(); yield;
-    const clerk = new Clerk(blossoms); yield;
-    const boss = new Boss(); yield;
-    const house = new House(); yield;
+    const shop = new Shop(false); yield* shop.build(); yield;
+    const clerk = new Clerk(blossoms, yield* Clerk.parts()); yield;
+    const boss = new Boss(yield* Boss.parts()); yield;
+    const house = new House(false); yield* house.build(); yield;
     return new BigDipper(net, { shop, clerk, bucket, boss, house });
   }
   private constructor(net: NetworkData, { shop, clerk, bucket, boss, house }: { shop: Shop; clerk: Clerk; bucket: Bucket; boss: Boss; house: House }) {

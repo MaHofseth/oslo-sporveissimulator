@@ -105,11 +105,14 @@ export class Fagleder implements VanView {
 
   /** The driver is out on foot, and the city's walls are kept ready around them instead. */
   out = false;
-  /** Beside the van, on the driver's side if there is room: somewhere to stand, looking the way the van does. */
+  /** Beside the van, on the driver's side if there is room: somewhere to stand, looking the way the van does. While it moves nobody gets out in front of it or behind it, and they are thrown along. */
   alight(w: Walker): boolean {
-    const { x, y, z, dx, dz, yaw } = this.car;
-    const ways = [[-1.5, -0.4], [1.5, -0.4], [-1.5, -2], [1.5, -2], [-1.5, 1.5], [1.5, 1.5], [0, -3.4], [0, 3.4]].map(([side, along]) => ({ from: { x, y, z }, to: { x: x - dz * side + dx * along, y, z: z + dx * side + dz * along } }));
-    return this.out = this.around.alight(w, ways, yaw);
+    const { x, y, z, dx, dz, yaw, vx, vz, airborne } = this.car, moving = this.car.speed > 1;
+    const ways = [[-1.5, -0.4], [1.5, -0.4], [-1.5, -2], [1.5, -2], [-1.5, 1.5], [1.5, 1.5], [0, -3.4], [0, 3.4]].filter(([side]) => side || !moving).map(([side, along]) => ({ from: { x, y, z }, to: { x: x - dz * side + dx * along, y, z: z + dx * side + dz * along } }));
+    if (!this.around.alight(w, ways, yaw)) return this.out = false;
+    if (moving) w.thrown(vx, vz);
+    if (airborne) w.y = Math.max(w.y, y); // and falls from there
+    return this.out = true;
   }
 
   /** A tram moves for nobody, so all of the blow is the van's. */

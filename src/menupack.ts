@@ -20,7 +20,7 @@ export function pack(net: NetworkData): MenuNet {
       }
       return { a, b, length: Math.round(length * 100) / 100, p: few.map((v, i) => (i < 2 ? v : v - few[i - 2])), way, depot, metro, third, wire, on: [next.a.map(link), next.b.map(link)] };
     }),
-    stops: net.stops.map(({ id, name, edge, dir, s, side, lines }) => ({ id, name, edge, dir, s, side, lines })),
+    stops: net.stops.map(({ id, name, edge, dir, s, side, lines, from, to }) => ({ id, name, edge, dir, s, side, lines, ...(net.edges[edge].third && { from, to }) })), // how long the metro's platforms are says how many cars fit
     depots: net.depots.map(({ id, name, start }) => ({ id, name, start })),
   };
 }

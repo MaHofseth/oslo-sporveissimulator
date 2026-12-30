@@ -43,6 +43,8 @@ export class Glass {
   readonly group = new THREE.Group();
   /** Position of the switch: 0 off, 1 interval, 2 slow, 3 fast. */
   mode = 0;
+  /** Seconds between two strokes at intervals, where not as usual. */
+  pause?: number;
   /** Heated windows keep the mist away. */
   heated = false;
   private readonly blade = new THREE.BufferGeometry();
@@ -113,7 +115,7 @@ export class Glass {
     u.t.value += dt;
     this.panes.visible = u.wet.value > 0.01 || u.mist.value > 0.01;
 
-    const [time, pause] = this.sweeps ? MODES[3] : MODES[this.mode], moving = this.phase > 0 || this.sweeps > 0 || (this.mode > 0 && this.wait <= 0);
+    const [time, usual] = this.sweeps ? MODES[3] : MODES[this.mode], pause = usual && (this.pause ?? usual), moving = this.phase > 0 || this.sweeps > 0 || (this.mode > 0 && this.wait <= 0);
     this.wait -= dt;
     if (moving) {
       const before = this.angle;

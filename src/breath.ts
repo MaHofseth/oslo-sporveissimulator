@@ -2,9 +2,25 @@
  * Long work in pieces: the town is put together while the player picks a vehicle, and the page must answer meanwhile. Whoever has much
  * to do calls breathe() between the pieces, and it lets the browser draw and listen once enough time has gone.
  */
-/** Milliseconds of work between two breaths: as long as the browser took for the last one, within these, so that half the time goes to the work also where a picture takes long. */
-const LEAST = 10, MOST = 100;
-let work = LEAST;
+/**
+ * Milliseconds of work between two breaths: as long as the browser took for the last one, within these, so that half the time goes to the
+ * work also where a picture takes long. While somebody moves the mouse or types, never longer than the least: every picture comes in time.
+ * The last piece may go over, so the most is well under the 50 ms in which a click should be answered. Once the player waits for the town,
+ * nothing on the page but a bar has to move, and `HURRIED` goes. Before the first vehicle is on the stage nothing moves either: `OPENING`.
+ */
+const LEAST = 8, MOST = 24, HURRIED = 50, OPENING = 40;
+/** So long after the last movement or key nobody is thought to be waiting for the page. */
+const HANDS_OFF = 600;
+let touched = -Infinity;
+if (typeof document !== 'undefined') for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(e, () => { touched = performance.now(); }, { passive: true, capture: true });
+/** Whether nobody has touched the page for a moment, so that a longer piece of work is not noticed. */
+export const quiet = (): boolean => performance.now() - touched > HANDS_OFF;
+let work = LEAST, hurried = false, opening = true;
+/** To be told when the first vehicle is on the stage. */
+export const opened = (): void => { opening = false; };
+/** Whether the player has pressed the start button and only waits: then everything goes to what the drive needs. */
+export const hurry = (on: boolean): void => { hurried = on; };
+export const hurrying = (): boolean => hurried;
 const { port1, port2 } = new MessageChannel(), waiting: (() => void)[] = [];
 port1.onmessage = () => waiting.shift()?.();
 let since = performance.now();
@@ -12,7 +28,7 @@ let since = performance.now();
 /** A message to oneself comes at once, but after what the browser has to do; a timer would wait a second in a tab that is not on top. */
 export async function breathe(): Promise<void> {
   const from = performance.now();
-  if (from - since < work) return;
+  if (from - since < (hurried ? HURRIED : opening ? OPENING : quiet() ? work : LEAST)) return;
   await new Promise<void>((done) => { waiting.push(done); port2.postMessage(0); });
   since = performance.now();
   work = Math.max(LEAST, Math.min(MOST, since - from));
@@ -27,3 +43,5 @@ export async function calmly<T>(pieces: Pieces<T>, told?: (pieces: number) => vo
 export function atOnce<T>(pieces: Pieces<T>): T {
   for (;;) { const { done, value } = pieces.next(); if (done) return value; }
 }
+/** For what can wait: goes on once `may` says so. */
+export async function until(may: () => boolean): Promise<void> { while (!may()) await new Promise((done) => setTimeout(done, 60)); await breathe(); }

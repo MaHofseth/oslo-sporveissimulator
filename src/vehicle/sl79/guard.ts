@@ -31,7 +31,7 @@ export function guard(to: Mesher, on: THREE.Matrix4, tail: boolean, skirt: strin
   // Dark above, and dark panels round the steps inside the door, which one would else see into from below.
   const { d, leaf } = tail ? DOORS[3] : DOORS[0], e = tail ? LENGTH - d : d;
   box(1.48, 0.03, 0.36, DARK, side * -0.18, 0.765, 0.29);
-  box(0.02, 0.46, leaf * 2 + 0.24, '#33373a', side * 0.588, 0.53, e); box(0.36, 0.46, 0.02, '#33373a', side * 0.775, 0.53, e - leaf - 0.125);
+  box(0.02, 0.46, leaf * 2 + 0.24, '#33373a', side * 0.588, 0.53, e); box(tail ? 0.46 : 0.36, 0.46, 0.02, '#33373a', side * (tail ? 0.825 : 0.775), 0.53, e - leaf - 0.125);
   // The coupler: its hinge in the middle, the bar folded over to the left, with the head at the end, and the hose that bends down over it.
   const w = -side, y = 0.53, back = 0.36;
   box(0.24, 0.2, 0.3, DARK, side * 0.12, y, back + 0.12); to.rod(p(side * 0.05, y, back), p(w * 0.62, y, back - 0.05), 0.045, IRON, 8).rod(p(w * 0.36, y, back - 0.03), p(w * 0.48, y, back - 0.04), 0.07, DARK, 10);

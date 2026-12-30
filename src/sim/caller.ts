@@ -46,6 +46,13 @@ export class Caller {
     const to = this.net.lines.find((l) => l.id === mode.line)?.dirs[mode.dir].to;
     if (to) this.say({ where: 'platform', pieces: thisIs(mode.line, to), still: () => service.tram.doorsOpen });
   }
+  /** The driver of a tram with a speaker outside tells those there which line this is and where it goes. Says whether there was anything to tell. */
+  outside(service: Service): boolean {
+    const { mode } = service, to = mode.kind === 'line' ? this.net.lines.find((l) => l.id === mode.line)?.dirs[mode.dir].to : undefined;
+    if (mode.kind !== 'line' || !to) return false;
+    this.say({ where: 'platform', pieces: thisIs(mode.line, to), still: () => service.tram.v < 3 });
+    return true;
+  }
   /** Another train or tram, every frame it is about; `away` from an ear outside, m. */
   other({ service, trip, to, leaving }: Runner, away: () => number): void {
     const { doorsOpen } = service.tram, was = this.open.get(service);

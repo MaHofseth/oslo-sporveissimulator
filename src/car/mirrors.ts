@@ -23,7 +23,7 @@ export class CarMirrors {
 
   /** The glass of one mirror, turned to the driver. Flipped, as the picture in a mirror is. */
   pane(x: 1 | -1): THREE.BufferGeometry {
-    const g = new THREE.PlaneGeometry(0.17, 0.26).rotateY(x * -0.22).translate(x * 1.15, 1.23, -1.255), uv = g.getAttribute('uv'), from = x < 0 ? 0 : 0.5;
+    const g = new THREE.PlaneGeometry(0.168, 0.205).rotateY(x * -0.22).translate(x * 1.145, 1.215, -1.262), uv = g.getAttribute('uv'), from = x < 0 ? 0 : 0.5;
     for (let i = 0; i < uv.count; i++) uv.setX(i, from + (1 - uv.getX(i)) * 0.5);
     return g;
   }

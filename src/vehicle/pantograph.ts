@@ -1,6 +1,6 @@
 /**
  * The arm on the roof that takes power from the wire. It follows the wire down under low bridges and in tunnels: the lower arm
- * turns about its foot, the upper one about the elbow, and the head stays level under the wire. One skinned mesh with three bones, so one draw.
+ * turns about its foot, the upper one about the elbow, and the head stays level under the wire. Without power it lies folded on the roof. One skinned mesh with three bones, so one draw.
  */
 import * as THREE from 'three';
 import { WIRE, wireAt, type Pose } from '../world/wire';
@@ -10,15 +10,17 @@ import { K, SECTIONS } from './plan';
 const z = (d: number): number => (d - SECTIONS[2].centre) * K, GREY = '#30363a';
 /** Height of the head's contact strips under a wire at its usual height, and how far down the arm can go. */
 export const TOP = 5.46, LOWEST = 4.1;
+/** Folded on the roof: the height of the strips, and how far the head has moved to the rear. */
+export const FOLDED = 3.8, DRAWN = 0.35;
 /** Metres from the nose of the tram back to the head. */
 export const HEAD_AT = 17.45 * K;
 const FOOT = { y: 3.48, z: z(18.25) }, ELBOW = { y: 4.5, z: z(18.75) }, HEAD = { y: TOP - 0.07, z: z(17.45) };
 const LOWER = Math.hypot(ELBOW.y - FOOT.y, ELBOW.z - FOOT.z), UPPER = Math.hypot(HEAD.y - ELBOW.y, HEAD.z - ELBOW.z);
 const lean = (a: { y: number; z: number }, b: { y: number; z: number }): number => Math.atan2(b.z - a.z, b.y - a.y);
 
-/** Where the elbow is, always to the rear, and how far both arms have turned, with the head's strips at height `top`. */
-export function fold(top: number): { y: number; z: number; lower: number; upper: number } {
-  const head = { y: top - 0.07, z: HEAD.z }, dy = head.y - FOOT.y, dz = head.z - FOOT.z, d = Math.hypot(dy, dz);
+/** Where the elbow is, always to the rear, and how far both arms have turned, with the head's strips at height `top` and the head `back` metres to the rear. */
+export function fold(top: number, back = 0): { y: number; z: number; lower: number; upper: number } {
+  const head = { y: top - 0.07, z: HEAD.z + back }, dy = head.y - FOOT.y, dz = head.z - FOOT.z, d = Math.hypot(dy, dz);
   const along = (LOWER ** 2 - UPPER ** 2 + d * d) / (2 * d), out = Math.sqrt(Math.max(0, LOWER ** 2 - along ** 2));
   const elbow = { y: FOOT.y + (dy * along - dz * out) / d, z: FOOT.z + (dz * along + dy * out) / d };
   return { ...elbow, lower: lean(FOOT, elbow) - lean(FOOT, ELBOW), upper: lean(elbow, head) - lean(ELBOW, HEAD) };
@@ -56,6 +58,9 @@ export class Pantograph {
   readonly mesh: THREE.SkinnedMesh;
   /** Height of the strips over the rails. */
   top = TOP;
+  /** What the wire asks of it, and how far up it is, 0 to 1. */
+  private under = TOP;
+  private up = 1;
   private readonly bones = [FOOT, ELBOW, HEAD].map((p) => { const b = new THREE.Bone(); b.position.set(0, p.y, p.z); return b; });
   private x = Infinity;
   private z = Infinity;
@@ -71,17 +76,21 @@ export class Pantograph {
     this.mesh.bind(new THREE.Skeleton(this.bones, [FOOT, ELBOW, HEAD].map((p) => at(0, -p.y, -p.z))), new THREE.Matrix4());
   }
 
-  /** The head is over `s` on the track. Looks up at the wire only every quarter of a metre. */
-  follow(track: { pose(s: number): Pose }, s: number): void {
+  /** The head is over `s` on the track, and the arm `up` from 0, folded, to 1, at the wire. Looks up at the wire only every quarter of a metre. */
+  follow(track: { pose(s: number): Pose }, s: number, up = 1): void {
+    this.look(track, s);
+    const t = up * up * (3 - 2 * up), top = this.under - (this.under - FOLDED) * (1 - t), back = DRAWN * (1 - t);
+    if (up === this.up && Math.abs(top - this.top) < 1e-4) return;
+    this.top = top; this.up = up;
+    const f = fold(top, back), [lower, upper, head] = this.bones;
+    lower.rotation.x = f.lower; upper.rotation.x = f.upper;
+    upper.position.set(0, f.y, f.z); head.position.set(0, top - 0.07, HEAD.z + back);
+  }
+  private look(track: { pose(s: number): Pose }, s: number): void {
     const p = track.pose(s), moved = Math.hypot(p.x - this.x, p.z - this.z);
     if (moved < 0.25) return;
     this.x = p.x; this.z = p.z;
     const want = Math.max(LOWEST, TOP + wireAt(p, (track.pose(s + 2).y - track.pose(s - 2).y) / 4) - WIRE), most = moved > 10 ? Infinity : moved * 0.2; // the wire itself never slopes more than this against the rails
-    const top = this.top + Math.max(-most, Math.min(most, want - this.top));
-    if (Math.abs(top - this.top) < 1e-4) return;
-    this.top = top;
-    const f = fold(top), [lower, upper, head] = this.bones;
-    lower.rotation.x = f.lower; upper.rotation.x = f.upper;
-    upper.position.set(0, f.y, f.z); head.position.y = top - 0.07;
+    this.under += Math.max(-most, Math.min(most, want - this.under));
   }
 }

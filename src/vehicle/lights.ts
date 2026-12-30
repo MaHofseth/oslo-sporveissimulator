@@ -1,7 +1,7 @@
 /** Lamps on the outside that go on and off: headlights, indicators and brake lights. Only for the tram being driven. */
 import * as THREE from 'three';
 import { Mesher, at } from './mesh';
-import { HALF, K, SECTIONS, TOTAL, skin, skinNormal } from './sl18';
+import { HALF, K, SECTIONS, TOTAL, laid, skin, skinNormal } from './sl18';
 
 /** Frame on the nose at a headlight, with x to the right for somebody looking at it. */
 export function nose(s: number, out: number): THREE.Matrix4 {
@@ -29,18 +29,20 @@ class Riding {
 type Shapes = readonly (readonly [section: number, add: (m: Mesher) => void])[];
 export interface Lamps { low: Shapes; high: Shapes; brake: Shapes; turn: readonly [Shapes, Shapes] }
 
-const disc = (r: number, hex: string) => (m: Mesher) => { for (const s of [-0.8, 0.8]) m.add(new THREE.CircleGeometry(r, 22), hex, nose(s, 0.03)); };
+/** How far off the lamp's disc they lie. */
+const OUT = 0.007;
+const disc = (r: number, hex: string) => (m: Mesher) => { for (const s of [-0.8, 0.8]) m.add(laid(new THREE.RingGeometry(0.001, r, 22, 3), s, OUT), hex); };
 /** The outer half of the ring, seen from in front: to the left on the tram's right side. */
-const half = (s: number) => new THREE.RingGeometry(0.153, 0.178, 18, 1, s > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI);
+const half = (s: number, out = OUT) => laid(new THREE.RingGeometry(0.153, 0.178, 18, 1, s > 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI), Math.sign(s) * 0.8, out);
 const turning = (side: number): Shapes => [
-  [0, (m) => { m.add(half(side), '#ffa21f', nose(side * 0.8, 0.03)); const v = skin(side * 2.2, 0.93, 0.012); m.box(0.02, 0.06, 0.13, '#ffa21f', v.x, v.y, v.z * K, 0, side * 0.1); }],
-  [4, (m) => { m.add(half(-side), '#ffa21f', BACK.clone().multiply(nose(-side * 0.8, 0.03))); const v = skin(-side * 2.2, 0.93, 0.012); m.add(new THREE.BoxGeometry(0.02, 0.06, 0.13), '#ffa21f', BACK.clone().multiply(at(v.x, v.y, v.z * K, 0, -side * 0.1))); }],
+  [0, (m) => { m.add(half(side), '#ffa21f'); const v = skin(side * 2.2, 0.93, 0.012); m.box(0.02, 0.06, 0.13, '#ffa21f', v.x, v.y, v.z * K, 0, side * 0.1); }],
+  [4, (m) => { m.add(half(-side), '#ffa21f', BACK); const v = skin(-side * 2.2, 0.93, 0.012); m.add(new THREE.BoxGeometry(0.02, 0.06, 0.13), '#ffa21f', BACK.clone().multiply(at(v.x, v.y, v.z * K, 0, -side * 0.1))); }],
   ...[1, 3].map((i) => [i, (m: Mesher) => void m.box(0.02, 0.06, 0.13, '#ffa21f', side * (HALF + 0.004), 0.93, SECTIONS[i].centre * K)] as const),
 ];
 export const SL18_LAMPS: Lamps = {
   low: [[0, disc(0.082, '#fff6dd')]], high: [[0, disc(0.114, '#ffffff')]], turn: [turning(-1), turning(1)],
   brake: [[4, (m) => {
-    for (const s of [-0.8, 0.8]) m.add(half(s), '#ff2a18', BACK.clone().multiply(nose(s, 0.03))).add(new THREE.CircleGeometry(0.1, 20), '#ff3a22', BACK.clone().multiply(nose(s, 0.031)));
+    for (const s of [-0.8, 0.8]) m.add(half(s), '#ff2a18', BACK).add(laid(new THREE.RingGeometry(0.001, 0.1, 20, 3), s, OUT), '#ff3a22', BACK);
     const v = skin(1e-6, 2.94, 0.02); m.add(new THREE.BoxGeometry(0.4, 0.045, 0.014), '#ff3a22', BACK.clone().multiply(at(v.x, v.y, v.z * K, 0.4)));
   }]],
 };

@@ -12,7 +12,7 @@ const wide = (y: number) => HALF * widthAt(ROWS, y), z = (section: number, d: nu
 const SIGNS = [{ s: 1, from: 2.08, to: 3.12 }, { s: -1, from: 12.48, to: 13.52 }];
 /** [metres round the cab from the middle, height, size, kind, turn]. Below the bumper there is only the skirt at the corners to put any on. */
 const ON_END: [number, number, number, number, number][] = [
-  [0.42, 1.4, 0.17, 0, 0.2], [0.14, 1.36, 0.1, 2, 0], [0.97, 0.58, 0.18, 0, 0.1], [-0.97, 0.58, 0.18, 1, 0.3], [-0.9, 1.36, 0.16, 1, 0.1], [-1.35, 1.36, 0.28, 0, 0.3], [-1.9, 1.3, 0.16, 2, 0.1], [-2.2, 1.46, 0.2, 1, 0.2],
+  [0.5, 1.41, 0.17, 0, 0.2], [-0.45, 1.4, 0.1, 2, 0], [0.97, 0.58, 0.18, 0, 0.1], [-0.97, 0.58, 0.18, 1, 0.3], [-0.96, 1.36, 0.16, 1, 0.1], [-1.35, 1.36, 0.28, 0, 0.3], [-1.9, 1.3, 0.16, 2, 0.1], [-2.2, 1.46, 0.2, 1, 0.2],
 ];
 /** The same along the sides: [side, distance from the nose, height, size, kind]. */
 const ON_SIDE: [number, number, number, number, number][] = [

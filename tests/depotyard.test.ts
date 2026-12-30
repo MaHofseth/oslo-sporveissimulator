@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { atOnce } from '../src/breath';
 import { Kit } from '../src/world/depots/kit';
 import { grooves } from '../src/world/depots/yard';
 import type { Rails } from '../src/world/depots/rails';
@@ -15,7 +16,7 @@ describe('depot yards', () => {
     } as unknown as Rails;
     const hall = [new THREE.Vector2(30, -5), new THREE.Vector2(50, -5), new THREE.Vector2(50, 5), new THREE.Vector2(30, 5)];
     const kit = new Kit(new THREE.Vector3());
-    grooves(kit, { rails, halls: [hall], buildings: [], surface: 'setts', tint: '#a39c92' });
+    atOnce(grooves(kit, { rails, halls: [hall], buildings: [], surface: 'setts', tint: '#a39c92' }));
     const mesh = kit.meshes({ groove: new THREE.MeshBasicMaterial() }).find((m) => m.name === 'groove')!;
     const pos = mesh.geometry.attributes.position, nor = mesh.geometry.attributes.normal;
     const across = new Set<number>();

@@ -28,7 +28,7 @@ function to(w: Walker, tram: Aboard, x: number, back: number, seconds = 30, c = 
 /** Deeper inside anything solid than the skin of a body would allow. */
 function inside(x: number, back: number): string | undefined {
   for (const s of SEATS) if (Math.abs(x - s.x) < SEAT_HALF + SLIM - 1e-6 && Math.abs(back - SECTIONS[s.section].centre * K - s.z) < 0.2 + SLIM) return 'a seat';
-  for (const s of SECTIONS) if (s.bogie && Math.abs(Math.abs(x) - WHEEL_BOX.x) < WHEEL_BOX.wide / 2 && Math.abs(back - s.centre * K) < WHEEL_BOX.long / 2) return 'a wheel box';
+  for (const s of SECTIONS) if (s.shelf && Math.abs(Math.abs(x) - WHEEL_BOX.x) < WHEEL_BOX.wide / 2 && Math.abs(back - s.centre * K) < WHEEL_BOX.long / 2) return 'a wheel box';
   for (const p of POLES) if (Math.hypot(p.x - x, p.d * K - back) < SLIM) return 'a pole';
   return back < CAB_END * K + SLIM || back > (TOTAL - CAB_END) * K - SLIM ? 'a cab' : undefined;
 }
@@ -106,6 +106,24 @@ describe('walking in the tram', () => {
     expect(tram.x).toBeCloseTo(x, 1); expect(tram.back).toBeCloseTo(back, 0);
     expect(Math.hypot(now.x - w.x, now.z - w.z)).toBeLessThan(1e-6);
     expect(Math.sin(w.yaw - now.yaw - turn)).toBeCloseTo(0, 5);
+  });
+
+  it('lets one walk to the back and to the front again in a tram that brakes from full speed', () => {
+    for (const track of ['curve', 'hill']) {
+      const { tram, w } = aboard(track);
+      let v = 22, s = 0;
+      for (const [turn, done] of [[Math.PI, () => tram.back > 12], [0, () => tram.back < CAB_END * K + 0.5]] as const) for (let t = 0; t < 20 && !done(); t += 0.05) {
+        const moved = (v = Math.max(0, v - 1.2 * 0.05)) * 0.05; s += moved;
+        tram.ride(w, (b) => TRACKS[track](b - s), 1, false, 0.05);
+        const { x, back } = tram;
+        w.yaw = tram.at(x, back).yaw + turn; w.step(0.05, go);
+        const at = tram.at(tram.x, tram.back);
+        expect(Math.hypot(tram.x - x, tram.back - back)).toBeLessThan(0.2);
+        expect(Math.hypot(w.x - at.x, w.z - at.z)).toBeLessThan(1e-6); expect(Math.abs(w.y - at.y)).toBeLessThan(0.1);
+        expect([tram.inside, inside(tram.x, tram.back)]).toEqual([true, undefined]);
+      }
+      expect(tram.atCab(w), track).toBe(true);
+    }
   });
 
   it('never ends up in a seat, in a wall or outside, however one wanders about, and never gets stuck', () => {

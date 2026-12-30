@@ -4,17 +4,18 @@ Drive Oslo's trams through the real city, right in your browser. The track, stop
 
 **▶ [Play it here](https://simulator.martinhofseth.com/)**: nothing to install. Use a computer with a keyboard and an up-to-date browser such as Chrome or Edge.
 
-![Choosing a tram on the start page](docs/pictures/menu.jpg)
+![The start page: the vehicle, the line and the stop to start from](docs/pictures/menu.jpg)
 
 ## Getting started
 
-1. **Pick what to drive.** Choose the SL18, SL95 or SL79 tram, the MX3000 metro train, or the fagleder's van, then its paint, such as the Christmas tram (Juletrikken), or three or six cars for the metro train. Press **Select**.
-2. **Pick where to drive.** Choose **Free roam** to drive anywhere and set the points yourself, or a line and the stop to start from. The buttons at the top show the trams, the metro or both. You can also click a stop on the map. **Settings**, at the top of both pages, has the time of day, the weather and the graphics.
-3. **Press the big blue button** at the bottom, and you're in the driver's seat.
+1. **Pick what to drive** on the left: the SL18, SL95 or SL79 tram, the MX3000 metro train, or the Fagleder's van. At the top right are its other paints, such as the Christmas tram (Juletrikken), or three or six cars for the metro train.
+2. **Pick where to drive.** Choose a line under **Tram lines** or **Metro lines**, and then the stop to start from along the line. Or choose **Free roam** to drive anywhere and set the points yourself: click a stop, a station or a base on the map.
+3. **Pick the time and the weather** at the top right: 15:00, 19:00 or 23:00, dry, rain or snow.
+4. **Press Go** at the bottom, and you're in the driver's seat.
 
-![Choosing a line and where to start](docs/pictures/lines.jpg)
+![Free roam: choosing where to start on the map](docs/pictures/lines.jpg)
 
-On the page with the vehicles, drag to turn the one you look at and scroll to zoom. **Free camera**, at the top on a computer, lets you fly round it, and into it: drag to look, **W A S D** to move, **Space** for up and **Shift** for down, as in Minecraft. Tap **W** twice and hold it to go fast.
+Drag the vehicle to turn it and see it from all sides. The page remembers your choice, so next time you only have to press **Go**.
 
 ## Driving a tram
 
@@ -33,6 +34,7 @@ On the page with the vehicles, drag to turn the one you look at and scroll to zo
 | **T** | Autopilot |
 | **P** | Pause |
 | **M** | Sound on or off |
+| **0** | Pixelated picture on or off (also under **Settings**) |
 | **Esc** | Back to the menu |
 
 **How to score:**
@@ -47,13 +49,13 @@ You can also click the buttons in the cab. **N** switches between steering the v
 ## Things to try
 
 - **Free roam:** drive any track in town and choose your own way at every set of points. From Øraker, line 13 carries on through the tunnel to Jar and out to Bekkestua, as it used to.
-- **Get out and walk:** stop, press **V** to leave the seat, and walk through the tram or out onto the street. **E** does whatever the hint on screen says.
-- **The fagleder's van:** start at a depot, a tram stop or a metro station, and drive the streets with **W A S D**. It gets along the tracks too, under the bridges. Stop and press **E** to get out.
+- **Get out and walk:** press **V** to leave the seat, also on the move (the tram then brakes by itself), and walk through the tram or out onto the street. **E** does whatever the hint on screen says.
+- **The fagleder's van:** start at a depot, a tram stop or a metro station, and drive the streets with **W A S D**. It gets along the tracks too, under the bridges. Press **E** to get out, or to jump out at speed.
 - **Ride a bike or a scooter:** walk up to one and press **E**.
 - **Fast travel:** press **G** and pick a stop on the map.
 - **Super boost:** hold **Shift**. With **S** as well, it's a super brake.
 - **Leave the tracks:** press **J** and drive the tram like a car. Press **J** again over a track to put it back.
-- **Night and snow:** pick them under **Settings** on the start page. Windows and street lamps light up after dark.
+- **Night and snow:** pick 23:00 and the snowflake at the top right of the start page. Windows and street lamps light up after dark.
 - **Big Dipper:** the record shop in Møllergata, by Stortorvet, can be visited on foot.
 
 ![Driving through town in the evening](docs/pictures/evening.jpg)
@@ -79,6 +81,8 @@ npm run dev
 ## Credits
 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Terrain, houses and property lines © Kartverket (CC BY 4.0). Timetable from Entur (NLOD). Stop announcements made with the Piper voice `no_NO-nvcc-medium`, trained on data from the National Library of Norway (CC0).
+
+The letters on the start page are [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk), under the [SIL Open Font License 1.1](src/fonts/OFL.txt).
 
 The sound of the trams, the metro and the town is made from free recordings on [freesound.org](https://freesound.org/), cut into loops and evened out:
 

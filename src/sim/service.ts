@@ -1,7 +1,7 @@
 import type { Link, StopSite } from '../map';
 import { autopilot } from './autopilot';
 import { markerShift } from './cars';
-import { switchFor, type DoorMode } from './doors';
+import { DoorHandles, SHUTS, SL95_DOORS, switchFor, type DoorMode } from './doors';
 import { isMX, MX6 } from './drives';
 import { metroBlocks, type MetroAspect } from './metroblocks';
 import { startingAt } from './berths';
@@ -338,6 +338,7 @@ export class Service {
     const { tram } = this;
     if (tram.doorsOpen) {
       tram.doorsOpen = false;
+      if (tram.doorSwitch instanceof DoorHandles) tram.doorSwitch.mode = 'asked';
       const stop = this.current;
       if (!this.served || !stop) return this.onDoors(false);
       if (this.boarding > 0) {
@@ -359,6 +360,7 @@ export class Service {
     }
     if (tram.v > 0) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
     if (tram.doorSwitch?.mode === 'off') return this.onNotice({ text: 'The door switch is up: the doors are switched off', tone: 'info' });
+    if (tram.doorSwitch instanceof DoorHandles && this.atStop) tram.doorSwitch.side = this.current!.site.side;
     tram.doorsOpen = true;
     this.onDoors(true);
     const { halt } = this, there = halt && !this.loose && Math.abs(halt.stop.s - tram.s) <= STOP_MARGIN;
@@ -366,6 +368,9 @@ export class Service {
     else if (this.atStop) this.arrive(this.current!);
     else this.onNotice({ text: 'Doors open, but there is no stop here', tone: 'info' });
   }
+
+  /** Everybody is on board already and the doors are shut: for setting out from a platform on the side without doors (the SL79 at Bekkestua). */
+  embark(): void { this.toggleDoors(); this.boarding = 0; this.toggleDoors(); }
 
   /** Doors opened again at the stop just served: boarding carries on. What the stop gave was settled on arrival. */
   private resume({ stop, index, boarding }: NonNullable<Service['halt']>): void {
@@ -381,17 +386,45 @@ export class Service {
   private callDoors(people: number, again = false): void {
     const sw = this.tram.doorSwitch;
     if (!sw) return;
-    const longest = sw.ask(people, this.tram.type.boardTime * sw.count, this.random);
+    const longest = sw.ask(people, this.tram.type.boardTime * sw.usable.length, this.random);
     if (sw.mode === 'asked') this.boarding = again ? Math.max(this.boarding, longest) : longest;
   }
-  get doorMode(): DoorMode | undefined { return this.tram.doorSwitch?.mode; }
+  get doorMode(): DoorMode | undefined { const { doorSwitch: sw, doorsOpen } = this.tram; return sw instanceof DoorHandles && (!doorsOpen || sw.alone || sw.forced) ? 'off' : sw?.mode; }
   /** The door switch is moved: up closes the doors, and down opens all of them, at a standstill. */
   setDoorMode(mode: DoorMode): void {
     const { tram } = this, sw = tram.doorSwitch;
-    if (!sw || sw.mode === mode) return;
+    if (!sw || this.doorMode === mode) return;
+    if (sw instanceof DoorHandles) return this.handleDoors(sw, mode);
     sw.mode = mode;
     if (mode === 'off' && tram.doorsOpen) this.toggleDoors();
     else if (mode === 'all' && !tram.doorsOpen && !this.loose) this.toggleDoors();
+  }
+  /** The SL95's door handle for the side in use is moved: here the middle position opens, too, as far as anybody wants. */
+  private handleDoors(sw: DoorHandles, mode: DoorMode): void {
+    const { tram } = this;
+    if (mode === 'off' || sw.forced) { if (tram.doorsOpen) this.toggleDoors(); if (mode === 'off') return; }
+    if (tram.v > 0 || this.loose) { if (tram.v > 0) this.onNotice({ text: 'Stop before opening the doors', tone: 'info' }); return; }
+    if (tram.doorsOpen && !sw.alone) { sw.mode = mode; for (const i of sw.usable) sw.hold(i, SHUTS); return; } // in the middle those not in use shut by themselves
+    sw.mode = mode; sw.alone = tram.doorsOpen = false;
+    this.toggleDoors();
+  }
+  /** Forces all doors of the side in use open, where they stay, or shuts them. */
+  forceDoors(open: boolean): void {
+    const { tram } = this, sw = tram.doorSwitch;
+    if (!(sw instanceof DoorHandles) || !open || sw.forced) { if (tram.doorsOpen) this.toggleDoors(); return; }
+    if (this.doorMode !== 'all') this.setDoorMode('all');
+    sw.forced = tram.doorsOpen;
+  }
+  /** The driver opens or shuts one door on the right of the SL95, 1 to 4. All but the front door are then the driver's until given back. */
+  workDoor(n: number): void {
+    const { tram } = this, sw = tram.doorSwitch, door = SL95_DOORS.right[n - 1];
+    if (!(sw instanceof DoorHandles)) return this.toggleDoors();
+    if (tram.v > 0) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
+    if (tram.doorsOpen && sw.side < 0) return this.onNotice({ text: 'The doors on the left are in use: shut them first', tone: 'info' });
+    if (n > 1) sw.manual.add(door);
+    if (!tram.doorsOpen) { sw.side = 1; sw.alone = true; tram.doorsOpen = true; sw.work(door, true); return this.onDoors(true); }
+    sw.work(door, true);
+    if (sw.alone && !sw.worked) this.toggleDoors();
   }
   /** How much further on than a platform's marker this train stops (cars.ts): only six cars at a short one. */
   shiftAt(site: StopSite): number { return markerShift(this.network.data, site, this.tram.type); }
@@ -562,13 +595,20 @@ export class Service {
 }
 
 const timetables = new WeakMap<Network, Map<string, number[]>>();
+const timesKey = (line: string, dir: number, weather: Weather, slack: number, type: Drive) => `${line}/${dir}/${weather}/${slack}/${type.length}`, SLACK = 1.04;
+/** Times that `buildTimetable` has worked out for this map before, when the game was built (src/timepack.ts). */
+export function knownTimes(network: Network, line: string, dir: 0 | 1, type: Drive, times: number[]): void {
+  let known = timetables.get(network);
+  if (!known) timetables.set(network, known = new Map());
+  known.set(timesKey(line, dir, 'clear', SLACK, type), times);
+}
 
 /** An achievable timetable for a trip: the autopilot drives the whole line, with a little slack added. Kept per line, weather and type of tram, whatever stop a trip starts at. */
-export function buildTimetable(network: Network, mode: Mode, weather: Weather = 'clear', slack = 1.04, type: Drive = TRAM): number[] {
+export function buildTimetable(network: Network, mode: Mode, weather: Weather = 'clear', slack = SLACK, type: Drive = TRAM): number[] {
   if (mode.kind === 'free') return [];
   let known = timetables.get(network);
   if (!known) timetables.set(network, known = new Map());
-  const key = `${mode.line}/${mode.dir}/${weather}/${slack}/${type.length}`, times: number[] = known.get(key) ?? [], at = () => { const i = startOf(mode, times.length); return i ? times.slice(i).map((t) => t - times[i]) : times; };
+  const key = timesKey(mode.line, mode.dir, weather, slack, type), times: number[] = known.get(key) ?? [], at = () => { const i = startOf(mode, times.length); return i ? times.slice(i).map((t) => t - times[i]) : times; };
   if (times.length) return at();
   const service = new Service(network, { ...mode, from: 0 }, weather, () => 0.5, type);
   service.timetable = []; service.alone = true;
