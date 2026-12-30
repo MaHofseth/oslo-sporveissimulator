@@ -28,6 +28,12 @@ export const SITES: readonly Site[] = [
   { id: 'trikkestallen', x: 2233.98, z: -1571.47, ux: 0.3837, uz: -0.9235, ground: 66.4, in: [2234.0, -1571.5] }, // way 72563094
   { id: 'bjolsenhallen', x: 1911.08, z: -2753.42, ux: 0.1042, uz: -0.9946, ground: 92.2, in: [1911.1, -2753.4] }, // way 67522794
   { id: 'kanonhallen', x: 3624.38, z: -1446.61, ux: 0.4901, uz: -0.8717, ground: 111.9, in: [3624.4,-1446.6] }, // way 64605833
+  { id: 'sosterhjemmet', x: 329.19, z: -2062.14, ux: 0.7269, uz: -0.6868, ground: 74.2, in: [329.2, -2062.1] }, // way 115011563
+  { id: 'lorenhallen', x: 4273.71, z: -1880.47, ux: 0.9954, uz: 0.0955, ground: 114.0, in: [4273.7, -1880.5] }, // way 80863990
+  { id: 'margarinfabrikken', x: 1668.11, z: -2796.96, ux: 0.7841, uz: -0.6207, ground: 90.1, in: [1668.1, -2797.0] }, // way/67551896
+  { id: 'sonja-henie', x: -1066.25, z: -919.77, ux: 0.8049, uz: 0.5934, ground: 42.7, in: [-1066.3, -919.8] }, // way/903929379
+  { id: 'majorstuen-politi', x: -1163.39, z: -1510.21, ux: 0.9207, uz: 0.3903, ground: 52.2, in: [-1163.4, -1510.2] }, // way/116250421
+  { id: 'bjolsen-misjonskirke', x: 1779.62, z: -2545.19, ux: 0.9946, uz: 0.1043, ground: 85.9, in: [1779.6, -2545.2] }, // way/113604272
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

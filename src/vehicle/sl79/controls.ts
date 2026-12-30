@@ -11,7 +11,7 @@ const FOLD = 1.4, IN = 1.15;
 /** How far round the motor selector stands from 0: for 0, 1, 2 and both, as it does in service. */
 const MOTORS = [0, 0.95, 2.15, Math.PI] as const;
 /** Buttons that stay in, and what the game has no other use for. */
-const KEEPS = ['halfFan', 'warmth', 'halfLight', 'warmSteps'] as const;
+const KEEPS = ['halfFan', 'warmth', 'halfLight', 'warmSteps', 'extraHeat1', 'extraHeat2'] as const;
 
 export class Sl79Desk extends Desk {
   private readonly has = { left: false, right: false, roofFan: 0, seen: false, tray: false, motors: 3 };
@@ -51,7 +51,7 @@ export class Sl79Desk extends Desk {
       fault1: f.shaken, fault4: f.shaken, fault8: blocked, fault12: f.derailed, fault15: f.breakers, fault17: f.noWire,
       steps: has.tray || tram.doorsOpen, flash: this.beam === 2, pointsLeft: free, pointsRight: free, outside: down.has('announce:out'),
       // Over the driver: the yellow ones and the heaters are lit while what they are for is not in use.
-      armDown: tram.armUp, wire: !f.noWire, breakerOut: !f.breakers, converterOut: !f.noWire, fan: !set.fan, warmth: !keeps.has('warmth'), halfFan: keeps.has('halfFan'), halfLight: keeps.has('halfLight'), warmSteps: keeps.has('warmSteps'), defrost: set.defrost, saloon: set.saloon > 0, foldRight: !has.right,
+      armDown: tram.armUp, wire: !f.noWire, breakerOut: !f.breakers, converterOut: !f.noWire, fan: !set.fan, warmth: !keeps.has('warmth'), halfFan: keeps.has('halfFan'), halfLight: keeps.has('halfLight'), warmSteps: keeps.has('warmSteps'), extraHeat1: keeps.has('extraHeat1'), extraHeat2: keeps.has('extraHeat2'), defrost: set.defrost, saloon: set.saloon > 0, foldRight: !has.right,
     };
   }
   protected override turned(): Record<string, number> {

@@ -14,6 +14,15 @@ export const SITES: readonly Site[] = [
   { id: 'ostmarksetra', x: 7646.61, z: 3172.85, ux: 0.0201, uz: -0.9998, ground: 213, in: [7646.6, 3172.8] }, // way 70380555
   { id: 'oppsal-kirke', x: 6436.09, z: 2092.84, ux: 1, uz: 0.0057, ground: 188.5, in: [6436.1, 2092.8] }, // way 178994474
   { id: 'oppsal-bells', x: 6419.6, z: 2072.51, ux: 0, uz: 1, ground: 188.1, in: [6419.6, 2072.5] }, // way 1030767937
+  { id: 'lambertseter-senter', x: 4625.06, z: 4921.85, ux: 0.3406, uz: 0.9402, ground: 159.8, in: [4625.1, 4921.9] }, // way 116508575
+  { id: 'manglerud-senter', x: 4812.59, z: 2344.72, ux: 0.7052, uz: 0.709, ground: 134.5, in: [4812.6, 2344.7] }, // way 24063450
+  { id: 'bryn-senter', x: 5225.7, z: 1716.14, ux: 1, uz: 0.0034, ground: 102.9, in: [5225.7, 1716.1] }, // way 24063849
+  { id: 'manglerud-ishall', x: 5496.71, z: 2553.66, ux: 0.5118, uz: 0.8591, ground: 146.3, in: [5496.7, 2553.7] }, // way 38886851
+  { id: 'boler-samfunnshus', x: 6465.45, z: 3977.37, ux: 0.8911, uz: -0.4539, ground: 154.7, in: [6465.4, 3977.4] }, // way 219678886
+  { id: 'boler-bibliotek', x: 6496.03, z: 3995.21, ux: 0.8898, uz: -0.4564, ground: 156.6, in: [6496.0, 3995.2] }, // way 219678885
+  { id: 'boler-bad', x: 6457.47, z: 4017.14, ux: 0.8921, uz: -0.4517, ground: 156.6, in: [6457.5, 4017.1] }, // way 219678883
+  { id: 'boler-kirke', x: 6273.23, z: 3984.89, ux: 0.5431, uz: -0.8397, ground: 147.9, in: [6276.9, 3966.5] }, // way/157456494
+  { id: 'boler-senter', x: 6558.99, z: 3955.14, ux: 0.8913, uz: -0.4533, ground: 156.3, in: [6559.0, 3955.1] }, // way/219678888
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

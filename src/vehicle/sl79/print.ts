@@ -4,6 +4,7 @@ import type { Tram } from '../../sim/tram';
 import type { DeskPlan, Item } from '../old/desk';
 import { disc, word } from '../old/print';
 import { danger } from '../cab/screens';
+import { REAR } from './cab';
 
 type C = CanvasRenderingContext2D;
 const path = (c: C, ...p: number[]) => { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); };
@@ -39,6 +40,7 @@ const SIGNS: Record<string, (c: C) => void> = {
   fan: lines(0.36, 'VARME', 'KNE', 'FOT'), warmth: lines(0.36, 'KUPÉ', 'VARME'), halfLight: lines(0.36, 'KUPÉ', '1/2', 'LYS'), warmSteps: lines(0.34, 'VARME', 'SAND', 'STIGTR.'), defrost: lines(0.36, 'VARME', 'RUTER', 'SPEIL'), saloon: lines(0.4, 'KUPÉ', 'LYS'),
   rearDesk: lines(0.36, 'ÅPNE', 'R-PULT'), cutOut: lines(0.34, 'FRA-', 'KOPLING'), doorSignal: lines(0.32, 'DØR-', 'SIGNAL', 'UTKOPLET'), recorder: lines(0.32, 'FART-', 'SKRIVER', 'UTK.'),
   guard: (c) => { c.save(); c.translate(0, -0.45); c.rotate(-Math.PI / 2); arrow(c, 1, 0, 0.42); c.restore(); line(c, -0.45, 0.1, 0.2, 0.42); line(c, -0.5, 0.1, 0.45, 0.1, 0.45, -0.2); c.setLineDash([0.12, 0.09]); line(c, -0.5, 0.55, 0.5, 0.55); c.setLineDash([]); },
+  extraHeat1: lines(0.46, 'VARME', '1'), extraHeat2: lines(0.46, 'VARME', '2'),
   foldRight: (c) => { c.strokeRect(0.05, -0.62, 0.36, 0.7); c.strokeRect(-0.48, 0.12, 0.18, 0.5); line(c, -0.3, 0.3, 0.05, -0.2); },
 };
 /** The glass of the caps, dark and lit. */
@@ -48,6 +50,10 @@ const GLASS: Record<string, readonly [dark: string, lit: string]> = {
 export function cap(c: C, [x, y, w]: Rect, k: Item, lit: boolean): boolean {
   if (k.face === 'extra') return false;
   const [dark, bright] = GLASS[k.colour!], hex = lit && k.colour !== 'black' ? bright : k.id === 'door5' ? '#4e5a66' : dark;
+  if (k.id.startsWith('lowSand')) { // a small round diode in the plate
+    c.fillStyle = '#23282b'; c.fillRect(x, y, w, w); disc(c, x + w / 2, y + w / 2, w * 0.36, '#0c0e0f'); disc(c, x + w / 2, y + w / 2, w * 0.28, lit ? '#ff3b26' : '#5a1a18'); disc(c, x + w * 0.43, y + w * 0.42, w * 0.09, lit ? '#ffd9c8' : '#8d4a44');
+    return true;
+  }
   c.save(); c.beginPath(); c.rect(x, y, w, w); c.clip(); c.fillStyle = hex; c.fillRect(x, y, w, w); c.translate(x + w / 2, y + w / 2); c.scale(w / 2, w / 2);
   if (lit && k.colour !== 'black') { const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.9); g.addColorStop(0, 'rgb(255 255 255 / .75)'); g.addColorStop(0.55, 'rgb(255 255 255 / .12)'); g.addColorStop(1, 'rgb(0 0 0 / .12)'); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); }
   c.fillStyle = c.strokeStyle = (k.colour === 'maroon' || k.colour === 'blue' || k.id === 'door5') && !(lit && k.colour === 'blue') ? '#e6e2de' : '#23282b'; c.lineWidth = k.face === 'over' ? 0.06 : 0.075; c.lineJoin = 'round';
@@ -85,6 +91,13 @@ export const print: DeskPlan['print'] = (on, c, say, p) => {
     const f = p.faces.console, [ox, oy, q] = on('console', 0, 0), at = (x: number, z: number): [number, number] => [ox + (x + 0.53) * q, oy + (z + 0.37) * q]; c.fillStyle = '#17191b'; c.fillRect(...f.art);
     for (const z of [-0.341, -0.265]) { const [x, y] = at(-0.487, z); disc(c, x, y, 0.034 * q, '#2c3134'); disc(c, x, y, 0.03 * q, '#050606'); }
     c.strokeStyle = '#33393c'; c.lineWidth = 2; for (const z of [-0.215, -0.03]) line(c, ...at(-0.53, z), ...at(-0.31, z));
+  }
+  { // the end of the console: the panel for low sand, with a letter for each bogie, the plate of the extra heater, and the well for a bottle
+    const f = p.faces.rear, [ox, oy, q] = on('rear', 0, 0), m = q / 1000, at = (x: number, z: number): [number, number] => [ox + (x + 0.53) * q, oy + (z - REAR.z + REAR.long / 2) * q]; c.fillStyle = '#17191b'; c.fillRect(...f.art);
+    const [x, y] = at(...REAR.sand); c.fillStyle = '#23282b'; c.fillRect(x - 25 * m, y - 28 * m, 50 * m, 56 * m); word(c, 'LAVT SANDNIVÅ', x, y - 22.5 * m, 5.6 * m, '#e4e7e6', 'center', 700, 44 * m);
+    for (const [i, t] of [...'ALB'].entries()) word(c, t, x - 20 * m, y + ((i - 1) * 14.5 + 3) * m, 6.5 * m, '#e4e7e6', 'center', 700);
+    const [a, b] = at(...REAR.heat); c.fillStyle = '#23282b'; c.fillRect(a - 58 * m, b - 23 * m, 116 * m, 46 * m); word(c, 'TILLEGGSVARME', a, b - 18 * m, 5.4 * m, '#c9cfd1', 'center', 600);
+    const [u, v] = at(-0.41, REAR.bottle); disc(c, u, v, 36 * m, '#040505');
   }
   { // the plate of the motor selector
     const f = p.faces.motor, [x, y, q] = on('motor', 0.5, 0.5), m = q / 1000; c.fillStyle = '#1b1e20'; c.fillRect(...f.art); c.strokeStyle = '#5d676c'; c.lineWidth = 2; c.strokeRect(f.art[0] + 4, f.art[1] + 4, f.art[2] - 8, f.art[3] - 8);

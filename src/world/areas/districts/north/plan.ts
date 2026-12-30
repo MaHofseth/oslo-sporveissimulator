@@ -15,6 +15,7 @@ export const SITES: readonly Site[] = [
   { id: 'bi-nydalen', x: 2269.19, z: -3327.9, ux: 0.3394, uz: 0.9406, ground: 99.5, in: [2269.2, -3327.9] }, // way 38316703
   { id: 'grefsen-kapell', x: 2411.64, z: -4107.85, ux: 0.0284, uz: 0.9996, ground: 170.6, in: [2411.6, -4107.9] }, // way 107063803
   { id: 'nordre-gravlund-kapell', x: 1118.92, z: -2131.82, ux: 0.3093, uz: -0.9510, ground: 76.6, in: [1118.9,-2131.8] }, // way 119507587
+  { id: 'nasjonalarkivet', x: 423.26, z: -5371.64, ux: 0.0355, uz: 0.9994, ground: 211.4, in: [423.3, -5371.6] }, // way/76780295
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

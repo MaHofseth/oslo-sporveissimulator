@@ -76,10 +76,12 @@ export class Riders {
   /**
    * One frame on board the tram being driven. `gap` is how far open the doors on `side` are. From the cab nothing of this
    * can be seen but for the mirrors, so there, and out of the corner of the eye, the number of people can be put right.
+   * Nobody has a place from `end` metres back, where the player stands at the desk, and they are gone from there `now` or walk away.
    * `side` is as seen from the nose; `turned` when the tram goes backwards, so that a platform's side is the other way round.
    */
-  ride(service: Service, dt: number, gap: number, side: number, camera: THREE.Camera, cab: boolean, turned = false, gaps?: readonly number[]): void {
+  ride(service: Service, dt: number, gap: number, side: number, camera: THREE.Camera, cab: boolean, turned = false, gaps?: readonly number[], end = Infinity, now = false): void {
     const { cabin, seen } = this, { tram, flow } = service, a = this.sections[0].position, b = this.sections[this.sections.length - 1].position, [was0, was4] = this.ends;
+    cabin.keep(end, now);
     if (service !== this.service) this.board(service);
     else if (a.distanceToSquared(was0) > 144) {
       if (a.distanceToSquared(was4) < 9 && b.distanceToSquared(was0) < 9) cabin.turn(); else { cabin.jump(); cabin.settle(tram.passengers); }

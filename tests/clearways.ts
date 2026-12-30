@@ -22,7 +22,7 @@ import { plots, sidewalks } from '../src/world/sidewalks';
 import { mesh } from '../src/world/sidewalks/walks';
 import { withMetro } from '../src/sim/metrolines';
 import { layout, Tracks as Rails } from '../src/world/stops/layout';
-import { pave } from '../src/world/street/bed';
+import { bedAt, pave } from '../src/world/street/bed';
 import { driven } from '../src/world/street/roads';
 import { drawMouth } from '../src/world/structures/town/mouths';
 import { PORTALS } from '../src/world/structures/town/portals';
@@ -31,7 +31,7 @@ import { Tracks } from '../src/world/tracks';
 
 /** Something in the way at a place: `over` lies over it, `hole` where nothing is under it, `step` where its surface breaks, `wall` stands across it, `gone` where the road's own ground is cut away and something else lies there. `by` is how many metres. */
 export interface Fault { kind: 'over' | 'hole' | 'step' | 'wall' | 'gone'; what: string; way: 'road' | 'lane' | 'quiet' | 'tram' | 'metro'; x: number; z: number; y: number; by: number }
-export interface Survey { looked: Record<Fault['way'], number>; faults: Fault[] }
+export interface Survey { looked: Record<Fault['way'], number>; faults: Fault[]; /** The same at a road's outer edge where the ground is already that of another road, higher or lower: the two overlap on the map. Never those by a tube, which all count. */ shared: Fault[] }
 
 /** Metres between the places looked at along a way. */
 const STRIDE = 2;
@@ -136,8 +136,11 @@ export async function town(): Promise<{ net: NetworkData; survey: (keys: readonl
     const e = net.edges[edge]; return !e || e.tunnel ? what : e.bridge ? 'a bridge of the tracks' : 'something along a track';
   };
 
+  /** Whether the edge of a road at height `want` is there already the ground of another, higher or lower, whose own edge is further off: the two overlap on the map, and share what there is. Never asked for the middle of a road. */
+  const lost = (x: number, z: number, want: number): boolean => { let mine = Infinity, other = Infinity; for (const r of bedAt(x, z)?.near(x, z) ?? []) { const e = r.d - r.w / 2; if (Math.abs(r.y - want) < 0.6) mine = Math.min(mine, e); else other = Math.min(other, e); } return other < mine + 0.8; };
+
   const survey = (keys: readonly string[], /** Which ways to follow, or all. */ only = (_way: Fault['way']): boolean => true): Survey => {
-    const out: Survey = { looked: { road: 0, lane: 0, quiet: 0, tram: 0, metro: 0 }, faults: [] };
+    const out: Survey = { looked: { road: 0, lane: 0, quiet: 0, tram: 0, metro: 0 }, faults: [], shared: [] };
     for (const key of keys) {
       const cell = terrain.cells.get(key)!, x0 = cell.i * size, z0 = cell.j * size, here = (x: number, z: number): boolean => x >= x0 && z >= z0 && x < x0 + size && z < z0 + size, { pile: all, cut } = pile(key), hits: { y: number; what: string }[] = [];
       const ways: [Fault['way'], Pick<ChunkData['roads'][number], 'w' | 'p'>][] = [...(cell.data?.roads ?? []).filter((r) => r.t === 'r').map((r): [Fault['way'], typeof r] => [driven(r) ? 'road' : 'lane', r]), ...plainOf(cell.data, x0, z0).roads.filter((r) => r.t === 'r').map((r): [Fault['way'], typeof r] => ['quiet', r])].filter(([way]) => only(way as Fault['way'])) as [Fault['way'], Pick<ChunkData['roads'][number], 'w' | 'p'>][];
@@ -156,7 +159,7 @@ export async function town(): Promise<{ net: NetworkData; survey: (keys: readonl
             const x = q.x - q.dz * o, z = q.z + q.dx * o; if (!here(x, z)) { now.push(undefined); return; }
             // On a bridge the road is as wide as that, whatever the map says: past its kerb stands the railing.
             const past = o + Math.sign(o) * RIM; if (o && span && !span.find(q.x - q.dz * past, q.z + q.dx * past)) { now.push(undefined); return; }
-            const put = (kind: Fault['kind'], what: string, y: number, by: number): void => { out.faults.push({ kind, what: whose(what, x, z), way, x, z, y, by }); };
+            const put = (kind: Fault['kind'], what: string, y: number, by: number): void => { const f = { kind, what: whose(what, x, z), way, x, z, y, by }; (f.what !== TUBE && o && deck === undefined && want !== undefined && lost(x, z, want) ? out.shared : out.faults).push(f); };
             const y = (deck === undefined ? undefined : streetHeight(x, z, q.dx, q.dz) ?? deckHeight(x, z, deck) ?? deck) ?? drawn(x, z); now.push(y);
             all.through(x, z, hits); const open = cut(x, z);
             let over: { y: number; what: string } | undefined, under = false;

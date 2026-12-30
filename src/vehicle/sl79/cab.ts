@@ -16,6 +16,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const BLACK = '#1c1f21', SATIN = '#2a2f32', DEEP = '#0c0d0e', GREY = '#c3ced6', EDGE = '#98a3aa', STEEL = '#a9adac', CHROME = '#c2c6c7', LIGHT = '#c9cac3', RED = '#b8261e', RUBBER = '#a39f90', PRIMER = '#8f9a5c';
 /** The top of the block with the controller; where its dome, the direction lever and the brake by the right knee are. */
 export const TOP = 1.525, BULB = { x: -0.37, z: -0.48 } as const, SELECTOR = { x: -0.42, z: -0.655 } as const, BRAKE = { x: 0.345, y: 1.33, z: -0.44 } as const;
+/** The end of the console behind the driver's elbow, by the drawing in the manual: its middle and length, where the lamps for low sand and the extra heater are on it, the slot for a bottle, and the holder for the folder with the fault reports. The photograph shows only what sticks up out of the last. */
+export const REAR = { z: 0.285, long: 0.27, sand: [-0.487, 0.188], heat: [-0.447, 0.246], bottle: 0.309, folder: 0.378 } as const;
 /** The padded rail along the desk's front edge, for the right hand: in the millimetres of the panel, as in desk.ts. */
 export const BAR = { from: -92, to: 196, y: 167 } as const;
 /** The pedals, from the left: how far to the side and ahead, and how wide. */
@@ -27,6 +29,7 @@ export const FOOT: readonly { id: string; action: string; label: string; hold?: 
 export const STANDS: DeskPlan['stands'] = [
   [0.22, TOP - 0.035 - FLOOR - 0.05, 0.33, GREY, -0.425, (TOP - 0.035 + FLOOR + 0.05) / 2, -0.55], [0.2, TOP - 0.03 - FLOOR, 0.56, EDGE, -0.45, (TOP - 0.03 + FLOOR) / 2, -0.11], [0.2, 0.05, 0.33, DEEP, -0.435, FLOOR + 0.025, -0.55],
   [0.22, 0.036, 0.315, SATIN, -0.42, TOP - 0.0185, -0.5425], [0.22, 0.03, 0.52, SATIN, -0.42, TOP - 0.0195, -0.11],
+  [0.2, TOP - 0.03 - FLOOR, REAR.long - 0.02, EDGE, -0.45, (TOP - 0.03 + FLOOR) / 2, REAR.z], [0.22, 0.03, REAR.long, SATIN, -0.42, TOP - 0.0195, REAR.z],
   [0.15, 1.42 - FLOOR, 0.34, SATIN, 0.525, (1.42 + FLOOR) / 2, -0.55],
 ];
 const block = (to: Mesher, w: number, h: number, d: number, hex: string, m: THREE.Matrix4, r = 0.006, n = 1) => to.add(new RoundedBoxGeometry(w, h, d, n, Math.min(r, w / 2.1, h / 2.1, d / 2.1)), hex, m);
@@ -97,6 +100,14 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   block(to, 0.056, 0.03, 0.056, BLACK, at(-0.478, TOP + 0.004, -0.613), 0.002);
   // On the console: small steel knobs in a row, one with a red toggle.
   for (const [i, z] of [-0.064, -0.102, -0.136, -0.179].entries()) { cyl(0.0085, 0.012, STEEL, at(-0.507, TOP + 0.003, z), 12, 0.0095); if (i === 1) cyl(0.0035, 0.02, RED, at(-0.507, TOP + 0.017, z), 8); }
+  // At its end a strip of metal, the frames of the two panels, the well for a bottle, and the holder for the folder with the fault reports, with that in it.
+  to.box(0.22, 0.003, 0.008, '#8d9396', -0.42, TOP - 0.003, 0.151);
+  const frame = (x: number, z: number, w: number, d: number) => { for (const s of [-1, 1]) to.box(w + 0.004, 0.005, 0.003, '#3a4146', x, TOP - 0.002, z + (s * d) / 2).box(0.003, 0.005, d, '#3a4146', x + (s * w) / 2, TOP - 0.002, z); };
+  frame(REAR.sand[0], REAR.sand[1], 0.05, 0.056); frame(REAR.heat[0], REAR.heat[1], 0.116, 0.046);
+  to.add(new THREE.TorusGeometry(0.036, 0.0035, 8, 28), '#3a4146', at(-0.41, TOP - 0.002, REAR.bottle, Math.PI / 2));
+  { const z = REAR.folder, w = 0.215, h = 0.12, y = TOP - 0.004 + h / 2; for (const s of [-1, 1]) block(to, w, h, 0.003, SATIN, at(-0.42, y, z + s * 0.03), 0.001).box(0.003, h, 0.06, SATIN, -0.42 + s * (w / 2 - 0.0015), y, z);
+    const lean = at(-0.418, y + 0.055, z + 0.004, 0.06), on = (x: number, py: number, pz: number) => lean.clone().multiply(at(x, py, pz)); // a ring binder
+    block(to, 0.19, 0.24, 0.0035, '#27466e', on(0, 0, -0.018), 0.001); block(to, 0.19, 0.24, 0.0035, '#27466e', on(0, 0, 0.018), 0.001); to.add(new THREE.BoxGeometry(0.0035, 0.24, 0.036), '#27466e', on(-0.094, 0, 0)).add(new THREE.BoxGeometry(0.17, 0.225, 0.02), '#dcdcd6', on(0.004, 0, 0)); to.add(new THREE.PlaneGeometry(0.11, 0.045), '#e4e4de', on(0.01, 0.07, -0.0201).multiply(at(0, 0, 0, 0, Math.PI))); }
   // Black wall up to the side window, with a sheet of instructions on it.
   const wall = (y: number, z: number, out: number) => { const d = z + p.eye[1], v = p.nose.skin(-p.nose.round(d), y, -out); return at(v.x - p.eye[0], y, v.z - p.eye[1], 0, Math.PI / 2 - 0.139); };
   to.add(new THREE.PlaneGeometry(0.76, 0.2), SATIN, wall(1.63, -0.2, 0.072)); block(to, 0.8, 0.02, 0.03, BLACK, wall(1.745, -0.2, 0.066), 0.004);

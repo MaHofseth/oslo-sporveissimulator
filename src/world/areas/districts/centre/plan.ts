@@ -31,6 +31,12 @@ export const SITES: readonly Site[] = [
   { id: 'vega-scene', x: 1367.87, z: -63.40, ux: 0.6697, uz: -0.7426, ground: 12.4, in: [1367.9,-63.4] }, // way 547297401
   { id: 'blitzhuset', x: 529.30, z: -2.00, ux: 0.6138, uz: 0.7895, ground: 16.8, in: [529.3,-2.0] }, // way 112150247
   { id: 'tyske-kirke', x: -447.33, z: -459.16, ux: 0.7362, uz: 0.6768, ground: 46.4, in: [-447.3,-459.2] }, // way 129367169
+  { id: 'hydrobygget', x: -743.29, z: 401.55, ux: 0.8605, uz: 0.5095, ground: 22.5, in: [-743.3, 401.6] }, // way 30439353
+  { id: 'rode-kors', x: 1643.97, z: 340.65, ux: 0.5023, uz: -0.8647, ground: 8.6, in: [1666.9, 324.5] }, // way 112236653
+  { id: 'historisk-museum', x: 368.83, z: 160.12, ux: 0.8599, uz: 0.5104, ground: 14.4, in: [368.8, 160.1] }, // way 111867428
+  { id: 'maria-bebudelse', x: 1042.82, z: 37.98, ux: 0.9678, uz: -0.2517, ground: 29.0, in: [1042.8, 38.0] }, // way 112290676
+  { id: 'ibsenmuseet', x: -55.31, z: 379.92, ux: 0.5666, uz: -0.824, ground: 22.3, in: [-55.3, 379.9] }, // way 90768996
+  { id: 'american-lutheran', x: -1255.98, z: 183.47, ux: 0.9677, uz: -0.2522, ground: 36.2, in: [-1256.0, 183.5] }, // way 134269713
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

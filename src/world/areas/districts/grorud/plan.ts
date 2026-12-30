@@ -17,6 +17,7 @@ export const SITES: readonly Site[] = [
   { id: 'linderud-gard', x: 5917.35, z: -2604.66, ux: 0.9937, uz: -0.112, ground: 165.2, in: [5917.4, -2604.7] }, // way 80871207
   { id: 'rodtvet-kirke', x: 7867.56, z: -4322.31, ux: 0.3516, uz: 0.9362, ground: 204.1, in: [7867.6, -4322.3] }, // way 85238118
   { id: 'grorud-brannstasjon', x: 10265.42, z: -4928.84, ux: 0.9888, uz: 0.1492, ground: 162.7, in: [10265.4, -4928.8] }, // way 52060380
+  { id: 'veitvet-skole', x: 7048.57, z: -2586.04, ux: 0.7964, uz: -0.6047, ground: 121.4, in: [7048.6, -2586.0] }, // way 243993364
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [11027.6, -4908], [7339.1, -3133.7]]; // and the bell tower at Fossum, way 1030431447, and the house at the foot of Bredtvet's tower

@@ -9,6 +9,7 @@ export const SITES: readonly Site[] = [
   { id: 'gamlebyen-kapell', x: 2444.89, z: 1574.73, ux: 0.9732, uz: 0.2302, ground: 20.9, in: [2444.9,1574.7] }, // way 297183735
   { id: 'valerengen-prestegard', x: 3331.23, z: 1269.55, ux: 0.9870, uz: -0.1608, ground: 55.5, in: [3331.2,1269.6] }, // way 111641647
   { id: 'ostre-frikirke', x: 1929.09, z: 236.38, ux: 0.5854, uz: 0.8107, ground: 8.3, in: [1929.1,236.4] }, // way 113871548
+  { id: 'toyenkirken', x: 2240.36, z: 414.57, ux: 0.8119, uz: -0.5838, ground: 10.4, in: [2240.4, 414.6] }, // way/111089628
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

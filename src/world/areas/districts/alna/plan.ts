@@ -18,6 +18,7 @@ export const SITES: readonly Site[] = [
   { id: 'ostre-gravlund', x: 4424.38, z: 423.83, ux: 0.6926, uz: 0.7213, ground: 90.4, in: [4424.4, 423.8] }, // way 158024085
   { id: 'alfaset-krematorium', x: 7323.03, z: -1546.51, ux: 0.3862, uz: -0.9224, ground: 124.6, in: [7323.0, -1546.5] }, // way 48427866
   { id: 'alfaset-kapell', x: 7282.52, z: -1555.67, ux: 0.9234, uz: 0.3839, ground: 124.5, in: [7282.5, -1555.7] }, // way 48421218
+  { id: 'teisen-gard', x: 4955.86, z: 457.18, ux: 0.4028, uz: -0.9153, ground: 103.8, in: [4955.9, 457.2] }, // way/70248643
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [10539.8, -2043.6]]; // and the bell tower at Ellingsrud, way 1030655453

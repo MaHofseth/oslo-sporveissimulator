@@ -7,11 +7,15 @@ import { stable, works } from './works';
 import { bath, briskeby, synagogue } from './baths';
 import { chapel, firehouse, margareta } from './hammersborg';
 import { blitz, german, vega } from './hausmann';
+import { historisk, hydro, redcross } from './offices';
+import { annunciation } from './annunciation';
+import { ibsen } from './ibsen';
+import { american } from './american';
 
 /** What stands at each of SITES (plan.ts), by its id. */
 export const MODELS: Models = {
   spektrum, litteraturhuset: literature, militaerhospitalet: hospital, radmannsgarden: councillor, anatomigarden: anatomy, 'gamle-radhus': townhall, krigsskolen: warschool, 'mollergata-19': police,
   observatoriet: observatory, fjernsynshuset: television, dovekirken: deaf, 'dovekirken-bells': bells, 'villa-stenersen': stenersen, kunststallen: stable, lokomotivverkstedet: works,
   'torggata-bad': bath, 'briskeby-brannstasjon': briskeby, 'jodisk-museum': synagogue, brannvakten: firehouse, margaretakyrkan: margareta, 'var-frelser-ortodokse': chapel, 'vega-scene': vega,
-  blitzhuset: blitz, 'tyske-kirke': german,
+  blitzhuset: blitz, 'tyske-kirke': german, hydrobygget: hydro, 'rode-kors': redcross, 'historisk-museum': historisk, 'maria-bebudelse': annunciation, ibsenmuseet: ibsen, 'american-lutheran': american,
 };

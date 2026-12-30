@@ -9,6 +9,7 @@ import { widthAt } from '../src/vehicle/old/body';
 import { BOX, RearDesk, SHUNT_DESK, SHUNT_DESK_FIRST } from '../src/vehicle/sl79/rear';
 import { NOSE, ROWS } from '../src/vehicle/sl79/nose';
 import { CEILING, FLOOR, LENGTH, SECTIONS, sideAt } from '../src/vehicle/sl79/plan';
+import { Cabin, waysOf } from '../src/vehicle/riders/plan';
 import { SHUNTING, Tram } from '../src/sim/tram';
 import type { Pose, RailView } from '../src/sim/types';
 
@@ -51,6 +52,21 @@ describe('the SL79 driven from the back', () => {
     expect(eye.z).toBeCloseTo(-(100 - sl79.plan.eye[1]), 5); expect(ahead.z).toBeCloseTo(-1, 5);
   });
 
+  it('has nobody on the bench or in the way at the back while the driver is at that desk, standing or rolling', () => {
+    const dice = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646, { plan } = sl79, ways = waysOf(plan), [, d] = plan.shunt!, end = d - 0.5;
+    const shut = ways.places.filter((p) => p.z >= end), near = (c: Cabin) => c.riders.filter((r) => r.z > end); expect(shut.filter((p) => p.seat)).toHaveLength(3); expect(shut.length).toBeLessThan(6);
+    for (const now of [true, false]) {
+      const c = new Cabin(dice(7), ways), run = (seconds: number, gap = 0) => { for (let t = 0; t < seconds; t += 0.05) c.step(0.05, gap); }, all = ways.places.length;
+      c.fill(all - shut.length); c.keep(end, now); if (!now) run(25);
+      expect(near(c), `${now}`).toHaveLength(0); expect(c.riders, `${now}`).toHaveLength(all - shut.length); expect(new Set(c.riders.map((r) => r.place)).size).toBe(all - shut.length);
+      expect(c.riders.every((r) => r.state === 'there')).toBe(true);
+      // Nor does anybody who gets on, changes their mind or is added unseen take a place there.
+      c.ready(12); run(2); c.ready(0); run(25); c.settle(all); c.jump(); expect(near(c)).toHaveLength(0); expect(c.riders).toHaveLength(all - shut.length);
+      c.clear(); c.fill(all); expect(near(c)).toHaveLength(0);
+      // The driver is gone from there: everybody finds a place again, and then the last ones have to be left out.
+      c.keep(); c.settle(all); expect(c.riders).toHaveLength(all); expect(near(c).length).toBe(shut.length); c.keep(end, now); run(25); expect(near(c)).toHaveLength(0); expect(c.riders).toHaveLength(all - shut.length);
+    }
+  });
   it('is never laid the other way round for a tram with cabs at both ends', () => {
     for (const k of [KINDS.sl18, KINDS.sl95]) {
       const v = new Vehicle({ pose: (s) => P(s) }, k), tram = new Tram(flat, 'clear', k.drive);

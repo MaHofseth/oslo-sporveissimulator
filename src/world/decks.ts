@@ -4,6 +4,7 @@
  * from it (decks/model.ts), and whatever drives or walks asks here how high the road is. No graphics.
  */
 import type { Walls } from '../car/walls';
+import { JOINS } from './decks/joins';
 import { PLANS as AKERSELVA } from './areas/akerselva/plan';
 import { FORSKNINGSPARKEN } from './areas/forskningsparken/plan';
 import { GAUSTAD } from './areas/gaustad/plan';
@@ -97,7 +98,7 @@ export class Deck {
   private readonly steps: Float64Array;
 
   constructor(readonly plan: DeckPlan) {
-    for (const [side, a, b] of plan.openings ?? []) this.gaps[side].push([a, b]);
+    for (const [side, a, b] of [...(plan.openings ?? []), ...(JOINS[`${Math.round(plan.line[0][0])},${Math.round(plan.line[0][1])}`] ?? [])]) this.gaps[side].push([a, b]);
     this.thick = plan.thick ?? 1.2; this.beam = plan.beam ?? 0.45;
     const p = plan.line, n = p.length, along = [0], between = (a: Spot3, b: Spot3): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
     const closed = this.closed = n > 3 && p[0][0] === p[n - 1][0] && p[0][1] === p[n - 1][1] && p[0][2] === p[n - 1][2];
@@ -222,8 +223,8 @@ export class Deck {
         else if (!on && from !== undefined) { this.gaps[side].push([from, s - 0.25]); from = undefined; }
       }
       if (from !== undefined) this.gaps[side].push([from, this.length]);
-      const g = this.gaps[side]; // a railing shorter than a car is no railing
-      for (let i = g.length - 1; i > 0; i--) if (g[i][0] - g[i - 1][1] < 2) { g[i - 1][1] = g[i][1]; g.splice(i, 1); }
+      const g = this.gaps[side].sort((a, b) => a[0] - b[0]); // a railing shorter than a car is no railing
+      for (let i = g.length - 1; i > 0; i--) if (g[i][0] - g[i - 1][1] < 2) { g[i - 1][1] = Math.max(g[i - 1][1], g[i][1]); g.splice(i, 1); }
     }
   }
 

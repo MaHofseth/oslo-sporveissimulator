@@ -194,10 +194,24 @@ export class Cabin {
   private readonly free: number[];
 
   constructor(private readonly random: () => number = Math.random, readonly ways: Ways = SL18_WAYS) {
-    this.taken = new Int8Array(ways.places.length);
+    this.taken = new Int8Array(ways.places.length); this.open = ways.places.length;
     this.free = Array.from({ length: ways.crowd }, (_, i) => ways.crowd - 1 - i);
   }
-  private get most(): number { return this.ways.places.length; }
+  private get most(): number { return this.open; }
+  /** Nobody has a place further back than this: there the player stands at the desk (`keep`). And how many places that leaves. */
+  private end = Infinity; private open: number;
+  /** Keeps everybody out of the car from `end` metres back, or lets them in there again. Those who have a place there get another, and walk to it unless they are to be there `now`. Who finds none is no longer shown. */
+  keep(end = Infinity, now = false): void {
+    if (end === this.end) return;
+    const { places, ends } = this.ways; this.end = end; this.open = places.reduce((n, p) => n + Number(p.z < end), 0);
+    for (const r of [...this.riders]) {
+      if (r.place < 0 || places[r.place].z < end) continue;
+      const start = this.at(r), place = this.choose(r.z);
+      if (place < 0) this.remove(r);
+      else if (this.give(r, place), now) this.put(r);
+      else { Object.assign(r, { state: 'in', held: 0 }); this.go(r, start, ends[place]); }
+    }
+  }
 
   /** How many are in and mean to stay. */
   get staying(): number { let n = 0; for (const r of this.riders) if (r.state !== 'out' && r.state !== 'fallen') n++; return n; }
@@ -247,7 +261,7 @@ export class Cabin {
     let best = -1, least = Infinity;
     for (let i = 0; i < places.length; i++) {
       const p = places[i];
-      if (this.taken[i] || !ok(p) || unitOf(plan, p.z) !== unit) continue; // in the same unit: there is no way through to the other
+      if (this.taken[i] || p.z >= this.end || !ok(p) || unitOf(plan, p.z) !== unit) continue; // in the same unit: there is no way through to the other
       const company = p.mate >= 0 && this.taken[p.mate] ? 4 : 0, window = p.mate >= 0 && Math.abs(p.x) > 0.8;
       const c = Math.abs(p.z - z) * (p.seat ? 0.6 : 1) + this.random() * 2 + (p.seat ? (window ? company : p.mate < 0 && Math.abs(p.x) > 0.8 ? 0 : 2 + company) + (p.tight ? 9 : 0) + (p.across === undefined ? 0 : 6) : 1000 + (p.hold === 1 ? 0 : p.hold ? 8 : 4));
       if (c < least) { least = c; best = i; }

@@ -13,7 +13,7 @@ import type { CabControl, Colour } from '../cab/layout';
 import { SITS } from '../../body/seated';
 import { at } from '../mesh';
 import { plate, put, spot, type DeskPlan, type Item, type Partition, type Plate, type Stick } from '../old/desk';
-import { BAR, body, BRAKE, BULB, FOOT, furnish, SELECTOR, shapes, STANDS, TOP } from './cab';
+import { BAR, body, BRAKE, BULB, FOOT, furnish, REAR, SELECTOR, shapes, STANDS, TOP } from './cab';
 import { BESIDE, MIRROR, NOSE, SCREEN } from './nose';
 import { SIS } from './sis';
 import { CEILING, DOORS, FLOOR, SL79 } from './plan';
@@ -34,6 +34,8 @@ const faces = {
   /** The block with the controller, and the console behind it. */
   shelf: { ...plate(-0.42, TOP, -0.5425, Math.PI / 2, 0, 0.22, 0.315, [0, 350, 330, 472]), framed: false },
   console: { ...plate(-0.42, TOP - 0.004, -0.11, Math.PI / 2, 0, 0.22, 0.52, [336, 350, 220, 520]), framed: false },
+  /** Behind the driver's elbow, where the console ends: the lamps for low sand and the extra heater. */
+  rear: { ...plate(-0.42, TOP - 0.004, REAR.z, Math.PI / 2, 0, 0.22, REAR.long, [336, 870, 220, REAR.long * 1000]), framed: false },
   over: plate(0.03, 2.925, -0.47, -0.95, 0, 0.286, 0.156, [562, 350, 572, 312]),
   faults: plate(-0.33, 2.925, -0.42, -0.95, 0.42, 0.25, 0.156, [562, 668, 500, 312]),
   /** The motor selector, on the console ahead of the controller, as the manual says. The photograph does not show it, so it was probably further ahead, behind the corner of the desk; here it is as far ahead as an arm reaches. */
@@ -58,6 +60,9 @@ const above = (n: number, id: string, colour: Colour, action: string, label: str
 };
 /** The lamps for faults, three rows of seven, numbered downwards. */
 const fault = (n: number, label: string): Item => ({ id: `fault${n}`, face: 'faults', u: (0.0215 + Math.floor((n - 1) / 3) * 0.0345) / faces.faults.w, v: (0.029 + ((n - 1) % 3) * 0.049) / faces.faults.h, kind: 'lamp', colour: 'maroon', action: `cab:fault${n}`, label: `${n} ${label}`, w: 0.026, h: 0.036, out: 0.003 });
+/** The six lamps for low sand, two for each bogie, and the two buttons behind them. */
+const sand = (n: number): Item => ({ id: `lowSand${n}`, face: 'rear', u: (REAR.sand[0] + (n % 2 ? -0.0085 : 0.0085) + 0.53) / faces.rear.w, v: 0.5 + (REAR.sand[1] + (Math.floor((n - 1) / 2) - 1) * 0.0145 + 0.003 - REAR.z) / REAR.long, kind: 'lamp', colour: 'red', action: `cab:lowSand${n}`, label: `Lavt sandnivå, ${'ALB'[Math.floor((n - 1) / 2)]}-boggi ${n % 2 ? 'venstre' : 'høyre'}: about a tenth of the sand is left in that box. Dark, as the sand never runs out here`, w: 0.0115, h: 0.0115, edge: 0, out: 0.002 });
+const extra = (n: 1 | 2): Item => ({ id: `extraHeat${n}`, face: 'rear', u: (REAR.heat[0] + (n - 1.5) * 0.05 + 0.53) / faces.rear.w, v: 0.5 + (REAR.heat[1] - REAR.z) / REAR.long, kind: 'button', colour: 'yellow', action: `cab:extraHeat${n}`, label: `Tilleggsvarme førerrom ${n}: extra heat in the cab`, w: 0.026, h: 0.026, edge: 0, out: 0.008 });
 const SHAKEN = 'lit after the tram has been off its rails. Take the main breaker out and in (5 and 4 over the driver) to clear it';
 const own = (id: string, u: number, v: number, colour: Colour, name: string) => put('extra', id, u, v, colour, { name, w: 0.019, h: 0.019 });
 
@@ -145,6 +150,7 @@ export const DESK: DeskPlan = {
     ...['Motorovervåker I: ' + SHAKEN, 'Glidebeskyttelse defekt', 'Bremsefeil 1', 'Motorovervåker II: ' + SHAKEN, 'Ikke i bruk', 'Bremsefeil 2', 'Elektronikk spenning', 'Startsperre: lit when the controller asks for power while a door is open', 'Bremsefeil 3', 'Mekanisk brems nødutløst', 'Ikke i bruk',
       'Redningsskjerm: lit while the tram is off its rails, as the tray ahead of the wheels has dropped', 'Mekanisk brems nødutløst, A-boggi', 'Skinnebrems defekt', 'Koblingskontaktor: lit while the main breaker is out', 'Mekanisk brems nødutløst, L-boggi', 'Nettkondensator: lit while there is no current from the wire', 'Ikke i bruk', 'Mekanisk brems nødutløst, B-boggi', 'Ikke i bruk', 'Viftefeil']
       .map((label, i) => fault(i + 1, label.includes(':') || label === 'Ikke i bruk' ? label : `${label}: dark, as this never fails here`)),
+    ...[1, 2, 3, 4, 5, 6].map(sand), extra(1), extra(2),
     { id: 'motors', face: 'motor', u: 0.5, v: 0.5, kind: 'switch', action: 'cab:motors', label: 'Motorvelgerbryter: 0, motor 1, motor 2 or both (1–2).' + IDLE, w: 0.034 },
     // Not on the real tram.
     own('auto', 0.13, 0.25, 'blue', 'AUTO'), own('boost', 0.38, 0.25, 'orange', 'BOOST'), own('shutdown', 0.63, 0.25, 'black', 'PAUSE'), own('camera', 0.88, 0.25, 'black', 'KAMERA'),

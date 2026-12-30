@@ -69,6 +69,15 @@ export class House extends Church {
     const q = box(u0 - over, v0 - over, u1 + over, v1 + over).map(([u, v]): [number, number, number] => [u, y(u, v) + 0.15, v]), n = (along === 'v' ? 0 : 3) + (b < a ? 2 : 0); this.plane(q[n % 4], q[(n + 1) % 4], q[(n + 2) % 4], q[(n + 3) % 4], c);
     this.block([u0, v0, u1, v1], from === undefined ? this.site.ground - this.deep : this.h(from), L); return w;
   }
+  /** A body under a roof that is an arch, as over an ice rink, the arch the same all along u or v. A larger `bend` keeps it flat in the middle and rounds it off at the sides. Gives its four walls: v0, u1, v1, u0. */
+  vaulted([u0, v0, u1, v1]: Rect, eaves: number, crown: number, along: 'u' | 'v', c: Coat, bend = 2, from?: number): Face[] {
+    const w = this.shell(box(u0, v0, u1, v1), eaves, c, from), over = c.over ?? 0.3, n = 12, css = c.roof ?? '#7d8488', long = along === 'u', half = long ? (v1 - v0) / 2 : (u1 - u0) / 2, mid = long ? (v0 + v1) / 2 : (u0 + u1) / 2, a = (long ? u0 : v0) - over, b = (long ? u1 : v1) + over;
+    // The points lie closer together towards the sides, where the arch bends most.
+    const arch = Array.from({ length: n + 1 }, (_, i): [number, number] => { const t = Math.sin(((i / n) * 2 - 1) * (Math.PI / 2)); return [t * half, eaves + (crown - eaves) * (1 - Math.abs(t) ** bend)]; });
+    for (const f of long ? [w[1], w[3]] : [w[0], w[2]]) { this.shape(c.layer ?? 'stone', f, [...arch].reverse().map(([t, y]): [number, number] => [half + t, this.h(y)]), 0, c.wall); for (let i = 0; i < n; i++) this.rake('stone', f, [half + arch[i][0], this.h(arch[i][1] + 0.12)], [half + arch[i + 1][0], this.h(arch[i + 1][1] + 0.12)], 0.4, 0, over + 0.03, c.edge ?? '#4a4c4d'); }
+    for (let i = 0; i < n; i++) { const [p, y] = arch[i], [q, z] = arch[i + 1], P = mid + p, Q = mid + q; this.tilt(long ? [[a, Q, z + 0.1], [a, P, y + 0.1], [b, P, y + 0.1], [b, Q, z + 0.1]] : [[P, a, y + 0.1], [Q, a, z + 0.1], [Q, b, z + 0.1], [P, b, y + 0.1]], css); }
+    this.block([u0, v0, u1, v1], from === undefined ? this.site.ground - this.deep : this.h(from), this.h(eaves)); return w;
+  }
   /** Walls round an outline whose top is at `ys` over each of its corners. */
   sided(p: Plan, ys: readonly number[], c: Coat, from?: number): Face[] {
     const w = walls(p), layer = c.layer ?? 'stone', y0 = from === undefined ? this.site.ground - this.deep : this.h(from);
@@ -95,9 +104,8 @@ export class House extends Church {
   }
   /** A window that stands up out of a roof over a wall: `w` wide about x, from y0 to y1, its front `out` metres from the wall (inwards is less than none) and `d` metres deep. */
   dormer(f: Face, x: number, w: number, y0: number, y1: number, out: number, d: number, c: Coat, pane: Cell, frame: string): void {
-    const a = this.at(f, x - w / 2, 0, out), b = this.at(f, x + w / 2, 0, out - d), r: Rect = [Math.min(a[0], b[0]), Math.min(a[2], b[2]), Math.max(a[0], b[0]), Math.max(a[2], b[2])];
-    for (const g of this.flatted(box(...r), y1, { ...c, over: 0.08 }, y0)) if (g.du * f.du + g.dv * f.dv > 0.9) this.lights(g, 0.12, g.len - 0.12, 1, g.len - 0.4, y0 + 0.35, y1 - 0.3, pane, frame);
-    this.box('stone', [r[0] - 0.17, r[1] - 0.17, r[2] + 0.17, r[3] + 0.17], this.h(y1 - 0.03), this.h(y1 + 0.07), c.roof ?? '#6a6c6b');
+    const q = (r: number): Plan => ([[-1, 1], [1, 1], [1, -1], [-1, -1]] as const).map(([i, j]): [number, number] => { const p = this.at(f, x + i * (w / 2 + r), 0, j > 0 ? out + r : out - d - r); return [p[0], p[2]]; });
+    this.lights(this.flatted(q(0), y1, { ...c, over: 0.08 }, y0)[0], 0.12, w - 0.12, 1, w - 0.4, y0 + 0.35, y1 - 0.3, pane, frame); this.loft(q(0.17), this.h(y1 - 0.03), q(0.17), this.h(y1 + 0.07), c.roof ?? '#6a6c6b'); this.cap(q(0.17), this.h(y1 + 0.07), c.roof ?? '#6a6c6b');
   }
   /** Steps of masonry up along both sides of a gable. */
   steps(f: Face, eaves: number, ridge: number, n: number, c: Coat, thick = 0.5): void {

@@ -93,6 +93,15 @@ describe('the controls of the SL79', () => {
     for (let i = 0; i < 4; i++) { click(d, item('motors').action); seen.push(now()); }
     expect(new Set(seen).size).toBe(4); expect(seen[4]).toBe(seen[0]); t.setNotch(5); for (let i = 0; i < 60; i++) t.step(0.05); expect(t.v).toBeGreaterThan(2);
   });
+  it("have the lamps for low sand furthest back by the driver's left, one for each box, and behind them the extra heater", () => {
+    const sand = DESK.items.filter((k) => k.id.startsWith('lowSand')), left = DESK.items.filter((k) => ['shelf', 'console', 'motor'].includes(k.face)); expect(sand).toHaveLength(6);
+    expect(sand.map((k) => /([ALB])-boggi (venstre|høyre)/.exec(k.label)?.slice(1).join(' '))).toEqual(['A venstre', 'A høyre', 'L venstre', 'L høyre', 'B venstre', 'B høyre']);
+    for (const k of sand) { expect(k.kind).toBe('lamp'); expect(at(k.id).x).toBeLessThan(-0.4); for (const o of left) expect(at(k.id).z).toBeGreaterThan(at(o.id).z); }
+    for (const [i, k] of sand.entries()) if (i % 2) expect(at(k.id).x).toBeGreaterThan(at(sand[i - 1].id).x); // the right-hand one to the right
+    const d = new Sl79Desk(DESK, new THREE.MeshBasicMaterial()), t = new Tram(flat, undefined, SL79), on = (id: string) => (d as unknown as { lamps(t: Tram, s: Shown): Record<string, boolean> }).lamps(t, { limit: 50, doorSide: 1, line: '12', text: '', fleet: '112' })[id] ?? false;
+    expect(sand.some((k) => on(k.id))).toBe(false);
+    for (const id of ['extraHeat1', 'extraHeat2']) { expect(at(id).z).toBeGreaterThan(at('lowSand6').z); expect(on(id)).toBe(false); click(d, item(id).action); expect(on(id)).toBe(true); click(d, item(id).action); expect(on(id)).toBe(false); }
+  });
   it('have no dead man, and nothing on the button for door 5', () => {
     for (const k of [...DESK.items, ...(DESK.zones ?? [])].filter((k) => /d[øo]dmann|dead man/i.test(k.label))) expect(k.action, k.label).toMatch(/^cab:/);
     expect(item('door5').action).toMatch(/^cab:/); expect(item('door1').action).toBe('doors:1'); expect(item('ready').action).toBe('creep');

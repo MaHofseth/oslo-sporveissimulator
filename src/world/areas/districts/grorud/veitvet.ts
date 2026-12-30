@@ -1,0 +1,18 @@
+/** Veitvet skole: three long bodies of dark standing boards that lean away from each other, with ribbons of windows and yellow panels, over a ground floor of glass. */
+import { PLAIN } from '../../../jernbanetorget/kit';
+import type { Face } from '../../../landmarks/builder';
+import type { Site } from '../../churches/plan';
+import { PANE } from '../../lmeast/textures';
+import { House, type Coat } from '../kit';
+
+export function veitvet(site: Site): House {
+  const m = new House(site), W = '#5b4a40', Y = '#f0c81e', G = '#34383b', C: Coat = { wall: W, roof: '#777b7c', edge: '#3a332e', over: 0.08, foot: '#a5a39e' }; m.deep = 4;
+  const high = m.flatted([[-49.7, 16.7], [-6.5, 16.6], [-6.4, 1.3], [8.6, 5.6], [8.6, 15.8], [36.6, 20.3], [31.9, 37.3], [-49.7, 37.3]], 13.3, C), left = m.flatted([[-41, -8.5], [-35.4, -28.2], [7.3, -16.1], [3.2, -2], [8.8, 0.5], [8.6, 6], [-6.4, 1.3]], 9.3, C), right = m.flatted([[2.9, -2], [10.4, -11.5], [17.9, -37.3], [49.7, -28.3], [38.1, 14.1], [36.6, 20.4], [8.5, 15.9]], 9.3, C);
+  const ribbon = (f: Face, y: number, x0 = 1.2, x1 = f.len - 1.2): void => { const n = Math.max(1, Math.round((x1 - x0) / 7.5)), w = (x1 - x0) / n; for (let i = 0; i < n; i++) { const a = x0 + i * w + 0.6, b = x0 + (i + 1) * w - 0.6, k = (i * 7 + Math.round(y)) % 3; m.panel('stone', f, a - 0.1, b + 0.1, m.h(y - 0.1), m.h(y + 2.2), 0.04, G, 1, PLAIN); m.panel('glass', f, a, b, m.h(y), m.h(y + 2.1), 0.07, '#ffffff', 0.88 + 0.04 * k, PANE.dark); const c = a + (b - a) * (0.25 + 0.2 * k); m.panel('stone', f, c, c + (k === 1 ? 0.45 : 1.2), m.h(y), m.h(y + 2.1), 0.09, Y, 1, PLAIN); for (let x = a + 1.7; x < b - 0.4; x += 1.7) m.slab('stone', f, x, x + 0.07, m.h(y), m.h(y + 2.1), 0.07, 0.12, G, 1, false); } };
+  const glass = (f: Face, x0: number, x1: number): void => { m.panel('stone', f, x0, x1, m.h(-0.2), m.h(3.9), 0.03, '#23282b', 1, PLAIN); for (let x = x0 + 0.2; x < x1 - 1; x += 3.4) m.panel('glass', f, x, Math.min(x1 - 0.2, x + 3.2), m.h(0.2), m.h(3.6), 0.06, '#ffffff', 0.9, PANE.ribbon); for (let x = x0 + 2; x < x1; x += 6) { const p = m.at(f, x, 0, 0.45); m.post(p[0], p[2], m.h(-1), m.h(4), 0.2, '#b7b4ad', 8); } m.slab('stone', f, x0, x1, m.h(3.9), m.h(4.25), 0, 0.8, W); };
+  for (const f of high) if (f.len > 9) { ribbon(f, 9.6); if (f === high[6] || f === high[7] || f === high[0]) { ribbon(f, 5.4); ribbon(f, 1.2); } } for (const f of [left[0]!, left[1]!, left[6]!, right[2]!, right[3]!]) { ribbon(f, 5.4); ribbon(f, 1.2); }
+  // The square between the two arms, where one goes in.
+  for (const f of [left[2]!, right[0]!, right[1]!]) { ribbon(f, 5.4); glass(f, 0.4, f.len - 0.4); } m.sign(left[2]!, left[2]!.len / 2, 7.9, 0.9, 'VEITVET SKOLE', '#efeee9', { middle: true, bold: 0.5, out: 0.1 }); m.sign(right[1]!, 6, 7.9, 0.9, 'VEITVET SKOLE', '#efeee9', { middle: true, bold: 0.5, out: 0.1 }); { const f = right[1]!, x = 15; m.shape('stone', f, Array.from({ length: 20 }, (_, i): [number, number] => [x + 0.65 * Math.cos((i / 10) * Math.PI), m.h(7.9) + 0.65 * Math.sin((i / 10) * Math.PI)]), 0.1, '#f3f3f0'); for (const [a, b] of [[0.1, 0.45], [-0.3, -0.35]]) m.rake('stone', f, [x, m.h(7.87)], [x + a!, m.h(7.87 + b!)], 0.06, 0.1, 0.13, '#22262a'); }
+  for (const f of [...high, ...left, ...right]) for (let x = 0.4; x < f.len; x += 1.2) m.slab('stone', f, x, x + 0.05, m.h(f.len > 9 && high.includes(f) ? 11.9 : 7.7), m.h(high.includes(f) ? 13 : 9), 0, 0.05, W, 0.7, false);
+  for (const [a, y] of [[[19, 8, 24, 17], 9], [[-7, 25, -1, 31], 13], [[24, 24, 29, 32], 13]] as [[number, number, number, number], number][]) { m.box('stone', a, m.h(y), m.h(y + 2.4), '#6b6f71'); } return m;
+}

@@ -286,7 +286,11 @@ export class Vehicle {
   /** The passengers: who sits where, comes in and gets off. */
   get riders(): Riders { if (!this.people) this.group.add((this.people = new Riders(this.sections, Math.random, this.kind.plan, this.kind.light)).mesh); return this.people; }
   /** They go on as long as dt does. Call after `update` and once the camera is in place. */
-  ride(service: Service, dt: number, camera: THREE.Camera, cab: boolean): void { this.lookBack(camera, cab &&= !this.rear); /* at the back the driver is among them */ this.riders.ride(service, dt, this.doorGap, this.side, camera, cab && !this.looksBack, this.turned, this.gaps); if (this.saloon?.visible) this.saloon.tip?.(this.riders.cabin.sits); }
+  ride(service: Service, dt: number, camera: THREE.Camera, cab: boolean): void {
+    const { rear } = this, there = cab && rear; this.lookBack(camera, cab &&= !rear); // at the back the driver is among them, and nobody sits on the bench there or stands in the way
+    this.riders.ride(service, dt, this.doorGap, this.side, camera, cab && !this.looksBack, this.turned, this.gaps, rear ? this.kind.plan.shunt![1] - 0.5 : Infinity, there);
+    if (this.saloon?.visible) this.saloon.tip?.(this.riders.cabin.sits);
+  }
   /** Another tram's, seated: only when somebody is near enough to see them. */
   seat(service: Service, near: boolean): void { if (near) this.riders.sit(service); else this.people?.hide(); }
 
