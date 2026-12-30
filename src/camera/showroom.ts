@@ -7,6 +7,37 @@ export const zoomed = (by: number, times: number): number => THREE.MathUtils.cla
 /** How far a turn of the wheel goes, as in the menu's map: a touchpad's pinch comes as a wheel with Ctrl. */
 export const rolled = (e: { deltaY: number; deltaMode: number; ctrlKey: boolean }): number => -e.deltaY * (e.deltaMode ? 0.05 : e.ctrlKey ? 0.01 : 0.002);
 
+/** How closely the turntable follows a hand, how soon it comes to rest once let go of, both a second, and how fast it goes at most, in radians a second. */
+const GRIP = 22, WEAR = 1.8, MOST = 9;
+/** What the van stands on: it follows a hand softly, and runs on for a moment when let go of. */
+export class Turntable {
+  /** Radians a second, once let go of. */
+  private speed = 0;
+  /** What the hand has turned that is still to be followed. */
+  private owed = 0;
+  private held = false;
+
+  /** Whether it is on its way round. */
+  get moving(): boolean { return this.speed !== 0 || this.owed !== 0; }
+  stop(): void { this.speed = this.owed = 0; }
+  grab(): void { this.held = true; this.stop(); }
+  push(by: number): void { if (this.held) this.owed += by; }
+  /** It runs on as fast as it was following, or, with `still`, only to where the hand left it. */
+  release(still: boolean): void {
+    if (!this.held) return;
+    this.held = false; if (still) return;
+    this.speed = THREE.MathUtils.clamp(this.owed * GRIP, -MOST, MOST); this.owed = 0;
+  }
+  /** How far it turns in this time. */
+  step(dt: number): number {
+    const by = this.owed * (1 - Math.exp(-dt * GRIP)), wear = Math.exp(-dt * WEAR), on = (this.speed * (1 - wear)) / WEAR; // just as far whatever the frame rate
+    this.owed -= by; this.speed *= wear;
+    if (Math.abs(this.owed) < 1e-4) this.owed = 0;
+    if (Math.abs(this.speed) < 0.01) this.speed = 0;
+    return by + on;
+  }
+}
+
 /** The keys of the free camera, the same as in the game. */
 export const FLY = /^(Key[WASDQE]|Arrow(Up|Down|Left|Right)|Shift(Left|Right))$/;
 const SPEED = 8, FAST = 28, LOW = 0.3, HIGH = 40, way = new THREE.Vector3();

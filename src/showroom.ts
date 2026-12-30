@@ -3,7 +3,7 @@
  * live, and a picture of each for its card. It borrows the game's renderer while the menu is up.
  */
 import * as THREE from 'three';
-import { Flight, FLY, rolled, zoomed } from './camera/showroom';
+import { Flight, FLY, rolled, Turntable, zoomed } from './camera/showroom';
 import { CarModel } from './car/model';
 import type { Choosable, Livery } from './livery';
 import type { Cars } from './sim/cars';
@@ -57,6 +57,8 @@ export class Showroom {
   private readonly pending: { id: Choosable; to: HTMLCanvasElement; done?: () => void }[] = [];
   /** How far it has been turned by hand, how much is left of the turn it comes in with, and the time for its swaying. */
   private turned = 0; private entering = 0; private clock = 0;
+  /** Only the van turns itself, before a camera that stands still. A tram is too long for that: its nose would come into the camera. */
+  private readonly table = new Turntable();
   private ready = false;
   /** How many times larger than what fits the stage. */
   private zoom = 1;
@@ -84,7 +86,7 @@ export class Showroom {
     const { stage, held } = this, down = new Map<number, { x: number; y: number }>();
     /** The middle of all the fingers, and how far apart they are. */
     const grip = () => { const [a, b = a] = down.values(); return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.hypot(a.x - b.x, a.y - b.y) }; };
-    stage.addEventListener('pointerdown', (e) => { if (down.size < 2) { down.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); } });
+    stage.addEventListener('pointerdown', (e) => { if (down.size < 2) { down.set(e.pointerId, { x: e.clientX, y: e.clientY }); stage.setPointerCapture(e.pointerId); this.table.grab(); } });
     stage.addEventListener('pointermove', (e) => {
       if (!down.has(e.pointerId)) return;
       const was = grip(); down.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -92,9 +94,10 @@ export class Showroom {
       if (down.size > 1) {
         if (was.apart > 0) this.zoom = zoomed(this.zoom, now.apart / was.apart);
       } else if (flight) flight.swing(dx, dy);
+      else if (this.shown === 'car') this.table.push(dx * 0.008);
       else this.turned += dx * 0.008; // the model follows the hand: the camera goes round the other way
     });
-    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) stage.addEventListener(end, (e) => { down.delete(e.pointerId); });
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) stage.addEventListener(end, (e) => { down.delete(e.pointerId); if (!down.size) this.table.release(this.still()); });
     stage.addEventListener('wheel', (e) => {
       e.preventDefault();
       if (this.flight) this.flight.move(0, 0, rolled(e) * 10); else this.zoom = zoomed(this.zoom, Math.exp(rolled(e)));
@@ -121,7 +124,7 @@ export class Showroom {
     const same = id !== 'car' && this.shown !== 'car' && drawnAs(id, cars) === drawnAs(this.shown, this.cars);
     this.cars = cars; this.shown = id;
     if (this.flight && same) return; // another paint, seen from the same place
-    this.turned = 0; this.entering = this.still() || this.free ? 0 : 0.5;
+    this.table.stop(); this.turned = 0; this.entering = this.still() || this.free ? 0 : 0.5;
     this.zoom = 1; this.land();
   }
   /** Draws a picture of it, as soon as there is time. */
@@ -141,6 +144,7 @@ export class Showroom {
     for (const other of this.made.values()) other.group.visible = other === e;
     this.rails.visible = id !== 'car';
     this.rails.scale.z = this.glow.scale.z = Math.max(1, e.size.long / LONG);
+    this.under.rotation.y = 0;
     this.under.scale.set(e.size.wide + 0.7, 1, e.size.long + 1); // solid over the whole underside, fading out beyond it
     e.tick(dt, id);
     return e;
@@ -176,8 +180,13 @@ export class Showroom {
     const first = Math.max(0, this.pending.findIndex((p) => p.id === this.shown)), next = this.ready ? this.pending.splice(first, 1)[0] : undefined; // one a frame, as a new model takes a moment to build
     if (next) { this.take(next.id, next.to, full); next.done?.(); }
     this.clock += this.still() ? 0 : dt; this.entering *= Math.exp(-dt * 3.2);
-    const { size } = this.place(this.shown, this.still() ? 0 : dt), yaw = ((r.width < r.height * 1.3 && this.shown !== 'car') || size.long > LONG ? AHEAD : YAW) + this.turned + this.entering + 0.16 * Math.sin(this.clock * 0.28);
-    const share = this.shown === 'car' ? 0.66 : 0.94; // or the van would look larger than a tram
+    const { size, group } = this.place(this.shown, this.still() ? 0 : dt), car = this.shown === 'car';
+    if (car) {
+      if (!this.flight) this.turned += this.table.step(dt);
+      group.rotation.y = this.under.rotation.y = this.turned;
+    }
+    const yaw = car ? YAW : (r.width < r.height * 1.3 || size.long > LONG ? AHEAD : YAW) + this.turned + this.entering + 0.16 * Math.sin(this.clock * 0.28);
+    const share = car ? 0.66 : 0.94; // or the van would look larger than a tram
     if (r.width < 20 || r.height < 20) { this.ready = true; return; } // the other page is up
     const at = { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width * share, h: r.height * share };
     if (!this.flight) this.aim(size, yaw, full, at, this.zoom);

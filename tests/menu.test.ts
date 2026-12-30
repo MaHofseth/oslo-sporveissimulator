@@ -8,7 +8,7 @@ import type { NetworkData } from '../src/map';
 import { anyOf, along, board, drive, HOME, metroOf, bothOf, metroLineOf, metroLines, modeOf, nearest, onMetro, pickAny, pickStop, railOf, restore, roam, siteOf, startIndex, startsOf, step, take, tramLines, turn, type Start } from '../src/pick';
 import { festive, nameOf, typeOf, vehicleOf, VEHICLES } from '../src/livery';
 import { farther } from '../src/camera/outside';
-import { Flight, FLY, rolled, ZOOM, zoomed } from '../src/camera/showroom';
+import { Flight, FLY, rolled, Turntable, ZOOM, zoomed } from '../src/camera/showroom';
 import { Menu } from '../src/menu';
 import { frame } from '../src/showroom';
 import { MX3000, MX6, SL79, SL95 } from '../src/sim/drives';
@@ -381,6 +381,26 @@ describe('the showroom', () => {
       expect(Math.max(wide / w, high / h), `${size.long} m at ${yaw.toFixed(1)} in ${w} by ${h}`).toBeLessThan(1.02);
       expect(Math.max(wide / w, high / h)).toBeGreaterThan(0.95);
     }
+  });
+});
+
+describe('the van in the showroom', () => {
+  /** How far it turns in so many seconds, and the most in one picture. */
+  const run = (t: Turntable, seconds: number, fps = 60) => { let by = 0, most = 0; for (let i = 0; i < seconds * fps; i++) { const d = t.step(1 / fps); by += d; most = Math.max(most, Math.abs(d)); } return { by, most }; };
+  const thrown = () => { const t = new Turntable(); t.grab(); t.push(-0.2); t.release(false); return t; };
+  it('follows the hand without a jerk, and stands still in it', () => {
+    const t = new Turntable(); t.grab(); t.push(1);
+    const { by, most } = run(t, 1); expect(by).toBeCloseTo(1, 3); expect(most).toBeLessThan(0.35); expect(t.moving).toBe(false);
+    t.release(false); expect(run(t, 1).by).toBe(0); // held still before it was let go of
+  });
+  it('runs on the way it was thrown, slower and slower, as far at any frame rate, and comes to rest', () => {
+    const t = thrown(), first = run(t, 0.5).by, then = run(t, 0.5).by;
+    expect(first).toBeLessThan(then); expect(then).toBeLessThan(0); run(t, 5); expect(t.moving).toBe(false);
+    expect(run(thrown(), 1, 30).by).toBeCloseTo(run(thrown(), 1, 120).by, 6);
+  });
+  it('stops where the hand left it for whoever asks for less motion, and when it is taken hold of', () => {
+    const t = new Turntable(); t.grab(); t.push(0.5); t.release(true); expect(run(t, 2).by).toBeCloseTo(0.5, 3);
+    const u = thrown(); run(u, 0.1); u.grab(); expect(run(u, 1).by).toBe(0);
   });
 });
 
