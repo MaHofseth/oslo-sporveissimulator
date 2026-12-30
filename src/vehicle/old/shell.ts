@@ -118,10 +118,13 @@ export function shell(p: DeskPlan): Mesher {
 
   // The panels of the desk, each in a frame, the added screen, and the seat. What else there is only the driver sees (below).
   cases(to, p);
-  const pad = (w: number, h: number, d: number, x: number, y: number, z: number, hex: string, rx = 0) => to.add(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.35), hex, at(x, y, z, rx));
-  pad(0.5, 0.12, 0.48, 0.02, 1.44, 0.17, c.cushion); pad(0.48, 0.6, 0.12, 0.02, 1.78, 0.47, c.cushion, 0.12); pad(0.52, 0.5, 0.06, 0.02, 1.76, 0.53, c.seat, 0.12); pad(0.27, 0.18, 0.1, 0.02, 2.19, 0.54, c.seat, 0.1);
-  if (c.stripe) { const wide = c.wide ?? 0.27; pad(wide, 0.12, 0.49, 0.02, 1.447, 0.165, c.stripe); pad(wide - 0.02, 0.61, 0.12, 0.02, 1.78, 0.462, c.stripe, 0.12); }
-  to.add(new RoundedBoxGeometry(0.42, 0.07, 0.4, 2, 0.02), RUBBER, at(0.02, 1.35, 0.18)).add(new THREE.CylinderGeometry(0.1, 0.18, 1.34 - p.floor, 12), RUBBER, at(0.02, (1.34 + p.floor) / 2, 0.2));
+  if (p.seat) p.seat(to, p);
+  else {
+    const pad = (w: number, h: number, d: number, x: number, y: number, z: number, hex: string, rx = 0) => to.add(new RoundedBoxGeometry(w, h, d, 2, Math.min(w, h, d) * 0.35), hex, at(x, y, z, rx));
+    pad(0.5, 0.12, 0.48, 0.02, 1.44, 0.17, c.cushion); pad(0.48, 0.6, 0.12, 0.02, 1.78, 0.47, c.cushion, 0.12); pad(0.52, 0.5, 0.06, 0.02, 1.76, 0.53, c.seat, 0.12); pad(0.27, 0.18, 0.1, 0.02, 2.19, 0.54, c.seat, 0.1);
+    if (c.stripe) { const wide = c.wide ?? 0.27; pad(wide, 0.12, 0.49, 0.02, 1.447, 0.165, c.stripe); pad(wide - 0.02, 0.61, 0.12, 0.02, 1.78, 0.462, c.stripe, 0.12); }
+    to.add(new RoundedBoxGeometry(0.42, 0.07, 0.4, 2, 0.02), RUBBER, at(0.02, 1.35, 0.18)).add(new THREE.CylinderGeometry(0.1, 0.18, 1.34 - p.floor, 12), RUBBER, at(0.02, (1.34 + p.floor) / 2, 0.2));
+  }
   // The body narrows towards the front, and what is square in here must not stick out through it.
   return to.bend((v) => { const over = past(p, v); if (over > 0.004) v.x -= Math.sign(v.x + eye[0]) * (over + 0.03); }).fine(0.32, 0.035).shade(light(p));
 }

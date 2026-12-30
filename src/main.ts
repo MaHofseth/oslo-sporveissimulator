@@ -95,6 +95,8 @@ import { Beneath } from './world/damage/beneath';
 import { Knock } from './world/knock';
 import { fallen } from './shade/posts';
 import { strike } from './world/struck';
+import { compiled } from './dress';
+import { samples } from './vehicle/glazing';
 import { Stops } from './world/stops';
 import { BANG, Rockets } from './world/rockets';
 import { about as peopleNear, scare, watch as onlookers } from './world/stops/manners';
@@ -353,7 +355,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const trams = kind.kind === 'sl79' || kind.kind === 'sl95' ? oldTimes : () => KINDS.sl18.drive;
     fleet.drive = (trip) => (metroIds.has(trip.line) ? metroDrive(net, trip.line) : trams(trip)); // the metro's own trains are always MX3000s, of six cars or three as Ruter runs the line
   }
-  const post = new THREE.Vector3(); let postAt = -Infinity;
+  const post = new THREE.Vector3(); let postAt = -Infinity, /** 1 when the outside camera is to go round to the other end of the tram, and 0 once it is there. */ comesRound = 0;
   /** Free camera: where it looks, and the keys held down. */
   const fly = new THREE.Euler(0, 0, 0, 'YXZ'), held = new Set<string>(), wings = new Wings();
 
@@ -371,7 +373,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** The doors of a tram that is driven or only looked after. */
   function doors(open: boolean): void {
     if (!open) return;
-    vehicle.doorSide = platform() ?? side;
+    vehicle.doorSide = platform() ?? (service.tram.backing ? -side : side);
     stops.overshoot = service.atStop ? service.shiftAt(service.current!.site) - service.toStop : 0; // passengers walk to where the doors really are
   }
   /** The side of the platform the tram stands at, if any. After the doors have closed there, the next stop is somewhere else. */
@@ -427,6 +429,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     advance(1 / 60); draw(1 / 60);
     await ahead.ready(part(told, comes ? 0.6 : 0.8, comes ? 0.8 : 1)); draw(1 / 60); // the cab is only fitted out once somebody drives
     if (comes) { running = false; comeIn(); draw(1 / 60); await complete(part(told, 0.8, 1)); running = true; draw(1 / 60); } // the town as seen from out there; the tram waits for it
+    for (const o of [...samples(), damage.sample()]) void compiled(renderer, o, camera, scene).then(() => o.geometry.dispose()); // or the first shot would be felt
+    shots.look(camera.position, camera.getWorldDirection(new THREE.Vector3())); // and what it looks through is sorted by then
     canvas.style.visibility = '';
     menu.hide();
   }
@@ -464,6 +468,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     service.onPoints = () => sound.points();
     service.onStopRequest = () => sound.request();
     service.onLeftLine = () => vehicle.setDestination('', 'Ikke i trafikk');
+    // It has come to a stand after its ends were changed on the move. The cameras outside stay where they are: that beside the line for as long as it would have, and that behind the tram goes round it by and by.
+    service.onTurned = (at) => { vehicle.turned = vehicle.rear; /* at once, for whoever walks about in it */ postAt = 2 * at - service.tram.type.length - postAt; comesRound = CAMERAS[cam] === 'orbit' ? 1 : 0; caller.begin(service); };
     vehicle.setDestination(mode.kind === 'line' ? mode.line : '', mode.kind === 'line' ? net.lines.find((l) => l.id === mode.line)!.dirs[mode.dir].to : 'Ikke i trafikk');
   }
 
@@ -560,7 +566,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const keep = [...down], kick = kicked;
     letGo(); auto = false;
     // From the desk at the back it was going backwards. Off the rails it is driven from the cab, and backs if need be.
-    const l = offRails(knock.solid(about.heavy), (back) => path.pose(tram.s - vehicle.behind(back)), home ? home.v : vehicle.rear ? -tram.v : tram.v, weather, vehicle.kind.plan);
+    const l = offRails(knock.solid(about.heavy), (back) => path.pose(tram.s - vehicle.behind(back)), home ? home.v : vehicle.turned ? -tram.v : tram.v, weather, vehicle.kind.plan);
     if (home) l.landed();
     tram.rear = false;
     l.onBump = (speed) => { sound.crash(Math.min(0.9, speed / 14)); crunch(l, speed); };
@@ -901,9 +907,10 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     KeyV: () => alight(), KeyJ: () => eject(),
     ArrowLeft: () => service.nudgePoints(-1), ArrowRight: () => service.nudgePoints(1),
     KeyR: () => {
-      if (!service.changeEnds(true)) return hud.notice({ text: 'Stop before changing ends', tone: 'bad' });
-      if (service.path.train) service.ownTrack(); // the metro's points lead a train that has turned out along its own track
-      auto = false; look = { yaw: 0, pitch: 0 }; postAt = -Infinity; caller.begin(service);
+      takeOver();
+      if (!service.changeCab()) return hud.notice({ text: 'Stop before changing ends', tone: 'bad' }); // off its rails
+      look = { yaw: 0, pitch: 0 };
+      if (!service.tram.v) { if (service.path.train) service.ownTrack(); /* the metro's points lead a train that has turned out along its own track */ postAt = -Infinity; caller.begin(service); }
       // A tram with a desk at the other end stays where it is, and the driver walks through to it. It only shunts from there.
       const { tram } = service, shunts = !!vehicle.kind.plan.shunt;
       if (shunts) { tram.rear = !tram.rear; side = tram.rear ? -1 : 1; } // where its doors are, seen from where one drives
@@ -1665,8 +1672,10 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       // Off the rails it stays higher, clear of the houses, and takes its time to come round.
       // A tram that bends is seen most of all from behind its nose, or one could not see where it is going round.
       const off = !!service.loose, nose = off && !drawn && (loose() ?? homing())!.v > -0.3 ? track.pose(tram.s - 2) : mid, to = Math.atan2(-mid.dx, -mid.dz), bent = Math.atan2(-nose.dx, -nose.dz) - to;
+      const next = Math.max(0, comesRound - dt / 4), soft = (k: number) => k * k * (3 - 2 * k); // four seconds, from rest to rest
       const turn = to + Math.atan2(Math.sin(bent), Math.cos(bent)) * 0.7 - course;
-      course += Math.atan2(Math.sin(turn), Math.cos(turn)) * (off || strayed ? Math.min(1, dt * (4.5 + 25 * (1 - away))) : 1);
+      course += Math.atan2(Math.sin(turn), Math.cos(turn)) * (off || strayed ? Math.min(1, dt * (4.5 + 25 * (1 - away))) : comesRound ? 1 - soft(next) / soft(comesRound) : 1);
+      comesRound = next;
       const a = course + orbit.yaw, dist = orbit.dist * (farther(tram.type.length) * (1 - away) + away);
       // The lowest it goes follows the rails up and down a hill.
       const near = track.pose(tram.s - front + 5), rear = track.pose(tram.s - front - 5), climb = (near.y - rear.y) / 10;

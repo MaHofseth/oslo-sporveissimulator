@@ -15,6 +15,7 @@ const FREE: Traffic = { room: Infinity, wait: false };
 export function autopilot(service: Service, traffic: Traffic = FREE): void {
   const { tram, path } = service, { type } = tram;
   if (tram.emergency && tram.v === 0) tram.emergency = false; // stopped by the train protection: on again once the way is clear
+  if (tram.backing) return tram.setNotch(-3); // it stands first, and then drives the way it looks
   if (tram.doorsOpen) {
     tram.setNotch(-5);
     if (service.boarding === 0 && !traffic.wait) service.toggleDoors();

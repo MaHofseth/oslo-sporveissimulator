@@ -45,23 +45,37 @@ function outside(t: Piece, { ring, out, inn }: Hole): Piece[] {
 type Plain = Float32Array | Int8Array | Uint8Array | Int16Array | Uint16Array | Uint32Array;
 const BLOCK = 96; // triangles
 /** The box round every so many triangles, in the mesh's own measure. Neighbours in the list are mostly neighbours in town, so nearly all can be passed over at once. */
-const boxes = new WeakMap<THREE.BufferGeometry, { of: unknown; box: Float32Array }>();
+const boxes = new WeakMap<THREE.BufferGeometry, { of: unknown; /** The corners as they were then. */ at: unknown; turn: number; box: Float32Array }>();
 const places = (g: THREE.BufferGeometry): ArrayLike<number> => { const pos = g.attributes.position as THREE.BufferAttribute & { isInterleavedBufferAttribute?: boolean }; return !pos.isInterleavedBufferAttribute && !pos.normalized && pos.itemSize === 3 ? pos.array : Float32Array.from({ length: pos.count * 3 }, (_, i) => pos.getComponent((i / 3) | 0, i % 3)); };
 const ends = (g: THREE.BufferGeometry): number => Math.min(g.index?.count ?? g.attributes.position.count, g.drawRange.start + g.drawRange.count) - 2;
 /** Works that out ahead of time. Says how many triangles it had to look at. */
 export function sorted(g: THREE.BufferGeometry): number { const had = boxes.get(g); if (had && had.of === (g.index ?? g.attributes.position)) return 0; blocks(g); return ends(g) / 3; }
 function blocks(g: THREE.BufferGeometry): Float32Array {
-  const of = g.index ?? g.attributes.position, had = boxes.get(g); if (had?.of === of) return had.box;
+  const of = g.index ?? g.attributes.position, at = g.attributes.position as THREE.BufferAttribute, had = boxes.get(g); if (had?.of === of && had.at === at && had.turn === at.version) return had.box;
   const p = places(g), index = g.index?.array, start = g.drawRange.start, end = ends(g), n = Math.max(0, Math.ceil((end - start) / (BLOCK * 3))), box = new Float32Array(n * 6);
   for (let k = 0; k < n; k++) {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; const from = start + k * BLOCK * 3, to = Math.min(end + 2, from + BLOCK * 3);
     for (let i = from; i < to; i++) { const v = (index ? index[i] : i) * 3, x = p[v], y = p[v + 1], z = p[v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
     const o = k * 6; box[o] = x0; box[o + 1] = y0; box[o + 2] = z0; box[o + 3] = x1; box[o + 4] = y1; box[o + 5] = z1;
   }
-  boxes.set(g, { of, box }); return box;
+  boxes.set(g, { of, at, turn: at.version, box }); return box;
+}
+/**
+ * The parts of a list of triangles that a ray may meet, as from and to in it, one after the other: a wall of the town has tens of thousands of them. All of it where there are few.
+ */
+export function* onWay(g: THREE.BufferGeometry, { origin: o, direction: d }: THREE.Ray, from: number, to: number): Generator<readonly [number, number]> {
+  if (to - from < BLOCK * 9) { yield [from, to]; return; }
+  const box = blocks(g), start = g.drawRange.start, step = BLOCK * 3, ix = 1 / d.x, iy = 1 / d.y, iz = 1 / d.z;
+  for (let k = Math.max(0, Math.floor((from - start) / step)); k * 6 < box.length && start + k * step < to; k++) {
+    const q = k * 6, E = 1e-4; let a = 0, b = Infinity;
+    for (const [low, high, p, i] of [[box[q] - E, box[q + 3] + E, o.x, ix], [box[q + 1] - E, box[q + 4] + E, o.y, iy], [box[q + 2] - E, box[q + 5] + E, o.z, iz]]) {
+      if (Math.abs(i) > 1e12) { if (p < low || p > high) b = -1; continue; } const s = (low - p) * i, t = (high - p) * i; a = Math.max(a, Math.min(s, t)); b = Math.min(b, Math.max(s, t));
+    }
+    if (a <= b) yield [Math.max(from, start + k * step), Math.min(to, start + (k + 1) * step)];
+  }
 }
 /** Where triangles begin in the index that come near a box, which is in the mesh's own measure. */
-function nearby(g: THREE.BufferGeometry, { min, max }: THREE.Box3): number[] {
+export function nearby(g: THREE.BufferGeometry, { min, max }: THREE.Box3): number[] {
   const p = places(g), index = g.index?.array, start = g.drawRange.start, end = ends(g), out: number[] = [], { x: x0, y: y0, z: z0 } = min, { x: x1, y: y1, z: z1 } = max, box = blocks(g);
   for (let k = 0; k * 6 < box.length; k++) {
     const o = k * 6; if (box[o] > x1 || box[o + 3] < x0 || box[o + 1] > y1 || box[o + 4] < y0 || box[o + 2] > z1 || box[o + 5] < z0) continue;

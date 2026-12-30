@@ -87,5 +87,7 @@ const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(),
 let shared: { crack: THREE.Material; crumb: THREE.Material } | undefined;
 /** What cracks and cubes look like: the same for all trams. */
 export const looks = () => (shared ??= { crack: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }), crumb: new THREE.MeshStandardMaterial({ color: '#c3dcdc', roughness: 0.25 }) });
+/** One of each, so that their shaders are there before the first pane cracks. */
+export const samples = (): THREE.Mesh[] => { const g = crumbs(new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.01, 0.1, 0.1)), new THREE.Vector3(1, 0, 0), 0), { crack, crumb } = looks(), a = new THREE.Mesh(g, crack), b = new THREE.Mesh(g, crumb); g.setAttribute('color', g.attributes.normal); b.receiveShadow = true; return [a, b]; };
 /** A pane has fallen out: where, which way out of the tram, half as wide and as high as it is, how high the floor is, and how the tram moves. All in the world. */
 export interface Shattered { at: THREE.Vector3; out: THREE.Vector3; wide: number; high: number; floor: number; along: THREE.Vector3 }

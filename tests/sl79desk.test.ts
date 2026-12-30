@@ -9,6 +9,9 @@ import type { Shown } from '../src/vehicle/cab/screens';
 import { off } from '../src/vehicle/sl79/sis';
 import { within } from '../src/vehicle/old/shell';
 import { spot } from '../src/vehicle/old/desk';
+import { Mesher } from '../src/vehicle/mesh';
+import { SITS } from '../src/body/seated';
+import { SEAT, seat } from '../src/vehicle/sl79/seat';
 
 const EYE = new THREE.Vector3(0, 2.2, 0), item = (id: string) => DESK.items.find((k) => k.id === id)!;
 const at = (id: string) => { const k = item(id); return new THREE.Vector3().setFromMatrixPosition(spot(DESK.faces[k.face], k.u, k.v)); };
@@ -93,5 +96,15 @@ describe('the controls of the SL79', () => {
   it('have no dead man, and nothing on the button for door 5', () => {
     for (const k of [...DESK.items, ...(DESK.zones ?? [])].filter((k) => /d[øo]dmann|dead man/i.test(k.label))) expect(k.action, k.label).toMatch(/^cab:/);
     expect(item('door5').action).toMatch(/^cab:/); expect(item('door1').action).toBe('doors:1'); expect(item('ready').action).toBe('creep');
+  });
+  it('has a seat that holds whoever sits in it: under the thighs, behind the back, and clear of the armrest and the wall', () => {
+    const to = new Mesher(); seat(to, DESK); const mesh = new THREE.Mesh(to.build(), new THREE.MeshBasicMaterial()), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    // Only what faces the ray counts, so this also finds a cushion that is inside out.
+    const far = (from: THREE.Vector3, way: THREE.Vector3) => new THREE.Raycaster(from, way).intersectObject(mesh)[0]?.distance ?? Infinity;
+    const { hip, shoulder, knee } = SITS.sl79;
+    for (const x of [-0.13, -0.06, 0.02, 0.1, 0.17]) for (const z of [-0.07, 0, 0.1, 0.2, 0.28]) { const y = 1.7 - far(V(x, 1.7, z), V(0, -1, 0)); expect(y, `${x} ${z}`).toBeGreaterThan(1.46); expect(y, `${x} ${z}`).toBeLessThan(1.53); }
+    for (const x of [-0.06, 0.02, 0.1]) { expect(far(V(x, hip[0], hip[1]), V(0, 0, 1)), 'hips').toBeGreaterThan(0.11); expect(far(V(x, hip[0], hip[1]), V(0, 0, 1)), 'hips').toBeLessThan(0.17); expect(far(V(x, shoulder[0], shoulder[1]), V(0, 0, 1)), 'shoulders').toBeGreaterThan(0.12); }
+    const { min, max } = new THREE.Box3().setFromObject(mesh);
+    expect(min.z).toBeGreaterThan(knee[2] + 0.1); expect(max.z).toBeLessThan(DESK.back - 0.02); expect(min.x).toBeGreaterThan(SEAT.x - 0.26); expect(max.x).toBeLessThan(SEAT.x + 0.26);
   });
 });

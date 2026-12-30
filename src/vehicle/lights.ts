@@ -55,8 +55,13 @@ export class Lights {
   /** Left, right. */
   private readonly turn: THREE.SkinnedMesh[];
 
-  constructor(skeleton: THREE.Skeleton, lamps: Lamps = SL18_LAMPS) {
-    const make = (shapes: Shapes) => { const r = new Riding(); for (const [section, add] of shapes) r.on(section, add); return r.build(skeleton); };
+  /** `turned`: on a tram so long, those of its other end, which is just like the first. */
+  constructor(skeleton: THREE.Skeleton, lamps: Lamps = SL18_LAMPS, turned?: number) {
+    const last = skeleton.bones.length - 1;
+    const make = (shapes: Shapes) => {
+      const r = new Riding(); for (const [section, add] of shapes) r.on(turned ? last - section : section, add);
+      const o = r.build(skeleton); if (turned) o.geometry.applyMatrix4(at(0, 0, turned, 0, Math.PI)); return o;
+    };
     this.low = make(lamps.low); this.high = make(lamps.high); this.brake = make(lamps.brake); this.turn = lamps.turn.map(make);
     this.group.add(this.low, this.high, this.brake, ...this.turn);
   }

@@ -13,7 +13,7 @@ Drive an SL18, an SL95 or an SL79 tram, or the MX3000 metro train, through Oslo 
 | D | Doors. Those you open stay open until you shut them, also while you are out of the seat |
 | I, K | The SL79's door switch or the SL95's door handle, up and down |
 | ← → | Set the points ahead |
-| R | Change ends, standing still. On a line this turns the trip into free roam |
+| R | Change ends, also on the move: the tram rolls on the way it was going, power in the new cab slows it, and once it has stopped it drives the way you look. R again before that puts you back. On a line this turns the trip into free roam |
 | C, F | Next camera, free camera. There W, A, S, D fly level, Space is up and Shift down, as in Minecraft; tap W twice and hold it to go fast. The small map follows the camera |
 | G | Fast travel: pick a stop or depot on the map |
 | B | Bell. On the metro train a horn in two tones, for as long as you hold it |

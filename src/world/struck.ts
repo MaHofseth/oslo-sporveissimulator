@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { isGlass } from '../shade/coat';
 import { isUnder } from '../shade/under';
+import { nearby as closeBy, onWay } from './damage/cut';
 
 /** What it looks like where a shot has gone in. */
 export type Stuff = 'glass' | 'metal' | 'stone' | 'plain' | /** No hole, but black from an explosion. */ 'soot';
@@ -43,7 +44,11 @@ export function strike(scene: THREE.Object3D, from: THREE.Vector3, dir: THREE.Ve
     if (m.isMesh && m.layers.mask && m.geometry.attributes.position && !m.geometry.attributes.part && !isUnder(m)) meet(m);
     for (const c of o.children) look(c);
   };
+  /** Whether a ball is off the way. */
+  const clear = (b: THREE.Sphere, m: THREE.Matrix4): boolean => { ball.copy(b).applyMatrix4(m); const along = A.copy(ball.center).sub(from).dot(dir); return along < -ball.radius || along > most + ball.radius || A.addScaledVector(dir, -along).lengthSq() > ball.radius ** 2; };
   const meet = (m: Drawn): void => {
+    // Most of the town is nowhere near it: that is found out first. A forest has a ball round all of it.
+    if (!m.isSkinnedMesh) { const g = m.geometry, all = m.isInstancedMesh ? (m.frustumCulled && m.count! > 100 && m.instanceMatrix!.usage === THREE.StaticDrawUsage ? (m as unknown as THREE.InstancedMesh).boundingSphere : undefined) : (g.boundingSphere ?? (g.computeBoundingSphere(), g.boundingSphere)); if (all && clear(all, m.matrixWorld)) return; }
     const many = Array.isArray(m.material), kinds = (many ? m.material as THREE.Material[] : [m.material as THREE.Material]).map((k) => solidity(k));
     if (!kinds.some(Boolean)) return;
     if (m.isSkinnedMesh) { if (kinds[0] === 'solid') bent(m); return; }
@@ -108,11 +113,11 @@ function quick(m: ArrayLike<number>, a: ArrayLike<number>, k: number, c: THREE.V
 }
 const corner = (g: THREE.BufferGeometry, i: number, to: THREE.Vector3): THREE.Vector3 => to.fromBufferAttribute(g.attributes.position as THREE.BufferAttribute, i);
 /** Every triangle of a part of a mesh that a ray goes through. `face`: 1 only from the front, -1 only from behind, 0 both. */
-function cross(g: THREE.BufferGeometry, { origin: o, direction: d }: THREE.Ray, start: number, count: number, face: number, met: (t: number, a: number, b: number, c: number) => void): void {
+function cross(g: THREE.BufferGeometry, line: THREE.Ray, start: number, count: number, face: number, met: (t: number, a: number, b: number, c: number) => void): void {
   const pos = g.attributes.position as THREE.BufferAttribute, index = g.index?.array, plain = !(pos as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute && !pos.normalized && pos.itemSize === 3;
   const p: ArrayLike<number> = plain ? pos.array : Float32Array.from({ length: pos.count * 3 }, (_, i) => pos.getComponent((i / 3) | 0, i % 3));
-  const from = Math.max(start, g.drawRange.start), end = Math.min(index?.length ?? pos.count, start + count, g.drawRange.start + g.drawRange.count) - 2, { x: ox, y: oy, z: oz } = o, { x: dx, y: dy, z: dz } = d;
-  for (let i = from; i < end; i += 3) {
+  const from = Math.max(start, g.drawRange.start), end = Math.min(index?.length ?? pos.count, start + count, g.drawRange.start + g.drawRange.count) - 2, { x: ox, y: oy, z: oz } = line.origin, { x: dx, y: dy, z: dz } = line.direction;
+  if (from < end) for (const [first, stop] of onWay(g, line, from, end)) for (let i = first; i < stop; i += 3) {
     const a = index ? index[i] : i, b = index ? index[i + 1] : i + 1, c = index ? index[i + 2] : i + 2, ax = p[a * 3], ay = p[a * 3 + 1], az = p[a * 3 + 2];
     const ex = p[b * 3] - ax, ey = p[b * 3 + 1] - ay, ez = p[b * 3 + 2] - az, fx = p[c * 3] - ax, fy = p[c * 3 + 1] - ay, fz = p[c * 3 + 2] - az;
     const px = dy * fz - dz * fy, py = dz * fx - dx * fz, pz = dx * fy - dy * fx, det = ex * px + ey * py + ez * pz;
@@ -159,11 +164,11 @@ export function placeOf({ on, copy }: Pick<Struck, 'on' | 'copy'>, to: THREE.Mat
 /** The corners, three by three, of the triangles within a hand's breadth of where it was hit, as seen from there: x and y along the surface, z out of it. */
 export function nearby(s: Struck): Float32Array {
   const { on } = s, g = on.geometry; if ((on as Drawn).isSkinnedMesh) return new Float32Array();
-  const to = frame(s, new THREE.Matrix4()).invert().multiply(placeOf(s, own)).elements, p = g.attributes.position as THREE.BufferAttribute, index = g.index?.array, out: number[] = [], end = Math.min(index?.length ?? p.count, g.drawRange.start + g.drawRange.count) - 2;
+  const to = frame(s, new THREE.Matrix4()).invert().multiply(placeOf(s, own)).elements, p = g.attributes.position as THREE.BufferAttribute, index = g.index?.array, out: number[] = [];
   const q = new Float32Array(9);
   // Only those in a box round the place in the mesh's own measure are turned.
   const c = P.copy(s.at).applyMatrix4(back.copy(own).invert()), { x: cx, y: cy, z: cz } = c, big = AROUND / Math.min(...[0, 4, 8].map((k) => Math.hypot(own.elements[k], own.elements[k + 1], own.elements[k + 2])));
-  for (let i = g.drawRange.start; i < end; i += 3) {
+  for (const i of closeBy(g, new THREE.Box3(P.clone().subScalar(big), P.clone().addScalar(big)))) {
     for (let k = 0; k < 3; k++) { const v = index ? index[i + k] : i + k; q[k * 3] = p.getX(v); q[k * 3 + 1] = p.getY(v); q[k * 3 + 2] = p.getZ(v); }
     if (Math.min(q[0], q[3], q[6]) > cx + big || Math.max(q[0], q[3], q[6]) < cx - big || Math.min(q[1], q[4], q[7]) > cy + big || Math.max(q[1], q[4], q[7]) < cy - big || Math.min(q[2], q[5], q[8]) > cz + big || Math.max(q[2], q[5], q[8]) < cz - big) continue;
     for (let k = 0; k < 9; k += 3) for (let j = 0; j < 3; j++) out.push(to[j] * q[k] + to[4 + j] * q[k + 1] + to[8 + j] * q[k + 2] + to[12 + j]);

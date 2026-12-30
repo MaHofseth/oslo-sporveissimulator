@@ -73,6 +73,7 @@ export interface DeskPlan {
   bare?: boolean;
   /** Plain boxes that the panels stand on, also seen from outside: width, height, depth, colour and middle. */
   stands: readonly (readonly [w: number, h: number, d: number, hex: string, x: number, y: number, z: number])[];
+  /** Draws the driver's seat, where it is not the plain one of three pads. */ seat?(to: Mesher, p: DeskPlan): void;
   /** Draws what the panels lie on and all that is under and ahead of them, also seen from outside: then there is no plain ledge with a skirt and pedals. */
   body?(to: Mesher, p: DeskPlan): void;
   /** Shapes of its own for the controls that move, by id: switches, sticks, `lever` and `stopButton`, and more that only move (`Desk.moves`). Drawn in the frame that they turn in. */

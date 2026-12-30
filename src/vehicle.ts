@@ -50,6 +50,8 @@ export class Vehicle {
   doorSide = 1;
   /** Driven from the small desk at the back (`plan.shunt`): laid on the track the other way round, with its nose last. As the tram says. */
   rear = false;
+  /** Its tail leads on the track: driven from the back, or its ends were changed while it still rolls the way it did. */
+  turned = false;
   private readonly sections: THREE.Bone[];
   private readonly doors: Leaf[] = [];
   private readonly wide: number;
@@ -69,6 +71,8 @@ export class Vehicle {
   private driver?: { controls: Controls; mirrors: Mirrors; lights: Lights; room?: RoomMirror };
   /** Counts the mirrors' pictures, which take turns. */
   private turn = 0;
+  /** The lamps of its other end, lit while it rolls that way though one sits in this. */
+  private others?: Lights;
   /** The desk at the back (`plan.shunt`). It stands at the end of the last section, and is there whenever the inside is shown. */
   private shunt?: Controls;
   private readonly trim: THREE.Mesh;
@@ -266,11 +270,11 @@ export class Vehicle {
   /** The hand sees to a control, and is there or still on its way; without an action, it sees to none. */
   finger(action?: string, there?: boolean): void { this.desk?.finger(action, there); }
   /** Headlights: 0 off, 1 low, 2 high. There are none at the back. */
-  get beam(): number { return this.rear ? 0 : this.driver?.controls.beam ?? 0; }
+  get beam(): number { return this.turned && this.kind.plan.oneWay ? 0 : this.driver?.controls.beam ?? 0; }
   /** How far behind the front of the tram on the track a place is that lies `back` behind its nose. */
-  behind(back: number): number { return this.rear ? this.kind.plan.length - back : back; }
+  behind(back: number): number { return this.turned ? this.kind.plan.length - back : back; }
   /** The side of the platform as seen from the nose: from the back, right and left are the other way round. */
-  get side(): 1 | -1 { return (this.rear ? -this.doorSide : this.doorSide) < 0 ? -1 : 1; }
+  get side(): 1 | -1 { return (this.turned ? -this.doorSide : this.doorSide) < 0 ? -1 : 1; }
 
   setLivery(l: Livery): void {
     if (festive(l) && !this.christmas && this.kind.christmas) this.group.add((this.christmas = new Christmas(this.sections, this.skeleton, this.kind.christmas)).group);
@@ -282,7 +286,7 @@ export class Vehicle {
   /** The passengers: who sits where, comes in and gets off. */
   get riders(): Riders { if (!this.people) this.group.add((this.people = new Riders(this.sections, Math.random, this.kind.plan, this.kind.light)).mesh); return this.people; }
   /** They go on as long as dt does. Call after `update` and once the camera is in place. */
-  ride(service: Service, dt: number, camera: THREE.Camera, cab: boolean): void { this.lookBack(camera, cab &&= !this.rear); /* at the back the driver is among them */ this.riders.ride(service, dt, this.doorGap, this.side, camera, cab && !this.looksBack, this.rear, this.gaps); if (this.saloon?.visible) this.saloon.tip?.(this.riders.cabin.sits); }
+  ride(service: Service, dt: number, camera: THREE.Camera, cab: boolean): void { this.lookBack(camera, cab &&= !this.rear); /* at the back the driver is among them */ this.riders.ride(service, dt, this.doorGap, this.side, camera, cab && !this.looksBack, this.turned, this.gaps); if (this.saloon?.visible) this.saloon.tip?.(this.riders.cabin.sits); }
   /** Another tram's, seated: only when somebody is near enough to see them. */
   seat(service: Service, near: boolean): void { if (near) this.riders.sit(service); else this.people?.hide(); }
 
@@ -436,7 +440,7 @@ export class Vehicle {
   }
 
   update(tram: Tram, limit: number, insideCab: boolean, dt: number): void {
-    this.going = tram.v; const s = this.sections, { plan, arm } = this.kind, rear = this.rear = tram.rear && !!plan.shunt && !!this.kind.shunt;
+    this.going = tram.v; const s = this.sections, { plan, arm } = this.kind, rear = this.rear = tram.rear && !!plan.shunt && !!this.kind.shunt; this.turned = rear !== tram.backing;
     lay((back) => this.track.pose(tram.s - this.behind(back)), this.lies, plan);
     this.lies.forEach((f, i) => { s[i].position.set(f.x, f.y, f.z); s[i].rotation.set(f.pitch, f.yaw, 0, 'YXZ'); });
     if (arm) this.pantograph?.follow(this.track, tram.s - this.behind(arm.head), tram.arm);
@@ -476,14 +480,17 @@ export class Vehicle {
     if (shunt) { shunt.group.visible = this.furnished || (insideCab && rear); if (shunt.group.visible && !rear) shunt.rest?.(dt); }
     if (this.driver) {
       const { mirrors, lights } = this.driver, controls = this.desk!;
-      mirrors.setDoors(this.doorGap > 0 ? this.doorSide : 0);
+      const doorSide = tram.backing ? -this.doorSide : this.doorSide; // as the driver sees it
+      mirrors.setDoors(this.doorGap > 0 ? doorSide : 0);
       if (controls.aim && controls.folded) mirrors.aim(controls.aim.out, controls.aim.down, controls.folded);
       this.driver.controls.group.visible = insideCab && !rear;
       if (!insideCab) { controls.tick(dt); controls.hand?.away(); }
-      else controls.update(tram, { limit, doorSide: this.doorSide, points: this.points, trip: this.trip, ahead: controls.tells ? this.ahead : undefined, auto: this.auto, fleet: String(this.fleet), ...this.destination }, this.stopRequest, dt);
+      else controls.update(tram, { limit, doorSide, points: this.points, trip: this.trip, ahead: controls.tells ? this.ahead : undefined, auto: this.auto, fleet: String(this.fleet), ...this.destination }, this.stopRequest, dt);
       // Seen from the nose, left and right are the other way round when it goes backwards, and the brake lights are then in front.
       const turning = rear && controls.turning !== 2 ? -controls.turning : controls.turning;
-      lights.set(this.beam, !rear && (tram.notch < 0 || tram.emergency || tram.farebrems || tram.v === 0), turning, insideCab);
+      const { beam, turned } = this, brakes = tram.notch < 0 || tram.emergency || tram.farebrems || tram.v === 0 || (tram.backing && tram.notch > 1), other = turned && !plan.oneWay;
+      if (other && !this.others) this.group.add((this.others = new Lights(this.skeleton, this.kind.lamps, plan.length)).group);
+      lights.set(other ? 0 : beam, !turned && brakes, turning, insideCab); this.others?.set(other ? beam : 0, other && brakes, 0, insideCab);
     }
     this.twinkle(dt);
     if (moving.dark) this.shine();
@@ -495,20 +502,25 @@ export class Vehicle {
     if (!this.shown) this.group.add((this.shown = new Lights(this.skeleton, this.kind.lamps)).group);
     this.shown.set(on ? 1 : 0, false, 0, false);
   }
-  /** The middle of its front at street level, and which way that faces. In a bend it is not over the track. */
+  /** The middle of the end that leads at street level, and which way that faces. In a bend it is not over the track. */
   get front(): { x: number; y: number; z: number; dx: number; dz: number } {
+    if (this.turned) {
+      const { x, y, z, yaw } = this.lies[this.lies.length - 1], { centre, to } = this.kind.plan.sections[this.lies.length - 1], dx = Math.sin(yaw), dz = Math.cos(yaw);
+      return { x: x + dx * (to - centre), y, z: z + dz * (to - centre), dx, dz };
+    }
     const { x, y, z, yaw } = this.lies[0], { centre, from } = this.kind.plan.sections[0], dx = -Math.sin(yaw), dz = -Math.cos(yaw);
     return { x: x + dx * (centre - from), y, z: z + dz * (centre - from), dx, dz };
   }
   /** In the dark light falls out of its windows, and its lamps are seen. What the player's own headlights throw is in Sky.beam. */
   private shine(): void {
-    const { sections } = this.kind.plan, { front = SL18_AT, rear = SL18_AT } = this.kind.glow ?? {};
+    const { sections, oneWay } = this.kind.plan, { front = SL18_AT, rear = SL18_AT } = this.kind.glow ?? {};
     sections.forEach((of, i) => {
       const { x, y, z, yaw, pitch } = this.lies[i], dx = -Math.sin(yaw), dz = -Math.cos(yaw), fore = of.centre - of.from, aft = of.to - of.centre, mid = (fore - aft) / 2, rise = Math.sin(pitch), flat = Math.cos(pitch);
       moving.windows(x + dx * mid, y, z + dz * mid, dx, dz, fore + aft);
       // On a slope its ends are higher or lower than its middle, and lean with it, the more the higher up the lamps are.
-      if (i === 0) { const to = fore * flat - front[1] * rise; moving.front(x + dx * to, y + rise * fore, z + dz * to, dx, dz, !this.driver, front); }
-      if (i === sections.length - 1) { const to = aft * flat + rear[1] * rise; moving.rear(x - dx * to, y - rise * aft, z - dz * to, -dx, -dz, rear); }
+      const red = this.turned && !oneWay; // it rolls the other way than its nose points, with its white lamps at the end that leads
+      if (i === 0) { const at = red ? rear : front, to = fore * flat - at[1] * rise; if (red) moving.rear(x + dx * to, y + rise * fore, z + dz * to, dx, dz, at); else moving.front(x + dx * to, y + rise * fore, z + dz * to, dx, dz, !this.driver, at); }
+      if (i === sections.length - 1) { const at = red ? front : rear, to = aft * flat + at[1] * rise; if (red) moving.front(x - dx * to, y - rise * aft, z - dz * to, -dx, -dz, !this.driver, at); else moving.rear(x - dx * to, y - rise * aft, z - dz * to, -dx, -dz, at); }
     });
     const lamp = this.doorLamps?.lit; if (lamp?.visible) { lamp.updateWorldMatrix(true, false); V.setFromMatrixPosition(lamp.matrixWorld); W.setFromMatrixColumn(lamp.matrixWorld, 2); moving.lamp(V.x, V.y, V.z, W.x, W.z); }
   }

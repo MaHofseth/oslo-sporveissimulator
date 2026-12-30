@@ -77,6 +77,8 @@ export class Service {
   onPoints: (points: PointsAhead) => void = () => {};
   /** The tram ran off its line over points set another way. The shift goes on in free mode. */
   onLeftLine: () => void = () => {};
+  /** The ends were changed while it rolled, and now it stands: the odometer runs the other way. `at` is what it says there. */
+  onTurned: (at: number) => void = () => {};
 
   private schedule?: number[];
   private speedingFor = 0;
@@ -165,7 +167,9 @@ export class Service {
   private passes(site: StopSite): boolean { return site !== this.placed && !this.path.train && !!this.network.edge(site).wire && !this.network.tramsCall(site); }
   /** Positive = the marker is still ahead. With no stop ahead, the distance to the end of the path. */
   get toStop(): number { return (this.current?.s ?? this.path.end) - this.tram.s; }
-  get limit(): number { const l = this.path.limitOver(this.tram.s - this.tram.type.length, this.tram.s); return this.tram.rear ? Math.min(l, Math.round(SHUNTING * 3.6)) : l; }
+  /** What the track allows. */
+  private get allowed(): number { return this.path.limitOver(this.tram.s - this.tram.type.length, this.tram.s); }
+  get limit(): number { const l = this.allowed; return this.tram.rear ? Math.min(l, Math.round(SHUNTING * 3.6)) : l; }
   /** Seconds behind (+) or ahead (-) of the timetable, judged at the next stop. */
   get delay(): number {
     const due = this.mode.kind === 'line' ? this.timetable[this.next] : undefined;
@@ -269,11 +273,25 @@ export class Service {
     if (tram.v > 0 || (line && !leave)) return false;
     if (tram.doorsOpen) this.toggleDoors();
     if (line) this.leaveLine();
-    this.halt = undefined;
-    this.path.reverse(tram.s, tram.type.length);
+    this.turnPath();
     tram.setNotch(-5);
+    return true;
+  }
+  /** What was the tail of the tram leads from here. */
+  private turnPath(): void {
+    this.halt = undefined;
+    this.path.reverse(this.tram.s, this.tram.type.length);
     this.called.clear(); this.seen.clear();
     this.doneTo = -Infinity;
+  }
+  /** The player goes to the other cab. Standing, that is changing ends. While it rolls it rolls on, and only when it has come to a stand does the track run the other way (`step`); back in the first cab before that, nothing has changed, but a line is left. */
+  changeCab(): boolean {
+    const { tram } = this;
+    if (!tram.v || this.loose || this.finished) return this.changeEnds(true);
+    if (tram.doorsOpen) this.toggleDoors();
+    if (this.mode.kind === 'line') this.leaveLine();
+    this.halt = undefined;
+    tram.changeCab();
     return true;
   }
 
@@ -309,7 +327,7 @@ export class Service {
   derail(loose: NonNullable<Service['loose']>): void {
     const { tram } = this;
     if (tram.doorsOpen) this.toggleDoors();
-    tram.emergency = tram.farebrems = this.stopRequested = false;
+    tram.emergency = tram.farebrems = tram.backing = this.stopRequested = false;
     tram.setNotch(0); tram.cruise = undefined; tram.derailed = tram.shaken = true;
     this.called.clear(); this.seen.clear();
     this.loose = loose;
@@ -572,6 +590,11 @@ export class Service {
     if (path.detour && tram.s > path.detour.s) this.leaveLine();
     this.stepSignals(dt, from);
     this.stepMetro(from);
+    if (tram.backing && !tram.v) {
+      tram.turned(); this.turnPath();
+      if (path.train) this.ownTrack(); // the metro's points lead a train that has turned out along its own track
+      return this.onTurned(tram.s);
+    }
 
     // Only a line has stops that must be made; roaming past one is free.
     const stop = this.current;
@@ -588,7 +611,7 @@ export class Service {
     if (this.stopRequested && !tram.doorsOpen && this.current?.site !== this.wanted) { this.stopRequested = false; this.alighting = this.whoGetsOff(); }
     this.ring();
 
-    const { limit } = this;
+    const limit = tram.backing ? this.allowed : this.limit; // it takes a while to be as slow as the desk at the back wants it
     this.roughCooldown -= dt;
     if (tram.boost || tram.superbrake) this.boosted = true;
     else if (tram.kmh <= limit + 4 || tram.notch > 0) this.boosted = false;

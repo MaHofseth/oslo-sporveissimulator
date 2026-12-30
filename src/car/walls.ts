@@ -7,7 +7,7 @@ import type { Contact } from './physics';
 const CELL = 8;
 const key = (i: number, j: number) => i * 65536 + j;
 
-interface Line { ax: number; az: number; bx: number; bz: number; low: number; high: number }
+interface Line { ax: number; az: number; bx: number; bz: number; low: number; high: number; /** Which side of a to b its front is on, if it is known: 1 for (dz, -dx). */ front?: 1 | -1 }
 interface Wall extends Line { owner: unknown; /** Counts questions, as one wall lies in several cells. */ seen: number }
 /** A hole broken in the walls: a box seen from above, with its middle, the way along the wall, half its width, how far it goes to either side of the wall, and from what height to what height it is open. */
 export interface Gap { x: number; z: number; ux: number; uz: number; half: number; out: number; inn: number; low: number; high: number; /** Goes through those of the rooms behind other gaps, too, as they are now. */ rooms?: boolean; /** Whose walls it opens, or else all. */ whose?: (owner: unknown) => boolean }
@@ -28,7 +28,7 @@ export class Walls {
    * Floors, roofs and anything leaning more than 45 degrees are left out.
    */
   addShape(owner: unknown, pos: ArrayLike<number>, index: ArrayLike<number> | undefined, m: ArrayLike<number>): void {
-    const n = index ? index.length : pos.length / 3, p = new Float64Array(9);
+    const n = index ? index.length : pos.length / 3, p = new Float64Array(9), turned = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0 ? -1 : 1;
     let last: Line | undefined;
     if (!this.owned.has(owner)) this.owned.set(owner, []); // known, even if it has no walls
     for (let i = 0; i + 2 < n; i += 3) {
@@ -47,7 +47,7 @@ export class Walls {
         const d = (p[q * 3] - p[r * 3]) ** 2 + (p[q * 3 + 2] - p[r * 3 + 2]) ** 2;
         if (d > far) { far = d; a = q; b = r; }
       }
-      const w = { ax: p[a * 3], az: p[a * 3 + 2], bx: p[b * 3], bz: p[b * 3 + 2], low: Math.min(p[1], p[4], p[7]), high: Math.max(p[1], p[4], p[7]) };
+      const w: Line = { ax: p[a * 3], az: p[a * 3 + 2], bx: p[b * 3], bz: p[b * 3 + 2], low: Math.min(p[1], p[4], p[7]), high: Math.max(p[1], p[4], p[7]) }; w.front = ((w.bz - w.az) * nx - (w.bx - w.ax) * nz) * turned > 0 ? 1 : -1;
       // The other half of the same rectangle.
       if (last && w.low === last.low && w.high === last.high && ((near(w.ax, last.ax) && near(w.az, last.az) && near(w.bx, last.bx) && near(w.bz, last.bz)) || (near(w.ax, last.bx) && near(w.az, last.bz) && near(w.bx, last.ax) && near(w.bz, last.az)))) continue;
       last = w;
@@ -145,13 +145,13 @@ export class Walls {
   }
 
   /** The walls on the way from a to b at height y, nearest first: how far that is, 0 to 1, and which way each of them faces, towards a. Those of `skip` do not count. */
-  meet(ax: number, az: number, bx: number, bz: number, y: number, skip?: unknown): { t: number; nx: number; nz: number; owner: unknown }[] {
-    const out: { t: number; nx: number; nz: number; owner: unknown }[] = [], dx = bx - ax, dz = bz - az;
+  meet(ax: number, az: number, bx: number, bz: number, y: number, skip?: unknown): { t: number; nx: number; nz: number; owner: unknown; /** One comes at its front, or else at its back. */ front?: boolean }[] {
+    const out: { t: number; nx: number; nz: number; owner: unknown; front?: boolean }[] = [], dx = bx - ax, dz = bz - az;
     for (const w of this.around(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) {
       if (w.low > y || w.high < y || (skip && w.owner === skip)) continue;
       const ux = w.bx - w.ax, uz = w.bz - w.az, det = dx * uz - dz * ux, l = Math.hypot(ux, uz); if (Math.abs(det) < 1e-9) continue;
       const ox = w.ax - ax, oz = w.az - az, t = (ox * uz - oz * ux) / det, s = (ox * dz - oz * dx) / det, k = det > 0 ? -1 / l : 1 / l;
-      if (t >= 0 && t <= 1 && s >= 0 && s <= 1) out.push({ t, nx: uz * k, nz: -ux * k, owner: w.owner });
+      if (t >= 0 && t <= 1 && s >= 0 && s <= 1) out.push({ t, nx: uz * k, nz: -ux * k, owner: w.owner, front: w.front && w.front * k > 0 });
     }
     return out.sort((p, q) => p.t - q.t);
   }
@@ -184,7 +184,7 @@ function beyond(w: Line, g: Gap): Line[] | undefined {
     const p = (low - a[k]) / d, q = (high - a[k]) / d; from = Math.max(from, Math.min(p, q)); to = Math.min(to, Math.max(p, q));
   }
   if (to - from < 1e-6 && !(w.ax === w.bx && w.az === w.bz)) return undefined;
-  const at = (f: number) => [w.ax + (w.bx - w.ax) * f, w.az + (w.bz - w.az) * f], part = (f: number, t: number, low: number, high: number): Line => { const [ax, az] = at(f), [bx, bz] = at(t); return { ax, az, bx, bz, low, high }; }, l = Math.hypot(w.bx - w.ax, w.bz - w.az), out: Line[] = [];
+  const at = (f: number) => [w.ax + (w.bx - w.ax) * f, w.az + (w.bz - w.az) * f], part = (f: number, t: number, low: number, high: number): Line => { const [ax, az] = at(f), [bx, bz] = at(t); return { ax, az, bx, bz, low, high, front: w.front }; }, l = Math.hypot(w.bx - w.ax, w.bz - w.az), out: Line[] = [];
   if (from * l > 0.02) out.push(part(0, from, w.low, w.high));
   if ((1 - to) * l > 0.02) out.push(part(to, 1, w.low, w.high));
   if (w.low < g.low - 0.05) out.push(part(from, to, w.low, g.low));

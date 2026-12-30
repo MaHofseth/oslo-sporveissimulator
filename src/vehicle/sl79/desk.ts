@@ -18,6 +18,7 @@ import { BESIDE, MIRROR, NOSE, SCREEN } from './nose';
 import { SIS } from './sis';
 import { CEILING, DOORS, FLOOR, SL79 } from './plan';
 import { SHADE, cabSide } from './screen';
+import { seat } from './seat';
 import { air, cap, print, speed, volts } from './print';
 
 const door = DOORS[0];
@@ -170,7 +171,7 @@ export const DESK: DeskPlan = {
     zone('cab:blind', 'Solskjerm: sun blind down or up', at(-0.3, 2.83, -0.8), [0.16, 0.022, 0.04]),
     ...FOOT.map(({ action, label, hold, x, z, w }) => zone(action, label, at(x, FLOOR + 0.06, z), [w / 2, 0.035, 0.06], hold)),
   ],
-  stands: STANDS, body, furnish, print, cap, shapes,
+  stands: STANDS, seat, body, furnish, print, cap, shapes,
   page: { size: [1344, 1760], caps: { y: 1140, size: 64 } },
   colours: { panel: '#20262b', plastic: '#17191b', lining: '#4a5156', low: '#7c878d', ceiling: '#dcdcd4', frame: '#6f777c', seat: '#9d1f2c', cushion: '#6e6763', stripe: '#b3202f', knob: '#0e0f10', floor: '#5b5850', ink: '#d9dcda' },
   bright: 2.2, arms: '#dfe3e4', button: [LONG, SHORT], rocks: false, scale: 80,

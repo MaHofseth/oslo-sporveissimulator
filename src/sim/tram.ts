@@ -80,6 +80,10 @@ export class Tram {
   superbrake = false;
   /** Driven from the small desk at the back, where a tram with one cab has one. Its front on the track is then its rear end. */
   rear = false;
+  /** Driven from the cab at its tail, for the ends were changed while it rolled. Until it stands, `s`, `v` and the track are still those of the way it rolls, and power, which pushes the other way, slows it. */
+  backing = false;
+  /** Where the controller in the cab one came from was left, and where the one one came to stood. */
+  private left?: { was: number; to: number };
   doorsOpen = false;
   /** How far open the doors are, 0 to 1. No traction until they are shut. */
   doors = 0;
@@ -135,9 +139,22 @@ export class Tram {
   park(s: number): void {
     this.s = s;
     this.v = this.a = this.effort = this.doors = this.sandLevel = this.sandLeft = this.sandRest = 0;
-    this.notch = -NOTCHES; this.cruise = undefined; this.pulls = false;
+    this.notch = -NOTCHES; this.cruise = this.left = undefined; this.pulls = this.backing = false;
     this.armUp = true; this.arm = 1; this.cut = this.derailed = this.shaken = false;
     this.farebrems = this.emergency = this.boost = this.superbrake = this.doorsOpen = this.slipping = this.sanding = this.overspeed = this.rear = this.released = this.creeps = false; this.clear = true;
+  }
+
+  /** To the cab at the other end while it rolls, or back. No power is on there yet: it brakes as it did, holds its speed or rolls. Back again the controller is as one left it, unless it has been moved. */
+  changeCab(): void {
+    const { left, notch } = this;
+    this.backing = !this.backing;
+    this.setNotch(left?.to === notch ? left.was : notch > 1 || this.pulls ? 0 : notch);
+    this.left = this.backing ? { was: notch, to: this.notch } : undefined;
+  }
+  /** It stands, and from now on what was its tail leads. What slowed it by pushing the other way goes on pushing. */
+  turned(): void {
+    this.effort = this.notch > 1 && !this.emergency && !this.farebrems ? -this.effort : 0;
+    this.a = -this.a; this.backing = false; this.left = this.cruise = undefined;
   }
 
   /** Opens the main breakers or closes them again. Opened on the rails, they clear the faults that are left from being off them. */
@@ -158,28 +175,31 @@ export class Tram {
   moveDoors(dt: number): void { this.doors = this.doorsOpen ? Math.min(1, this.doors + dt / this.type.doorTime) : Math.max(0, this.doors - dt / this.type.doorTime); this.doorSwitch?.step(dt, this.doorsOpen); }
 
   step(dt: number): void {
-    const { type } = this;
+    const { type, backing } = this;
     this.moveDoors(dt);
     this.arm = this.armUp ? Math.min(1, this.arm + dt / ARM_TIME) : Math.max(0, this.arm - dt / ARM_TIME);
     this.sandLeft = Math.max(0, this.sandLeft - dt);
     this.sandRest = Math.max(0, this.sandRest - dt);
     // Interlock: no traction until the doors are shut, and the brake is held on, unless it may creep.
     const closed = !this.doorsOpen && this.doors === 0, creeping = !closed && this.creeps && this.clear, shut = closed || creeping, danger = this.emergency || this.farebrems;
-    const boost = this.boost && !this.superbrake && closed && this.v < type.boostTop;
+    const boost = this.boost && !this.superbrake && closed && (backing || this.v < type.boostTop);
     const top = this.rear ? Math.min(type.topSpeed, SHUNTING) : type.topSpeed;
     this.overspeed = this.v > top + (this.overspeed ? 0 : 1 / 3.6);
     // Too fast there is no more power, but cruise control goes on holding the speed there is, also one that only the super boost reached.
-    const notch = !shut ? Math.min(this.notch, -2) : !this.powered ? Math.min(this.notch, 0) : this.overspeed && !this.boost && (this.notch !== 1 || this.pulls) ? Math.min(this.notch, 0) : this.notch;
+    const notch = !shut ? Math.min(this.notch, -2) : !this.powered ? Math.min(this.notch, 0) : this.overspeed && !this.boost && !backing && (this.notch !== 1 || this.pulls) ? Math.min(this.notch, 0) : this.notch;
 
     const mid = this.s - type.length / 2, slope = -G * this.track.grade(mid);
     const drag = 0.015 + 0.0006 * this.v + 0.00012 * this.v * this.v + 6 * Math.abs(this.track.curvature(mid)) * 0.1;
     const first = notch === 1 && !this.pulls, hold = first && this.v > 0 && !danger;
     if (!hold || boost || this.superbrake) this.cruise = undefined;
     // The controller asks for an acceleration, and the wheels make up for the slope. In neutral the tram just rolls.
-    const ask = first ? (this.cruise === undefined ? 0 : Math.max(-HOLD_MOST, Math.min(HOLD_MOST, (this.cruise - this.v) * HOLD_GAIN))) : notch > 0 ? (notch / NOTCHES) * type.maxAccel : (notch / NOTCHES) * type.maxBrake;
+    const ask = first ? (this.cruise === undefined ? 0 : Math.max(-HOLD_MOST, Math.min(HOLD_MOST, ((this.rear ? Math.min(this.cruise, top) : this.cruise) - this.v) * HOLD_GAIN))) : notch > 0 ? (notch / NOTCHES) * type.maxAccel : (notch / NOTCHES) * type.maxBrake;
     let want = hold ? ask + drag - slope : notch === 0 || first ? 0 : notch < 0 && this.v === 0 ? ask : ask - slope;
     if (creeping) want = Math.min(want, (CREEP - this.v) * CREEP_GAIN + drag - slope);
-    if (want > 0) want = Math.min(want, type.maxPower / (this.mass * Math.max(this.v, 0.5)));
+    const most = type.maxPower / (this.mass * Math.max(this.v, 0.5)), against = backing && notch > 0 && !first; // the motors push the way the driver looks
+    if (against) want = Math.max(-most, -ask - slope);
+    if (want > 0) want = Math.min(want, most);
+    if (backing && this.rear && this.v > top) want = Math.min(want, Math.max(-HOLD_MOST, (top - this.v) * HOLD_GAIN) + drag - slope); // faster than it may be driven from there: slowed by and by
     if (danger) want = this.farebrems ? -type.farebremsWheel : -type.emergencyWheel;
 
     const ramp = (danger ? 6 : type.jerk) * dt;
@@ -188,7 +208,7 @@ export class Tram {
 
     // The rail can only transmit so much; asking for more makes the wheels slip and lose grip. Sand helps, but not under
     // the mushroom, which works without the electronics. The slope's share alone never makes them slip.
-    const share = this.effort > 0 ? G * type.drivenShare : G, turning = this.v > 0.3 || this.effort > 0;
+    const share = this.effort > 0 || against ? G * type.drivenShare : G, turning = this.v > 0.3 || this.effort > 0;
     const auto = this.farebrems ? this.v > 0 : !this.emergency && turning && Math.abs(this.effort) > 0.85 * friction(this.weather, this.v, 0) * share;
     this.sanding = auto || this.sandLeft > 0;
     this.sandLevel = Math.max(0, Math.min(1, this.sandLevel + (this.sanding ? dt : -dt) / SAND_RAMP));
@@ -197,10 +217,10 @@ export class Tram {
     this.slipping = over && turning && (danger || Math.abs(ask) > grip);
     const wheel = over ? Math.sign(this.effort) * grip * (this.slipping ? SLIP_LOSS : 1) : this.effort;
 
-    const brake = (wheel < 0 ? -wheel : 0) + (danger ? type.magneticBrake : 0) + (this.superbrake ? type.superBrake : 0) + drag;
+    const brake = (wheel < 0 ? -wheel : 0) + (danger ? type.magneticBrake : 0) + (this.superbrake ? type.superBrake : 0) + (boost && backing ? type.boostAccel : 0) + drag;
     // Faster than the motors can go by themselves, what they lack for holding the speed comes from the boost.
     const lift = hold && this.v > top && !this.rear && !this.superbrake ? Math.max(0, Math.min(type.boostAccel, ask + drag - slope - wheel)) : 0;
-    const drive = Math.max(0, wheel) + slope + (boost ? type.boostAccel : lift);
+    const drive = Math.max(0, wheel) + slope + (boost ? (backing ? 0 : type.boostAccel) : lift);
 
     const before = this.v;
     if (this.v === 0 && (drive <= brake || !(boost || this.rolls || (notch > 0 && !first && !danger)))) { // the holding brake

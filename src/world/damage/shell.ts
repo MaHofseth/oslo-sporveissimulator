@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 export type Outline = readonly (readonly [number, number])[];
 /** The room behind a hole that goes right through. */
-export interface Room { x0: number; x1: number; floor: number; roof: number; deep: number }
+export interface Room { x0: number; x1: number; floor: number; roof: number; /** In the middle, and how much more for each metre to the right, where the far wall does not lie as the near one. */ deep: number; slope?: number }
 
 /** The same numbers every time for the same seed, so that a hole looks the same when its street has been away. */
 export function dice(seed: number): () => number { let s = Math.floor(seed * 2147483646) + 1; return () => ((s = (s * 48271) % 2147483647) / 2147483647); }
@@ -64,13 +64,14 @@ const tone = (c: V, k: number): V => [c[0] * k, c[1] * k, c[2] * k];
 /** Daylight does not get far in. */
 const dim = (z: number): number => 0.16 + 0.84 / (1 + Math.max(0, -z) * 0.55);
 
-/** The edge of a hole: plaster has come off a little further than the brick behind it. Gives the corners it ends in, `deep` metres in. */
-function rim(o: Pile, ring: Outline, deep: number, seed: number, wide: number): V[] {
+/** The edge of a hole: plaster has come off a little further than the brick behind it, wherever there `is` a wall. Gives the corners it ends in, `deep` metres in. */
+function rim(o: Pile, ring: Outline, deep: number, seed: number, wide: number, is: (x: number, y: number) => boolean = () => true): V[] {
   const roll = dice(seed + 0.53), n = ring.length, long = ring.map(([x, y]) => Math.hypot(x, y)), size = long.reduce((s, l) => s + l, 0) / n;
   const step = (far: number, z: number, uneven: number): V[] => ring.map(([x, y], i): V => { const k = Math.max(0.3, 1 - (far * (0.25 + 1.2 * roll())) / Math.max(0.05, long[i])); return [x * k, y * k, -z * (1 - uneven / 2 + uneven * roll())]; });
   const shelf = step(Math.min(0.13, size * wide), Math.min(0.045, deep * 0.25), 0.9), lip = shelf.map(([x, y, z]): V => [x * 0.985, y * 0.985, z - Math.min(0.05, deep * 0.2) * (0.5 + roll())]), back = step(Math.min(0.24, size * wide * 1.7), deep, 0.25);
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, a: V = [ring[i][0], ring[i][1], 0], b: V = [ring[j][0], ring[j][1], 0], c = tone(BRICK, 0.8 + roll() * 0.7), d = tone(PLASTER, 0.85 + roll() * 0.4), e = tone(roll() < 0.3 ? CONCRETE : BRICK, 0.55 + roll() * 0.6);
+    if (!is((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) continue;
     o.quad(a, b, shelf[j], shelf[i], d); o.quad(shelf[i], shelf[j], lip[j], lip[i], tone(PLASTER, 0.6)); o.quad(lip[i], lip[j], back[j], back[i], c, c, tone(e, 0.5), tone(e, 0.5));
     // Half a brick sticks out here and there.
     if (size > 0.28 && roll() < 0.3) { const [x, y] = lip[i], a = Math.atan2(y, x); o.block([x * 0.97, y * 0.97, -deep * (0.3 + 0.4 * roll())], [0.1 + 0.1 * roll(), 0.065, 0.11], new THREE.Euler(0, 0, Math.abs(Math.cos(a)) > 0.7 ? 0.1 * (roll() - 0.5) : 0.3 * (roll() - 0.5)), tone(BRICK, 0.8 + roll() * 0.7)); }
@@ -87,7 +88,7 @@ export function crater(ring: Outline, deep: number, seed: number): THREE.BufferG
 /** How far out the masonry of a wall is at a place, or nothing where there is none, as in a window. */
 export type Skin = (x: number, y: number) => number | undefined;
 /** What the blow has done to the wall round the opening: the plaster is off here and there, single bricks stick out of the edge, and cracks run away from it. */
-function scars(o: Pile, ring: Outline, skin: Skin, thick: number, seed: number): void {
+function scars(o: Pile, ring: Outline, skin: Skin, thick: number, seed: number, is: (x: number, y: number) => boolean): void {
   const roll = dice(seed + 0.29), LONG = 0.3, TALL = 0.115, low = Math.min(...ring.map((p) => p[1])), top = Math.max(...ring.map((p) => p[1])) + 1, wide = Math.max(...ring.map((p) => Math.abs(p[0]))) + 1;
   const turn = ring.map(([x, y]) => Math.atan2(y, x)), s1 = seed * 40, s2 = seed * 90;
   /** How far it is to the edge that way. */
@@ -95,7 +96,7 @@ function scars(o: Pile, ring: Outline, skin: Skin, thick: number, seed: number):
   for (let row = 0; low + row * TALL < top; row++) for (let x = -wide + (row % 2) * LONG / 2; x < wide; x += LONG) {
     const y = low + (row + 0.5) * TALL + 0.02, a = Math.atan2(y, x), off = Math.hypot(x, y) - edge(a), bare = 0.1 + 0.75 * Math.max(0, 0.45 + 0.4 * Math.sin(a * 3 + s1) + 0.35 * Math.sin(a * 7 + s2)) ** 1.5; if (off < -0.17 || off > bare + 0.12 * (roll() - 0.5)) continue;
     const c = tone(BRICK, 0.75 + roll() * 0.75), u = LONG / 2 - 0.008, v = TALL / 2 - 0.008;
-    if (off < 0.02) { if (roll() < 0.45) for (const z of [-0.06, -thick + 0.07]) if (roll() < 0.8) o.block([x + (roll() - 0.5) * 0.06, y, z], [LONG * (0.6 + 0.4 * roll()), TALL - 0.015, 0.12], new THREE.Euler((roll() - 0.5) * 0.12, (roll() - 0.5) * 0.25, (roll() - 0.5) * 0.12), c); continue; }
+    if (off < 0.02) { if (roll() < 0.45 && is(x, y)) for (const z of [-0.06, -thick + 0.07]) if (roll() < 0.8) o.block([x + (roll() - 0.5) * 0.06, y, z], [LONG * (0.6 + 0.4 * roll()), TALL - 0.015, 0.12], new THREE.Euler((roll() - 0.5) * 0.12, (roll() - 0.5) * 0.25, (roll() - 0.5) * 0.12), c); continue; }
     const z = [skin(x - u, y - v), skin(x + u, y - v), skin(x + u, y + v), skin(x - u, y + v)]; if (z.some((q) => q === undefined) || Math.max(...(z as number[])) - Math.min(...(z as number[])) > 0.03) continue;
     const at = (z[0] as number) + 0.012; o.quad([x - u, y - v, at], [x + u, y - v, at], [x + u, y + v, at], [x - u, y + v, at], c);
   }
@@ -112,9 +113,11 @@ function scars(o: Pile, ring: Outline, skin: Skin, thick: number, seed: number):
 }
 
 /** A hole right through, with the `room` behind it. Without one it is only an edge, as in a fence: the other side is seen through it. */
-export function breach(ring: Outline, thick: number, room: Room | undefined, seed: number, rubble = 1, skin?: Skin): THREE.BufferGeometry {
+function hollow(ring: Outline, thick: number, room: Room | undefined, seed: number, rubble = 1, skin?: Skin): THREE.BufferGeometry {
   const o = new Pile(), roll = dice(seed + 0.71), n = ring.length, high = Math.max(...ring.map((p) => p[1])), big = high - Math.min(...ring.map((p) => p[1]));
-  const back = rim(o, ring, thick, seed, big < 3 ? 0.36 : 0.1); if (skin) scars(o, ring, skin, thick, seed);
+  // What has no room behind it may be no more than a stall or a fence: no bricks hang in the air beside or over that.
+  const is = (x: number, y: number): boolean => !!room || !skin || [0.1, 0.35, 0.7].some((d) => { const k = 1 + d / Math.max(0.1, Math.hypot(x, y)); return skin(x * k, y * k) !== undefined; });
+  const back = rim(o, ring, thick, seed, big < 3 ? 0.36 : 0.1, is); if (skin) scars(o, ring, skin, thick, seed, is);
   if (!room) return o.geometry();
   const { x0, x1, floor, roof, deep } = room, z0 = -thick, z1 = -deep, steps = Math.max(1, Math.ceil((z0 - z1) / 1.5));
   const at = (k: number): number => z0 + ((z1 - z0) * k) / steps, side = (a: (z: number) => V, b: (z: number) => V, c: V): void => { for (let k = 0; k < steps; k++) { const u = at(k), v = at(k + 1), p = tone(c, dim(u)), q = tone(c, dim(v)); o.quad(a(u), b(u), b(v), a(v), p, p, q, q); } };
@@ -138,12 +141,22 @@ export function breach(ring: Outline, thick: number, room: Room | undefined, see
   }
   if (big < 1.6 || !rubble) return o.geometry();
   const xs = ring.map((p) => p[0]), w0 = Math.min(...xs), w1 = Math.max(...xs), many = Math.min(60, Math.round((w1 - w0) * 7 * rubble));
+  /** So far from the sides that nothing sticks out of the house there. */
+  const held = (x: number, half: number): number => Math.max(x0 + half, Math.min(x1 - half, x));
   for (let i = 0; i < many; i++) {
-    const s = 0.09 + roll() ** 3 * 0.5, z = 1.1 - roll() * Math.min(deep, 4.5), kind = roll(), x = w0 - 0.3 + roll() * (w1 - w0 + 0.6), aside = Math.abs(x) / Math.max(w1, -w0); // most of it at the sides, as whatever came through has swept the middle
+    const s = 0.09 + roll() ** 3 * 0.5, z = 1.1 - roll() * Math.min(deep, 4.5), kind = roll(), x = held(w0 - 0.3 + roll() * (w1 - w0 + 0.6), s), aside = Math.abs(x) / Math.max(w1, -w0); // most of it at the sides, as whatever came through has swept the middle
     if (roll() > 0.25 + aside * 0.8) continue;
     o.block([x, floor + s * 0.22, z], [s * (1 + roll()), s * 0.6, s], new THREE.Euler(roll() * 0.7, roll() * 6, roll() * 0.7), tone(kind < 0.55 ? BRICK : kind < 0.85 ? CONCRETE : PLASTER, (0.7 + roll() * 0.5) * dim(z)));
   }
-  for (let i = 0; i < 3; i++) { const l = 1 + roll() * 1.6; o.block([w0 + roll() * (w1 - w0), floor + 0.25, -0.4 - roll() * 1.5], [0.12, 0.1, l], new THREE.Euler(roll() * 0.5, roll() * 6, 0), tone(WOOD, 0.8)); }
+  for (let i = 0; i < 3; i++) { const l = 1 + roll() * 1.6; o.block([held(w0 + roll() * (w1 - w0), l / 2), floor + 0.25, -0.4 - roll() * 1.5], [0.12, 0.1, l], new THREE.Euler(roll() * 0.5, roll() * 6, 0), tone(WOOD, 0.8)); }
   return o.geometry();
 }
+/** The same, with a far end that lies askew if it has to. */
+export function breach(ring: Outline, thick: number, room: Room | undefined, seed: number, rubble = 1, skin?: Skin): THREE.BufferGeometry {
+  const g = hollow(ring, thick, room, seed, rubble, skin); if (!room?.slope) return g;
+  const p = g.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) { const z = p.getZ(i) + thick; if (z < 0) p.setZ(i, (z * (depthOf(room, p.getX(i)) - thick)) / (room.deep - thick) - thick); }
+  g.computeBoundingSphere(); g.boundingBox = null; return g;
+}
+/** How deep a room is so far to the right of its middle. */
+export const depthOf = (r: Room, x: number): number => Math.max(0.5, r.deep + (r.slope ?? 0) * Math.max(r.x0, Math.min(r.x1, x)));
 const STILL = new THREE.Euler();

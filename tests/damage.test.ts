@@ -47,6 +47,9 @@ describe('a house that is shot at', () => {
     const met = strike(s.scene, V(0, 4, 10), V(0, 0, -1), 60); expect(met.at(-1)!.on).not.toBe(s.house); expect(met.at(-1)!.far).toBeCloseTo(12.4, 1); /* the back of the room */ shoot(s, 0, 4); expect(area(whole) - area(s.house.geometry)).toBeCloseTo(sizes[5], 6);
     s.damage.clear(); expect(s.house.geometry).toBe(whole); expect(s.damage.group.children).toEqual([s.damage.bits.mesh, s.damage.dust.points]);
   });
+  it('gets a hole at once from a van at full speed, and a mark from a slow one', () => {
+    for (const [v, through] of [[25, true], [5, false]] as const) { const s = street(); s.damage.knock({ x: 0, y: 0.9, z: 0, nx: 0, nz: 1 }, v); s.damage.settle(); expect(s.damage.count).toBe(1); const far = strike(s.scene, V(0, 0.9, 10), V(0, 0, -1), 60).at(-1)!.far; if (through) expect(far).toBeGreaterThan(11.5); else expect(far).toBeLessThan(10.6); }
+  });
   it('has no two holes alike: they differ in size and outline', () => {
     const wide = Array.from({ length: 8 }, () => { const s = street(); for (let i = 0; i < 3; i++) shoot(s, 0, 4); return s.damage.widest; });
     expect(Math.max(...wide) / Math.min(...wide)).toBeGreaterThan(1.1); expect(new Set(wide).size).toBe(8);
@@ -184,5 +187,23 @@ describe('a tram with the boost on', () => {
   it('goes in round the corner from a room that is open already', () => {
     const s = row([0, 16]); s.damage.open({ x: 11, y: 0, z: 0, nx: 0, nz: 1 }, 20, 0, -1, s.walls, 0.3); expect(s.damage.inside(14, -6)).toBe(true);
     const side = { x: 15, y: 0, z: -6, nx: 1, nz: 0 }; expect(s.damage.ram(side, 6, -1, 0, s.walls)).toBe(0); expect(s.damage.ram(side, 0.2, -1, 0, s.walls, 0.2)).toBeGreaterThan(0);
+  });
+  /** A house whose walls stand along these corners, seen from above, running so that their fronts face out. */
+  const built = (...plans: [number, number][][]) => {
+    const town = new THREE.Group(), walls = new Walls(), scene = new THREE.Scene(); scene.add(town);
+    for (const plan of plans) { const at: number[] = []; plan.forEach(([x, z], i) => { const [u, w] = plan[(i + 1) % plan.length]; at.push(x, -1, z, u, -1, w, u, 12, w, x, -1, z, u, 12, w, x, 12, z); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setIndex([...Array(at.length / 3).keys()]); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial()); m.updateMatrixWorld(true); town.add(m); walls.addShape(m, at, g.index!.array, m.matrixWorld.elements); }
+    const damage = new Damage([town], () => 0); scene.add(damage.group); return { scene, walls, damage };
+  };
+  const within = (plan: [number, number][], x: number, z: number) => { let odd = false; plan.forEach(([ax, az], i) => { const [bx, bz] = plan[(i + 1) % plan.length]; if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) odd = !odd; }); return odd; };
+  it('the rooms in there never come out of the house, whatever its shape', () => {
+    const plans: [number, number][][] = [[[-12, 0], [12, 0], [12, -5], [-12, -16]], [[-12, 0], [12, 0], [12, -18], [1, -18], [1, -8], [-12, -8]], [[-3, 0], [9, 0], [14, -14], [-8, -14]]];
+    for (const [i, plan] of plans.entries()) for (const x of [-1, 0, 3]) {
+      const s = built(plan); expect(s.damage.ram({ x, y: 0, z: 0, nx: 0, nz: 1 }, 30, 0, -1, s.walls, 30), `${i} ${x}`).toBeGreaterThan(0); s.damage.settle(); s.scene.updateMatrixWorld(true); let seen = 0;
+      for (const o of s.damage.group.children) { const m = o as THREE.Mesh; if (!m.isMesh || m === s.damage.bits.mesh) continue; const p = m.geometry.attributes.position, q = V(0, 0, 0); for (let k = 0; k < p.count; k++) { q.fromBufferAttribute(p as THREE.BufferAttribute, k).applyMatrix4(m.matrixWorld); if (q.z > -1.4) continue; seen++; /* so far in are shop windows and their corners */ expect(within(plan, q.x, q.z), `${i} ${x}: ${q.x.toFixed(2)} ${q.z.toFixed(2)}`).toBe(true); } }
+      expect(seen, `${i} ${x}`).toBeGreaterThan(50);
+    }
+  });
+  it('a wall round a yard has no room behind it', () => {
+    const s = built([[-20, 0], [20, 0], [20, -0.3], [-20, -0.3]], [[-20, -14], [20, -14], [20, -30], [-20, -30]]); expect(s.damage.ram({ x: 0, y: 0, z: 0, nx: 0, nz: 1 }, 20, 0, -1, s.walls, 20)).toBeGreaterThan(0); expect(s.damage.inside(0, -4)).toBe(false); expect(s.walls.clear(0, 3, 0, -13, 2)).toBe(1); expect(s.walls.clear(0, 3, 0, -20, 2)).toBeLessThan(0.8);
   });
 });

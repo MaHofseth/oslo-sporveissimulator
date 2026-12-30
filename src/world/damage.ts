@@ -10,7 +10,7 @@ import { isUnder } from '../shade/under';
 import { Bits, type Burst, type Under } from './damage/bits';
 import { Dust } from './damage/dust';
 import { ledges, measure, pierce, skin, sorted, span, type Hole, type Span } from './damage/cut';
-import { breach, crater, gate, grown, outline, type Room, type Skin } from './damage/shell';
+import { breach, crater, depthOf, gate, grown, outline, round, type Room, type Skin } from './damage/shell';
 import type { Struck } from './struck';
 
 /** So many holes from shots there are at once, each of them one draw call when it is seen. Then the oldest is mended. */
@@ -71,6 +71,8 @@ export class Damage {
   /** `town` is what can be broken, and `ground` the height of the street. */
   constructor(private readonly town: readonly THREE.Object3D[], private readonly ground: (x: number, z: number) => number | undefined = () => undefined) { this.group.name = 'damage'; this.group.add(this.bits.mesh, this.dust.points); this.under = { ground }; }
   get count(): number { return this.wounds.length; }
+  /** Something like what is seen in a hole, so that its shader is there before the first one. */
+  sample(): THREE.Mesh { const m = new THREE.Mesh(crater(round(0.2, 0.5), 0.1, 0.5), this.material); m.receiveShadow = true; return m; }
   /** Half as wide as the widest hole. */
   get widest(): number { return Math.max(0, ...this.wounds.map((w) => w.r)); }
 
@@ -108,7 +110,7 @@ export class Damage {
     this.grow(w, () => (through ? breach(ring, 0.3, { x0: -Math.min(free.left, wide + 0.9), x1: Math.min(free.right, wide + 0.9), floor: -wide - 0.7, roof: Math.min(free.up, wide + 0.9), deep: 2.4 }, seed, 0) : crater(ring, 0.1 + wide * 0.35, seed)), meshes);
     // As much falls down as has gone from the wall, and there is always some of it.
     const more = Math.max(0, areaOf(rays, seed) - (old?.area ?? 0)), k = Math.min(1, more / 1.2), pane = glass || by?.stuff === 'glass';
-    this.fall({ at: place, out, many: 12 + Math.round(75 * k) + (through && old!.points < HURT.through ? 18 : 0), big: 0.05 + 0.2 * Math.sqrt(more), go: 2.6 + 2.2 * Math.min(1, much / 3), wide: 0.05 + r * 0.6, high: 0.05 + r * 0.6, tint: by ? tintOf(by.on, by.corners[0]) : LIME, glass: pane ? 0.6 : 0, wood: by?.stuff === 'plain' ? 0.4 : 0 }, meshes);
+    this.fall({ at: place, out, many: 12 + Math.round(75 * k) + (through && (old?.points ?? 0) < HURT.through ? 18 : 0), big: 0.05 + 0.2 * Math.sqrt(more), go: 2.6 + 2.2 * Math.min(1, much / 3), wide: 0.05 + r * 0.6, high: 0.05 + r * 0.6, tint: by ? tintOf(by.on, by.corners[0]) : LIME, glass: pane ? 0.6 : 0, wood: by?.stuff === 'plain' ? 0.4 : 0 }, meshes);
     this.broke(at, out, through ? 0.3 : 0.1 + 0.15 * k, pane);
   }
   private broke(at: THREE.Vector3, out: THREE.Vector3, hard: number, glass: boolean): void { this.dust.puff(at, out, hard < 0.4 ? hard * 0.6 : hard); this.onBreak(at, out, hard, glass); }
@@ -196,12 +198,14 @@ export class Damage {
    */
   open(at: Ram, v: number, dx: number, dz: number, walls: Walls, seed = Math.random(), size?: { half: number; high: number; deep: number }, within?: 'wall' | 'room'): boolean {
     this.walls = walls; const { ground: height } = this, { nx, nz } = at, ux = nz, uz = -nx, into = Math.max(0.3, -(dx * nx + dz * nz)), y0 = height(at.x + nx * 0.6, at.z + nz * 0.6); if (y0 === undefined) return false;
+    /** Whether that is in a house, as one sees the backs of the walls round it from there. What has rooms of its own shows those. */
+    const housed = (x: number, z: number): boolean => { let sum = 0; for (let i = 0; i < 12; i++) { const a = (i + 0.3) * Math.PI / 6, [w] = walls.meet(x, z, x + Math.cos(a) * 60, z + Math.sin(a) * 60, y0 + 2.2, ROOM).filter((o) => o.front !== undefined && gives(o.owner)); sum += !w ? 0 : w.front ? -1 : 1; } return sum >= 0; };
     // Room to the sides, straight in, and over it.
     const from = (s: number, d: number) => [at.x + ux * s - nx * d, at.z + uz * s - nz * d] as const, reach = (s: number, d: number, sx: number, sz: number, most: number): number => { const [x, z] = from(s, d); return walls.clear(x, z, x + sx * most, z + sz * most, y0 + 2.2) * most; };
     const mid = y0 + 1.9, normal = new THREE.Vector3(nx, 0, nz), feel = within === 'room' ? undefined : measure(this.near(new THREE.Vector3(at.x, mid, at.z), 4), { frame: facing(new THREE.Vector3(at.x, mid, at.z), normal), ring: [[-1.3, -1.6], [1.3, -1.6], [1.3, 1.6], [-1.3, 1.6]], out: 0.9, inn: 1.9 });
     // The last thing that is met there faces the other way: then it is out in the open behind that.
     const leaves = !!feel && feel.back > (within ? 0.3 : 0.45) && (feel.front < 0.3 || (feel.far < feel.near - 0.05 && feel.back > feel.front * 0.6)); if (within === 'wall' && feel!.front + feel!.back < 0.3) return false;
-    const first = within === 'room' ? 0.5 : 1.4, behind = first + reach(0, first, -nx, -nz, HURT.deepest), joins = within === 'room' && this.inside(at.x - nx * 0.8, at.z - nz * 0.8), solid = !leaves && !joins && behind > (within === 'room' ? 1.2 : 3); // else a shed, or a wall between two yards
+    const first = within === 'room' ? 0.5 : 1.4, behind = first + reach(0, first, -nx, -nz, HURT.deepest), joins = within === 'room' && this.inside(at.x - nx * 0.8, at.z - nz * 0.8), closed = !leaves && !joins && behind > (within === 'room' ? 1.2 : 3), solid = closed && (!!size || within === 'room' || housed(...from(0, first + 0.2))); // else a shed, or a wall between two yards
     let deep = solid ? Math.min(behind - 0.35, size?.deep ?? (within ? HURT.deepest : 5 + v * 0.45)) : 1.2;
     if (solid && !size) for (const d of [1.5, deep / 2, deep]) if ((height(...from(0, d)) ?? y0) - y0 > 1) { if (d < 2) return false; deep = Math.max(1.2, d / 2); break; } // a hill in the house
     const back = !solid && within, sides = [1, -1].map((k) => (solid ? Math.min(...[first, deep / 2, deep - 0.3].map((d) => reach(0, d, ux * k, uz * k, 9))) - 0.3 : 9)).map((w) => (within ? Math.max(HALF + 0.35, w) : w)), [right, left] = sides;
@@ -212,17 +216,27 @@ export class Damage {
     const frame = facing(new THREE.Vector3(mx, mid, mz), out), core = Math.min(half - 0.1, HALF / into + 0.12), STREET = base - mid + 0.35, hole: Hole = { frame, ring: gate(half, -1.9 + 0.05, high - 1.9, seed, core), out: back ? 1.2 : 0.9, inn: solid || back ? 1.3 : 0.9, ...(within && { street: STREET }) }, center = new THREE.Vector3(mx, mid, mz), meshes = this.near(center, half + high + (solid ? deep : 0));
     const m = measure(meshes, hole); if (!within && m.front < 0.45) return false;
     if (m.top > -Infinity && m.top < high - 1.9 + 0.3) { high = m.top + 1.9 - 0.3; if (high < 2.6) { if (!within) return false; high = 4; } hole.ring = gate(half, -1.9 + 0.05, high - 1.9, seed, core); }
-    const room: Room | undefined = solid ? { x0: Math.max(-left - shift, -half - 2.2), x1: Math.min(right - shift, half + 2.2), floor: base + 0.04 - mid, roof: Math.min(high - 1.9 + 1.2, Math.max(high - 1.9 + 0.1, m.top - 0.2)), deep } : undefined;
+    let room: Room | undefined = solid ? { x0: Math.max(-left - shift, -half - 2.2), x1: Math.min(right - shift, half + 2.2), floor: base + 0.04 - mid, roof: Math.min(high - 1.9 + 1.2, Math.max(high - 1.9 + 0.1, m.top - 0.2)), deep } : undefined;
+    if (room && !size) {
+      // The wall at the far end may lie askew, or have a corner in it. No part of the room comes out behind it.
+      const r = room, n = 9, at = Array.from({ length: n }, (_, i) => r.x0 + 0.05 + ((r.x1 - r.x0 - 0.1) * i) / (n - 1)), far = at.map((x) => first + reach(x + shift, first, -nx, -nz, HURT.deepest * 1.6) - 0.35);
+      if (Math.min(...far) < deep) {
+        const slope = (far[n - 1] - far[0]) / (at[n - 1] - at[0]), middle = far[0] - slope * at[0];
+        if (Math.abs(slope) < 1.3 && Math.min(far[0], far[n - 1]) > 1 && far.every((d, i) => Math.abs(d - middle - slope * at[i]) < 0.25)) Object.assign(r, { deep: middle, slope });
+        else { r.deep = Math.max(1.2, Math.min(deep, ...far.filter((_, i) => Math.abs(at[i]) <= half + 0.05))); for (let i = n >> 1; i < n; i++) if (far[i] < r.deep) { r.x1 = Math.max(half, at[i - 1]); break; } for (let i = n >> 1; i >= 0; i--) if (far[i] < r.deep) { r.x0 = Math.min(-half, at[i + 1]); break; } }
+        deep = Math.min(depthOf(r, -half), depthOf(r, half));
+      }
+    }
     for (const w of this.wounds.filter((w) => w.at.distanceTo(center) < half && w.out.dot(out) > 0.8 && !(within && w.big))) { this.wounds.splice(this.wounds.indexOf(w), 1); this.scrap(w); }
     const more: Hole[] = within ? [] : [{ frame, ring: [[-half * 0.97, -2.15], [half * 0.97, -2.15], [half * 0.97, 0.05], [-half * 0.97, 0.05]], out: 1.7, inn: -0.3, street: -1.65 }]; if (solid && deep > 1.4) more.push({ frame, ring: hole.ring, out: -1.3, inn: deep, street: STREET }); // whatever stands in there
     if (within) { const cut: Hole = { frame, ring: hole.ring, out: within === 'wall' && !back ? 3.2 : 1, inn: back ? 3.2 : 1.3 }; /* the end of the room it was in is a little before the wall */ for (const w of this.wounds) if (w.big && w.at.distanceTo(center) < HURT.deepest * 2) { (w.cuts ??= []).push(cut); this.jobs.push(this.slicing(w, cut)); } }
     const w: Wound = { at: center, out, seed, points: 99, r: half, rays: [], hole, more, turn: 1, big: true, within: within === 'room', make: () => EMPTY };
     let face: Skin | undefined; this.add(w); if (within !== 'room') this.jobs.push((function* () { face = skin(meshes, hole, 2.5); yield true; })());
     this.grow(w, () => breach(hole.ring, within === 'room' ? 0.2 : 0.35, room, seed, 1, face), meshes);
-    walls.open({ x: mx, z: mz, ux: out.z, uz: -out.x, half: within ? Math.max(half, HALF + 0.4) : half, out: 2.6, inn: back ? 3.2 : solid ? 1.3 : behind + 0.3, low: y0 - 1, high: y0 + high, rooms: !!within, whose: gives });
+    walls.open({ x: mx, z: mz, ux: out.z, uz: -out.x, half: within ? Math.max(half, HALF + 0.4) : half, out: 2.6, inn: back ? 3.2 : solid || behind > 3 ? 1.3 : behind + 0.3, low: y0 - 1, high: y0 + high, rooms: !!within, whose: gives });
     if (room) {
-      const c = (x: number, d: number) => [mx + ux * x - nx * d, mz + uz * x - nz * d] as const, low = y0 - 1, top = y0 + 6;
-      for (const [a, b] of [[c(room.x0, 0.6), c(room.x0, deep)], [c(room.x0, deep), c(room.x1, deep)], [c(room.x1, deep), c(room.x1, 0.6)]]) walls.add(ROOM, a[0], a[1], b[0], b[1], low, top);
+      const c = (x: number, d: number) => [mx + ux * x - nx * d, mz + uz * x - nz * d] as const, low = y0 - 1, top = y0 + 6, l = depthOf(room, room.x0), r = depthOf(room, room.x1);
+      for (const [a, b] of [[c(room.x0, 0.6), c(room.x0, l)], [c(room.x0, l), c(room.x1, r)], [c(room.x1, r), c(room.x1, 0.6)]]) walls.add(ROOM, a[0], a[1], b[0], b[1], low, top);
       this.rooms.push({ hole, room });
     }
     const k = Math.min(1, 0.45 + v / 30) * (within === 'room' ? 0.5 : 1), along = new THREE.Vector3(dx, 0, dz).normalize(), shop = { at: center, out, wide: half * 0.95, high: high * 0.42, tint: m.tint, along, room: room && { half, deep, floor: base + 0.04 } };
@@ -232,7 +246,7 @@ export class Damage {
     return true;
   }
   /** Whether a place is in one of the rooms trams have broken into. */
-  inside(x: number, z: number): boolean { return this.rooms.some(({ hole: { frame: { elements: e } }, room }) => { const dx = x - e[12], dz = z - e[14], u = dx * e[0] + dz * e[2], d = -(dx * e[8] + dz * e[10]); return d > 0.2 && d < room.deep + 0.5 && u > room.x0 - 0.5 && u < room.x1 + 0.5; }); }
+  inside(x: number, z: number): boolean { return this.rooms.some(({ hole: { frame: { elements: e } }, room }) => { const dx = x - e[12], dz = z - e[14], u = dx * e[0] + dz * e[2], d = -(dx * e[8] + dz * e[10]); return d > 0.2 && d < depthOf(room, u) + 0.5 && u > room.x0 - 0.5 && u < room.x1 + 0.5; }); }
 
   /** Call every frame. It looks round the town a little at a time, cuts what is to be cut, and lets the pieces fall. */
   update(camera: THREE.Vector3, dt: number): void {

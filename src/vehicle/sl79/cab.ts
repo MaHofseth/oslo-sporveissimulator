@@ -10,6 +10,7 @@ import { spot, type DeskPlan } from '../old/desk';
 import { within } from '../old/shell';
 import { mirror } from './mirror';
 import { FLOOR } from './plan';
+import { SEAT } from './seat';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const BLACK = '#1c1f21', SATIN = '#2a2f32', DEEP = '#0c0d0e', GREY = '#c3ced6', EDGE = '#98a3aa', STEEL = '#a9adac', CHROME = '#c2c6c7', LIGHT = '#c9cac3', RED = '#b8261e', RUBBER = '#a39f90', PRIMER = '#8f9a5c';
@@ -106,9 +107,13 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   // The armrest: a pad on a black arm, with a wheel to set its height and a hinge plate by the block.
   block(to, 0.085, 0.04, 0.35, '#17191b', at(-0.262, TOP - 0.005, -0.115), 0.018, 3); block(to, 0.05, 0.055, 0.33, '#241f1f', at(-0.272, TOP - 0.055, -0.13), 0.004);
   block(to, 0.03, 0.15, 0.07, BLACK, at(-0.285, TOP - 0.1, -0.33), 0.004); cyl(0.012, 0.004, STEEL, at(-0.246, TOP - 0.06, -0.27, 0, 0, Math.PI / 2), 16); cyl(0.016, 0.01, BLACK, at(-0.272, TOP - 0.115, -0.1), 14); to.rod([-0.272, TOP - 0.11, -0.1], [-0.272, TOP - 0.08, -0.1], 0.004, STEEL, 6);
-  // On the seat's side the box with the knob for its heat, and the arm it is hinged on.
-  block(to, 0.03, 0.062, 0.1, BLACK, at(0.29, 1.345, -0.02), 0.006); cyl(0.016, 0.018, DEEP, at(0.312, 1.352, -0.02, 0, 0, Math.PI / 2), 16); for (const [k, hex] of [[-0.028, '#c92a20'], [0.028, '#2f8fd6']] as const) to.box(0.002, 0.012, 0.012, hex, 0.3055, 1.33, -0.02 + k);
-  block(to, 0.03, 0.05, 0.4, BLACK, at(0.262, 1.33, 0.2), 0.006); cyl(0.017, 0.02, STEEL, at(0.284, 1.33, 0.12, 0, 0, Math.PI / 2), 14);
+  // On the seat's side the rail it slides on with the bolt it is hinged by, a bent lever to set it, and the box with the knob for its heat between a blue and a red mark.
+  { const z = SEAT.front + 0.17, out = 0.309, side = (y: number, dz: number, x = out) => at(x, y, z + dz, 0, Math.PI / 2);
+    block(to, 0.03, 0.05, 0.3, BLACK, at(0.284, 1.372, z + 0.2), 0.008); cyl(0.022, 0.012, SATIN, at(0.302, 1.372, z + 0.09, 0, 0, Math.PI / 2), 18); cyl(0.013, 0.02, STEEL, at(0.304, 1.372, z + 0.09, 0, 0, Math.PI / 2), 6);
+    to.tube([V(0.285, 1.325, z + 0.05), V(0.292, 1.318, z - 0.06), V(0.29, 1.33, z - 0.13), V(0.275, 1.358, z - 0.175)], 0.005, BLACK, 7);
+    block(to, 0.04, 0.074, 0.085, BLACK, at(0.288, 1.372, z), 0.006, 2); cyl(0.0165, 0.02, '#33383b', at(out + 0.008, 1.374, z, 0, 0, Math.PI / 2), 20); to.box(0.002, 0.013, 0.002, '#e3e5e4', out + 0.0185, 1.38, z);
+    for (const [from, far, hex] of [[0.24, 0.8, '#2f8fd6'], [0, 0.22, '#c92a20']] as const) to.add(new THREE.RingGeometry(0.0205, 0.0245, 14, 1, Math.PI * from, Math.PI * far), hex, side(1.374, 0));
+    for (const [dz, hex] of [[0.029, '#2f8fd6'], [-0.029, '#c92a20']] as const) to.add(new THREE.PlaneGeometry(0.011, 0.011), hex, side(1.348, dz)); }
   // Under the desk: its two feet, the heated plate for the feet with its pattern, a slanted tread plate, and the pipe to the right.
   for (const x of [-0.27, 0.31]) block(to, 0.03, 0.66, 0.16, '#808a91', at(x, FLOOR + 0.32, -0.83), 0.004);
   block(to, 0.17, 0.008, 0.18, '#3d4142', at(-0.075, FLOOR + 0.005, -0.7), 0.002); for (let i = 0; i < 5; i++) for (let j = 0; j < 6; j++) to.add(new THREE.BoxGeometry(0.018, 0.002, 0.004), '#6c7273', at(-0.143 + i * 0.034, FLOOR + 0.01, -0.775 + j * 0.03, 0, (i + j) % 2 ? 0.7 : -0.7));
