@@ -247,7 +247,7 @@ export class Vehicle {
   twinkle(dt: number): void { if (this.christmas?.group.visible) this.christmas.update(dt); }
 
   /** The passengers: who sits where, comes in and gets off. */
-  get riders(): Riders { if (!this.people) this.group.add((this.people = new Riders(this.sections, Math.random, this.kind.plan)).mesh); return this.people; }
+  get riders(): Riders { if (!this.people) this.group.add((this.people = new Riders(this.sections, Math.random, this.kind.plan, this.kind.light)).mesh); return this.people; }
   /** They go on as long as dt does. Call after `update` and once the camera is in place. */
   ride(service: Service, dt: number, camera: THREE.Camera, cab: boolean): void { this.lookBack(camera, cab &&= !this.rear); /* at the back the driver is among them */ this.riders.ride(service, dt, this.doorGap, this.side, camera, cab && !this.looksBack, this.rear, this.gaps); if (this.saloon?.visible) this.saloon.tip?.(this.riders.cabin.sits); }
   /** Another tram's, seated: only when somebody is near enough to see them. */

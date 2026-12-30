@@ -316,16 +316,16 @@ export const weathered: Light = (p, n) => {
   return low * under * (1 + 0.1 * Math.max(0, n.y)); // what turns up to the sky gets more of it
 };
 /** What a saloon's light depends on besides its plan. `wall` is the inner face of the sides, `lamp` how far out the lines of lamps hang, `door` the panes of its leaves, and `entry` how far from the nose the room begins where one gets on beside the driver. */
-export interface Inside { ceiling: number; wall: number; lamp: number; door: { pane: readonly [number, number]; rim: number }; entry?: number; /** Its own floor and cloth. */ grain?: Saloon['grain'] }
+export interface Inside { ceiling: number; wall: number; lamp: number; door: { pane: readonly [number, number]; rim: number }; entry?: number; /** Its own floor and cloth. */ grain?: Saloon['grain']; /** Its own lamplight. */ light?: Saloon['light']; /** Its last section goes on beyond the room, to so far from the tail, and is lit there too. */ stern?: number; steps?: Saloon['steps'] }
 /** The saloon of section i, for the light in it: all of it but a cab. */
-export function saloonOf(plan: Plan, i: number, { ceiling, wall, lamp, door, entry, grain }: Inside): Saloon {
+export function saloonOf(plan: Plan, i: number, { ceiling, wall, lamp, door, entry, grain, light, stern, steps }: Inside): Saloon {
   const { from, to, centre } = plan.sections[i], cab = i === plan.sections.length - 1 && !plan.oneWay;
   const lights = plan.doors.filter((d) => d.section === i).flatMap((d) => {
     const leaves = d.single ? [[d.d - d.leaf, d.d + d.leaf]] : [[d.d - d.leaf, d.d], [d.d, d.d + d.leaf]];
     return leaves.flatMap(([a, b]) => { const rim = ((b - a) * door.rim) / WIDE; return [1, -1].filter((s) => opens(d, s)).map((side) => ({ side, z: [a + rim - centre, b - rim - centre] as const, y: door.pane })); });
   });
   return {
-    plan, section: i, ceiling, wall, lamp, panes: lights, grain, poles: plan.poles.filter((p) => p.section === i).map(({ x, d }) => ({ x, z: d - centre })),
+    plan, section: i, ceiling, wall, lamp, panes: lights, grain, light, steps, stern: stern && i === plan.sections.length - 1 ? to - centre - stern : undefined, poles: plan.poles.filter((p) => p.section === i).map(({ x, d }) => ({ x, z: d - centre })),
     from: (i ? from : entry ?? plan.cab - 0.05) - centre, to: (cab ? to - plan.cab + 0.05 : i === plan.sections.length - 1 && entry ? to - entry : to) - centre, back: (z) => z + centre,
   };
 }

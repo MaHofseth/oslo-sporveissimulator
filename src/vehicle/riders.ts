@@ -43,7 +43,7 @@ export class Riders {
   /** At the metro's high platforms, as high as the floor: no steps down in the doorways, and only a little drop out. */
   private high = false;
 
-  constructor(private readonly sections: readonly THREE.Object3D[], private readonly random: () => number = Math.random, private readonly plan: Plan = SL18) {
+  constructor(private readonly sections: readonly THREE.Object3D[], private readonly random: () => number = Math.random, private readonly plan: Plan = SL18, light?: THREE.Color) {
     const { crowd: size } = this.ways = waysOf(plan);
     this.looks = new Float32Array(size * LOOK); this.tall = new Float32Array(size);
     this.cabin = new Cabin(random, this.ways);
@@ -58,7 +58,8 @@ export class Riders {
     const add = (name: string, k: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(size * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; };
     this.fields = FIELDS.map(([n, k]) => add(n, k));
     this.pose = add('iPose', 4); this.glow = add('iGlow', 1);
-    this.mesh = new THREE.InstancedMesh(g, (material ??= lit(aboard)), size);
+    let material = materials.get(light); if (!material) materials.set(light, (material = lit(aboard, light)));
+    this.mesh = new THREE.InstancedMesh(g, material, size);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.max(21, plan.length / 2 + 4)); // round the middle: six cars are 109 m
     this.mesh.count = 0; this.mesh.visible = false; this.mesh.matrixAutoUpdate = false;
@@ -225,6 +226,7 @@ export class Riders {
     pose.needsUpdate = glow.needsUpdate = true;
   }
 }
-let material: THREE.Material | undefined;
+/** One for each light there is on board. */
+const materials = new Map<THREE.Color | undefined, THREE.Material>();
 const P = new THREE.Vector3(), EYE = new THREE.Vector3(), LOOKING = new THREE.Vector3(), INV = new THREE.Matrix4(), E = new Float64Array(16), ME = { x: 0, z: 0 };
 let ZA = 0;

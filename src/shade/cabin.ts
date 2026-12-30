@@ -18,7 +18,7 @@ export const mark = (made: Made, up: number): number => made * 16 + 2 + Math.min
 export interface Room {
   /** Half its width, its ceiling, how far to each side the lamps hang, and its floor (where that slopes, about the middle of it). */ wall: number; ceiling: number; lamp: number; floor: number;
   from: number; to: number; /** The windows' lower and upper edge. */ pane: readonly [number, number];
-  map: THREE.DataTexture;
+  map: THREE.DataTexture; /** Its lamplight, if not the usual one. */ light?: THREE.Color;
   /** A picture of what its floor and seats are made of, if not the usual one (`grain`). Besides that one's red and green it may have blue threads, in blue, and pale ones, where it is less than solid. */ grain?: () => THREE.DataTexture;
   /** The colour of those blue threads, if not that of the metro. */ thread?: THREE.Color;
 }
@@ -28,6 +28,8 @@ export const ROWS = 64, FAR = 32, LOW = 0.2, TALL = 1.6;
 /** The sun as others see it: its shadows, for what no light of three.js reaches. Filled in by Sky. */
 export const sunlight = { airShadeMap: { value: null as THREE.Texture | null }, airShadeAt: { value: new THREE.Matrix4() } };
 
+/** The light of the lamps on board, unless a vehicle has its own (`light` of its room): nearly white. A darker colour is a dimmer light. */
+export const LAMPLIGHT = new THREE.Color(1, 0.965, 0.9);
 /** How strongly the lamps on board burn, for all vehicles, as the switch in the cab has it. */
 export const dimmer = new THREE.Color(1, 1, 1);
 
@@ -101,7 +103,7 @@ const DAY = /* glsl */`
 `;
 /** What both the walls and the panes need: the room's measures and its picture, how light it is outside, and what a ray through the room meets. */
 const ROOM = /* glsl */`
-  uniform sampler2D roomMap; uniform vec4 roomBox; uniform vec4 roomSpan; uniform vec2 roomSill;
+  uniform sampler2D roomMap; uniform vec4 roomBox; uniform vec4 roomSpan; uniform vec2 roomSill; uniform vec3 roomLight, roomLens;
   #define roomWall roomBox.x
   #define roomTop roomBox.y
   #define roomLamp roomBox.z
@@ -184,7 +186,7 @@ const LIGHT = /* glsl */`
   float roomFold(float off, float reach) { float k = clamp(1. - off / reach, 0., 1.); return k * k * k; }
   vec3 roomLit(vec3 albedo, vec3 dimmer) {
     float made = floor(vRoomIs.x / 16.), up = vRoomIs.x - made * 16. - 2.;
-    if (made > .5 && made < 1.5) return albedo * mix(vec3(1.), dimmer, step(.93, min(albedo.r, min(albedo.g, albedo.b)))); // a lamp, or on the outside
+    if (made > .5 && made < 1.5) return albedo * mix(vec3(1.), dimmer * mix(vec3(1.), roomLens, step(roomTop - .3, vRoom.y)), step(.93, min(albedo.r, min(albedo.g, albedo.b)))); // a lamp, or on the outside
     vec3 at = vRoom, normal = normalize(vRoomN);
     float day = vRoomDay, night = roomNight(day), near = roomWall - abs(at.x), flat_ = abs(normal.y);
     // Contact: on the floor and just over it round whatever stands there, along the foot and the top of the walls.
@@ -197,7 +199,7 @@ const LIGHT = /* glsl */`
     }
     if (flat_ <= .5) shut *= (1. - .4 * roomFold(up, .38)) * (1. - .3 * roomFold(roomTop - at.y, .28));
     // The lamps are two long lines under the ceiling. The ceiling itself only gets what comes back up.
-    vec3 lamp = vec3(1., .965, .9) * dimmer * mix(.5, 1., night); float from = vRoomLit.x;
+    vec3 lamp = roomLight * dimmer * mix(.5, 1., night); float from = vRoomLit.x;
     if (normal.y < -.5) { float line = (abs(at.x) - roomLamp) / .24; from = roomTop - at.y < .3 ? .5 + .42 * exp(-line * line) : .3; }
     vec3 light = lamp * (.13 + .84 * from) * shut;
     // Daylight: sky over the horizon, and half as much thrown back by the street below it.
@@ -228,7 +230,7 @@ const LIGHT = /* glsl */`
 const PANE = /* glsl */`
   vec3 roomGlass(vec3 dimmer) {
     float dark = roomNight(vRoomDay); if (dark < .03) return vec3(0.);
-    vec3 eye = -normalize(vAir) * mat3(modelMatrix), normal = normalize(vRoomN), way = reflect(-eye, normal), lamp = vec3(1., .965, .9) * dimmer;
+    vec3 eye = -normalize(vAir) * mat3(modelMatrix), normal = normalize(vRoomN), way = reflect(-eye, normal), lamp = roomLight * dimmer;
     vec3 seen = roomSee(vRoom, way, roomFloor, .03, lamp, vec3(.01));
     if (airFull > .5) {
       float go = min(roomWall * 2. / max(abs(way.x), .05), 5.), hit = 0.;
@@ -240,7 +242,10 @@ const PANE = /* glsl */`
   }`;
 
 const BLUE = new THREE.Color(0.022, 0.07, 0.42);
+/** The lamps themselves: of the colour of their light, but as bright as any, however dim it is. */
+const lens = ({ light: c }: Room) => (c ? c.clone().multiplyScalar(1 / Math.max(c.r, c.g, c.b)) : new THREE.Color(1, 1, 1));
 const uniformsOf = (r: Room) => ({
+  roomLight: { value: r.light ?? LAMPLIGHT }, roomLens: { value: lens(r) },
   roomGrain: { value: r.grain?.() ?? grainMap() }, roomThread: { value: r.thread ?? BLUE }, roomMap: { value: r.map }, roomBox: { value: new THREE.Vector4(r.wall, r.ceiling, r.lamp, r.floor) },
   roomSpan: { value: new THREE.Vector4(r.from, 1 / (r.to - r.from), 0, 1 / (r.ceiling - LOW)) }, roomSill: { value: new THREE.Vector2(...r.pane) },
 });
@@ -269,17 +274,17 @@ export function mirroring(room: Room): THREE.MeshBasicMaterial {
 }
 
 /** People on board, whose material (stops/people.ts) has their clothes in `vCloth`, already a little darker below: lit by the lamps, and by day from the windows on both sides. */
-export function aboard(m: THREE.Material): THREE.Material {
+export function aboard(m: THREE.Material, light = LAMPLIGHT): THREE.Material {
   const own = m.clone(); own.defines = { ...m.defines }; // clone() leaves those out
   own.onBeforeCompile = (s, r) => {
     m.onBeforeCompile(s, r);
-    s.uniforms.roomDimmer = { value: dimmer };
+    s.uniforms.roomDimmer = { value: dimmer }; s.uniforms.roomLight = { value: light };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSelf;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvSelf = vec3(transformed.y, length(vUp.xz), vUp.y);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSelf; uniform vec3 roomDimmer;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSelf; uniform vec3 roomDimmer, roomLight;')
       .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${DAY}`)
       .replace('diffuseColor.rgb = vCloth;', `{
         float day = roomDay(vSelf.x + .9), high = smoothstep(0., 1.3, vSelf.x);
-        diffuseColor.rgb = vCloth * ((.62 + .38 * high) * (vec3(1., .965, .9) * roomDimmer * mix(.55, .96, 1. - day * (1. - airNight)) + airRoomSky * (day * (.2 + .3 * vSelf.y + .1 * vSelf.z))));
+        diffuseColor.rgb = vCloth * ((.62 + .38 * high) * (roomLight * roomDimmer * mix(.55, .96, 1. - day * (1. - airNight)) + airRoomSky * (day * (.2 + .3 * vSelf.y + .1 * vSelf.z))));
       }`);
   };
   own.customProgramCacheKey = () => 'room people';
@@ -287,16 +292,16 @@ export function aboard(m: THREE.Material): THREE.Material {
 }
 
 /** Outside parts of which some faces belong to the room: doors from behind, the folds between two sections. Those get lamplight besides the light of the town. `inner` is shader code, true for a corner (`position`, `normal`) in there. */
-export function litWithin<M extends THREE.Material>(m: M, inner: string, back = false): M {
+export function litWithin<M extends THREE.Material>(m: M, inner: string, back = false, light = LAMPLIGHT): M {
   m.onBeforeCompile = (s) => {
-    s.uniforms.roomDimmer = { value: dimmer };
+    s.uniforms.roomDimmer = { value: dimmer }; s.uniforms.roomLight = { value: light };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vWithin;').replace('#include <fog_vertex>', `#include <fog_vertex>\nvWithin = vec2(${inner} ? 1. : 0., position.y);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWithin; uniform vec3 roomDimmer;').replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vWithin; uniform vec3 roomDimmer, roomLight;').replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
       #ifdef USE_FOG
         if (vWithin.x > .5${back ? ' || !gl_FrontFacing' : ''}) {
           float night = 1. - (1. - airBelow) * (1. - airNight);
           // From inside only a part of the sky and the street is seen.
-          irradiance = irradiance * .28 + vec3(1., .965, .9) * roomDimmer * (3.1416 * mix(.36, .5, night) * (.45 + .55 * smoothstep(.3, 2.3, vWithin.y)));
+          irradiance = irradiance * .28 + roomLight * roomDimmer * (3.1416 * mix(.36, .5, night) * (.45 + .55 * smoothstep(.3, 2.3, vWithin.y)));
           reflectedLight.directDiffuse *= .1; reflectedLight.directSpecular *= .1; // the roof keeps the sun off
         }
       #endif`);

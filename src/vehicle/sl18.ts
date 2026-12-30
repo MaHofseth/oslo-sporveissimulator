@@ -277,17 +277,21 @@ export function plainSky(): THREE.DataTexture {
   envMap.needsUpdate = true;
   return (plain = envMap);
 }
+/** What is seen from outside but lit by the lamps on board from within: the bellows, and the door leaves, which are painted as the rest. */
+export const lampLit = (light?: THREE.Color) => ({
+  bellows: litWithin(coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), 'dull'), '(normal.y > .9 && position.y < 1.4) || normal.y < -.9', true, light),
+  leaf: litWithin(coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05 }), 'leaf'), 'normal.x < -.5', false, light),
+});
 function materials() {
   return {
     paint: coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05 }), 'parts'),
-    bellows: litWithin(coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), 'dull'), '(normal.y > .9 && position.y < 1.4) || normal.y < -.9', true),
+    bellows: lampLit().bellows,
     /** As the paint, but one of its own, as one material for both skinned and plain meshes would be set up anew at each change. */
     arm: coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05 }), 'parts'),
     trim: indoors(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), ...LET, cabGlass()),
     glass: coated(new THREE.MeshStandardMaterial({ vertexColors: true, color: '#0d1418', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false }), 'glass'),
     lit: Object.assign(new THREE.MeshBasicMaterial({ vertexColors: true }), { color: dimmer }),
-    /** Door leaves: the paint, but lit by the lamps on board from behind. */
-    leaf: litWithin(coated(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.05 }), 'leaf'), 'normal.x < -.5'),
+    leaf: lampLit().leaf,
   };
 }
 

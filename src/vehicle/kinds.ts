@@ -77,6 +77,8 @@ export interface TramKind {
   model(): Model; /** The same in pieces, after which model() has it at once. */ soon(): Pieces<Model>; lamps: Lamps; view: MirrorView; ink: Ink;
   /** The mirror inside in which the driver sees the passengers, where there is one. */
   room?: RoomPlan;
+  /** The light of the lamps on board, if not the usual one. */
+  light?: THREE.Color;
   /** The pantograph on its roof. The metro train has none. */
   arm?: ArmPlace;
   /** Where its lamps shine in the dark, if not where the SL18's do. */
@@ -108,7 +110,7 @@ export const KINDS: Record<Kind, TramKind> = {
     view: { x: 1.46, y: 2.3, d: 0.6, down: 0.09, out: 0.05, angle: 42, sections: SL95_PLAN.sections }, desk: (mirror) => new Sl95Desk(SL95_DESK, mirror), room: SL95_ROOM, inside: (sections) => new Cosy(SL95_INSIDE, sections, sl95.build().parts),
   },
   sl79: {
-    kind: 'sl79', plan: SL79_PLAN, drive: SL79, numbers: [101, 40], model: sl79.build, soon: sl79.soon, lamps: sl79.LAMPS, flash: sl79.flash, glow: { front: [0.625, 1.1], rear: [0.8, 1.1] }, folds: folded, christmas: sl79Dress, arm: armOver(0, SL79_PLAN.sections[0].centre, 4.1), ink: AMBER,
+    kind: 'sl79', plan: SL79_PLAN, drive: SL79, numbers: [101, 40], model: sl79.build, soon: sl79.soon, lamps: sl79.LAMPS, flash: sl79.flash, glow: { front: [0.625, 1.1], rear: [0.8, 1.1] }, folds: folded, light: sl79.LIGHT, christmas: sl79Dress, arm: armOver(0, SL79_PLAN.sections[0].centre, 4.1), ink: AMBER,
     view: { x: 1.42, y: 2.3, d: 0.45, down: 0.1, out: 0.05, angle: 42, sections: SL79_PLAN.sections }, desk: (mirror) => new Desk(SL79_DESK, mirror), inside: (sections) => new Cosy(SL79_INSIDE, sections, sl79.build().parts),
     shunt: (mirror) => new Desk(SHUNT_DESK, mirror),
   },

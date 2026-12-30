@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { cabbed, glassOf } from '../src/shade/cab';
-import { aboard, FAR, grain, LOW, Made, mark, mirroring, roomy, ROWS, steady, TALL } from '../src/shade/cabin';
+import { aboard, FAR, grain, LAMPLIGHT, LOW, Made, mark, mirroring, roomy, ROWS, steady, TALL } from '../src/shade/cabin';
 import { FIELDS, patch } from '../src/shade/chunks';
 import { indoors } from '../src/shade/dark';
 import { KINDS } from '../src/vehicle/kinds';
@@ -53,6 +53,22 @@ describe('what a room is made of', () => {
     for (let i = 0; i < uv.count; i += 3) { expect(made(i + 1)).toBe(made(i)); expect(made(i + 2)).toBe(made(i)); seen.add(made(i)); }
     expect([...seen].sort()).toEqual([Made.Plain, Made.Shining, Made.Floor, Made.Gloss]);
     expect(mark(Made.Cloth, 1.25) % 16).toBeCloseTo(3.25); expect(Math.floor(mark(Made.Cloth, -5) / 16)).toBe(Made.Cloth); expect(Math.floor(mark(Made.Cloth, 50) / 16)).toBe(Made.Cloth);
+  });
+  it('can have lamps of its own colour, which go for the walls, the panes and the people alike', () => {
+    const light = new THREE.Color('#ffdcb0').multiplyScalar(0.7), own = roomFor({ ...room, light }, pane(1.22, -2, 0, 1.2, 2.2), seat), usual = roomFor(room, pane(1.22, -2, 0, 1.2, 2.2), seat);
+    const given = (m: THREE.Material) => { const s = shader('basic'); m.onBeforeCompile(s, undefined as never); return s.uniforms as Record<string, { value: THREE.Color }>; };
+    for (const make of [roomy, mirroring]) { expect(given(make(own)).roomLight.value).toBe(light); expect(given(make(usual)).roomLight.value).toBe(LAMPLIGHT); expect(make(own).customProgramCacheKey()).toBe(make(usual).customProgramCacheKey()); }
+    const { r, g, b } = given(roomy(own)).roomLens.value; expect(r).toBe(1); expect(g).toBeLessThan(1); expect(b).toBeLessThan(g); // the lamps themselves are bright, and as warm
+    expect(given(roomy(usual)).roomLens.value.toArray()).toEqual([1, 1, 1]);
+    expect(given(aboard(wardrobe().aboard, light)).roomLight.value).toBe(light);
+  });
+  it('is lit down its steps and at its end, but the tail lamps there are not', () => {
+    const doors = [{ section: 0, d: 0, leaf: 0.7, side: 1 }] as unknown as Saloon['plan']['doors'], s: Saloon = { ...room, plan: { ...room.plan, floor: () => 0.9, doors }, stern: 4.3, steps: { out: 0.6, low: 0.3 } };
+    const made = (m: Mesher, plan = s) => { const uv = lightRoom(m, plan).build().attributes.uv; return new Set(Array.from({ length: uv.count }, (_, i) => Math.floor(uv.getX(i) / 16))); };
+    const step = () => new Mesher(true).box(0.3, 0.03, 1.2, '#777777', 0.9, 0.5, 0), bench = () => new Mesher(true).box(0.4, 0.4, 0.1, '#335577', 0, 1.3, 4.1);
+    expect(made(step())).toEqual(new Set([Made.Plain])); expect(made(step(), { ...s, steps: undefined })).toEqual(new Set([Made.Shining]));
+    expect(made(bench()).has(Made.Plain)).toBe(true); expect(made(bench(), { ...s, stern: undefined })).toEqual(new Set([Made.Shining]));
+    expect(made(new Mesher(true).face(0.2, 0.2, new THREE.Matrix4().makeTranslation(0.8, 1.2, 4.2), undefined, '#ff2a1c'))).toEqual(new Set([Made.Shining])); // faces out
   });
   it('keeps the colours as they are, without the light once baked into them', () => {
     const g = lightRoom(new Mesher(true).box(1, 1, 1, '#808080', 0, 1.5, 0), room).build(), c = g.attributes.color, grey = new THREE.Color('#808080').r;

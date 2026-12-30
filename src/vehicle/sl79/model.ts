@@ -12,6 +12,7 @@ import { Finish, finished } from '../finish';
 import type { Lamps } from '../lights';
 import { Mesher, at } from '../mesh';
 import { SIGN } from '../signs';
+import { lampLit } from '../sl18';
 import { band, bellows, bogie, decal, dot, face, fillets, finish, saloonOf, model, parts, plaque, poles, seat, spun, stick, tipUp, wall, weathered, widthAt, type Inside, type Parts, type Skin } from '../old/body';
 import { emblem } from '../old/emblem';
 import { partition, shell } from '../old/shell';
@@ -271,8 +272,11 @@ export const FIRST_LAMPS: Lamps = {
 export const firstFlash = (): THREE.Matrix4[] => [-SQUARE.s, SQUARE.s].map((s) => NOSE.frame(s, SQUARE.y, 0.05));
 export const flash = (): THREE.Matrix4[] => [-ROUND.s, ROUND.s].map((s) => NOSE.frame(s, ROUND.y, 0.05));
 
+/** Its lamplight, by photographs: old tubes behind yellowed lenses, warm, and well short of the light in the newer trams. The lenses themselves are pure white here (roomlight.ts) and get this colour. */
+export const LIGHT = new THREE.Color('#ffdcb0').multiplyScalar(0.7);
 /** For the light in its saloon. The room begins behind the nose, as one gets on beside the driver. */
-export const ROOM: Inside = { ceiling: CEILING, wall: HALF - 0.04, lamp: 0.5, door: LEAF, entry: 0.35 };
+export const ROOM: Inside = { ceiling: CEILING, wall: HALF - 0.04, lamp: 0.5, door: LEAF, entry: 0.35, light: LIGHT, stern: 0.02, steps: { out: TOP_STEP, low: STEP - 0.1 } };
+let warm: ReturnType<typeof lampLit> | undefined;
 const made = new Map<Coat, Model>();
 const paint = (C: Coat): Model => made.get(C) ?? atOnce(painting(C));
 function* painting(C: Coat): Pieces<Model> {
@@ -282,6 +286,7 @@ function* painting(C: Coat): Pieces<Model> {
   const rear = yield* finish(section(1, C), undefined, weathered, saloonOf(SL79, 1, ROOM)); yield;
   const m = made.get(C) ?? model([front, rear], bellows(SL79, ROWS, CEILING, { fold: '#4a5054', groove: '#15181a', floor: C.floor }, 11),
     [panel(0, -1, C), panel(0, 1, C), panel(1, -1, C), panel(1, 1, C)], shell(DESK), weathered, DESK);
+  Object.assign(m.material, (warm ??= lampLit(LIGHT)));
   made.set(C, m); return m;
 }
 export const build = (): Model => paint(LATE);

@@ -5,17 +5,24 @@ import type { Mesher } from './mesh';
 import type { Plan } from './plan';
 
 export interface Saloon {
-  plan: Pick<Plan, 'seats' | 'floor' | 'cab'>; section: number; ceiling: number; /** The inner face of the sides. */ wall: number;
+  plan: Pick<Plan, 'seats' | 'floor' | 'cab'> & Partial<Pick<Plan, 'doors'>>; section: number; ceiling: number; /** The inner face of the sides. */ wall: number;
   /** From where to where in the section's own frame, without the cab: what lies outside is left as it is, as the lamps on the nose are. */ from: number; to: number;
   /** From z in the section to metres back from the nose. */ back: (z: number) => number;
   /** How far to each side the two lines of lamps under the ceiling hang. */ lamp: number;
   /** The panes of the doors, which are no part of the section's own shape: 1 for the right side, -1 for the left. */
   panes?: readonly { side: number; z: readonly [number, number]; y: readonly [number, number] }[];
   poles?: readonly { x: number; z: number }[];
-  /** What its floor and seats are made of, where that is its own (shade/cabin.ts). */ grain?: () => THREE.DataTexture; thread?: THREE.Color;
+  /** What its floor and seats are made of, where that is its own (shade/cabin.ts). */ grain?: () => THREE.DataTexture; thread?: THREE.Color; /** Its lamplight, if not the usual one. */ light?: THREE.Color;
+  /** Where its end goes on past `to`: so far, for all that does not face out, as the tail lamps there do. */ stern?: number;
+  /** Steps down to its doors: from so far out from the middle, down to that height. */ steps?: { out: number; low: number };
 }
 const soft = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const inside = ({ plan, ceiling, wall, from, to, back }: Saloon, p: THREE.Vector3): boolean => p.z >= from && p.z <= to && Math.abs(p.x) <= wall + 0.12 && p.y <= ceiling + 0.2 && p.y - plan.floor(p.x, back(p.z)) >= -0.1;
+
+/** Down on the steps by a door. */
+const onSteps = ({ plan, section, steps, back }: Saloon, p: THREE.Vector3): boolean => !!steps && Math.abs(p.x) > steps.out - 0.03 && p.y > steps.low && p.y - plan.floor(p.x, back(p.z)) < 0 && !!plan.doors?.some((d) => d.section === section && p.x * (d.side ?? Math.sign(p.x)) > 0 && Math.abs(back(p.z) - d.d) < d.leaf + 0.12);
+/** At the end behind the last seats, on what is seen from the room. */
+const astern = (s: Saloon, p: THREE.Vector3, n: THREE.Vector3): boolean => !!s.stern && p.z > s.to && p.z < s.stern && n.z < 0.3 && inside({ ...s, to: s.stern }, p);
 
 /** How much of the light that comes by gets to a place that faces `n`: 1 in the open, less under the seats, in the fold between a cushion and its back, and low on the backs. */
 export function roomlight(s: Saloon): (p: THREE.Vector3, n: THREE.Vector3) => number {
@@ -41,7 +48,9 @@ export function roomlight(s: Saloon): (p: THREE.Vector3, n: THREE.Vector3) => nu
 export function lightRoom(to: Mesher, room: Saloon): Mesher {
   const light = roomlight(room), { plan, back } = room;
   return to.fine(0.6, 0.05).made((p, n, white, made, mid) => {
-    if (white || !inside(room, mid)) return [mark(Made.Shining, 0), 1];
+    const steps = onSteps(room, mid);
+    if (white || !(steps || inside(room, mid) || astern(room, mid, n))) return [mark(Made.Shining, 0), 1];
+    if (steps) return [mark(Made.Plain, 0.45), 1]; // clear of the shade on the floor round what stands there
     const over = (q: THREE.Vector3) => q.y - plan.floor(q.x, back(q.z));
     return [mark(made || (n.y > 0.9 && over(mid) < 0.05 ? Made.Floor : Made.Plain), over(p)), light(p, n)];
   });
