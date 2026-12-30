@@ -110,8 +110,10 @@ function section(i: 0 | 1): Parts {
   room(p.lit, i);
   if (!i) {
     for (const [a, b, half] of [[0.55, 1.4, 0.95], [1.4, 2.5, HALF - 0.05]]) floor(p.lit, z, half, [a, HIGH], [b, HIGH], ROOM_C.floor);
-    p.lit.box(HALF * 2 - 0.14, 0.03, DESK.back - 1.3, '#8d9296', 0, CEILING + 0.015, z((1.3 + DESK.back) / 2));
-    p.lit.box(0.14, 0.03, DESK.back - 1.9, '#ffffff', -0.62, CEILING - 0.014, z((1.9 + DESK.back) / 2));
+    // Over the driver it is as high as the cab's own, or it would hide the panels there from whoever stands in it.
+    const out = HALF - 0.07, over = DESK.right + DESK.eye[0], long = DESK.back - 1.3, mid = z((1.3 + DESK.back) / 2);
+    p.lit.box(out - over, 0.03, long, '#8d9296', (out + over) / 2, CEILING + 0.015, mid).box(over + out, 0.03, long, '#8d9296', (over - out) / 2, DESK.ceiling + 0.015, mid).box(0.02, DESK.ceiling - CEILING, long, '#8d9296', over, (DESK.ceiling + CEILING) / 2, mid);
+    p.lit.box(0.14, 0.03, DESK.back - 1.9, '#ffffff', -0.62, DESK.ceiling - 0.014, z((1.9 + DESK.back) / 2));
   }
   if (!i) { // what stands round the cab, and the step inside the first door
     saloonSide(p.lit, at(0, 0, z(0)));

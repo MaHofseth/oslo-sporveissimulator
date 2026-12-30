@@ -87,6 +87,10 @@ export class Tram {
   /** The arm on the roof is wanted up, and how far up it is, 0 to 1. */
   armUp = true;
   arm = 1;
+  /** The main breakers are open: no power to the motors, though the arm is up. */
+  cut = false;
+  /** It is off its rails; and it has been, with its faults not yet cleared (faults.ts). */
+  derailed = false; shaken = false;
   passengers = 0;
   /** Wheels are spinning or sliding. */
   slipping = false;
@@ -97,14 +101,17 @@ export class Tram {
   private sandLevel = 0;
   private sandLeft = 0;
   private sandRest = 0;
-  private overspeed = false;
+  /** Faster than it is made for: it pulls no more. */
+  overspeed = false;
 
   constructor(readonly track: RailView, public weather: Weather = 'clear', readonly type: Drive = TRAM) {}
 
   get mass(): number { return this.type.emptyMass + this.passengers * this.type.paxMass; }
   get kmh(): number { return this.v * 3.6; }
   /** The motors get power only with the arm at the wire. The brakes, the doors and the lamps do without it. */
-  get powered(): boolean { return this.armUp && this.arm === 1; }
+  get powered(): boolean { return this.wired && !this.cut; }
+  /** The arm is at the wire. */
+  get wired(): boolean { return this.armUp && this.arm === 1; }
   /** At a standstill the holding brake comes on by itself, until there is power. */
   get holding(): boolean { return this.v === 0; }
   /** Nothing else keeps it standing while the holding brake is let go. */
@@ -122,8 +129,14 @@ export class Tram {
     this.s = s;
     this.v = this.a = this.effort = this.doors = this.sandLevel = this.sandLeft = this.sandRest = 0;
     this.notch = -NOTCHES; this.cruise = undefined; this.pulls = false;
-    this.armUp = true; this.arm = 1;
+    this.armUp = true; this.arm = 1; this.cut = this.derailed = this.shaken = false;
     this.farebrems = this.emergency = this.boost = this.superbrake = this.doorsOpen = this.slipping = this.sanding = this.overspeed = this.rear = this.released = false;
+  }
+
+  /** Opens the main breakers or closes them again. Opened on the rails, they clear the faults that are left from being off them. */
+  breakers(open: boolean): void {
+    this.cut = open;
+    if (open && !this.derailed) this.shaken = false;
   }
 
   /** The sanding button. Says whether any sand came. */

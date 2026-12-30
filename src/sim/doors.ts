@@ -18,6 +18,10 @@ export class DoorSwitch {
   mode: DoorMode = 'asked';
   /** Seconds each door is still wanted for: while above nought it opens, or stays open. Only counts while the doors are released. */
   readonly calls: number[];
+  /** The driver has opened the doors, not the passengers: those that open stay open until the driver shuts them. */
+  kept = false;
+  /** Nobody sits in the driver's seat: what is open stays so, and nobody is shut in or out. */
+  away = false;
   constructor(readonly count: number) { this.calls = Array.from({ length: count }, () => 0); }
 
   /**
@@ -42,7 +46,10 @@ export class DoorSwitch {
   /** Somebody stands at a door, or walks out through it: it opens, or stays open a moment longer. */
   hold(door: number, s = 1): void { if (this.mode === 'asked' && door >= 0 && door < this.count) this.calls[door] = Math.max(this.calls[door], s); }
   /** The calls run out while the doors are released, and are forgotten once they close. */
-  step(dt: number, released: boolean): void { for (let i = 0; i < this.count; i++) this.calls[i] = released ? Math.max(0, this.calls[i] - dt) : 0; }
+  step(dt: number, released: boolean): void {
+    if (!released) this.kept = false;
+    for (let i = 0; i < this.count; i++) this.calls[i] = released ? Math.max((this.kept || this.away) && this.calls[i] > 0 ? Math.min(this.calls[i], LINGER) : 0, this.calls[i] - dt) : 0;
+  }
   /** Whether a door is to be open now. */
   open(door: number, released: boolean): boolean { return released && (this.mode === 'all' || (this.mode === 'asked' && this.calls[door] > 0)); }
   /** Any door is to be open. */

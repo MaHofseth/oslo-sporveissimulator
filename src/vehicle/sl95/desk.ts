@@ -4,6 +4,7 @@
  * numbers used here. Three panels wrap round the seat: to the left one with what is used at a standstill, ahead the lamps, the
  * speedometer and the screen of stops, to the right what is used on the move. To the left also a shelf with the controller.
  *
+ * What hangs under the ceiling and on the wall behind is in above.ts.
  * What the real tram has not got (autopilot, boost, sound, pause and the like) is on the box where the ticket machine stood.
  * The signs are in print.ts, the shapes in cab.ts, and what the switches do in controls.ts and sim/doors.ts.
  */
@@ -11,6 +12,7 @@ import * as THREE from 'three';
 import type { CabControl } from '../cab/layout';
 import { at } from '../mesh';
 import { WAYS, plate, put, spot, turn, type DeskPlan, type Item, type Partition, type Plate } from '../old/desk';
+import { ABOVE, capAbove, ITEMS as OVERHEAD, printAbove } from './above';
 import { AIM, AIMED, body, FOOT, FRAMES, furnish, HANDLE, LEFT, onWall, shapes, SLIDE, STANDS } from './cab';
 import { cabSide, FRAME, WINDOW } from './cabwall';
 import { BESIDE, CORNER, MIRROR, NOSE, SCREEN } from './nose';
@@ -40,6 +42,7 @@ const faces = {
   over: { m: onWall(2.205, -0.586, 0.024, 0.01), w: 0.148, h: 0.187, art: [1036, 800, 112, 142], ...LOOSE },
   /** Where the ticket machine stood: for what the real tram never had. */
   extra: plate(0.8, 1.575, -0.42, 0.95, -1.08, 0.176, 0.092, [660, 880, 330, 172]),
+  ...ABOVE,
 } satisfies Record<string, Plate>;
 
 const on = (f: Panel, x: number, y: number): [face: string, u: number, v: number] => [f, (x - FROM[f][0]) / 1000 / faces[f].w, (y - FROM[f][1]) / 1000 / faces[f].h];
@@ -96,9 +99,9 @@ export const DESK: DeskPlan = {
     round('left', 'pointsHere', 356, 199, 0.031, ['points', 'Vekselomlegger: sets the points ahead the other way (←, →)']),
     // The middle one: along the top lamps two and two, below them the doors.
     ...top(0, ['turnLeft', 'Retningslys venstre: lit with the left indicators'], ['doorsLeft', 'Dører venstre side frigitt: lit while the left doors are released']),
-    ...top(1, ['dead', 'Strømløst: lit while there is no power from the wire'], ['doorSignal', 'Dørsignal utkoplet: lit when the door signal is cut out, which it never is here']),
+    ...top(1, ['dead', 'Strømløst: lit while there is no power from the wire'], ['doorSignal', 'Dørsignal utkoplet: lit while the door signal is cut out, by breaker 3F27 behind you']),
     ...top(2, ['tcu', 'Glir / slurer: flashes when the wheels slip'], ['wheelchair', 'Rullestolsignal: a wheelchair wants off']),
-    { ...told('warn', 'Feilvarsel: flashes with no power or in an emergency stop. Press it to show that you have seen it', 3, 0), kind: 'button' },
+    { ...told('warn', 'Feilvarsel: flashes for a fault, and the panel over the windscreen says which. Press it to show that you have seen it', 3, 0), kind: 'button' },
     ...top(4, ['brake', 'Holdebrems: lit while the holding brake is on'], ['pointsLit', 'Vekselstiller: lit while the points ahead can be set']),
     ...top(5, ['high', 'Fjernlys: lit with the high beam'], ['ready', 'Klarlampe: lit when every door is shut']),
     ...top(6, ['stop', 'Avstigningssignal: somebody wants to get off'], ['pram', 'Barnevognsignal: somebody with a pram wants off']),
@@ -121,7 +124,8 @@ export const DESK: DeskPlan = {
     rocker('right', 'pa', 256, 217, 1, ['announce', 'Innvendig høyttaler: announces the next stop']),
     { ...round('right', 'door1', 356, 217, 0.03, ['doors:1', 'Dør 1: opens or closes the front door']), colour: 'yellow' },
     // Not on the real tram.
-    own('auto', 0.13, 0.25, 'blue', 'AUTO'), own('boost', 0.38, 0.25, 'orange', 'BOOST'), own('shutdown', 0.63, 0.25, 'black', 'PAUSE'), own('camera', 0.88, 0.25, 'black', 'KAMERA'), own('saloon', 0.13, 0.72, 'black', 'KUPÉLYS'), own('blind', 0.38, 0.72, 'black', 'SOLSKJERM'),
+    own('auto', 0.13, 0.25, 'blue', 'AUTO'), own('boost', 0.38, 0.25, 'orange', 'BOOST'), own('shutdown', 0.63, 0.25, 'black', 'PAUSE'), own('camera', 0.88, 0.25, 'black', 'KAMERA'), own('blind', 0.38, 0.72, 'black', 'SOLSKJERM'),
+    ...OVERHEAD,
   ],
   gauges: [
     { show: 'speed', look: 'dial', face: 'middle', u: 67.2 / 513, v: 111.6 / 189, w: 0.1, h: 0.1, round: true, draw: speed },
@@ -141,8 +145,9 @@ export const DESK: DeskPlan = {
     { action: 'cab:alarm', label: 'Overfallsalarm: the alarm button, which was never connected', m: at(-0.255, 1.349, -0.568), half: new THREE.Vector3(0.006, 0.012, 0.012) },
     ...FOOT.map(({ action, label, hold, x, w }) => ({ action, label, ...(hold && { hold }), m: at(x, FLOOR + 0.12, -0.6, 0.32), half: new THREE.Vector3(w / 2, 0.03, 0.075) })),
   ],
-  stands: STANDS, body, furnish, print, cap, shapes,
-  page: { size: [1280, 1536], caps: { y: 1060, size: 64 } },
+  stands: STANDS, body, furnish, shapes,
+  print: (...a) => { print(...a); printAbove(a[1]); }, cap: (...a) => capAbove(...a) || cap(...a),
+  page: { size: [1280, 2688], caps: { y: 1916, size: 64 } },
   colours: { panel: '#232527', plastic: '#4a4f53', lining: '#5a6063', low: '#4a4f53', ceiling: '#dfe1de', frame: '#2a2d2f', seat: '#33363d', cushion: '#5c5855', stripe: '#6e1018', wide: 0.4, knob: '#141516', floor: '#3b3a38', ink: '#dfe3e3' },
   button: [0.024, 0.024], rocks: false, scale: 100, dusk: 0.75,
 };

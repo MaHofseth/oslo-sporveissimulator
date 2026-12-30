@@ -135,6 +135,6 @@ function quarter(c: C, [x, y, w, h]: Rect, to: number, step: number, value: numb
 /** What the motors draw from the wire at 750 V, in kiloamperes, and what lights and heating take. */
 export const amperes = (c: C, rect: Rect, tram: Tram): void => quarter(c, rect, 1.5, 0.5, tram.powered ? 0.04 + Math.min(tram.type.maxPower, Math.max(0, tram.effort) * tram.mass * (0.4 + tram.v)) / 750_000 / 0.85 : 0, 'kA');
 /** The battery: charged at a little over 26 V while there is power. */
-export const volts = (c: C, rect: Rect, tram: Tram): void => quarter(c, rect, 40, 10, tram.powered ? 26.8 : 24.2, 'V');
+export const volts = (c: C, rect: Rect, tram: Tram): void => quarter(c, rect, 40, 10, tram.wired ? 26.8 : 24.2, 'V');
 /** Compressed air, for the mirrors, the springs and the sand: 8 to 10 bar in traffic. */
 export const air = (c: C, rect: Rect, tram: Tram): void => { const [x, y, w] = rect; c.fillStyle = '#0d0e0f'; c.fillRect(x, y, w, w); gauge(c, rect, { to: 12, step: 2, fine: 0.5, value: tram.sanding ? 8.4 : 8.9, unit: 'bar', back: '#eef0ec', ink: '#1b1d1e', needle: '#b3261c', sweep: [Math.PI * 0.75, Math.PI * 2.25] }); };

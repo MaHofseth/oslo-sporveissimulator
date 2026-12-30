@@ -10,7 +10,7 @@ Drive an SL18, an SL95 or an SL79 tram, or the MX3000 metro train, through Oslo 
 | W, S, X, Space | Power, brake, coast, emergency brake. The first notch of power is cruise control: it keeps the speed you have, uphill and downhill, however fast |
 | Shift (hold) | Super boost, up to 200 km/h. With the brake (S) as well: super brake |
 | J | Leave the tracks, at any speed, and drive the tram like a car; J again and it drives back onto them by itself |
-| D | Doors |
+| D | Doors. Those you open stay open until you shut them, also while you are out of the seat |
 | I, K | The SL79's door switch or the SL95's door handle, up and down |
 | ← → | Set the points ahead |
 | R | Change ends, standing still. On a line this turns the trip into free roam |
@@ -43,6 +43,7 @@ The SL95's cab is laid out after a photograph of a real one, and its switches an
 - **Tvangsåpne** and **Tvangslukke** force all doors of a side open, where they stay, or shut. The yellow button opens and shuts the front door alone, and three switches take doors 2 to 4 on the right out of the passengers' hands. The yellow lamps show every door that is not quite shut.
 - **Løse holdebrems** lets go of the holding brake for as long as you hold it. **Vekselomlegger**, a white button on either side, sets the points ahead the other way.
 - The mirror under the ceiling, up to the right, shows the way in and the passengers behind you.
+- **The panels over you.** To the right, beside the mirror, the fault panel says what is wrong when the red lamp on the desk flashes: no current, the main breakers out, the emergency brake, a switch or breaker that is out, or what is left of having been off the rails. High behind you to the left are the circuit breakers and the sealed switches: those for the headlights, the wipers, the cab light and the heating put out what they feed. Over the window to the left, **Automat** takes the main breakers out and in again, which also clears old faults; next to it are the pantograph and **Starttest**, which sands once and flashes the indicators while you stand still. **Lampetest** on the desk lights every lamp. The names of some of the breakers are guessed, and the climate control, the battery switch and the train protection only move.
 - The mirrors outside can be aimed and folded in, the wipers have two lengths of interval and two speeds, and the footboard goes up and down. The horn is at the end of the long handle.
 
 The dead man's pedal is held down for you. The alarm button by the knee does nothing: the real one was never connected. What the real tram has not got, such as the autopilot and the boost, is on the small box to the right.

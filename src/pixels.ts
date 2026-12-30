@@ -32,19 +32,26 @@ const FRAGMENT = `uniform sampler2D picture, depth; uniform vec2 size, lens; uni
   }
   void main() {
     // The largest block over this place whose own middle asks for that size. All of a block sees the same middle, so blocks stay whole.
-    float block = 1.; vec2 at = floor(gl_FragCoord.xy);
+    // What is at the desk is never painted over by a block of the street behind it, so its edges stay as sharp as the rest of it.
+    float block = 1.; vec2 at = floor(gl_FragCoord.xy); bool sharp = desk(near(gl_FragCoord.xy)) > .99;
     for (int i = 0; i < 24; i++) {
+      if (sharp) break;
       float s = blocks.x - float(i); if (s < 1.5) break;
       vec2 a = floor(gl_FragCoord.xy / s);
       if (wants((a + .5) * s) >= s - .5) { block = s; at = a; break; }
     }
     vec2 middle = (at + .5) * block, one = block / size, from = at * one;
     // Each reading is between pixels, so that four of them make the mean of the block: thin wires stay whole and do not flicker.
-    vec3 c = block < 1.5 ? texture2D(picture, middle / size).rgb : .25 * (texture2D(picture, from + one * vec2(.25, .25)).rgb + texture2D(picture, from + one * vec2(.75, .25)).rgb
-      + texture2D(picture, from + one * vec2(.25, .75)).rgb + texture2D(picture, from + one * vec2(.75, .75)).rgb);
     float n = near(middle), far = away(n), close = desk(n), r = size.y / 100., m = 0.;
-    // A little shade on what lies behind an edge. Readings on both sides of a place cancel out on anything flat.
-    if (close < 1.) for (int i = 0; i < 8; i++) { float t = (float(i) + .5) * .7853982; m += near(clamp(middle + vec2(cos(t), sin(t)) * r * (i % 2 == 0 ? 1. : .5), vec2(0.), size)); }
+    // One that falls on the desk is left out of a block of the street, or a dark one would be seen all round it.
+    vec3 c = texture2D(picture, middle / size).rgb;
+    if (block > 1.5) {
+      vec4 sum = vec4(c, 1.) * .001;
+      for (int i = 0; i < 4; i++) { vec2 on = from + one * (vec2(mod(float(i), 2.), floor(float(i) / 2.)) * .5 + .25); sum += vec4(texture2D(picture, on).rgb, 1.) * (1. - clamp(desk(near(on * size)) - close, 0., 1.)); }
+      c = sum.rgb / sum.a;
+    }
+    // A little shade on what lies behind an edge, but not behind the desk's: that is so near that all round it would be dark. Readings on both sides of a place cancel out on anything flat.
+    if (close < 1.) for (int i = 0; i < 8; i++) { float t = (float(i) + .5) * .7853982, k = near(clamp(middle + vec2(cos(t), sin(t)) * r * (i % 2 == 0 ? 1. : .5), vec2(0.), size)); m += mix(k, n, desk(k)); }
     float shade = ${f(SHADE)} * (1. - exp(-1.5 * max(m / (8. * n) - 1.05, 0.))) * (1. - smoothstep(150., 500., 1. / n)) * (1. - close);
     vec2 aside = (from + .5 * one) * 2. - 1.;
     c = mix(c, c * c * (3. - 2. * c), .2 * (1. - close)) * (1. - ${f(CORNERS)} * (1. - .5 * close) * smoothstep(.5, 2., dot(aside, aside))) * (1. - shade);

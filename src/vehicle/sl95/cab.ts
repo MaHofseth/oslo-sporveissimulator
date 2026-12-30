@@ -9,6 +9,7 @@ import { at, flat, type Mesher } from '../mesh';
 import { plate, spot, type DeskPlan, type Plate } from '../old/desk';
 import { filled, within } from '../old/shell';
 import type { RoomPlan } from '../roommirror';
+import { cases, trim } from './above';
 
 type P3 = [number, number, number];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -79,6 +80,7 @@ export function body(to: Mesher, p: DeskPlan): void {
   // The light counter by the driver's right hand, and its step down from the dash.
   const slab = [V(0.605, 1.495, -0.52), V(0.822, 1.495, -0.56), V(0.752, 1.495, -0.25), V(0.655, 1.495, -0.25)]; flat(to, slab, LIGHT, V(0, 1, 0));
   for (const [i, j] of [[2, 3], [3, 0]]) flat(to, [slab[i], slab[j], slab[j].clone().setY(1.46), slab[i].clone().setY(1.46)], LIGHT, V(-0.5, 0, 1)); flat(to, slab.map((v) => v.clone().setY(1.46)), DARK, V(0, -1, 0));
+  cases(to);
   // The box where the ticket machine stood.
   to.add(new RoundedBoxGeometry(0.19, 0.12, 0.1, 2, 0.012), '#2b2d2e', p.faces.extra.m.clone().multiply(at(0, -0.012, -0.085)));
 }
@@ -152,7 +154,7 @@ export function furnish(to: Mesher, p: DeskPlan): void {
     bright(to, c, t, 0.0158); to.rod(P(t), P(t.clone().addScaledVector(along, 0.001)), 0.0125, '#0b0c0c', 14);
     to.add(drum(0.006, 0.0055, 0.003, 12), '#3b3e40', at(e.x - 0.012, e.y - 0.004, e.z + 0.032, 0, -0.3));
     const key = face([0.294, 1.588, -0.598]); to.add(drum(0.0085, 0.008, 0.004, 14), STEEL, key).add(new THREE.BoxGeometry(0.0025, 0.009, 0.002), BLACK, on(key, 0, 0, 0.0045)); }
-  bag(to); mirror(to, p.ceiling);
+  bag(to); mirror(to, p.ceiling); trim(to);
   // A strip of terminals on the dash beside the right console.
   box(0.07, 0.014, 0.028, 0.003, BLACK, at(0.62, 1.508, -0.86, 0, -0.9)); for (let i = 0; i < 4; i++) to.add(new THREE.CylinderGeometry(0.004, 0.004, 0.003, 8), STEEL, at(0.62, 1.508, -0.86, 0, -0.9).multiply(at(-0.022 + i * 0.015, 0.0085, 0)));
 

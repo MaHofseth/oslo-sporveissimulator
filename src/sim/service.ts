@@ -301,7 +301,7 @@ export class Service {
     const { tram } = this;
     if (tram.doorsOpen) this.toggleDoors();
     tram.emergency = tram.farebrems = this.stopRequested = false;
-    tram.setNotch(0); tram.cruise = undefined;
+    tram.setNotch(0); tram.cruise = undefined; tram.derailed = tram.shaken = true;
     this.called.clear(); this.seen.clear();
     this.loose = loose;
     this.path.elsewhere = (s) => loose.pose(tram.s - s);
@@ -311,7 +311,7 @@ export class Service {
   regain(v: number): void {
     const { tram, path, route, results } = this;
     this.loose = path.elsewhere = undefined;
-    tram.v = v; tram.a = tram.effort = 0; tram.boost = tram.superbrake = false;
+    tram.v = v; tram.a = tram.effort = 0; tram.boost = tram.superbrake = tram.derailed = false;
     tram.setNotch(v ? 0 : -5);
     path.advance(tram.s);
     if (this.mode.kind === 'line') while (this.next < route.length - 1 && route[this.next].s < tram.s - STOP_MARGIN + (v * v) / 3) results.push({ name: route[this.next++].site.name, error: null, late: 0, points: 0, skipped: true });
@@ -384,6 +384,20 @@ export class Service {
     else this.onNotice({ text: 'Doors open, but there is no stop here', tone: 'info' });
   }
 
+  /**
+   * The driver, or the player at a door, opens the doors or shuts them. Unlike those the passengers open, what opens then stays open:
+   * the doors somebody wants, and `door`, if it was opened there; and if that is none, all of them on that `side`. How long the stop takes is the same.
+   */
+  workDoors(side: 1 | -1, door?: number): void {
+    const { tram } = this, sw = tram.doorSwitch, shut = !tram.doorsOpen;
+    if (sw instanceof DoorHandles && shut && !tram.v) sw.side = side;
+    this.toggleDoors();
+    if (!sw || !shut || !tram.doorsOpen) return;
+    sw.kept = true;
+    if (door !== undefined) sw.hold(door);
+    if (!sw.any(true)) for (const i of sw.usable) sw.hold(i);
+  }
+
   /** Everybody is on board already and the doors are shut: for setting out from a platform on the side without doors (the SL79 at Bekkestua). */
   embark(): void { this.toggleDoors(); this.boarding = 0; this.toggleDoors(); }
 
@@ -409,6 +423,7 @@ export class Service {
   setDoorMode(mode: DoorMode): void {
     const { tram } = this, sw = tram.doorSwitch;
     if (!sw || this.doorMode === mode) return;
+    sw.kept = false; // from here on by the switch
     if (sw instanceof DoorHandles) return this.handleDoors(sw, mode);
     sw.mode = mode;
     if (mode === 'off' && tram.doorsOpen) this.toggleDoors();

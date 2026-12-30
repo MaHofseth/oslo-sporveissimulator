@@ -312,7 +312,12 @@ describe('the panels', () => {
     // Every corner of every panel is within the body, ahead of the seat and above the floor.
     for (const [name, p] of Object.entries(d.faces)) for (const a of [-1, 1]) for (const b of [-1, 1]) {
       const v = new THREE.Vector3((a * p.w) / 2, (b * p.h) / 2, 0).applyMatrix4(p.m);
-      expect(past(d, v), name).toBeLessThan(0); expect(v.y, name).toBeGreaterThan(d.floor); expect(v.z, name).toBeLessThan(0.3);
+      expect(past(d, v), name).toBeLessThan(0); expect(v.y, name).toBeGreaterThan(d.floor);
+      // The cabinet with the breakers and the sealed switches hangs behind the driver, as the photographs in the drivers' manual show. No other panel does.
+      if (name !== 'strip' && name !== 'fuses') { expect(v.z, name).toBeLessThan(0.3); continue; }
+      expect(v.z, name).toBeGreaterThan(0.45); expect(v.z, name).toBeLessThan(0.81); expect(v.y, name).toBeLessThan(d.ceiling); // between the driver's back and the wall, under the ceiling
+      expect(v.y, name).toBeGreaterThan(2.4); expect(v.x, name).toBeLessThan(-0.3); // over the seat and the head, and to the left of both
+      const eye = new THREE.Vector3(0, 2.2, 0).sub(v), out = new THREE.Vector3(0, 0, 1).transformDirection(p.m); expect(eye.normalize().dot(out), name).toBeGreaterThan(0.5); // turned towards one who looks round
     }
   });
 });

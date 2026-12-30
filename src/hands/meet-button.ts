@@ -1,5 +1,5 @@
 /**
- * How a button is met with what is in the hand: with a fingertip, the palm, the muzzle of the gun, the nozzle of the water gun or the foot of a glass.
+ * How a button is met with what is in the hand: with a fingertip, the palm, the muzzle of the gun, the nozzle of the water gun, or the foot of a glass, or its rim if the button is overhead.
  * All of it is in the hand's own space, as the player sees it (index.ts). No graphics here.
  */
 import * as THREE from 'three';
@@ -46,8 +46,8 @@ const bone = (hull: readonly number[], i: number, out: THREE.Vector3) => out.set
 const GUN = [-0.006, 0.006].flatMap((x) => [0.026, 0.038].flatMap((y) => [x, y, -0.154, 0])).concat([-0.014, 0.014].flatMap((x) => [0.014, 0.046].flatMap((y) => [x, y, -0.145, 0])));
 const ring = (n: number, r: number, at: (x: number, y: number) => number[]) => Array.from({ length: n }, (_, i) => at(Math.cos((i / n) * 2 * Math.PI) * r, Math.sin((i / n) * 2 * Math.PI) * r)).flat();
 const NOZZLE = [...ring(8, 0.006, (x, y) => [x, 0.018 + y, -0.188, 0]), ...ring(12, 0.0205, (x, y) => [x, 0.018 + y, -0.181, 0])];
-/** The foot of the glass (props.ts). */
-const FOOT = 0.0315;
+/** The foot of the glass, and its rim: how wide and how high up (props.ts). */
+const FOOT = 0.0315, RIM = [0.0411, 0.148] as const;
 
 /** How a held hand lies: its joints, and how it is turned and moved among what it holds. */
 export interface Lies { bones: ArrayLike<number>; turn: THREE.Quaternion; move: THREE.Vector3 }
@@ -65,7 +65,7 @@ export class Meeting {
     this.tips.cigarette = poke(lies.cigarette, MIDDLE, 72, 0.75);
     this.tips.gun = { at: v(0, 0.032, -0.154), way: v(0, 0, -1), ref: v(0, 1, 0), up: true, straight: 0.62, past: 0, hull: GUN };
     this.tips.water = { at: v(0, 0.018, -0.188), way: v(0, 0, -1), ref: v(0, 1, 0), up: true, straight: 0.62, past: 0, hull: NOZZLE };
-    this.tips.beer = { at: v(0, 0, -FOOT), way: v(0, 0, -1), ref: v(0, 1, 0), up: true, straight: 1, past: 0, hull: [...ring(16, FOOT, (x, z) => [x, 0, z, 0]), ...round(lies.beer.bones, [], lies.beer.turn, lies.beer.move)] };
+    this.tips.beer = { at: v(0, 0, -FOOT), way: v(0, 0, -1), ref: v(0, 1, 0), up: true, straight: 1, past: 0, hull: [...ring(16, FOOT, (x, z) => [x, 0, z, 0]), ...ring(16, RIM[0], (x, z) => [x, RIM[1], z, 0.0012]), ...round(lies.beer.bones, [], lies.beer.turn, lies.beer.move)] };
   }
   /** The pose the bare hand takes for it. */
   static pose(sort: Sort): keyof typeof SHAPE { return sort === 'knob' || sort === 'stick' ? 'pinch' : sort === 'stop' ? 'palm' : 'press'; }
@@ -86,7 +86,10 @@ export class Meeting {
    */
   goal(what: ThingId, sort: Sort, motion: Motion, spot: V3, out: V3, into: V3, size: number, twist: number, to: THREE.Vector3, face: THREE.Quaternion): void {
     const tip = this.tip(what, sort, motion);
-    if (what === 'beer') {
+    if (what === 'beer' && out.y < -0.2) {
+      // To a panel that faces down it goes upright, and touches with its rim.
+      WAY.set(-out.x, 0, -out.z - 1e-6).normalize(); tip.at.copy(WAY).multiplyScalar(RIM[0]).setY(RIM[1]); face.identity();
+    } else if (what === 'beer') {
       // A glass stays as upright as it can, or it is spilt. It touches with the edge of its foot that is nearest, which has to be a little ahead of the rest.
       WAY.set(into.x, 0, into.z - 0.25).normalize(); tip.at.copy(WAY).multiplyScalar(FOOT);
       face.setFromAxisAngle(A.set(-WAY.z, 0, WAY.x), Math.min(LEANS, Math.atan2(Math.hypot(out.x, out.z), out.y) - EDGE));

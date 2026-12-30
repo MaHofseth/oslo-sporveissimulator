@@ -337,7 +337,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     return service.path.stops.filter((a) => off(a) <= STOP_MARGIN).sort((a, b) => off(a) - off(b))[0]?.site.side;
   }
   /** Where the doors open away from a platform: 1 right, -1 left. */
-  let side = 1;
+  let side: 1 | -1 = 1;
 
   /** True from when the menu opens until a drive has loaded. The menu hides everything, so nothing is drawn or driven. */
   let home = true, loading = false;
@@ -800,7 +800,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     return { key: 'vehicle', label: 'Get in the tram', use: () => { saloon.climb(w, door); sound.doors(); } };
   }
   /** The button at a door. */
-  function push({ side: s, index }: Door): void { side = s; service.toggleDoors(); if (service.tram.doorsOpen) service.tram.doorSwitch?.hold(index, 3); } // with a door switch, this door opens
+  function push({ side: s, index }: Door): void { side = s; service.workDoors(platform() ?? s, index); }
 
   /** What is held counts for as long as the key is. A button for it only taps. */
   const whileDown = (code: string, set: (on: boolean) => void) => () => { set(true); if (!down.has(code)) set(false); };
@@ -824,7 +824,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     },
     KeyW: () => notch(1), ArrowUp: () => notch(1), KeyS: () => { if (!kicked) notch(-1); }, ArrowDown: () => { if (!kicked) notch(-1); }, // with Shift it is the super brake
     KeyX: () => { release(); service.tram.setNotch(0); },
-    KeyD: () => { takeOver(); service.toggleDoors(); },
+    KeyD: () => { takeOver(); service.workDoors(platform() ?? side); },
     KeyI: () => doorStep(-1), KeyK: () => doorStep(1), // the door switch of the SL79 up and down, or the SL95's handle on the side of the platform
     Space: () => { auto = false; const { tram } = service; if (tram.emergency) { tram.emergency = false; hud.notice({ text: tram.v > 0 ? 'Emergency brake released: full brake until you move the controller' : 'Emergency brake released', tone: 'info' }); } else { tram.emergency = true; tram.setNotch(-5); } }, // pressed, or pulled back up again, also before a standstill
     KeyB: () => sound.bell(false, 1, down.has('KeyB') || grip?.action === 'KeyB'), // the old trams' bells ping for as long as it is held
@@ -834,7 +834,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     Digit0: () => { menu.setPixels(pixels.on ? 'off' : 'on'); hud.notice({ text: pixels.on ? 'Pixels on' : 'Pixels off', tone: 'info' }); },
     KeyM: () => hud.notice({ text: sound.toggleMute() ? 'Sound off' : 'Sound on', tone: 'info' }),
     KeyP: () => { if (paused) resume(); else rest(); },
-    KeyT: () => { auto = !auto; autoUsed ||= auto; if (auto) { service.tram.emergency = service.tram.farebrems = false; service.tram.armUp = true; } else takeOver(true); hud.notice({ text: auto ? 'Autopilot driving' : 'You have control', tone: 'info' }); },
+    KeyT: () => { auto = !auto; autoUsed ||= auto; if (auto) { service.tram.emergency = service.tram.farebrems = false; service.tram.armUp = true; service.tram.cut = false; } else takeOver(true); hud.notice({ text: auto ? 'Autopilot driving' : 'You have control', tone: 'info' }); },
     KeyC: () => view(cam + 1),
     KeyF: () => view(CAMERAS[cam] === 'free' ? 0 : CAMERAS.indexOf('free')),
   };
@@ -895,7 +895,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   const looseKeys: typeof keys = {
     ...handKeys,
     KeyJ: () => { if (homing()) eject(); else rerail(); }, KeyR: () => { if (!homing()) rerail(); }, KeyV: () => alight(), KeyE: () => alight(),
-    KeyO: () => { if (homing() || loose()!.v) hud.notice({ text: 'Stop before you open the doors', tone: 'bad' }); else service.toggleDoors(); },
+    KeyO: () => { if (homing() || loose()!.v) hud.notice({ text: 'Stop before you open the doors', tone: 'bad' }); else service.workDoors(side); },
     KeyC: carKeys.KeyC, KeyF: keys.KeyF, KeyB: keys.KeyB, KeyM: keys.KeyM, KeyN: keys.KeyN, KeyP: keys.KeyP, KeyG: keys.KeyG, Digit0: keys.Digit0, Escape: keys.Escape,
   };
   /** And on foot. */
@@ -1130,6 +1130,13 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (!tram.armUp) { takeOver(); if (tram.notch > 0) tram.setNotch(0); } // or it would leap ahead when the power is back
     hud.notice({ text: tram.armUp ? (arm ? 'Pantograph going up: power in 3 seconds' : 'Main breaker closing: power in 3 seconds') : arm ? 'Pantograph down: no power. The brakes still work' : 'Main breaker open: no power. The brakes still work', tone: 'info' });
   }
+  /** The switches for the main breakers, over the driver. The line of notes says while they are open. */
+  function breakers(open: boolean): void {
+    const { tram } = service;
+    if (paused || service.loose) return;
+    tram.breakers(open);
+    if (open) { takeOver(); if (tram.notch > 0) tram.setNotch(0); }
+  }
   function doorButton(which: string): void {
     const open = service.tram.doorsOpen;
     if (which === 'close') { if (open) keys.KeyD(); return; }
@@ -1144,7 +1151,10 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   function use(action: string): void {
     if (action === 'boost') return boost(true);
     if (action === 'horn') return horn(true);
-    if (action === 'cab:power') return power();
+    if (action === 'cab:power' || action === 'cab:arm') return power();
+    if (action === 'breaker:in' || action === 'breaker:out') return breakers(action === 'breaker:out');
+    if (action === 'cab:automat') return breakers(!service.tram.cut);
+    if (action === 'cab:startTest' && !paused && !service.loose && !service.tram.v) return void service.tram.sand();
     if (action === 'notch' || action.startsWith('cab:')) return;
     if (keys[action]) return act(action);
     if (paused) return;
@@ -1432,6 +1442,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
 
   function advance(dt: number): void {
     if (!walker) hands.step(dt, using && ownEyes(), waving);
+    if (service.tram.doorSwitch) service.tram.doorSwitch.away = !!walker;
     if (driving) return drive(dt);
     if (arrival) return rollIn(dt);
     const home = homing(), off = !!service.loose;
