@@ -1,3 +1,4 @@
+import type { Edges } from './street/brink';
 import { What } from './knock/table';
 import { Notes } from './knock/things';
 import { suburban } from '../sim/rules';
@@ -958,7 +959,7 @@ export class Tracks {
   }
 
   /** Outlines of ground to cut away so trams can enter tunnels, where the coarse terrain would cover a bridge deck, and over the metro's cuttings and the ways down to its stations. */
-  holes(key: string, height: Height, /** Where streets lie: a tube under one leaves its ground whole. */ road: Road = NOWHERE, /** The ground as it is drawn, whose banks are less steep than the land's. */ drawn: Height = height): number[][] {
+  holes(key: string, height: Height, /** Where streets lie: a tube under one leaves its ground whole. */ road: Road = NOWHERE, /** The ground as it is drawn, whose banks are less steep than the land's. */ drawn: Height = height, /** Takes the edges of the streets that end over a tube (street/brink.ts). */ edges: Edges = []): number[][] {
     const out: number[][] = this.cutting.holes(key, this.net.chunkSize), size = this.net.chunkSize, [i, j] = key.split('_').map(Number), roof = this.roofs(height);
     for (const p of this.wells) { const xs = p.filter((_, k) => k % 2 === 0), zs = p.filter((_, k) => k % 2 === 1); if (Math.max(...xs) > i * size && Math.min(...xs) < (i + 1) * size && Math.max(...zs) > j * size && Math.min(...zs) < (j + 1) * size) out.push(p); }
     for (const r of this.touching.get(key) ?? []) {
@@ -974,9 +975,19 @@ export class Tracks {
         const { p, left, right } = c, h = [-left.w, 0, right.w].map((o) => { const [x, , z] = beside(p, o); return height(x, z) - p.y; });
         return tunnel ? this.uncovered(r.edge, c, (o) => { const [x, , z] = beside(inward(p), o); return height(x, z) - p.y; }) : Math.max(...h) + 0.15;
       };
+      let last: Span[] | undefined; // where the ground stays at the end of the piece before, if that is known
       for (let k = 1; k < s.length; k++) {
-        const a = s[k - 1], b = s[k], ra = rise(a), rb = rise(b);
-        if ((ra <= 0 && rb <= 0) || (tunnel && this.beneath(r.edge, a, b, height, road))) continue;
+        const a = s[k - 1], b = s[k], ra = rise(a), rb = rise(b), before = last; last = undefined;
+        const under = ra <= 0 && rb <= 0, covered = !under && tunnel && this.beneath(r.edge, a, b, height, road);
+        if (under || covered) {
+          // Its ends lie deep enough, but a steep bank may begin between them, and hang down into the tube.
+          if (tunnel && !low(a) && !low(b) && Math.max(ra, rb) > -SHALLOW) {
+            const c = [beside(a.p, -a.left.w), beside(a.p, a.right.w), beside(b.p, b.right.w), beside(b.p, -b.left.w)];
+            if (hangs(c, a.p.y, b.p.y, OVER(a), OVER(b), drawn)) { const { cut, end } = this.spared(c, OVER(a) + a.p.y, OVER(b) + b.p.y, drawn, () => true, last ?? before, edges); out.push(...cut); last = end; continue; }
+          }
+          if (covered) last = [[0, 1]];
+          continue;
+        }
         const w = (q: Section['left']) => q.w + (q.end ? more : 0.1); // no strip of grass between two decks
         const corners = [beside(a.p, -w(a.left)), beside(a.p, w(a.right)), beside(b.p, w(b.right)), beside(b.p, -w(b.left))];
         // CLEAN2, no see-through gaps at an abutment: where the land falls away from the end of a bridge, as it does in front of its
@@ -986,9 +997,19 @@ export class Tracks {
           const lerp = (u: Vec, v: Vec): Vec => [u[0] + (v[0] - u[0]) * f, u[1], u[2] + (v[2] - u[2]) * f];
           if (ra > 0) { corners[2] = lerp(corners[1], corners[2]); corners[3] = lerp(corners[0], corners[3]); } else { corners[0] = lerp(corners[3], corners[0]); corners[1] = lerp(corners[2], corners[1]); }
         }
-        if (tunnel && (this.street(a, road) || this.street(b, road))) { out.push(...this.spared(corners, OVER(a) + a.p.y, OVER(b) + b.p.y, drawn, road)); continue; }
+        if (tunnel && (this.street(a, road) || this.street(b, road))) { const { cut, end } = this.spared(corners, OVER(a) + a.p.y, OVER(b) + b.p.y, drawn, road, before, edges); out.push(...cut); last = end; continue; }
+        if (tunnel) { across(corners[0], corners[1], before, [], edges); last = []; }
         out.push(corners.flatMap((c) => [c[0], c[2]]));
       }
+    }
+    // Only where the ground is cut away on one side and stays on the other: not between two tubes beside each other.
+    if (edges.length) {
+      const real: Edges = [], gone = (x: number, z: number): boolean => out.some((p) => inside(x, z, p));
+      for (let i = 0; i < edges.length; i += 4) {
+        const [a, b, c, d] = edges.slice(i, i + 4), l = Math.hypot(c - a, d - b) || 1, x = (a + c) / 2, z = (b + d) / 2, nx = (-(d - b) / l) * SEEN, nz = ((c - a) / l) * SEEN;
+        if (gone(x - nx, z - nz) && !gone(x + nx, z + nz) && road(x + nx, z + nz, PAVED) && !road(x - nx * 2, z - nz * 2, -SEEN)) real.push(a, b, c, d); // nor across a street that goes on past it
+      }
+      edges.splice(0, edges.length, ...real);
     }
     return out;
   }
@@ -997,13 +1018,13 @@ export class Tracks {
    * What is cut away of a piece of tube (its corners: left and right at its one end, right and left at the other) that a street crosses only in part, as at a mouth, where the land falls to
    * the rails right beside the street's edge: all but the part of that street under which the lid lies, `la` and `lb` high at the two ends. Cut in strips across, whose ends follow the edge.
    */
-  private spared([p, q, r, s]: Vec[], la: number, lb: number, drawn: Height, road: Road): number[][] {
-    const wide = Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / STRIP), long = Math.ceil(Math.hypot(s[0] - p[0], s[2] - p[2]) / STRIP), out: number[][] = [];
+  private spared([p, q, r, s]: Vec[], la: number, lb: number, drawn: Height, road: Road, before: Span[] | undefined, edges: Edges): { cut: number[][]; end: Span[] } {
+    const wide = Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / STRIP), long = Math.ceil(Math.hypot(s[0] - p[0], s[2] - p[2]) / STRIP), cut: number[][] = [];
     const at = (u: number, v: number): [number, number] => [0, 2].map((i) => (p[i] + (q[i] - p[i]) * u) * (1 - v) + (s[i] + (r[i] - s[i]) * u) * v) as [number, number];
-    const whole = (u: number, v: number): boolean => { const [x, z] = at(u, v); const lid = la + (lb - la) * v + 0.02; return road(x, z, PAVED) && ROUND.every(([a, b]) => drawn(x + a, z + b) >= lid); };
+    const whole = (u: number, v: number): boolean => { const [x, z] = at(u, v), lid = la + (lb - la) * v + 0.02; return road(x, z, PAVED) && ROUND.every(([a, b]) => drawn(x + a, z + b) >= lid); };
     // Along each line across: from where to where the land stays, found to a centimetre or so.
-    const line = (v: number): [number, number][] => {
-      const l: [number, number][] = []; let was = whole(0, v), from = 0;
+    const line = (v: number): Span[] => {
+      const l: Span[] = []; let was = whole(0, v), from = 0;
       for (let i = 1; i <= wide; i++) {
         const is = whole(i / wide, v); if (is === was) continue;
         let a = (i - 1) / wide, b = i / wide; for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (whole(m, v) === was) a = m; else b = m; }
@@ -1011,15 +1032,39 @@ export class Tracks {
       }
       if (was) l.push([from, 1]); return l;
     };
-    const strip = (v: number, a: [number, number][], w: number, b: [number, number][], halve: number): void => {
-      const put = (a0: number, a1: number, b0: number, b1: number): void => { if (a1 - a0 > 1e-4 || b1 - b0 > 1e-4) out.push([at(a0, v), at(a1, v), at(b1, w), at(b0, w)].flat()); };
+    let stays = before; // what stays on the nearer side of the next strip
+    const end = (v: number): [Vec, Vec] => { const [a, b] = [at(0, v), at(1, v)]; return [[a[0], 0, a[1]], [b[0], 0, b[1]]]; };
+    const strip = (v: number, a: Span[], w: number, b: Span[], halve: number): void => {
+      const put = (a0: number, a1: number, b0: number, b1: number): void => { if (a1 - a0 > 1e-4 || b1 - b0 > 1e-4) cut.push([at(a0, v), at(a1, v), at(b1, w), at(b0, w)].flat()); };
       // Where the street ends between two lines it is looked for more closely, and at last only what both of them have stays.
-      if (a.length !== b.length) { if (!halve) { put(0, 1, 0, 1); return; } const m = (v + w) / 2, c = line(m); strip(v, a, m, c, halve - 1); strip(m, c, w, b, halve - 1); return; }
+      if (a.length !== b.length) { if (!halve) { put(0, 1, 0, 1); across(...end(v), stays, [], edges); stays = []; return; } const m = (v + w) / 2, c = line(m); strip(v, a, m, c, halve - 1); strip(m, c, w, b, halve - 1); return; }
       let [x, y] = [0, 0]; for (let i = 0; i < a.length; i++) { put(x, a[i][0], y, b[i][0]); [x, y] = [a[i][1], b[i][1]]; } put(x, 1, y, 1);
+      across(...end(v), stays, a, edges); stays = b;
+      a.forEach(([a0, a1], i) => { const [b0, b1] = b[i]; if (a0 > 0 || b0 > 0) edges.push(...at(a0, v), ...at(b0, w)); if (a1 < 1 || b1 < 1) edges.push(...at(b1, w), ...at(a1, v)); });
     };
     for (let j = 0, a = line(0); j < long; j++) { const b = line((j + 1) / long); strip(j / long, a, (j + 1) / long, b, 4); a = b; }
-    return out;
+    return { cut, end: stays ?? [] };
   }
+}
+
+/** Over a tube with more metres of land than this nothing hangs down into it. */
+const SHALLOW = 3;
+/** Whether the ground is drawn within a piece of tube, between its rails and its lid: `p` its corners, `ya` and `yb` its floor at both ends, `ha` and `hb` how high the lid is over that. */
+function hangs([p, q, r, s]: Vec[], ya: number, yb: number, ha: number, hb: number, drawn: Height): boolean {
+  for (let j = 0; j <= 4; j++) for (let i = 0; i <= 6; i++) {
+    const u = 0.02 + i * 0.16, v = j / 4, at = (k: 0 | 2): number => (p[k] + (q[k] - p[k]) * u) * (1 - v) + (s[k] + (r[k] - s[k]) * u) * v, y = drawn(at(0), at(2)) - (ya + (yb - ya) * v);
+    if (y > 0.35 && y < ha + (hb - ha) * v - 0.05) return true;
+  }
+  return false;
+}
+
+/** From where to where, 0 to 1, something reaches along a line. */
+type Span = [from: number, to: number];
+/** The edges on a line across a tube, from its left end to its right, where the ground stays on one side of it only: `near` before the line, `far` past it. */
+function across(l: Vec, r: Vec, near: readonly Span[] | undefined, far: readonly Span[], edges: Edges): void {
+  if (!near) return;
+  const has = (s: readonly Span[], u: number): boolean => s.some(([a, b]) => u > a && u < b), cuts = [...new Set([0, 1, ...near.flat(), ...far.flat()])].sort((a, b) => a - b), at = (u: number): [number, number] => [l[0] + (r[0] - l[0]) * u, l[2] + (r[2] - l[2]) * u];
+  for (let i = 1; i < cuts.length; i++) { const [a, b] = [cuts[i - 1], cuts[i]], m = (a + b) / 2, n = has(near, m), f = has(far, m); if (n !== f && b - a > 1e-3) edges.push(...(n ? [...at(a), ...at(b)] : [...at(b), ...at(a)])); }
 }
 
 /** How far a tube or deck reaches to one side, and whether it ends there with a wall or goes on into the next track's; `air` where that track is in the open. */
@@ -1031,8 +1076,10 @@ type Road = Surroundings['road'];
 const NOWHERE: Road = () => false;
 /** Metres of a strip of land that is cut away over a tube where a street crosses it, up to that street's edge (Tracks.spared). */
 const STRIP = 0.5;
+/** How far to either side of an edge it is looked whether the ground is cut away. */
+const SEEN = 0.3;
 /** How far round a place the ground must be drawn over the lid to stay there: what is cut away is painted, a tenth of a metre fine, and would hang down into the mouth beside a steep bank. */
-const ROUND = [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]] as const;
+const ROUND = [[0, 0], [0.1, 0], [-0.1, 0], [0, 0.1], [0, -0.1]] as const;
 /** A piece of tunnel between two samples: its ends, the lit hall it is in, and the station that draws a hall of its own over it. */
 interface Piece { a: Section; b: Section; lit?: Hall; own?: Shell }
 /** A tunnel edge: its cross-sections, and its pieces, which up to a station's own hall are narrower than those over a platform. */

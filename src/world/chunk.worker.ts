@@ -31,6 +31,7 @@ import { HALL, nooks, TUNNEL, type Dug } from '../shade/nooks';
 import { PLANS } from './areas/undergrounds/plans';
 import { plots, sidewalks, type Laid, type Town } from './sidewalks';
 import { footing, mesh, Walks, type Footing } from './sidewalks/walks';
+import { kerbs } from './street/brink';
 import { reserved, verges } from './street/eufemia';
 import { lay } from './street/lay';
 import { marks } from './street/marks';
@@ -152,6 +153,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
   for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) {
     portal(portals, m, { height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => surroundings.building(x, z) || tracks.distance(x, z) < 4 || built(x, z), town: (x, z) => busy(x, z) && !parks.some((a) => inside(x, z, a.p)) });
   }
+  kerbs(portals, (await painter(key)).edges, drawnFor(terrain, cell), x0, z0, size);
   const front = portals.part();
   if (front) parts.push({ mat: 'prop', part: front, solid: 1 });
   add('prop', canopies(farOf(cell).canopies, x0, z0, { height, street: (x, z) => local(x, z).road(x, z, 0.3), house: surroundings.building }));

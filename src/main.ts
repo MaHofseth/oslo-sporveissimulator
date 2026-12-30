@@ -65,7 +65,7 @@ import { meSoon } from './vehicle/driver';
 import { touching } from './vehicle/dents';
 import { inSwing, looksAt } from './vehicle/gate';
 import { aimedAt, doorFor, pushesOf, type Aim, type Push } from './vehicle/pushes';
-import { drawnAs, KINDS, modelSoon, oldTimes, type TramKind } from './vehicle/kinds';
+import { drawnAs, KINDS, modelSoon, MX6_KIND, oldTimes, type TramKind } from './vehicle/kinds';
 import { carsFor, metroDrive, sixCall, type Cars } from './sim/cars';
 import { isMX } from './sim/drives';
 import { alongTrain } from './sim/metroblocks';
@@ -430,6 +430,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const trams = kind.kind === 'sl79' || kind.kind === 'sl95' ? oldTimes : () => KINDS.sl18.drive;
     fleet.drive = (trip) => (metroIds.has(trip.line) ? metroDrive(net, trip.line) : trams(trip)); // the metro's own trains are always MX3000s, of six cars or three as Ruter runs the line
   }
+  /** The types that may come by, made while the streets come: else a picture in the drive would wait for the first of each. */
+  const others = () => Promise.all([KINDS.sl18, KINDS.mx3000, MX6_KIND, ...(vehicle.kind.kind === 'sl79' || vehicle.kind.kind === 'sl95' ? [KINDS.sl95, KINDS.sl79] : [])].map((kind) => modelSoon(kind)));
   const post = new THREE.Vector3(); let postAt = -Infinity, /** 1 when the outside camera is to go round to the other end of the tram, and 0 once it is there. */ comesRound = 0;
   /** Free camera: where it looks, and the keys held down. */
   const fly = new THREE.Euler(0, 0, 0, 'YXZ'), held = new Set<string>(), wings = new Wings();
@@ -498,7 +500,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   async function loadStart({ x, y = 0, z }: Spot, told: Told): Promise<void> {
     const at = new THREE.Vector3(x, y, z); let there = false;
     const near = async (): Promise<void> => { while (!there) await built(unseen, 1000, at); };
-    await Promise.all([world.ready(x, z, part(told, 0, 0.6)).finally(() => { there = true; }), ahead.ready(), near()]);
+    await Promise.all([world.ready(x, z, part(told, 0, 0.6)).finally(() => { there = true; }), ahead.ready(), near(), others()]);
   }
   /** Out from behind the menu, once the first picture is there and nothing is missing from it. `comes`: with the tram on its way in to the stop. */
   async function reveal(told: Told, comes = false): Promise<void> {

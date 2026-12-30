@@ -15,6 +15,7 @@ import { Index2d, Near } from '../src/world/index2d';
 import { digging, land, SITES } from '../src/world/land';
 import { Mesher, type Part } from '../src/world/mesh';
 import { MetroStructures } from '../src/world/metro/structures';
+import { kerbs } from '../src/world/street/brink';
 import { mouthsOf, portal } from '../src/world/mouths';
 import { plainOf } from '../src/world/plain';
 import { Scenery } from '../src/world/scenery';
@@ -93,6 +94,8 @@ const holds = (x: number, z: number, p: readonly number[]): boolean => { let on 
 
 /** What a tube is called among the faults, and the earth heaped on it. */
 export const TUBE = 'a tube or the earth on it';
+/** And the kerb of a street that ends over one, which is part of that street: only `gone`, where it lies on the very edge, is no fault of it. */
+export const KERB = 'a kerb over a tunnel';
 /** The town, loaded: what the chunk worker knows. */
 export async function town(): Promise<{ net: NetworkData; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number }> {
   const net: NetworkData = withMetro(JSON.parse(readFileSync('public/map/network.json', 'utf8'))), /* as the game has it: without its lines the metro has no platforms, nor the land round them */ terrain = new Terrain(net, ''), size = net.chunkSize, real = globalThis.fetch;
@@ -124,7 +127,8 @@ export async function town(): Promise<{ net: NetworkData; survey: (keys: readonl
     for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) portal(front, m, { height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => near.building(x, z) || tracks.distance(x, z) < 4, town: busy });
     pile.put('a portal', front.part(), x0, z0);
     for (const f of fixtures) { const [x, , z, r] = f.part.sphere, px = f.x0 + x, pz = f.z0 + z; if (px + r > x0 - M && px - r < x0 + size + M && pz + r > z0 - M && pz - r < z0 + size + M) pile.put(f.name, f.part, f.x0, f.z0); }
-    const { holes, kept } = cutAway(tracks, key, height, near.road, drawnFor(terrain, cell)), boxed = holes.map((p) => { const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1); return { p, b: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] }; }).filter(({ b }) => b[2] > x0 && b[0] < x0 + size && b[3] > z0 && b[1] < z0 + size);
+    const edges: number[] = [], { holes, kept } = cutAway(tracks, key, height, near.road, drawnFor(terrain, cell), edges), boxed = holes.map((p) => { const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1); return { p, b: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] }; }).filter(({ b }) => b[2] > x0 && b[0] < x0 + size && b[3] > z0 && b[1] < z0 + size);
+    const kerb = new Mesher(x0, z0); kerbs(kerb, edges, drawnFor(terrain, cell), x0, z0, size); pile.put(KERB, kerb.part(), x0, z0);
     return { pile, cut: (x, z) => (boxed.some(({ p, b }) => x > b[0] && x < b[2] && z > b[1] && z < b[3] && holds(x, z, p)) || SHORES.some((p) => holds(x, z, p))) && !kept.some((p) => holds(x, z, p)) };
   };
 
@@ -211,4 +215,50 @@ export function places(faults: readonly Fault[], within = 15): { x: number; z: n
     out.push({ x: l[0].x, z: l[0].z, n: l.length, by: l[0].by, ways: [...new Set(l.map((f) => f.way))].join(' '), what: [...count].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} x${n}`).join(', ') });
   }
   return out.sort((a, b) => b.n * b.by - a.n * a.by);
+}
+
+type Town = Awaited<ReturnType<typeof town>>;
+/** The drawn things of a square, the last few kept: the next place is mostly in the same one. */
+const near = (t: Town): ((x: number, z: number) => ReturnType<Town['pile']> | undefined) => {
+  const all = new Set(t.net.chunks), size = t.net.chunkSize, kept = new Map<string, ReturnType<Town['pile']>>();
+  return (x, z) => { const k = `${Math.floor(x / size)}_${Math.floor(z / size)}`; let p = kept.get(k); if (!p && all.has(k)) { if (kept.size > 7) kept.delete(kept.keys().next().value!); kept.set(k, p = t.pile(k)); } return p; };
+};
+
+/** Where ground hangs down into a tunnel: drawn there and not cut away, over the rails and under the lid. Looked at every 0.4 m along and 0.3 m across, where the land lies less than 9 m over the rails. */
+export function hanging(t: Town): { looked: number; at: { x: number; z: number; up: number }[] } {
+  const at = near(t), hits: { y: number; what: string }[] = [], out: ReturnType<typeof hanging> = { looked: 0, at: [] };
+  for (const e of t.net.edges) if (e.tunnel) for (let i = 1; i < e.y.length; i++) {
+    const [ax, az, bx, bz] = e.p.slice(i * 2 - 2, i * 2 + 2), l = Math.hypot(bx - ax, bz - az) || 1, y = e.y[i - 1]; if (t.height(ax, az) > y + 9) continue;
+    for (let s = 0.1; s < l; s += 0.4) for (let o = -1.8; o <= 1.81; o += 0.3) {
+      const x = ax + ((bx - ax) * s - (bz - az) * o) / l, z = az + ((bz - az) * s + (bx - ax) * o) / l, p = at(x, z); if (!p) continue;
+      out.looked++; if (p.cut(x, z)) continue;
+      const g = p.pile.through(x, z, hits).find((h) => h.what === 'the ground' && h.y > y + 0.4 && h.y < y + 4); if (g) out.at.push({ x, z, up: g.y - y });
+    }
+  }
+  return out;
+}
+
+/** How far the ground is drawn off the height that wheels have, along every car road with heights of its own, but on bridges: every `step` metres, at its middle and halfway to its edges. */
+export function strays(t: Town, step: number): { looked: number; off: { x: number; z: number; by: number }[] } {
+  const hits: { y: number; what: string }[] = [], out: ReturnType<typeof strays> = { looked: 0, off: [] }, S = t.net.chunkSize;
+  for (const k of t.net.chunks) {
+    const [x0, z0] = k.split('_').map((v) => Number(v) * S), bed = bedAt(x0 + S / 2, z0 + S / 2) as unknown as { lanes: { p: number[]; s: ArrayLike<number>; half: number; y: ArrayLike<number>; deck?: ArrayLike<number> }[] } | undefined; if (!bed?.lanes.length) continue;
+    const { pile, cut } = t.pile(k);
+    for (const r of bed.lanes) for (let a = 1, s = step / 2; s < r.s[r.s.length - 1]; s += step) {
+      while (a < r.s.length - 1 && r.s[a] < s) a++;
+      if (r.deck && !(Number.isNaN(r.deck[a - 1]) && Number.isNaN(r.deck[a]))) continue;
+      const f = (s - r.s[a - 1]) / (r.s[a] - r.s[a - 1] || 1), [ax, az, bx, bz] = r.p.slice(a * 2 - 2, a * 2 + 2), dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
+      for (const o of [-0.5, 0, 0.5]) {
+        const w = o * (r.half - 0.4), x = ax + dx * f - (dz / l) * w, z = az + dz * f + (dx / l) * w; if (x < x0 || z < z0 || x >= x0 + S || z >= z0 + S || cut(x, z)) continue;
+        const y = t.height(x, z); if (deckHeight(x, z, y + 1) !== undefined) continue;
+        const all = pile.through(x, z, hits), g = all.filter((h) => h.what === 'the ground').map((h) => h.y); if (!g.length) continue;
+        out.looked++; const top = Math.max(...g), by = top - y; if (Math.abs(by) < 0.2) continue;
+        // Not where a bridge has the road there at its height, nor within a hand's breadth of the edge of a wall or a cutting.
+        const road = (r.y[a - 1] ?? NaN) + (r.y[a] - r.y[a - 1]) * f; if (all.some((h) => h.what.startsWith('the bridge') && Math.abs(h.y - road) < 0.7)) continue;
+        if ([[0.15, 0], [-0.15, 0], [0, 0.15], [0, -0.15]].some(([u, w]) => Math.abs(t.height(x + u, z + w) - top) < 0.2)) continue;
+        out.off.push({ x, z, by });
+      }
+    }
+  }
+  return out;
 }

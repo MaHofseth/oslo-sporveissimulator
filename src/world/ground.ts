@@ -23,7 +23,9 @@ import { FINE, land, placeAt, SITES, sunk, surface } from './land';
 import { canopyOf } from './greenery';
 import { inside } from './index2d';
 import { BENDS, aside } from './areas/akerselva/plan';
-import { type Finer, finer, piece, square } from './street/laid';
+import { bedAt } from './street/bed';
+import type { Edges } from './street/brink';
+import { type Finer, finer, lay, piece, smooth, square } from './street/laid';
 
 type Ctx = OffscreenCanvasRenderingContext2D;
 interface Shape { box: [number, number, number, number]; path: Path2D; draw: (c: Ctx, p: Path2D, pal: Palette) => void }
@@ -77,8 +79,8 @@ function beside(p: number[], o: number): number[] {
 }
 
 /** What is cut out of the ground of a chunk, as outlines (but for the shores of Tjuvholmen), and what of that is left after all: the bridges over the metro's cuttings. */
-export const cutAway = (tracks: Tracks, key: string, height: (x: number, z: number) => number, road?: Parameters<Tracks['holes']>[2], drawn = height): { holes: number[][]; kept: number[][] } =>
-  ({ holes: [...tracks.holes(key, height, road, drawn), HOLE.flat(), STATION, ...CUTOUT, ...UP_HOLES], kept: tracks.cutting.kept(key, tracks.net.chunkSize) }); // CLEAN2: and the steps at Bjørvika
+export const cutAway = (tracks: Tracks, key: string, height: (x: number, z: number) => number, road?: Parameters<Tracks['holes']>[2], drawn = height, edges: Edges = []): { holes: number[][]; kept: number[][] } =>
+  ({ holes: [...tracks.holes(key, height, road, drawn, edges), HOLE.flat(), STATION, ...CUTOUT, ...UP_HOLES], kept: tracks.cutting.kept(key, tracks.net.chunkSize) }); // CLEAN2: and the steps at Bjørvika
 
 /** Streets, parks, water and track beds of one chunk, painted onto its terrain. */
 export class Painter {
@@ -87,12 +89,14 @@ export class Painter {
   /** Land not to cut away: the bridges over the metro's cuttings. */
   private readonly kept: ReturnType<typeof toPath>[];
   private readonly size: number;
+  /** The edges of the streets that end over a tunnel (street/brink.ts). */
+  readonly edges: Edges = [];
 
   constructor(private readonly cell: Cell, tracks: Tracks, private readonly density: Float32Array, onRoad: (x: number, z: number) => boolean, height: (x: number, z: number) => number, laid?: Laid, /** Rings of high grass beside the rails (verge.ts), the widest first. */ banks: readonly number[][][] = [], /** Where streets lie, as Tracks asks for them. */ road?: Parameters<Tracks['holes']>[2], /** The ground as it is drawn (drawnFor). */ drawn = height) {
     const { data } = cell;
     this.size = tracks.net.chunkSize;
     // Round Pipervika the sea has its exact edge, and the 10 m grid must not stick out of it as a bank: see areas/vestbanen/quay.ts.
-    const gone = cutAway(tracks, cell.key, height, road, drawn); this.holes = gone.holes.map((h) => toPath([h], true)); this.holes.push(toPath(SHORES, true));
+    const gone = cutAway(tracks, cell.key, height, road, drawn, this.edges); this.holes = gone.holes.map((h) => toPath([h], true)); this.holes.push(toPath(SHORES, true));
     this.kept = gone.kept.map((h) => toPath([h], true));
     if (!data) return;
     const fill = (rings: number[][], color: keyof Palette) =>
@@ -369,7 +373,7 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
   const high = (x: number, z: number) => (x < cx || z < cz || x > cx + size || z > cz + size ? terrain.height(x, z) : undefined) ?? own(x, z);
   let q = 0;
   // ---------- squares that the car roads move are drawn finer (ROAD2: street/laid.ts) ----------
-  const roads = finerFor(terrain, cell), moved: [number, number][] = [];
+  const roads = finerFor(terrain, cell), moved: [number, number][] = [], /** Whole squares under a street, whose light must not come from a cutting beside it, ten metres off. */ flat: [number, number][] = [];
   // ----------
   for (let j = 0, k = 0; j <= n; j++) for (let i = 0; i <= n; i++, k++) {
     const x = x0 + i * step, z = z0 + j * step;
@@ -378,12 +382,16 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
     nor[k * 4] = nx / l; nor[k * 4 + 1] = ny / l; nor[k * 4 + 2] = nz / l;
     uv[k * 2] = i / n; uv[k * 2 + 1] = j / n;
     // A square is left out only where it lies wholly in a finer site: one that reaches past its edge would leave a gap, as at Bjørvika.
-    if (i < n && j < n && !FINE.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01)) { if (roads.moved(x, z)) moved.push([x, z]); else { idx.set([k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2], q); q += 6; } }
+    if (i < n && j < n && !FINE.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01)) { if (roads.moved(x, z)) moved.push([x, z]); else if (bedAt(x + step / 2, z + step / 2)?.reaches(x + step / 2, z + step / 2)) flat.push([x, z]); else { idx.set([k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2], q); q += 6; } }
   }
   if (q === idx.length) return { pos, nor, uv, idx, sphere: sphereOf(pos) };
   // Some of it is drawn finer, with cuttings in it.
   const more = { pos: [...pos], nor: [...nor], uv: [...uv], idx: [...idx.subarray(0, q)] }, slope = (x: number, z: number) => surface(x, z, high(x, z));
   for (const [x, z] of moved) square(more, x, z, roads, cx, cz, x0, z0, span); // cut along the roads (ROAD2)
+  for (const [x, z] of flat) {
+    const at = (a: number, b: number): [number, number, number] => [x + a * step, z + b * step, roads.corner(x + a * step, z + b * step)];
+    lay(more, [at(0, 0), at(0, 1), at(1, 0)], cx, cz, x0, z0, span); lay(more, [at(1, 0), at(0, 1), at(1, 1)], cx, cz, x0, z0, span);
+  }
   // Where two places overlap the land is the first one's (land.ts), with its cuttings. Along the first one's edges, where it goes over into the
   // map's, the other's comes down just under it, and further in it is left out.
   const within = (s: (typeof SITES)[number], x: number, z: number): number => { const f = placeAt(x, z); if (!f || f === s) return 0; const b = f.box; return Math.min(1, Math.min(x - b[0], b[2] - x, z - b[1], b[3] - z) / 10); };
@@ -400,6 +408,7 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
     }
     for (let i = 2; i < p.length; i++) more.idx.push(first, first + i - 1, first + i);
   }, under(s));
+  smooth(more, (n + 1) ** 2);
   const all = new Float32Array(more.pos);
   return { pos: all, nor: new Int8Array(more.nor), uv: new Float32Array(more.uv), idx: all.length < 3 * 65536 ? new Uint16Array(more.idx) : new Uint32Array(more.idx), sphere: sphereOf(all) };
 }

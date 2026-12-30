@@ -301,7 +301,7 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
     // A triangle can be so thin that it slips between those places, and hang down across a whole street (Voksenlia): each is looked at in its middle too.
     if (worst < 0) for (let q = 0; q < f.length; q += 3) {
       const [a, b, c] = [v[f[q]], v[f[q + 1]], v[f[q + 2]]]; if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < THIN) continue;
-      const m = middle([a, b, c]), [lift, may] = probe(m[0], m[1]), miss = Math.abs(lift - m[2]) - may; if (miss <= Math.max(most, LOOSE)) continue;
+      const m = middle([a, b, c]), [lift, may] = probe(m[0], m[1]), miss = Math.abs(lift - m[2]) - may; if (miss <= Math.max(most, may)) continue; // in a street half as far off as down its banks is far too much
       most = miss; worst = test.length; test.push(m[0], m[1], -1); dev.push(lift); slack.push(may); mine.push(worst);
     }
     if (worst < 0 || (d >= CUTS && most < GROSS && land(worst))) { if (close || tops.length) good.set(p, [d, mine]); continue; }
@@ -381,7 +381,7 @@ function bent(e: readonly number[], t: number): number { let i = 2; while (i < e
 export interface Mesh { pos: number[]; nor: number[]; uv: number[]; idx: number[] }
 
 /** Adds the flat pieces of an outline to `out`, facing up. (cx, cz) is the chunk's corner, (x0, z0) and span the patch's, for uv. */
-function lay(out: Mesh, p: P[], cx: number, cz: number, x0: number, z0: number, span: number): void {
+export function lay(out: Mesh, p: P[], cx: number, cz: number, x0: number, z0: number, span: number): void {
   // Its slope, from the whole outline (Newell's method), the same for all its points.
   let nx = 0, ny = 0, nz = 0;
   for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; nx += (a[2] - b[2]) * (a[1] + b[1]); ny += (a[1] - b[1]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[2] + b[2]); }
@@ -390,6 +390,28 @@ function lay(out: Mesh, p: P[], cx: number, cz: number, x0: number, z0: number, 
   const l = Math.hypot(nx, ny, nz) / 127 || 1, t = fan(p), first = out.pos.length / 3, a = Math.round(nx / l), b = Math.round(ny / l), c = Math.round(nz / l);
   for (const [x, z, y] of t.includes(p.length) ? [...p, middle(p)] : p) { out.pos.push(x - cx, y, z - cz); out.nor.push(a, b, c, 0); out.uv.push((x - x0) / span, (z - z0) / span); }
   for (let i = 0; i < t.length; i += 3) if (turn > 0) out.idx.push(first + t[i], first + t[i + 2], first + t[i + 1]); else out.idx.push(first + t[i], first + t[i + 1], first + t[i + 2]);
+}
+
+/** The cosine of the angle within which pieces that meet at a point count as one surface, and how finely points are told apart, per metre. */
+const ALIKE = Math.cos((14 * Math.PI) / 180), POINTS = 50;
+/**
+ * Lets the light run on from piece to piece from the point `from` on: each point gets the slope of all triangles there that lie much like its own piece, by their size.
+ * By itself each piece is lit as one flat face, and a street of pieces a hair's breadth off each other looks laid with glass.
+ */
+export function smooth({ pos, nor, idx }: Mesh, from: number): void {
+  const key = (v: number): number => Math.round(pos[v * 3] * POINTS + 1000) * 65536 + Math.round(pos[v * 3 + 2] * POINTS + 1000), at = new Map<number, number[]>();
+  for (let i = 0; i < idx.length; i += 3) {
+    const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3]; if (idx[i] < from) continue;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z); if (l < 1e-6) continue;
+    for (let q = 0; q < 3; q++) { const k = key(idx[i + q]), o = at.get(k); if (o) o.push(x, y, z, l); else at.set(k, [x, y, z, l]); }
+  }
+  for (let v = from; v < pos.length / 3; v++) {
+    const o = at.get(key(v)); if (!o || o.length < 8) continue;
+    const a = nor[v * 4], b = nor[v * 4 + 1], c = nor[v * 4 + 2], own = Math.hypot(a, b, c) * ALIKE; let x = 0, y = 0, z = 0;
+    for (let i = 0; i < o.length; i += 4) if (o[i] * a + o[i + 1] * b + o[i + 2] * c >= own * o[i + 3]) { x += o[i]; y += o[i + 1]; z += o[i + 2]; }
+    const l = Math.hypot(x, y, z) / 127; if (l > 0) { nor[v * 4] = Math.round(x / l); nor[v * 4 + 1] = Math.round(y / l); nor[v * 4 + 2] = Math.round(z / l); }
+  }
 }
 
 /** Adds a square of the grid cut along the roads, its corner nearest the origin at (x, z). */
