@@ -25,13 +25,13 @@ export class Walls {
 
   /**
    * Adds the upright parts of a shape made of triangles. `m` is its place in the world: a 4 x 4 matrix, column by column.
-   * Floors, roofs and anything leaning more than 45 degrees are left out.
+   * Floors, roofs and anything leaning more than 45 degrees are left out. `from` and `to` take a part of it, counted in corners.
    */
-  addShape(owner: unknown, pos: ArrayLike<number>, index: ArrayLike<number> | undefined, m: ArrayLike<number>): void {
+  addShape(owner: unknown, pos: ArrayLike<number>, index: ArrayLike<number> | undefined, m: ArrayLike<number>, from = 0, to = Infinity): void {
     const n = index ? index.length : pos.length / 3, p = new Float64Array(9), turned = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0 ? -1 : 1;
     let last: Line | undefined;
     if (!this.owned.has(owner)) this.owned.set(owner, []); // known, even if it has no walls
-    for (let i = 0; i + 2 < n; i += 3) {
+    for (let i = from; i + 2 < n && i < to; i += 3) {
       for (let k = 0; k < 3; k++) {
         const v = (index ? index[i + k] : i + k) * 3, x = pos[v], y = pos[v + 1], z = pos[v + 2];
         p[k * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];

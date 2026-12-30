@@ -101,8 +101,8 @@ describe('a tram among trees and masts', () => {
   });
   it('leaves alone what stands beside its way', () => { const t = town([[600, -397, 1]], [[600, -402.7]]); drive(t, 16, 3); expect(t.knock.count).toBe(0); });
   it('ends up with all of it lying still, none of it in the way of the tram', () => {
-    const t = town([[600, -400, 1], [612, -400.8, 1], [625, -399.2, 1.3]], [[606, -400]]), l = drive(t, 20, 14); expect(t.knock.count).toBe(4); expect(t.knock.moving).toBe(0);
-    for (const f of t.knock.flights) { expect(f.over).toBeGreaterThan(-0.12); for (const e of f.form.spine) { const p = e.clone().applyQuaternion(f.q).add(f.p), nose = l.pose(0); if (p.x < nose.x && p.x > nose.x - 33 && p.y < 3) expect(Math.abs(p.z - l.pose(nose.x - p.x).z)).toBeGreaterThan(1.1); } }
+    const t = town([[600, -400, 1], [612, -400.8, 1], [625, -399.2, 1.3]], [[606, -400]]), l = drive(t, 20, 14); expect(t.knock.count).toBe(4); for (let s = 0; s < 12 && t.knock.moving; s += 1 / 30) t.knock.update(new THREE.Vector3(620, 2, -400), 1 / 30, () => []); /* one hit late lies later, at the latest after 11 s (END in flight.ts) */ expect(t.knock.moving).toBe(0);
+    for (const f of t.knock.flights) { expect(f.over).toBeGreaterThan(-0.12); for (const e of f.form.spine) { const p = e.clone().applyQuaternion(f.q).add(f.p), nose = l.pose(0); if (p.x < nose.x && p.x > nose.x - 33 && p.y < 3) expect(Math.hypot(p.z - l.pose(nose.x - p.x).z, Math.max(0, 1.2 - (nose.x - p.x)))).toBeGreaterThan(1.1); /* the front is round, about a place 1.2 m behind the nose */ } }
   });
   it('keeps no more of them than their number', () => {
     const t = town(Array.from({ length: MANY.all + 20 }, (_, i) => [560 + (i % 10) * 6, -440 + Math.floor(i / 10) * 6, 1])), eye = new THREE.Vector3(600, 2, -400);

@@ -100,18 +100,18 @@ private readonly things: (Square & { reach: number })[] = [];
       const m = middle(p.twin ? this.platforms.find((q) => q !== p && q.site.edge === p.site.edge)! : p), key = `${Math.floor(m.x / AREA)}_${Math.floor(m.z / AREA)}`;
       groups.set(key, [...(groups.get(key) ?? []), p]);
     }
-    const byId: Place[] = [], built: { area: Area; group: THREE.Group }[] = [];
+    const byId: Place[] = [], built: { faces: Faces; notes: Notes; group: THREE.Group; glass: boolean }[] = [];
     for (const list of groups.values()) {
       yield;
       const c = middle(list[0]), origin = new THREE.Vector3(Math.round(c.x), Math.round(c.y), Math.round(c.z)), o: [number, number, number] = [origin.x, origin.y, origin.z];
-      const area: Area = { solid: new Builder(o), glass: new Builder(o), faces: new Faces(o, atlas), notes: new Notes() };
+      const faces = new Faces(o, atlas), notes = new Notes(), area: Area = { solid: new Builder(o), glass: new Builder(o), faces, notes };
       for (const p of list) { buildPlatform(p, area, atlas); yield; }
       const group = new THREE.Group();
-      built.push({ area, group });
       const body = new THREE.Mesh(area.solid.geometry(), solid);
       body.castShadow = body.receiveShadow = true;
       group.add(body); yield;
-      if (area.glass.idx.length) { const g = new THREE.Mesh(area.glass.geometry(), glass); g.renderOrder = 3; g.receiveShadow = true; group.add(g); }
+      const panes = !!area.glass.idx.length; if (panes) { const g = new THREE.Mesh(area.glass.geometry(), glass); g.renderOrder = 3; g.receiveShadow = true; group.add(g); }
+      built.push({ faces, notes, group, glass: panes }); // the signs wait for all the others
       for (const m of group.children) m.position.copy(origin);
       const sphere = body.geometry.boundingSphere!.clone();
       sphere.radius += 1;
@@ -128,13 +128,13 @@ private readonly things: (Square & { reach: number })[] = [];
     // Sign faces need the finished atlas.
     yield;
     const map = atlas.texture(), signs = this.signs(map);
-    for (const { area, group } of built) {
+    for (const { faces, notes, group, glass: panes } of built) {
       yield;
-      const m = new THREE.Mesh(area.faces.geometry(), signs);
+      const m = new THREE.Mesh(faces.geometry(), signs);
       m.position.copy(group.children[0].position);
       group.add(m);
       const { x, y, z } = m.position, ball = (group.children[0] as THREE.Mesh).geometry.boundingSphere!, reach = Math.hypot(ball.center.x, ball.center.z) + ball.radius, shape = (mesh?: THREE.Object3D) => (mesh ? { mesh: mesh as THREE.Mesh, geometry: (mesh as THREE.Mesh).geometry } : undefined), n = this.things.length;
-      this.things.push({ key: `stop ${n}`, reach, x, y, z, woods: [], rows: [{ rows: Float32Array.from(area.notes!.rows), shapes: [shape(group.children[0])!, area.glass.idx.length ? shape(group.children[1]) : undefined, shape(m)] }] });
+      this.things.push({ key: `stop ${n}`, reach, x, y, z, woods: [], rows: [{ rows: Float32Array.from(notes.rows), shapes: [shape(group.children[0])!, panes ? shape(group.children[1]) : undefined, shape(m)] }] });
     }
     this.places = byId.filter(Boolean);
     this.walking = new Crowd(this.wardrobe, 150, new THREE.Vector3());

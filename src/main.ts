@@ -221,7 +221,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   let around: Around | undefined, laid: Around | undefined, laying: Pieces<Around> | undefined;
   const surroundings = (): Around => (around ??= laid ?? atOnce(laying ??= lay()));
   /** Made ready a little in every picture of the drive, in case somebody is thrown or gets out. */
-  const layOn = (): void => { for (const from = performance.now(); !laid && performance.now() - from < 2;) { const { done, value } = (laying ??= lay()).next(); if (done) laid = value; } };
+  const layOn = (most: number): void => { for (const from = performance.now(); !laid && performance.now() - from < most;) { const { done, value } = (laying ??= lay()).next(); if (done) laid = value; } };
   function lay(): Pieces<Around> {
     const parked: THREE.Matrix4[] = [];
     for (const site of depots.group.children) { const m = site.children.find((o) => o.name === 'parked') as THREE.InstancedMesh | undefined; for (let i = 0; m && i < m.count; i++) { const at = new THREE.Matrix4(); m.getMatrixAt(i, at); parked.push(at); } }
@@ -358,7 +358,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     },
     bang: (at, hard) => {
       const far = at.distanceTo(camera.position); sound.bang(far, hard, shutIn()); jolt = Math.max(jolt, (1.1 * hard) / (1 + (far / 14) ** 2)); if (far < 12) blow.hit(0.7 * hard * (1 - far / 12));
-      if (!driving && !loose() && !walker) surroundings().gather(at, 1 / 60, CLOSE);
+      if (!driving && !loose() && !walker) surroundings().gather(at, 1 / 60, CLOSE, 3);
       if (!indoors() && folk.blast(at.x, at.y, at.z, BANG.throws, 13)) sound.shout(1 / (1 + far / 12)); scare(at.x, at.y, at.z, BANG.fright);
     },
     fell: (at, r) => { knock.blast(at, r, 10); },
@@ -372,7 +372,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     car: (x, y, z) => { const { far, found } = traffic.drivers.meets(top.set(x, y, z), DOWN, 6); return found && y - far; },
   });
   folk.onHit = (at, speed, child) => {
-    const far = Math.hypot(at.x - camera.position.x, at.y - camera.position.y, at.z - camera.position.z); if (!driving && !loose() && !walker) surroundings().gather(at, 1 / 60, CLOSE); // nobody else needs the walls while the tram is on its rails
+    const far = Math.hypot(at.x - camera.position.x, at.y - camera.position.y, at.z - camera.position.z); if (!driving && !loose() && !walker) surroundings().gather(at, 1 / 60, CLOSE, 3); // nobody else needs the walls while the tram is on its rails
     sound.shout(1 / (1 + far / 12)); if (!child && far < 14) { blow.hit(Math.min(0.3, speed * 0.018)); jolt = Math.max(jolt, Math.min(0.25, speed * 0.015)); }
   };
   folk.flung.onThud = (at, hard, first) => { const level = 1 / (1 + at.distanceTo(camera.position) / 12); if (level > 0.08) sound.impact({ what: 'person', how: first ? 'hit' : 'land', hard, level }, shutIn()); };
@@ -390,8 +390,9 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     // Doors opened on the move: out they run (vehicle/riders.ts, world/flung.ts).
     const { riders } = vehicle; riders.child = CHILD; riders.room = folk.flung.room; cries -= dt;
     riders.onBolt = (who) => { folk.jump(who, own); if (cries < 0) { cries = 0.35 + Math.random() * 0.7; sound.shout(1 / (1 + Math.hypot(who.x - camera.position.x, who.z - camera.position.z) / 14)); } };
-    if ((folk.flung.moving || folk.flung.list.at(-1)?.dazed) && !driving && !loose() && !walker) surroundings().gather(folk.flung.list.at(-1)!.p, dt, CLOSE);
-    folk.update(dt, onlookers.sees); if (dt && !around) layOn();
+    const last = folk.flung.list.at(-1), flies = (folk.flung.moving || last?.dazed) && last, armed = hands.held === 'bazooka' || rockets.count > 0;
+    if (!driving && !loose() && !walker && (flies || (armed && (around ?? laid)))) surroundings().gather(flies ? flies.p : rockets.ahead ?? ours().body[0], dt, flies || rockets.count ? CLOSE : CLOSE * 2, 3); // with the bazooka in hand it is ready before the bang
+    folk.update(dt, onlookers.sees); if (dt && !around) layOn(armed ? 6 : 2);
   };
   stops.onLost = (site, counted) => service.lose(site, counted);
   const frustum = new THREE.Frustum(), onto = new THREE.Matrix4(), body = new THREE.Sphere(undefined, 1.8);
@@ -1868,8 +1869,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (ride && thing) rideView.update(still ? 0 : dt, ride, { eyes: ownEyes(), busy: !!hands.held || hands.waving, waves: hands.waving, color: traffic.tint(thing), city: !!thing.city, since: rides!.since }); else rideView.hide();
     traffic.flyer = off && walker ? { x: walker.x, y: walker.y, z: walker.z, yaw: walker.yaw, age: off.age, seen: !ownEyes() } : undefined;
     if (walker && !ride && CAMERAS[cam] !== 'free') visit.carry(still ? 0 : dt, camera, walker, hands.busy);
-    // The player's own body, whose right arm the hand is on. On a bicycle there is another one (src/ride).
-    turnedTo(walker ? 0 : look.yaw, (walker ?? look).pitch); // on foot the body turns too
+    // The player's own body, whose right arm the hand is on. On a bicycle and a scooter it is another one (src/ride/grip.ts).
+    turnedTo(ride && walker ? walker.yaw - ride.yaw : walker ? 0 : look.yaw, (walker ?? look).pitch); // on foot the body turns too
     const mine = !ownEyes() || ride || passage ? undefined : walker ? myself : driving ? van!.model : vehicle, rests = !mine ? undefined : mine === myself ? myself.update(still ? 0 : dt, walker!, camera.position.y) : (mine as Vehicle).arm(myArm);
     if (CAMERAS[cam] !== 'free') hands.update(still ? 0 : dt, camera, { walked: walker?.walked ?? 0, seat: !walker || !!ride, eyes: ownEyes(), arm: rests });
     mine?.rests(!hands.out);

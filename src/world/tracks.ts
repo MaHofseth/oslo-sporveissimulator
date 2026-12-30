@@ -666,6 +666,8 @@ export class Tracks {
         const all = least(-left - 0.4, -left / 2, 0, right / 2, right + 0.4), g = all >= LOWEST - 0.4 ? all : least(-left, 0, right);
         // CLEAN2: and LOWEST where the lid on that would stick out no more than a metre, as between the tracks at Hasle, rather than a high heap.
         v = g >= LOWEST - 0.4 ? Math.max(LOWEST, Math.min(CEILING, g - 1.1)) : CEILING;
+        // At a mouth the land may already be as low as the rails over most of it, but a street or a bank still lie over one side: it stays under those.
+        if (g < LOWEST - 0.4) { const most = Math.max(...[-left - 0.4, -left / 2, 0, right / 2, right + 0.4].map((o) => least(o))); if (most >= LOWEST - 0.4) v = Math.max(LOWEST, Math.min(CEILING, most - 1.1)); }
         v = squeezed(g) ?? v;
         // Under another track the lid lies under its ballast, or a train there would drive through it.
         for (const o of this.passing(p, 5)) v = Math.max(LOWEST, Math.min(v, o.up - 1.15));
@@ -956,7 +958,7 @@ export class Tracks {
   }
 
   /** Outlines of ground to cut away so trams can enter tunnels, where the coarse terrain would cover a bridge deck, and over the metro's cuttings and the ways down to its stations. */
-  holes(key: string, height: Height, /** Where streets lie: a tube under one leaves its ground whole. */ road: Road = NOWHERE): number[][] {
+  holes(key: string, height: Height, /** Where streets lie: a tube under one leaves its ground whole. */ road: Road = NOWHERE, /** The ground as it is drawn, whose banks are less steep than the land's. */ drawn: Height = height): number[][] {
     const out: number[][] = this.cutting.holes(key, this.net.chunkSize), size = this.net.chunkSize, [i, j] = key.split('_').map(Number), roof = this.roofs(height);
     for (const p of this.wells) { const xs = p.filter((_, k) => k % 2 === 0), zs = p.filter((_, k) => k % 2 === 1); if (Math.max(...xs) > i * size && Math.min(...xs) < (i + 1) * size && Math.max(...zs) > j * size && Math.min(...zs) < (j + 1) * size) out.push(p); }
     for (const r of this.touching.get(key) ?? []) {
@@ -984,9 +986,38 @@ export class Tracks {
           const lerp = (u: Vec, v: Vec): Vec => [u[0] + (v[0] - u[0]) * f, u[1], u[2] + (v[2] - u[2]) * f];
           if (ra > 0) { corners[2] = lerp(corners[1], corners[2]); corners[3] = lerp(corners[0], corners[3]); } else { corners[0] = lerp(corners[3], corners[0]); corners[1] = lerp(corners[2], corners[1]); }
         }
+        if (tunnel && (this.street(a, road) || this.street(b, road))) { out.push(...this.spared(corners, OVER(a) + a.p.y, OVER(b) + b.p.y, drawn, road)); continue; }
         out.push(corners.flatMap((c) => [c[0], c[2]]));
       }
     }
+    return out;
+  }
+
+  /**
+   * What is cut away of a piece of tube (its corners: left and right at its one end, right and left at the other) that a street crosses only in part, as at a mouth, where the land falls to
+   * the rails right beside the street's edge: all but the part of that street under which the lid lies, `la` and `lb` high at the two ends. Cut in strips across, whose ends follow the edge.
+   */
+  private spared([p, q, r, s]: Vec[], la: number, lb: number, drawn: Height, road: Road): number[][] {
+    const wide = Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / STRIP), long = Math.ceil(Math.hypot(s[0] - p[0], s[2] - p[2]) / STRIP), out: number[][] = [];
+    const at = (u: number, v: number): [number, number] => [0, 2].map((i) => (p[i] + (q[i] - p[i]) * u) * (1 - v) + (s[i] + (r[i] - s[i]) * u) * v) as [number, number];
+    const whole = (u: number, v: number): boolean => { const [x, z] = at(u, v); const lid = la + (lb - la) * v + 0.02; return road(x, z, PAVED) && ROUND.every(([a, b]) => drawn(x + a, z + b) >= lid); };
+    // Along each line across: from where to where the land stays, found to a centimetre or so.
+    const line = (v: number): [number, number][] => {
+      const l: [number, number][] = []; let was = whole(0, v), from = 0;
+      for (let i = 1; i <= wide; i++) {
+        const is = whole(i / wide, v); if (is === was) continue;
+        let a = (i - 1) / wide, b = i / wide; for (let k = 0; k < 6; k++) { const m = (a + b) / 2; if (whole(m, v) === was) a = m; else b = m; }
+        if (is) from = b; else l.push([from, a]); was = is;
+      }
+      if (was) l.push([from, 1]); return l;
+    };
+    const strip = (v: number, a: [number, number][], w: number, b: [number, number][], halve: number): void => {
+      const put = (a0: number, a1: number, b0: number, b1: number): void => { if (a1 - a0 > 1e-4 || b1 - b0 > 1e-4) out.push([at(a0, v), at(a1, v), at(b1, w), at(b0, w)].flat()); };
+      // Where the street ends between two lines it is looked for more closely, and at last only what both of them have stays.
+      if (a.length !== b.length) { if (!halve) { put(0, 1, 0, 1); return; } const m = (v + w) / 2, c = line(m); strip(v, a, m, c, halve - 1); strip(m, c, w, b, halve - 1); return; }
+      let [x, y] = [0, 0]; for (let i = 0; i < a.length; i++) { put(x, a[i][0], y, b[i][0]); [x, y] = [a[i][1], b[i][1]]; } put(x, 1, y, 1);
+    };
+    for (let j = 0, a = line(0); j < long; j++) { const b = line((j + 1) / long); strip(j / long, a, (j + 1) / long, b, 4); a = b; }
     return out;
   }
 }
@@ -998,6 +1029,10 @@ interface Section { p: Pose; left: Reach; right: Reach; roof: number }
 type Height = (x: number, z: number) => number;
 type Road = Surroundings['road'];
 const NOWHERE: Road = () => false;
+/** Metres of a strip of land that is cut away over a tube where a street crosses it, up to that street's edge (Tracks.spared). */
+const STRIP = 0.5;
+/** How far round a place the ground must be drawn over the lid to stay there: what is cut away is painted, a tenth of a metre fine, and would hang down into the mouth beside a steep bank. */
+const ROUND = [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]] as const;
 /** A piece of tunnel between two samples: its ends, the lit hall it is in, and the station that draws a hall of its own over it. */
 interface Piece { a: Section; b: Section; lit?: Hall; own?: Shell }
 /** A tunnel edge: its cross-sections, and its pieces, which up to a station's own hall are narrower than those over a platform. */

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { corners, Grown } from '../../grown';
 
 /**
  * Collects a landmark's geometry, one buffer per material, in the landmark's own frame:
@@ -45,35 +46,37 @@ export const hashed = (...n: number[]): number => {
 const BRICK_TILE = 4.4, STONE_TILE = 4;
 const PLAIN = [0.3, 0.4]; // a spot on the stone texture away from the joints, for sculpture
 const color = new THREE.Color();
+const paint = (() => { const known = new Map<string, readonly [number, number, number]>(); return (css: string, k: number): void => { let c = known.get(css); if (!c) { color.set(css); known.set(css, c = [color.r, color.g, color.b]); } color.setRGB(c[0] * k, c[1] * k, c[2] * k, THREE.ColorManagement.workingColorSpace); }; })();
+const P = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], ALONG = new THREE.Vector3(), UP = new THREE.Vector3(), SIDE = new THREE.Vector3(), N = new THREE.Vector3(), BACK = new THREE.Vector3();
 const tile = (layer: Layer) => (layer === 'brick' || layer === 'yellow' ? BRICK_TILE : STONE_TILE);
 /** Points on a half circle from its left end over the top to the right. */
 const ring = (x: number, y: number, r: number, n: number): Spot[] => Array.from({ length: n + 1 }, (_, i) => { const a = Math.PI * (1 - i / n); return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
 
 export class Builder {
-  private readonly buffers = new Map<Layer, { pos: number[]; nor: number[]; uv: number[]; col: number[]; idx: number[] }>();
+  private readonly buffers = new Map<Layer, { pos: Grown<Float32Array>; nor: Grown<Float32Array>; uv: Grown<Float32Array>; col: Grown<Float32Array>; idx: Grown<Uint32Array> }>();
   readonly solid: number[] = [];
 
   private layer(name: Layer) {
     let b = this.buffers.get(name);
-    if (!b) this.buffers.set(name, (b = { pos: [], nor: [], uv: [], col: [], idx: [] }));
+    if (!b) this.buffers.set(name, (b = { pos: new Grown(Float32Array), nor: new Grown(Float32Array), uv: new Grown(Float32Array), col: new Grown(Float32Array), idx: new Grown(Uint32Array) }));
     return b;
   }
 
   /** Corners counter-clockwise as seen from the front. uv is given for corners a and c. */
-  quad(layer: Layer, a: Point, b: Point, c: Point, d: Point, css: string, uv: Cell, k = 1): void {
+  quad(layer: Layer, a: Point, b: Point, c: Point, d: Point, css: string, uv: Cell, k = 1, tint?: readonly [r: number, g: number, b: number]): void {
     const g = this.layer(layer), i = g.pos.length / 3;
-    const p = [a, b, c, d].map(([u, y, v]) => new THREE.Vector3(u, y, -v));
-    const along = p[1].clone().sub(p[0]), n = along.clone().cross(p[2].clone().sub(p[0])), back = p[2].clone().sub(p[0]).cross(p[3].clone().sub(p[0]));
-    if (n.dot(back) < 0 && along.dot(p[2].clone().sub(p[3])) < 0) { // a slope of a roof over so short a wall that its sides cross: it ends where they meet, as past that it would be seen from behind, black
+    const p = P; p[0].set(a[0], a[1], -a[2]); p[1].set(b[0], b[1], -b[2]); p[2].set(c[0], c[1], -c[2]); p[3].set(d[0], d[1], -d[2]);
+    const along = ALONG.subVectors(p[1], p[0]), up = UP.subVectors(p[2], p[0]), n = N.crossVectors(along, up), back = BACK.crossVectors(up, SIDE.subVectors(p[3], p[0]));
+    if (n.dot(back) < 0 && along.dot(SIDE.subVectors(p[2], p[3])) < 0) { // a slope of a roof over so short a wall that its sides cross: it ends where they meet, as past that it would be seen from behind, black
       const l = along.length(), top = p[2].distanceTo(p[3]); p[3].copy(p[2].lerpVectors(p[1], p[2], l / (l + top)));
     }
     (n.lengthSq() < 1e-12 ? n.copy(back) : n).normalize(); // two corners in one place
-    color.set(css).multiplyScalar(k);
-    p.forEach((q, j) => {
-      g.pos.push(q.x, q.y, q.z); g.nor.push(n.x, n.y, n.z); g.col.push(color.r, color.g, color.b);
-      g.uv.push(uv[j === 1 || j === 2 ? 2 : 0], uv[j > 1 ? 3 : 1]);
-    });
-    g.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    paint(css, k); if (tint) { color.r *= tint[0]; color.g *= tint[1]; color.b *= tint[2]; }
+    for (let j = 0; j < 4; j++) {
+      const q = p[j]; g.pos.three(q.x, q.y, q.z); g.nor.three(n.x, n.y, n.z); g.col.three(color.r, color.g, color.b);
+      g.uv.two(uv[j === 1 || j === 2 ? 2 : 0], uv[j > 1 ? 3 : 1]);
+    }
+    g.idx.three(i, i + 1, i + 2); g.idx.three(i, i + 2, i + 3);
   }
 
   at(f: Face, x: number, y: number, out = 0): Point {
@@ -90,9 +93,8 @@ export class Builder {
       // The wall and the floor choose where to start in the list, the place along the wall how far on: 1.6 m a step.
       const n = kind.cells.length, m = (x0 + x1) / 2, start = Math.floor(hashed(f.u, f.v, f.du, f.dv, f.round?.a0 ?? 0, Math.floor(y0 / 3)) * n);
       cell = kind.cells[(((start + Math.round(m / 1.6)) % n) + n) % n];
-      const g = this.layer(layer), tint = kind.tints[Math.floor(hashed(f.u, f.v, m, y0, 7) * kind.tints.length)];
-      this.quad(layer, this.at(f, x0, y0, out), this.at(f, x1, y0, out), this.at(f, x1, y1, out), this.at(f, x0, y1, out), css, cell, k);
-      for (let i = g.col.length - 12; i < g.col.length; i++) g.col[i] *= tint[i % 3];
+      const tint = kind.tints[Math.floor(hashed(f.u, f.v, m, y0, 7) * kind.tints.length)];
+      this.quad(layer, this.at(f, x0, y0, out), this.at(f, x1, y0, out), this.at(f, x1, y1, out), this.at(f, x0, y1, out), css, cell, k, tint);
       return;
     }
     this.quad(layer, this.at(f, x0, y0, out), this.at(f, x1, y0, out), this.at(f, x1, y1, out), this.at(f, x0, y1, out), css, cell ?? [x0 / t, y0 / t, x1 / t, y1 / t], k);
@@ -163,13 +165,13 @@ export class Builder {
   /** Convex outline on a wall plane, counter-clockwise as seen from outside, textured in metres. */
   shape(layer: Layer, f: Face, outline: readonly Spot[], out: number, css: string, k = 1): void {
     const g = this.layer(layer), i = g.pos.length / 3, t = tile(layer);
-    color.set(css).multiplyScalar(k);
+    paint(css, k);
     const a = f.round ? f.round.a0 + outline.reduce((m, q) => m + q[0], 0) / outline.length / f.round.r : 0, nu = f.round ? Math.cos(a) : f.dv, nv = f.round ? Math.sin(a) : -f.du;
     for (const [x, y] of outline) {
       const [u, h, v] = this.at(f, x, y, out);
-      g.pos.push(u, h, -v); g.nor.push(nu, 0, -nv); g.col.push(color.r, color.g, color.b); g.uv.push(x / t, y / t);
+      g.pos.three(u, h, -v); g.nor.three(nu, 0, -nv); g.col.three(color.r, color.g, color.b); g.uv.two(x / t, y / t);
     }
-    for (let j = 2; j < outline.length; j++) g.idx.push(i, i + j - 1, i + j);
+    for (let j = 2; j < outline.length; j++) g.idx.three(i, i + j - 1, i + j);
   }
 
   /** Raised moulding around a round head: centre, inner radius, width, how far it stands out. */
@@ -187,17 +189,17 @@ export class Builder {
    */
   lathe(layer: Layer, [cu, cv]: Spot, profile: readonly Spot[], css: string, n: number, a0 = -Math.PI, a1 = Math.PI, soft = false, k = 1): void {
     const g = this.layer(layer), t = tile(layer), slope = profile.slice(1).map(([r, y], i) => { const dr = r - profile[i][0], dy = y - profile[i][1], l = Math.hypot(dr, dy) || 1; return [dy / l, -dr / l]; });
-    color.set(css).multiplyScalar(k);
+    paint(css, k);
     for (let j = 0; j < slope.length; j++) {
       const first = g.pos.length / 3, r = Math.max(profile[j][0], profile[j + 1][0]);
       for (const e of [0, 1]) {
         const other = soft ? slope[j + (e ? 1 : -1)] ?? slope[j] : slope[j], nr = slope[j][0] + other[0], ny = slope[j][1] + other[1], l = Math.hypot(nr, ny) || 1, [pr, y] = profile[j + e];
         for (let i = 0; i <= n; i++) {
           const a = a0 + ((a1 - a0) * i) / n, c = Math.cos(a), s = Math.sin(a);
-          g.pos.push(cu + c * pr, y, -(cv + s * pr)); g.nor.push((c * nr) / l, ny / l, (-s * nr) / l); g.col.push(color.r, color.g, color.b); g.uv.push((a * r) / t, y / t);
+          g.pos.three(cu + c * pr, y, -(cv + s * pr)); g.nor.three((c * nr) / l, ny / l, (-s * nr) / l); g.col.three(color.r, color.g, color.b); g.uv.two((a * r) / t, y / t);
         }
       }
-      for (let i = 0; i < n; i++) { const a = first + i, b = a + n + 1; g.idx.push(a, a + 1, b + 1, a, b + 1, b); }
+      for (let i = 0; i < n; i++) { const a = first + i, b = a + n + 1; g.idx.three(a, a + 1, b + 1); g.idx.three(a, b + 1, b); }
     }
   }
 
@@ -242,7 +244,7 @@ export class Builder {
   /** Round shape through a list of rings, each a centre and two radii (across and along the turn). Covers columns, limbs, necks. */
   tube(rings: { p: Point; r: number; r2?: number }[], css: string, sides = 8, turn = 0, k = 1): void {
     const g = this.layer('stone'), first = g.pos.length / 3, n = sides + 1;
-    color.set(css).multiplyScalar(k);
+    paint(css, k);
     const c = rings.map(({ p }) => new THREE.Vector3(p[0], p[1], -p[2]));
     rings.forEach((ring, i) => {
       const t = c[Math.min(i + 1, c.length - 1)].clone().sub(c[Math.max(i - 1, 0)]).normalize();
@@ -252,8 +254,8 @@ export class Builder {
       for (let j = 0; j <= sides; j++) {
         const a = (j / sides) * Math.PI * 2, d = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a));
         const q = c[i].clone().addScaledVector(side, Math.cos(a) * ring.r).addScaledVector(up, Math.sin(a) * (ring.r2 ?? ring.r));
-        g.pos.push(q.x, q.y, q.z); g.nor.push(d.x, d.y, d.z); g.col.push(color.r, color.g, color.b); g.uv.push(...PLAIN);
-        if (i && j) { const x = first + i * n + j; g.idx.push(x - n - 1, x, x - 1, x - n - 1, x - n, x); }
+        g.pos.three(q.x, q.y, q.z); g.nor.three(d.x, d.y, d.z); g.col.three(color.r, color.g, color.b); g.uv.two(PLAIN[0], PLAIN[1]);
+        if (i && j) { const x = first + i * n + j; g.idx.three(x - n - 1, x, x - 1); g.idx.three(x - n - 1, x - n, x); }
       }
     });
     // Flat ends.
@@ -262,24 +264,24 @@ export class Builder {
       const t = c[i].clone().sub(c[i ? i - 1 : 1]).normalize(), base = g.pos.length / 3;
       for (let j = 0; j < sides; j++) {
         const from = (first + i * n + j) * 3;
-        g.pos.push(g.pos[from], g.pos[from + 1], g.pos[from + 2]); g.nor.push(t.x, t.y, t.z); g.col.push(color.r, color.g, color.b); g.uv.push(...PLAIN);
+        g.pos.three(g.pos.at(from), g.pos.at(from + 1), g.pos.at(from + 2)); g.nor.three(t.x, t.y, t.z); g.col.three(color.r, color.g, color.b); g.uv.two(PLAIN[0], PLAIN[1]);
       }
-      for (let j = 2; j < sides; j++) g.idx.push(base, base + (flip ? j : j - 1), base + (flip ? j - 1 : j));
+      for (let j = 2; j < sides; j++) g.idx.three(base, base + (flip ? j : j - 1), base + (flip ? j - 1 : j));
     }
   }
 
   /** Egg shape: centre, half sizes, and a turn about the vertical axis. */
   egg([u, y, v]: Point, [a, b, c]: Point, css: string, turn = 0, sides = 8): void {
     const g = this.layer('stone'), first = g.pos.length / 3, rows = sides / 2, n = sides + 1;
-    color.set(css);
+    paint(css, 1);
     for (let i = 0; i <= rows; i++) for (let j = 0; j <= sides; j++) {
       const t = (i / rows) * Math.PI, s = (j / sides) * Math.PI * 2;
       const x = Math.sin(t) * Math.cos(s), h = Math.cos(t), z = Math.sin(t) * Math.sin(s), ct = Math.cos(turn), st = Math.sin(turn);
       const nn = new THREE.Vector3(x / a, h / b, z / c).normalize();
-      g.pos.push(u + x * a * ct - z * c * st, y + h * b, -v + x * a * st + z * c * ct);
-      g.nor.push(nn.x * ct - nn.z * st, nn.y, nn.x * st + nn.z * ct);
-      g.col.push(color.r, color.g, color.b); g.uv.push(...PLAIN);
-      if (i && j) { const k = first + i * n + j; g.idx.push(k - n - 1, k - n, k, k - n - 1, k, k - 1); }
+      g.pos.three(u + x * a * ct - z * c * st, y + h * b, -v + x * a * st + z * c * ct);
+      g.nor.three(nn.x * ct - nn.z * st, nn.y, nn.x * st + nn.z * ct);
+      g.col.three(color.r, color.g, color.b); g.uv.two(PLAIN[0], PLAIN[1]);
+      if (i && j) { const k = first + i * n + j; g.idx.three(k - n - 1, k - n, k); g.idx.three(k - n - 1, k, k - 1); }
     }
   }
 
@@ -297,11 +299,11 @@ export class Builder {
 
   geometry(name: Layer): THREE.BufferGeometry {
     const b = this.layer(name), g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3));
-    g.setIndex(b.idx);
+    const count = b.pos.length / 3; g.setAttribute('position', new THREE.BufferAttribute(b.pos.done(), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(b.nor.done(), 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(b.uv.done(), 2));
+    g.setAttribute('color', new THREE.BufferAttribute(b.col.done(), 3));
+    g.setIndex(new THREE.BufferAttribute(corners(b.idx, count), 1));
     return g;
   }
 

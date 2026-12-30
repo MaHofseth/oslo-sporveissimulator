@@ -18,7 +18,7 @@ const DEEP = 0.8;
 /** How thick the walls are, how far they stand up out of the land, and the fence on top. */
 const THICK = 0.3, UP = 0.3, FENCE = 1.2;
 /** The underside of a bridge under the road on it, and its parapets over the road. */
-const SLAB = 0.9, PARAPET = 1.0;
+const SLAB = 0.9, PARAPET = 1.0, /** And at the thinnest, where the rails come up close under it. */ THIN = 0.3;
 /** Room over the rails under every bridge, for cameras. */
 const UNDER = 3.9;
 /** How fast a wall may step out or in, metres across for each metre along, where a platform widens the cutting. */
@@ -189,19 +189,22 @@ export class Cutting {
     const n: [number, number] = [-b.dz, b.dx], ends = [-1, 1].map((e) => {
       const p = (t: number): [number, number] => [b.x + n[0] * e * b.w / 2 + b.dx * t, b.z + n[1] * e * b.w / 2 + b.dz * t];
       const reach = (way: number): number => { let t = 0; while (Math.abs(t) < 40 && this.within(...p(t + way * 0.25))) t += way * 0.25; return t + way * (THICK + 0.05); };
-      const [from, to] = [p(reach(-1)), p(reach(1))], floor = this.within(...p(0))?.y ?? this.within(b.x, b.z)?.y;
-      return { e, from, to, floor, hi: [land(...from), land(...to)] };
+      const [t0, t1] = [reach(-1), reach(1)], [from, to] = [p(t0), p(t1)], floor = this.within(...p(0))?.y ?? this.within(b.x, b.z)?.y;
+      // The highest rails under this edge: the tracks may climb from the one edge to the other.
+      let rails = floor ?? -Infinity; for (let t = t0; t <= t1; t += 0.5) rails = Math.max(rails, this.within(...p(t))?.y ?? -Infinity);
+      return { e, from, to, floor, rails, hi: [land(...from), land(...to)] };
     });
     const floors = ends.flatMap((q) => (q.floor === undefined ? [] : [q.floor]));
     if (!floors.length) return;
     // A building stands on the bridge under it (tools/metro.mjs gives it one), as high as the land.
     if (b.p && b.h) { house(out, b.p, Math.max(...ends.flatMap((q) => q.hi)), b.h); return; }
-    const under = Math.min(...ends.flatMap((q) => q.hi)) - SLAB;
+    // Level at SLAB under the lowest corner, but no lower than leaves a train its room, and THIN there at the least.
+    const flat = Math.min(...ends.flatMap((q) => q.hi)) - SLAB, [ul, ur] = ends.map((q) => q.hi.map((y) => Math.max(flat, Math.min(y - THIN, q.rails + UNDER))));
     const [l, r] = ends, v = (p: [number, number], y: number): Vec => [p[0], y, p[1]];
-    face(out, v(l.from, under), v(l.to, under), v(r.to, under), v(r.from, under), DARK, [0, -1, 0]);
+    face(out, v(l.from, ul[0]), v(l.to, ul[1]), v(r.to, ur[1]), v(r.from, ur[0]), DARK, [0, -1, 0]);
     for (const q of ends) {
       const away: Vec = [n[0] * q.e, 0, n[1] * q.e], toward: Vec = [-n[0] * q.e, 0, -n[1] * q.e], inset = (p: [number, number], by: number): [number, number] => [p[0] - n[0] * q.e * by, p[1] - n[1] * q.e * by];
-      face(out, v(q.from, under), v(q.to, under), v(q.to, q.hi[1] + 0.02), v(q.from, q.hi[0] + 0.02), CONCRETE, away);
+      const u = q === l ? ul : ur; face(out, v(q.from, u[0]), v(q.to, u[1]), v(q.to, q.hi[1] + 0.02), v(q.from, q.hi[0] + 0.02), CONCRETE, away);
       // The parapet, a little in from the edge.
       const [p0, p1, i0, i1] = [inset(q.from, 0), inset(q.to, 0), inset(q.from, 0.25), inset(q.to, 0.25)];
       face(out, v(p0, q.hi[0]), v(p1, q.hi[1]), v(p1, q.hi[1] + PARAPET), v(p0, q.hi[0] + PARAPET), CONCRETE, away);

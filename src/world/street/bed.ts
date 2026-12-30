@@ -6,6 +6,7 @@
  * answers with it, for everyone who asks how high the ground is, and the worker draws the ground finer where it moves it (laid.ts). No graphics.
  */
 import { atOnce, type Pieces } from '../../breath';
+import { Filed } from '../../filed';
 import type { ChunkData, NetworkData } from '../../map';
 import type { Cut } from '../cuts/cut';
 import { streetHeight } from '../decks';
@@ -81,10 +82,12 @@ const walled = (e: NetworkData['edges'][number], k: number): boolean => { const 
 
 /** The rails in the open, for the height of street track: segments of every edge but those in tunnels and on bridges. */
 export class Rails {
-  private readonly cells = new Map<number, number[]>(); // ax, az, ay, bx, bz, by
-  private readonly low = new Map<number, number[]>(); // the same as far as FAR, and what kind it is, but not where walls hold up the land beside them (STOPS)
+  /** Each piece of track: ax, az, ay, bx, bz, by, and what kind it is. */
+  private pieces = new Float64Array(0);
+  private readonly cells = new Filed(); // the pieces within FREE metres
+  private readonly low = new Filed(); // those within FAR metres, but not where walls hold up the land beside them (STOPS)
   /** The lines CLEAR metres out on either side, in pieces of LONG points: ax, az, bx, bz, by the squares their boxes touch (STOPS). */
-  private readonly sides = new Map<number, number[]>();
+  private lines = new Float64Array(0); private readonly sides = new Filed();
   constructor(net: Pick<NetworkData, 'edges'>, now = true) { if (now) atOnce(this.lay(net)); }
   /** Works them out, with a pause after every track. */
   *lay(net: Pick<NetworkData, 'edges'>): Pieces<void> {
@@ -94,6 +97,8 @@ export class Rails {
     // Where a track comes out of a tunnel straight into a cutting of a place with land of its own, as at Røa, its first point lies on the edge between them, and has walls if the next one has.
     let own: (boolean | undefined)[] = []; const wall = (e: NetworkData['edges'][number], k: number): boolean => (own[k] ??= walled(e, k)); // of the track at hand: each point is asked for many times
     const held = (e: NetworkData['edges'][number], k: number): boolean => { if (wall(e, k)) return true; const n = e.y.length - 1; if ((k && k !== n) || n < 2 || !e.next?.[k ? 'b' : 'a']?.some((l) => net.edges[l.edge]?.tunnel)) return false; const q = k ? n - 1 : 1; return !!placeAt(e.p[q * 2], e.p[q * 2 + 1])?.floor(e.p[q * 2], e.p[q * 2 + 1]) && walled(e, q); };
+    let some = 0, long = 0; for (const e of net.edges) if (!e.tunnel && !e.bridge) { some += e.y.length - 1; long += 2 * Math.ceil((e.y.length - 1) / LONG); }
+    const pieces = this.pieces = new Float64Array(some * 7), lines = this.lines = new Float64Array(long * 4); let piece = 0, line = 0;
     for (const e of net.edges) {
       if (e.tunnel || e.bridge) continue;
       yield; own = [];
@@ -102,30 +107,36 @@ export class Rails {
         const seg = [...out(k, o), ...out(q, o)], ux = seg[2] - seg[0], uz = seg[3] - seg[1], l = Math.hypot(ux, uz) || 1;
         if (k === 0 && ends.get(end(e, 0)) === 1) { seg[0] -= (ux / l) * PAST; seg[1] -= (uz / l) * PAST; }
         if (q === e.y.length - 1 && ends.get(end(e, q)) === 1) { seg[2] += (ux / l) * PAST; seg[3] += (uz / l) * PAST; }
-        for (let i = Math.floor(Math.min(seg[0], seg[2]) / CELL); i <= Math.floor(Math.max(seg[0], seg[2]) / CELL); i++) for (let j = Math.floor(Math.min(seg[1], seg[3]) / CELL); j <= Math.floor(Math.max(seg[1], seg[3]) / CELL); j++) { const l = this.sides.get(key(i, j)); if (l) l.push(...seg); else this.sides.set(key(i, j), seg.slice()); }
+        lines.set(seg, line * 4);
+        for (let i = Math.floor(Math.min(seg[0], seg[2]) / CELL); i <= Math.floor(Math.max(seg[0], seg[2]) / CELL); i++) for (let j = Math.floor(Math.min(seg[1], seg[3]) / CELL); j <= Math.floor(Math.max(seg[1], seg[3]) / CELL); j++) this.sides.add(key(i, j), line);
+        line++;
       } }
       const low = e.third ? BALLAST : 0;
       for (let k = 1; k < e.y.length; k++) {
         const seg = [e.p[k * 2 - 2], e.p[k * 2 - 1], e.y[k - 1] - low, e.p[k * 2], e.p[k * 2 + 1], e.y[k] - low];
         // 1 for the metro's, and 2 and 4 where the open track ends at its first and its second point: at a tunnel's mouth, or where walls begin.
         const kind = (e.third ? 1 : 0) + (k === 1 ? (ends.get(end(e, 0)) === 1 ? 2 : 0) : held(e, k - 1) ? 2 : 0) + (k === e.y.length - 1 ? (ends.get(end(e, k)) === 1 ? 4 : 0) : held(e, k) ? 4 : 0);
+        pieces.set(seg, piece * 7); pieces[piece * 7 + 6] = kind;
         if (!held(e, k) || !held(e, k - 1)) for (let i = Math.floor((Math.min(seg[0], seg[3]) - FAR) / CELL); i <= Math.floor((Math.max(seg[0], seg[3]) + FAR) / CELL); i++)
-          for (let j = Math.floor((Math.min(seg[1], seg[4]) - FAR) / CELL); j <= Math.floor((Math.max(seg[1], seg[4]) + FAR) / CELL); j++) { const l = this.low.get(key(i, j)); if (l) l.push(...seg, kind); else this.low.set(key(i, j), [...seg, kind]); }
+          for (let j = Math.floor((Math.min(seg[1], seg[4]) - FAR) / CELL); j <= Math.floor((Math.max(seg[1], seg[4]) + FAR) / CELL); j++) this.low.add(key(i, j), piece);
         for (let i = Math.floor((Math.min(seg[0], seg[3]) - FREE) / CELL); i <= Math.floor((Math.max(seg[0], seg[3]) + FREE) / CELL); i++)
-          for (let j = Math.floor((Math.min(seg[1], seg[4]) - FREE) / CELL); j <= Math.floor((Math.max(seg[1], seg[4]) + FREE) / CELL); j++) { const l = this.cells.get(key(i, j)); if (l) l.push(...seg); else this.cells.set(key(i, j), seg.slice()); }
+          for (let j = Math.floor((Math.min(seg[1], seg[4]) - FREE) / CELL); j <= Math.floor((Math.max(seg[1], seg[4]) + FREE) / CELL); j++) this.cells.add(key(i, j), piece);
+        piece++;
       }
     }
+    for (const f of [this.cells, this.low, this.sides]) f.close();
   }
   /** Whether any rails come within FAR metres of the square of CELL metres a place is in. */
   about(x: number, z: number): boolean { return this.low.has(key(Math.floor(x / CELL), Math.floor(z / CELL))); }
   /** The lines beside the rails that may cross a square of CELL metres (STOPS). */
-  beside(i: number, j: number): readonly number[] { return this.sides.get(key(i, j)) ?? []; }
+  beside(i: number, j: number): readonly number[] { const out: number[] = [], { sides, lines } = this; for (let e = sides.from(key(i, j)); e >= 0; e = sides.after(e)) { const q = sides.thing(e) * 4; out.push(lines[q], lines[q + 1], lines[q + 2], lines[q + 3]); } return out; }
   /** Places along both rails of the tracks in a square of CELL metres, each with the height the land drawn there must stay under and the way of the track, and how far it is from its middle: x, z, y, dx, dz, o. The metro's at the ends of its sleepers too. */
   tops(i: number, j: number): readonly number[] {
     const k = key(i, j); let out = this.rail.get(k);
     if (!out) {
-      const l = this.low.get(k) ?? []; out = [];
-      for (let q = 0; q < l.length; q += 7) {
+      const l = this.pieces; out = [];
+      for (let e = this.low.from(k); e >= 0; e = this.low.after(e)) {
+        const q = this.low.thing(e) * 7;
         const dx = l[q + 3] - l[q], dz = l[q + 4] - l[q + 1], d = Math.hypot(dx, dz); if (d < 1e-6) continue;
         const ux = dx / d, uz = dz / d;
         for (const o of l[q + 6] & 1 ? [-SLEEPER, -GAUGE, GAUGE, SLEEPER] : [-GAUGE, GAUGE]) for (const t of [...(l[q + 6] & 2 ? [-JUST / d] : []), 0.02, 0.3, 0.58, 0.85, ...(l[q + 6] & 4 ? [1, 1 + JUST / d] : [])]) { const x = l[q] + dx * t - uz * o, z = l[q + 1] + dz * t + ux * o; if (Math.floor(x / CELL) === i && Math.floor(z / CELL) === j) out.push(x, z, l[q + 2] + (l[q + 5] - l[q + 2]) * t + SHOW, ux, uz, o); }
@@ -140,9 +151,10 @@ export class Rails {
   /** The highest a road may raise the land at a place for the rails beside it, or nothing where there are none (STOPS). */
   cap(x: number, z: number): number | undefined {
     this.close = false;
-    const l = this.low.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (!l) return undefined;
+    const l = this.pieces, { low } = this;
     let best: number | undefined;
-    for (let i = 0; i < l.length; i += 7) {
+    for (let e = low.from(key(Math.floor(x / CELL), Math.floor(z / CELL))); e >= 0; e = low.after(e)) {
+      const i = low.thing(e) * 7;
       const ux = l[i + 3] - l[i], uz = l[i + 4] - l[i + 1], t = Math.max(0, Math.min(1, ((x - l[i]) * ux + (z - l[i + 1]) * uz) / (ux * ux + uz * uz || 1)));
       const ex = l[i] + ux * t - x, ez = l[i + 1] + uz * t - z, d = Math.sqrt(ex * ex + ez * ez); if (d >= FAR) continue; if (d < CLEAR + 0.3) this.close = true;
       const h = l[i + 2] + (l[i + 5] - l[i + 2]) * t + Math.max(0, d - CLEAR) * RISE; if (best === undefined || h < best) best = h;
@@ -151,10 +163,10 @@ export class Rails {
   }
   /** The nearest rails within FREE metres about as high as y, or within `apart` of it: how far, and how high. */
   near(x: number, z: number, y: number, apart = APART): { d: number; y: number } | undefined {
-    const l = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-    if (!l) return undefined;
+    const l = this.pieces, { cells } = this;
     let best: { d: number; y: number } | undefined;
-    for (let i = 0; i < l.length; i += 6) {
+    for (let e = cells.from(key(Math.floor(x / CELL), Math.floor(z / CELL))); e >= 0; e = cells.after(e)) {
+      const i = cells.thing(e) * 7;
       const ux = l[i + 3] - l[i], uz = l[i + 4] - l[i + 1], t = Math.max(0, Math.min(1, ((x - l[i]) * ux + (z - l[i + 1]) * uz) / (ux * ux + uz * uz || 1)));
       const ex = l[i] + ux * t - x, ez = l[i + 1] + uz * t - z, d = Math.sqrt(ex * ex + ez * ez), h = l[i + 2] + (l[i + 5] - l[i + 2]) * t; // not hypot, which is slow
       if (d < FREE && Math.abs(h - y) < apart && (!best || d < best.d)) best = { d, y: h };

@@ -168,7 +168,7 @@ const figure = /* glsl */`
     float b = aPart.x, s = mod(b, 2.) < .5 ? -1. : 1.;
     vec3 hip = vec3(0., iHip.x, iHip.y), up = vec3(0., cos(iHip.z), -sin(iHip.z)), from = hip, to = hip + up, side = vec3(1., 0., 0.);
     #ifndef SHADOW_ONLY
-    if (iHip.w > .5 && (b < 1.5 || b > 7.5)) { p = vec3(0., -9., 0.); return; } // the player's own eyes are in that head
+    if (iHip.w > .5) { p = vec3(0., -9., 0.); return; } // the player's own eyes are in that head, and they see another body (grip.ts); only the shadow is this one's
     #endif
     if (b > .5 && b < 1.5) { from = hip + up * ${n(BODY.back)}; to = from + normalize(vec3(0., 1., -.12 - iHip.z * .25)); }
     else if (b > 1.5 && b < 7.5) {
@@ -270,7 +270,7 @@ export class Herd {
 /** The numbers for the shader of somebody in the saddle or on the deck. */
 export interface Seat { hip: number[]; feet: number[]; left: number[]; right: number[] }
 export const seat = (): Seat => ({ hip: [0, 0, 0, 0], feet: [0, 0, 0, 0], left: [0, 0, 0], right: [0, 0, 0] });
-export interface Sits { make: Make; steer: number; crank: number; /** 1 while it stands, with a foot on the ground. */ still: number; /** 0 to 1, leaning on it. */ hard: number; /** A hand up, 0 to 1, and how it goes to and fro. */ wave?: number; wag?: number; /** Only the legs are seen: the rest is the player. */ own?: boolean; jolt?: number }
+export interface Sits { make: Make; steer: number; crank: number; /** 1 while it stands, with a foot on the ground. */ still: number; /** 0 to 1, leaning on it. */ hard: number; /** A hand up, 0 to 1, and how it goes to and fro. */ wave?: number; wag?: number; /** Only the shadow is seen: the player has a body of their own. */ own?: boolean; jolt?: number }
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export function sit(to: Seat, { make, steer, crank, still, hard, wave = 0, wag = 0, own = false, jolt = 0 }: Sits): Seat {
   const f = FRAMES[make], { hip, feet } = to;

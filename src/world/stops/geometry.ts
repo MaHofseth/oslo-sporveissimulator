@@ -1,5 +1,6 @@
 /** The shapes shared by platform construction, shelters and station buildings. */
 import type { Notes } from '../knock/things';
+import { corners, Grown } from '../../grown';
 import * as THREE from 'three';
 import type * as A from './atlas';
 import type { Frame, Item, Platform } from './layout';
@@ -13,21 +14,22 @@ const rgb = (() => { const known = new Map<string, V>(); return (hex: string): V
 
 /** Collects quads for one mesh. Positions are relative to `origin` to keep them precise. */
 export class Builder {
-  readonly pos: number[] = []; readonly nor: number[] = []; readonly col: number[] = []; readonly surf: number[] = []; readonly idx: number[] = [];
+  private readonly pos = new Grown(Float32Array); private readonly nor = new Grown(Float32Array); private readonly col = new Grown(Float32Array); private readonly surf = new Grown(Float32Array); readonly idx = new Grown(Uint32Array);
   constructor(readonly origin: V) {}
   get count(): number { return this.pos.length / 3; }
 
   /** A quad with corners in order around it; `n` is the side it is seen from. */
   quad(a: V, b: V, c: V, d: V, n: V, color: string, s: Surf = {}, uv?: [number, number][]): void {
-    const start = this.pos.length / 3, o = this.origin, k = rgb(color);
-    [a, b, c, d].forEach((v, i) => {
-      this.pos.push(v[0] - o[0], v[1] - o[1], v[2] - o[2]); this.nor.push(...n); this.col.push(...k);
-      this.surf.push(uv ? uv[i][0] : v[0] - o[0], uv ? uv[i][1] : v[2] - o[2], s.kind ?? Finish.plain, s.top ?? 0);
-    });
+    const start = this.pos.length / 3, o = this.origin, k = rgb(color), kind = s.kind ?? Finish.plain, top = s.top ?? 0;
+    for (let i = 0; i < 4; i++) {
+      const v = i === 0 ? a : i === 1 ? b : i === 2 ? c : d;
+      this.pos.three(v[0] - o[0], v[1] - o[1], v[2] - o[2]); this.nor.three(n[0], n[1], n[2]); this.col.three(k[0], k[1], k[2]);
+      if (uv) this.surf.four(uv[i][0], uv[i][1], kind, top); else this.surf.four(v[0] - o[0], v[2] - o[2], kind, top);
+    }
     const x1 = b[0] - a[0], y1 = b[1] - a[1], z1 = b[2] - a[2], x2 = c[0] - a[0], y2 = c[1] - a[1], z2 = c[2] - a[2];
     const facing = (y1 * z2 - z1 * y2) * n[0] + (z1 * x2 - x1 * z2) * n[1] + (x1 * y2 - y1 * x2) * n[2];
-    if (facing >= 0) this.idx.push(start, start + 1, start + 2, start, start + 2, start + 3);
-    else this.idx.push(start, start + 2, start + 1, start, start + 3, start + 2);
+    if (facing >= 0) { this.idx.three(start, start + 1, start + 2); this.idx.three(start, start + 2, start + 3); }
+    else { this.idx.three(start, start + 2, start + 1); this.idx.three(start, start + 3, start + 2); }
   }
 
   /** A box in platform axes: `r` outward, `u` up, `f` along travel. The underside is skipped when it rests on the ground. */
@@ -68,11 +70,11 @@ export class Builder {
 
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setAttribute('surf', new THREE.Float32BufferAttribute(this.surf, 4));
-    g.setIndex(this.idx);
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.done(), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.done(), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col.done(), 3));
+    g.setAttribute('surf', new THREE.BufferAttribute(this.surf.done(), 4));
+    g.setIndex(new THREE.BufferAttribute(corners(this.idx, this.count), 1));
     g.computeBoundingSphere();
     return g;
   }

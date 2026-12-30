@@ -40,10 +40,11 @@ export class Site {
       color: ({ tram: 'ballast', rail: 'ballast', road: 'road', path: 'foot', plain: 'foot' } as const)[cut.plan.kind],
       p: [...l.map((q) => [q.x + q.dz * q.l, q.z - q.dx * q.l]), ...[...l].reverse().map((q) => [q.x - q.dz * q.r, q.z + q.dx * q.r])].flat(),
     }))];
-    this.quads = open.flatMap(({ cut, l }) => l.slice(1).map((b, i) => {
+    this.quads = open.flatMap(({ cut, l }) => l.slice(1).flatMap((b, i) => {
       const a = l[i], at = (q: typeof a, o: number): [number, number] => [q.x - q.dz * o, q.z + q.dx * o], ring = [at(a, -a.l), at(a, a.r), at(b, b.r), at(b, -b.l)];
-      const ux = b.x - a.x, uz = b.z - a.z, d = ux * ux + uz * uz, xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
-      return { ring, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], y: (x: number, z: number): number => { const t = Math.max(0, Math.min(1, ((x - a.x) * ux + (z - a.z) * uz) / d)); return a.y + (b.y - a.y) * t + (cut.plan.lean ? cut.lean(a.s + (b.s - a.s) * t, ((z - a.z) * ux - (x - a.x) * uz) / Math.sqrt(d)) : 0); } };
+      const ux = b.x - a.x, uz = b.z - a.z, d = ux * ux + uz * uz;
+      const y = (x: number, z: number): number => { const t = Math.max(0, Math.min(1, ((x - a.x) * ux + (z - a.z) * uz) / d)); return a.y + (b.y - a.y) * t + (cut.plan.lean ? cut.lean(a.s + (b.s - a.s) * t, ((z - a.z) * ux - (x - a.x) * uz) / Math.sqrt(d)) : 0); };
+      return unfolded(ring).map((ring) => { const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]); return { ring, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], y }; });
     }));
   }
 
@@ -106,8 +107,8 @@ export class Site {
         for (const q of near) {
           const next: P[][] = [];
           for (let p of rest) {
-            // What is outside any of its four sides stays; what is left lies inside it.
-            for (let i = 0; i < 4 && p.length; i++) { const [inside, out] = split(p, q.ring[i], q.ring[(i + 1) % 4]); if (out.length > 2 && big(out)) next.push(out); p = inside.length > 2 && big(inside) ? inside : []; }
+            // What is outside any of its sides stays; what is left lies inside it.
+            for (let i = 0; i < q.ring.length && p.length; i++) { const [inside, out] = split(p, q.ring[i], q.ring[(i + 1) % q.ring.length]); if (out.length > 2 && big(out)) next.push(out); p = inside.length > 2 && big(inside) ? inside : []; }
             if (p.length) put(p.map(([a, b]): P => [a, b, q.y(a, b)]), true);
           }
           rest = next;
@@ -118,6 +119,18 @@ export class Site {
   }
 }
 
+/**
+ * A piece of a cutting between two cross-sections, [left, right] at its one end and [right, left] at the other, as shapes without dents, each turned as a plain piece is. In a bend about as
+ * sharp as the cutting is wide a piece may have a dent on the inside: then it is the two triangles that meet in that. In a sharper one the two cross-sections cross each other and the piece
+ * is folded: then it is the two triangles on either side of that crossing.
+ */
+function unfolded(ring: [number, number][]): [number, number][][] {
+  const [a, b, c, d] = ring, turn = (p: [number, number], q: [number, number], r: [number, number]): number => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - d[0], vz = c[1] - d[1], w = ux * vz - uz * vx, t = ((d[0] - a[0]) * vz - (d[1] - a[1]) * vx) / w, r = ((d[0] - a[0]) * uz - (d[1] - a[1]) * ux) / w;
+  if (Math.abs(w) > 1e-9 && t > 0 && t < 1 && r > 0 && r < 1) { const x: [number, number] = [a[0] + ux * t, a[1] + uz * t]; return [[x, b, c], [x, a, d]].map(([p, q, r]) => (turn(p, q, r) > 0 ? [p, r, q] : [p, q, r])); }
+  const dent = ring.findIndex((p, i) => turn(ring[(i + 3) % 4], p, ring[(i + 1) % 4]) > 1e-6); if (dent < 0) return [ring];
+  const [p, q, o, n] = [0, 1, 2, 3].map((i) => ring[(dent + i) % 4]); return [[p, q, o], [p, o, n]];
+}
 /** Cuts a shape along the line from a to b: what lies to its left, and to its right. */
 function split(p: P[], a: readonly number[], b: readonly number[]): [P[], P[]] {
   const left: P[] = [], right: P[] = [], side = (q: P): number => (q[1] - a[1]) * (b[0] - a[0]) - (q[0] - a[0]) * (b[1] - a[1]);

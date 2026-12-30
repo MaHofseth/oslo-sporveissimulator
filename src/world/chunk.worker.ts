@@ -14,7 +14,7 @@ import { Notes } from './knock/things';
 import { strips, tufts, verge, type Row } from './verge';
 import { fences, tramside } from './lineside';
 import { canopyOf } from './greenery';
-import { Painter, finerFor, patch, split } from './ground';
+import { Painter, drawnFor, finerFor, patch, split } from './ground';
 import { Index2d, inside, Near } from './index2d';
 import { plainOf } from './plain';
 import { gates } from './crossings';
@@ -127,7 +127,7 @@ async function around(key: string): Promise<Cell> {
 async function painter(key: string): Promise<Painter> {
   const c = await around(key);
   let p = painters.get(key);
-  if (!p) painters.set(key, p = new Painter(c, tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road));
+  if (!p) painters.set(key, p = new Painter(c, tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road, drawnFor(terrain, c)));
   return p;
 }
 

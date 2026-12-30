@@ -60,6 +60,7 @@ export class Rockets {
     this.group.name = 'rockets'; this.group.add(this.mesh, this.smoke.points, this.scorch.mesh);
   }
   get count(): number { return this.shells.length; }
+  /** Where the first of them is, if any flies. */ get ahead(): THREE.Vector3 | undefined { return this.shells[0]?.flight.at; }
   /** Where the nearest one is, for its sound. */
   nearest(ear: THREE.Vector3): number { return Math.min(Infinity, ...this.shells.map((s) => s.flight.at.distanceTo(ear))); }
 
@@ -124,7 +125,7 @@ export class Rockets {
     } else this.burst(at, out, wet);
     host.bang(at, face ? 0.55 : what === 'air' ? 0.6 : 1); if (what === 'air') return;
     if (hit.thing && what === 'tram') { if (!face && host.strike(hit.thing as THREE.Object3D, at, out.clone().negate())) { traffic.drivers.blast(at, BANG.cars); return; } this.soot(hit); } if (wet || face) { if (face && what !== 'tram') later.push(() => this.blacken(at, out, 1.1)); return; }
-    traffic.drivers.blast(at, BANG.cars); host.fell?.(at, BANG.crown);
+    traffic.drivers.blast(at, BANG.cars); later.push(() => host.fell?.(at, BANG.crown));
     const wood = !!struck && !Array.isArray(struck.on.material) && !!struck.on.material.userData.leafy; if (wood) tear(at, at.clone().setY(at.y + 1.5), BANG.crown); // a trunk, which has leaves over it
     for (const { group, body } of host.hulls(at, BANG.panes + 3)) if (group === hit.thing || body.some((p) => Math.hypot(p.x - at.x, p.z - at.z) < BANG.panes + 1.4 && Math.abs(p.y + 1.5 - at.y) < 4)) { const some = (): void => { if (host.shatter(group, at, BANG.panes, PANES) >= PANES) later.push(some); }; later.push(some); }
     if (what === 'tram') return;

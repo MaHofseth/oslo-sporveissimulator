@@ -19,7 +19,7 @@ import { BALLAST, CUTOUT } from './areas/oslos/plan';
 import { UP_HOLES } from './structures/mouth/land';
 import { aloft } from './areas/saeter/plan';
 import { grounded } from './decks';
-import { FINE, placeAt, SITES, sunk, surface } from './land';
+import { FINE, land, placeAt, SITES, sunk, surface } from './land';
 import { canopyOf } from './greenery';
 import { inside } from './index2d';
 import { BENDS, aside } from './areas/akerselva/plan';
@@ -77,8 +77,8 @@ function beside(p: number[], o: number): number[] {
 }
 
 /** What is cut out of the ground of a chunk, as outlines (but for the shores of Tjuvholmen), and what of that is left after all: the bridges over the metro's cuttings. */
-export const cutAway = (tracks: Tracks, key: string, height: (x: number, z: number) => number, road?: Parameters<Tracks['holes']>[2]): { holes: number[][]; kept: number[][] } =>
-  ({ holes: [...tracks.holes(key, height, road), HOLE.flat(), STATION, ...CUTOUT, ...UP_HOLES], kept: tracks.cutting.kept(key, tracks.net.chunkSize) }); // CLEAN2: and the steps at Bjørvika
+export const cutAway = (tracks: Tracks, key: string, height: (x: number, z: number) => number, road?: Parameters<Tracks['holes']>[2], drawn = height): { holes: number[][]; kept: number[][] } =>
+  ({ holes: [...tracks.holes(key, height, road, drawn), HOLE.flat(), STATION, ...CUTOUT, ...UP_HOLES], kept: tracks.cutting.kept(key, tracks.net.chunkSize) }); // CLEAN2: and the steps at Bjørvika
 
 /** Streets, parks, water and track beds of one chunk, painted onto its terrain. */
 export class Painter {
@@ -88,11 +88,11 @@ export class Painter {
   private readonly kept: ReturnType<typeof toPath>[];
   private readonly size: number;
 
-  constructor(private readonly cell: Cell, tracks: Tracks, private readonly density: Float32Array, onRoad: (x: number, z: number) => boolean, height: (x: number, z: number) => number, laid?: Laid, /** Rings of high grass beside the rails (verge.ts), the widest first. */ banks: readonly number[][][] = [], /** Where streets lie, as Tracks asks for them. */ road?: Parameters<Tracks['holes']>[2]) {
+  constructor(private readonly cell: Cell, tracks: Tracks, private readonly density: Float32Array, onRoad: (x: number, z: number) => boolean, height: (x: number, z: number) => number, laid?: Laid, /** Rings of high grass beside the rails (verge.ts), the widest first. */ banks: readonly number[][][] = [], /** Where streets lie, as Tracks asks for them. */ road?: Parameters<Tracks['holes']>[2], /** The ground as it is drawn (drawnFor). */ drawn = height) {
     const { data } = cell;
     this.size = tracks.net.chunkSize;
     // Round Pipervika the sea has its exact edge, and the 10 m grid must not stick out of it as a bank: see areas/vestbanen/quay.ts.
-    const gone = cutAway(tracks, cell.key, height, road); this.holes = gone.holes.map((h) => toPath([h], true)); this.holes.push(toPath(SHORES, true));
+    const gone = cutAway(tracks, cell.key, height, road, drawn); this.holes = gone.holes.map((h) => toPath([h], true)); this.holes.push(toPath(SHORES, true));
     this.kept = gone.kept.map((h) => toPath([h], true));
     if (!data) return;
     const fill = (rings: number[][], color: keyof Palette) =>
@@ -135,8 +135,9 @@ export class Painter {
     for (const b of beds) if (b.kind === 'ballast') stroke(b.p, 'sleeper', 2.5, [0.26, 0.4], 'butt');
     for (const b of beds) if (b.kind === 'street') stroke(b.p, 'bed', 2.42, [], 'butt'); // close by, a strip with exact edges lies on it: see street/marks.ts
     for (const sw of tracks.switches.get(cell.key) ?? []) sw.blades.forEach((b) => {
-      const e = tracks.net.edges[sw.edges[b.option]], n = e.y.length, k = Math.min(n, 5);
-      stroke(e.a === sw.node ? e.p.slice(0, k * 2) : e.p.slice((n - k) * 2), 'plate', 1.9, [], 'butt');
+      const e = tracks.net.edges[sw.edges[b.option]], n = e.y.length, on = e.a === sw.node ? 1 : -1, first = on > 0 ? 0 : n - 1; let k = 0;
+      while (k < Math.min(n, 5) && !unseen(e, first + on * k)) k++; // a switch in a tunnel has no plate on the street over it
+      if (k > 1) stroke(on > 0 ? e.p.slice(0, k * 2) : e.p.slice((n - k) * 2), 'plate', 1.9, [], 'butt');
     });
     if (laid) this.sidewalks(laid);
   }
@@ -310,6 +311,16 @@ const downtown = (x: number, z: number): boolean => x > 150 && x < 1700 && z > -
 /** Whether a tram's track here lies in paving, whatever the map says is round it. */
 export const paving = (x: number, z: number): boolean => inside(x, z, CENTRE) && !OPEN.some(([a, b, c, d]) => x > a && z > b && x < c && z < d);
 
+/**
+ * Whether the land at a sample of a track is not what the track lies on, so that nothing of it is painted there: over a tunnel or under a bridge; in a cutting, whose
+ * floor is its own and the land kept over it a bridge's; and where the map's tunnel begins some metres further in than the roof over one of our own cuttings, as at Sinsen.
+ */
+function unseen(e: Tracks['net']['edges'][number], k: number): boolean {
+  const x = e.p[k * 2], z = e.p[k * 2 + 1], cut = e.cut ?? []; if (e.tunnel || e.bridge || aloft(x, z)) return true;
+  for (let q = 0; q < cut.length; q += 2) if (k >= cut[q] && k <= cut[q + 1]) return true;
+  const f = placeAt(x, z)?.floor(x, z, true); return !!f && Math.abs(f.y - e.y[k]) < 1.5;
+}
+
 /** Cuts a run where the track leaves or joins a street. */
 export function split(r: Run, tracks: Tracks, onRoad: (x: number, z: number) => boolean): { kind: 'street' | 'ballast' | 'grass'; p: number[] }[] {
   const e = tracks.net.edges[r.edge];
@@ -325,10 +336,8 @@ export function split(r: Run, tracks: Tracks, onRoad: (x: number, z: number) => 
   const kinds = road.map((_, k) => { const i = (r.from + k) * 2; return reserved(e.p[i], e.p[i + 1]) || lawn(e.p[i], e.p[i + 1]) ? 'grass' : !paved[k] ? 'ballast' : 'street'; }); // Dronning Eufemias gate has no street round its lawns
   // Where a path crosses the lawns, the rails lie in paving.
   for (let k = 0, last = -1; k < kinds.length; k++) if (kinds[k] !== 'ballast') { if (last >= 0 && k - last > 1 && k - last <= SHORT && kinds.slice(last + 1, k).every((b) => b === 'ballast')) kinds.fill('street', last + 1, k); last = k; }
-  // In a cutting the track lies on a floor of its own, and the land kept over it is a bridge's: no bed is painted there.
-  const cut = e.cut ?? [], sunken = (k: number): boolean => { for (let q = 0; q < cut.length; q += 2) if (k >= cut[q] && k <= cut[q + 1]) return true; return false; };
   for (let k = 0; k < road.length; k++) {
-    const i = (r.from + k) * 2; if (aloft(e.p[i], e.p[i + 1]) || sunken(r.from + k)) { kind = undefined; continue; }
+    const i = (r.from + k) * 2; if (unseen(e, r.from + k)) { kind = undefined; continue; }
     const now = kinds[k];
     if (now !== kind) { if (out.length && kind) out[out.length - 1].p.push(e.p[i], e.p[i + 1]); out.push({ kind: kind = now, p: [] }); }
     out[out.length - 1].p.push(e.p[i], e.p[i + 1]);
@@ -348,6 +357,8 @@ export function finerFor(terrain: Terrain, cell: Cell): Finer {
   }
   return last.f;
 }
+/** How high the ground of a chunk is drawn: its banks are less steep than the land's, as its triangles are longer. */
+export const drawnFor = (terrain: Terrain, cell: Cell) => (x: number, z: number): number => finerFor(terrain, cell).drawn(x, z) ?? land(x, z, terrain.drawn(x, z) ?? 0);
 // ----------
 
 /** A square of terrain. (cx, cz) is the chunk's corner; positions are relative to it. */

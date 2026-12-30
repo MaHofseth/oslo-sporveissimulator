@@ -76,7 +76,14 @@ export class Form extends Skin {
     this.legsFrom = this.n; this.legs(stance.legs);
     this.geometry = this.build();
     this.geometry.setAttribute('part', new THREE.BufferAttribute(this.parts(chest), 1));
+    this.fadesLast();
     this.geometry.computeBoundingSphere();
+  }
+  /** What always stays is drawn first: a chest that is half gone (veil.ts) would else keep the waist and the lap behind it out of the picture, and one would see the street through them. */
+  private fadesLast(): void {
+    const { part } = this.geometry.attributes, all = Array.from(this.geometry.index!.array), stays: number[] = [], fades: number[] = [];
+    for (let i = 0; i < all.length; i += 3) { const t = all.slice(i, i + 3); (t.every((v) => part.getX(v) === Part.Lap) ? stays : fades).push(...t); }
+    this.geometry.setIndex([...stays, ...fades]);
   }
   /** Which part each corner is: the jacket from the waist down goes with the legs, and further up the shoulders are told from the chest. */
   private parts(chest: number): Float32Array {

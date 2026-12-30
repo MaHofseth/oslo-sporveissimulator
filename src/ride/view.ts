@@ -1,4 +1,4 @@
-/** What the player sees of their own ride: the bar with both hands on it, the legs, and from behind the whole of it; and where the camera is. */
+/** What the player sees of their own ride: their own body with both hands on the bar (grip.ts), and from behind the whole of it; and where the camera is. */
 import * as THREE from 'three';
 import type { Walker } from '../car/walker';
 import { WALK } from '../car/walker';
@@ -8,7 +8,7 @@ import { Herd, seat, sit } from './model';
 import type { Make, Ride } from './physics';
 
 /** The eyes, up and back from the middle of it on the ground; where they look by themselves; and the field of view, degrees. */
-const EYES: Record<Make, { y: number; z: number }> = { bike: { y: 1.63, z: 0.34 }, scooter: { y: 1.66, z: 0.34 } };
+export const EYES: Record<Make, { y: number; z: number }> = { bike: { y: 1.63, z: 0.34 }, scooter: { y: 1.66, z: 0.34 } };
 export const GAZE = -0.2, FOV = 74;
 const STEP_ON = 0.45; // seconds
 const ease = (t: number) => t * t * (3 - 2 * t), wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -20,7 +20,7 @@ export const NEARER = 0.91;
 export class RideView {
   readonly group = new THREE.Group();
   private readonly herds = { bike: new Herd('bike', 1), scooter: new Herd('scooter', 1), rider: new Herd('rider', 1) };
-  private readonly grip = new Grip();
+  readonly grip = new Grip();
   private readonly seat = seat();
   private off = 0; private still = 1; private up = 0; private time = 0;
   /** From behind: how far the camera is late round a bend, radians, where the rider looked last, and how high the ride is taken to be. */
@@ -51,7 +51,7 @@ export class RideView {
     herds.rider.add(AT, this.seat.hip, this.seat.feet, this.seat.left, this.seat.right, UNIFORM);
     for (const h of Object.values(herds)) h.end();
     grip.group.visible = eyes;
-    if (eyes) { grip.group.position.set(ride.x, ride.y, ride.z); grip.group.quaternion.setFromEuler(TURN); grip.update(make, ride.steer, ease(this.off), ride.braking && ride.speed > 0.3); }
+    if (eyes) { grip.group.position.set(ride.x, ride.y, ride.z); grip.group.quaternion.setFromEuler(TURN); grip.update(dt, make, this.seat, ride.steer, ease(this.off), ride.braking && ride.speed > 0.3); }
   }
 
   /** The view comes back to the road ahead when nobody has turned it for a while. */

@@ -22,6 +22,8 @@ const LEVEL = 5.5;
 const HEAD = 2.6, ROOF = 0.55, DIG = 0.06, STEEP = 0.08;
 /** Kartverket's points along a path no further under the rails than this are on the bank of the track, and those further off than 16 m never. */
 const BANK = 2;
+/** Metres of level land beside a street that goes over a path (STREETS). */
+const LID = 3;
 /** Land so far under the end of a deck is the cutting beside it, and isn't filled up to it (Bekkestua). */
 const DEEP = 4;
 
@@ -274,12 +276,22 @@ export function meet(d: Deck, x: number, z: number, coarse: number): number {
 export interface UnderPlace { under: Under; site: Site; cut: Cut }
 
 /**
+ * Streets that go over the same path beside the track, on a lid of their own: the middle of the street where it crosses the path (x, z and the map's height), and half its
+ * width. By way in OpenStreetMap. At Hauger dtm1 has the cycleway 3.7 m under the street, whose bridge it leaves out.
+ */
+const STREETS: Readonly<Record<number, { from: Spot3; to: Spot3; half: number }>> = { 1043601189: { from: [-12389, 756, 55.35], to: [-12405, 743, 55.58], half: 5 } };
+/** How far a place is from the middle of such a street, and how high that is there. */
+function street({ from, to }: { from: Spot3; to: Spot3 }, x: number, z: number): { d: number; y: number } {
+  const dx = to[0] - from[0], dz = to[1] - from[1], t = Math.max(0, Math.min(1, ((x - from[0]) * dx + (z - from[1]) * dz) / (dx * dx + dz * dz)));
+  return { d: Math.hypot(from[0] + dx * t - x, from[1] + dz * t - z), y: from[2] + (to[2] - from[2]) * t };
+}
+/**
  * Paths that come up by stairs into a yard beside the track: the last of their points in the tunnel, and the one at the top of the stairs, as
  * dtm1 has them. The floor lies level under the stairs, which are drawn with the yard, and the walls and railings round them too (../../areas/stwest). By way in OpenStreetMap.
  */
 const STAIRS: Readonly<Record<number, readonly [mouth: number, top: number]>> = { 218301445: [30, 41] };
 function underpass(u: Under, deeper = 0): UnderPlace | undefined {
-  const stairs = STAIRS[u.id], rails = u.tracks.flatMap((t) => points(t)), path = points(u.path).slice(0, stairs && stairs[1] + 1);
+  const stairs = STAIRS[u.id], above = STREETS[u.id], rails = u.tracks.flatMap((t) => points(t)), path = points(u.path).slice(0, stairs && stairs[1] + 1);
   // The floor: Kartverket's where the path is clear of the bank of the track, carried straight on under it. In the tunnel the ground is what lies
   // on top, which may be a street beside the track too: taken for the floor, it had Fådpassasjen climb towards Bærumsveien and come out in it.
   const near = path.map((q) => rails.reduce((m, r) => { const d = Math.hypot(r.x - q.x, r.z - q.z); return d < m.d ? { d, y: r.y } : m; }, { d: Infinity, y: 0 }));
@@ -307,6 +319,8 @@ function underpass(u: Under, deeper = 0): UnderPlace | undefined {
   const line: Spot3[] = path.map((q, k) => [q.x, q.z, Math.round(dug[k] * 100) / 100]);
   const half = u.w / 2 + 0.6, probe = new Cut({ name: '', kind: 'path', line, half: [half, half], covered: [], inner: half - 0.1, clear: HEAD, meets: true });
   const shape = (x: number, z: number, h: number): number => {
+    // Level with a street over the path, out past its sidewalks and the lid's ends.
+    if (above) { const q = street(above, x, z), out = q.d - above.half - LID; if (out < BLEND) h = q.y + (h - q.y) * Math.max(0, out / BLEND); }
     const r = level(rails, x, z); if (!r) return h;
     const y = r.y - FLOOR; return r.d < LEVEL ? y : y + ((h - y) * (r.d - LEVEL)) / BLEND;
   };
@@ -318,9 +332,11 @@ function underpass(u: Under, deeper = 0): UnderPlace | undefined {
   let a = mid.s, b = mid.s;
   while (a > 1 && high(a - 0.5)) a -= 0.5;
   while (b < (stairs ? along[stairs[0]] : deck.length - 1) && high(b + 0.5)) b += 0.5;
+  // And under such a street.
+  const lid: [number, number][] = []; if (above) { const under = deck.stations.map((q) => q.s).filter((s) => { const q = deck.at(s); return s > b + 2 && street(above, q.x, q.z).d < above.half + 1; }); if (under.length > 1) lid.push([under[0], under[under.length - 1]]); }
   // The cutting to either side takes some of the land off the ends of the tunnel, so they are drawn in till what is left is high enough.
   for (let tries = 0; ; tries++) {
-    const cut = new Cut({ name: u.name, kind: 'path', line, half: [half, half], covered: [[a, b]], inner: half - 0.1, clear: HEAD, meets: true, rail: 'bars', flush: stairs && [[-1, b, deck.length], [1, b, deck.length]] });
+    const cut = new Cut({ name: u.name, kind: 'path', line, half: [half, half], covered: [[a, b], ...lid], inner: half - 0.1, clear: HEAD, meets: true, rail: 'bars', flush: stairs && [[-1, b, deck.length], [1, b, deck.length]] });
     const site = new Shaped(u, [cut], ground.made, undefined, tracks), low = (s0: number): boolean => { const q = cut.deck.at(s0); return site.surface(q.x, q.z, q.y) - q.y <= HEAD + ROOF; };
     const lowA = [0, 0.5, 1, 1.5, 2, 3].some((d) => low(a + d)), lowB = [0, 0.5, 1, 1.5, 2, 3].some((d) => low(b - d));
     if ((!lowA && !lowB) || tries > 40) {

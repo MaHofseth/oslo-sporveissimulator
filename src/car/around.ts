@@ -26,6 +26,8 @@ export const CLOSE = 60;
 const LOOK = 25; // it looks for new ones after so many metres
 export const HALF_TRAM = 1.33;
 const ball = new THREE.Sphere();
+const SLICE = 6000; // corners of a shape at a time, when it must not take long
+interface Missing { o: THREE.Mesh; trees: boolean; away: number }
 /** Owns the walls of the ways down to the metro. */
 const UNDER = 'underground';
 
@@ -78,23 +80,39 @@ export class Around {
     return { name, away };
   }
 
-  /** Takes in the walls of houses and the trees as they come near, and forgets those left behind. `dt` is the time since the last call, `now` after a jump. `reach` is for whoever needs only the nearest walls. */
-  gather(at: At, dt: number | 'now', reach = WALLS): void {
-    const { walls } = this.ground, last = this.looked;
-    if (dt !== 'now' && (last.left -= dt) > 0 && reach <= last.reach && Math.hypot(at.x - last.x, at.z - last.z) < LOOK) return;
-    this.looked = { x: at.x, z: at.z, left: 1, reach };
-    for (const o of walls.owners()) if (o instanceof THREE.Mesh && this.away(o, at) > WALLS * 2) walls.remove(o);
-    for (const chunk of this.city.group.children) for (const o of chunk.children) if (o instanceof THREE.InstancedMesh && !o.userData.from && !o.userData.near && !walls.has(o) && this.away(o, at) < Math.min(TREES, reach)) { // those with a `from` are the same trees once more, for far away, and those only drawn `near` are grass
-      o.updateWorldMatrix(true, false);
-      const m = o.instanceMatrix.array, e = o.matrixWorld.elements;
-      for (let i = 0; i < o.count * 16; i += 16) walls.addPost(o, m[i + 12] + e[12], m[i + 14] + e[14], m[i + 13] + e[13], m[i + 13] + e[13] + 3);
+  /**
+   * Takes in the walls of houses and the trees as they come near, and forgets those left behind. `dt` is the time since the last call, `now` after a jump. `reach` is for whoever needs only the nearest walls.
+   * That may take a while where there was nothing before. With `most` it does so many milliseconds of it, the nearest first, and goes on with the next call.
+   */
+  gather(at: At, dt: number | 'now', reach = WALLS, most = Infinity): void {
+    const began = performance.now(), last = this.looked, whole = most === Infinity; if (whole && this.half) this.take(Infinity);
+    if (dt !== 'now' && !this.todo && (last.left -= dt) > 0 && reach <= last.reach && Math.hypot(at.x - last.x, at.z - last.z) < LOOK) return;
+    if (!this.todo || whole || reach > this.todo.reach || Math.hypot(at.x - this.todo.x, at.z - this.todo.z) >= LOOK) this.todo = { x: at.x, z: at.z, reach, list: this.missing(at, reach) };
+    const { list, x, z } = this.todo;
+    while (this.half || list.length) {
+      if (this.half) this.take(whole ? Infinity : SLICE);
+      else { const { o, trees } = list.pop()!; if (!this.ground.walls.has(o)) { if (trees) this.plant(o as THREE.InstancedMesh); else this.half = { o, from: 0 }; } }
+      if (performance.now() - began > most) return;
     }
-    for (const o of [...this.city.solids, ...this.fixed]) {
-      if (!(o instanceof THREE.Mesh) || walls.has(o) || this.away(o, at) > reach) continue;
-      o.updateWorldMatrix(true, false);
-      const g = o.geometry as THREE.BufferGeometry;
-      walls.addShape(o, g.getAttribute('position').array, g.index?.array, o.matrixWorld.elements);
-    }
+    this.looked = { x, z, left: 1, reach: this.todo.reach }; this.todo = undefined;
+  }
+  /** What is still to be taken in round a place, the nearest last, and how far the shape is that has been begun. */
+  private todo?: At & { reach: number; list: Missing[] };
+  private half?: { o: THREE.Mesh; from: number; some?: boolean };
+  private take(many: number): void {
+    const { walls } = this.ground, { o, some } = this.half!, from = some && !walls.has(o) ? 0 : this.half!.from, g = o.geometry as THREE.BufferGeometry, pos = g.getAttribute('position'), to = from + many; o.updateWorldMatrix(true, false); // from the start again if its walls were taken away in the meantime
+    walls.addShape(o, pos.array, g.index?.array, o.matrixWorld.elements, from, to); this.half = to < (g.index?.count ?? pos.count) ? { o, from: to, some: walls.has(o) } : undefined;
+  }
+  private plant(o: THREE.InstancedMesh): void {
+    o.updateWorldMatrix(true, false); const m = o.instanceMatrix.array, e = o.matrixWorld.elements;
+    for (let i = 0; i < o.count * 16; i += 16) this.ground.walls.addPost(o, m[i + 12] + e[12], m[i + 14] + e[14], m[i + 13] + e[13], m[i + 13] + e[13] + 3);
+  }
+  private missing(at: At, reach: number): Missing[] {
+    const { walls } = this.ground, found: Missing[] = [], find = (o: THREE.Mesh, within: number, trees: boolean): void => { if (walls.has(o)) return; const away = this.away(o, at); if (away <= within) found.push({ o, trees, away }); };
+    for (const o of walls.owners()) if (o instanceof THREE.Mesh && o !== this.half?.o && this.away(o, at) > WALLS * 2) walls.remove(o);
+    for (const chunk of this.city.group.children) for (const o of chunk.children) if (o instanceof THREE.InstancedMesh && !o.userData.from && !o.userData.near) find(o, Math.min(TREES, reach), true); // those with a `from` are the same trees once more, for far away, and those only drawn `near` are grass
+    for (const o of [...this.city.solids, ...this.fixed]) if (o instanceof THREE.Mesh) find(o, reach, false);
+    return found.sort((a, b) => b.away - a.away);
   }
   private away(o: THREE.Mesh, at: At): number {
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();

@@ -1,3 +1,4 @@
+import { Filed } from '../../filed';
 import type { EdgeData, Link, NetworkData, StopSite } from '../../map';
 import { atOnce, calmly, type Pieces } from '../../breath';
 import { numberOf } from '../../oldlines';
@@ -155,44 +156,54 @@ export class Nearby {
 
 /** Finds tracks anywhere on the network. Tracks well above or below are ignored. */
 export class Tracks {
-  private cells = new Map<number, Segment[]>();
-  private bodies = new Map<number, Body[]>();
+  /** Of each piece of track, and of each place of a bogie, the numbers in the order of `Segment` and `Body`. There is one of these for each metre of track in town, so they become objects only where somebody asks. */
+  private readonly lines: Float64Array; private readonly places: Float64Array;
+  private readonly cells = new Filed(); private readonly bodies = new Filed();
+  private readonly asked = new Map<number, [Segment[], Body[]]>();
   private static readonly SIZE = 8;
 
   constructor(private readonly edges: EdgeData[]) {
+    let some = 0, many = 0; for (const e of edges) { some += e.y.length - 1; many += Math.max(1, Math.ceil(e.length)) + 1; }
+    const lines = this.lines = new Float64Array(some * 7), places = this.places = new Float64Array(many * 6); let line = 0, place = 0;
     edges.forEach((e, edge) => {
       const n = e.y.length, p = e.p;
       for (let i = 0; i + 1 < n; i++) {
         const ax = p[i * 2], az = p[i * 2 + 1], x = p[i * 2 + 2] - ax, z = p[i * 2 + 3] - az, l = Math.hypot(x, z) || 1;
-        this.put(this.cells, ax + x / 2, az + z / 2, { edge, s: (i * e.length) / (n - 1), ax, az, ux: x / l, uz: z / l, l });
+        lines.set([edge, (i * e.length) / (n - 1), ax, az, x / l, z / l, l], line * 7); this.cells.add(this.square(ax + x / 2, az + z / 2), line++);
       }
       const at = (s: number): [number, number, number] => { const k = (Math.max(0, Math.min(e.length, s)) / e.length) * (n - 1), i = Math.min(n - 2, Math.floor(k)), f = k - i; return [p[i * 2] + (p[i * 2 + 2] - p[i * 2]) * f, p[i * 2 + 1] + (p[i * 2 + 3] - p[i * 2 + 1]) * f, e.y[i]]; };
       // By the buffers at Bekkestua the first bogie stands a nose's length from them at the most.
-      const steps = Math.max(1, Math.ceil(e.length)), all: Body[] = [], own = e.metro && !e.third, from = own && !e.next.a.length ? NOSE : 0, to = e.length - (own && !e.next.b.length ? NOSE : 0);
+      const steps = Math.max(1, Math.ceil(e.length)), first = place, own = e.metro && !e.third, from = own && !e.next.a.length ? NOSE : 0, to = e.length - (own && !e.next.b.length ? NOSE : 0);
       for (let i = 0; i <= steps; i++) {
         const s = (i * e.length) / steps, a = at(s - WHEELBASE), b = at(s + WHEELBASE), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-        all.push({ x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, y: a[2], ux: (b[0] - a[0]) / l, uz: (b[1] - a[1]) / l, k: 0 });
+        places.set([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2], (b[0] - a[0]) / l, (b[1] - a[1]) / l], place++ * 6);
       }
-      all.forEach((b, i) => {
-        const a = all[Math.max(0, i - 2)], c = all[Math.min(steps, i + 2)], l = Math.hypot(c.x - a.x, c.z - a.z);
-        b.k = l ? Math.asin(Math.max(-1, Math.min(1, a.ux * c.uz - a.uz * c.ux))) / l : 0;
-        const s = (i * e.length) / steps; if (s >= from && s <= to) this.put(this.bodies, b.x, b.z, b);
-      });
+      for (let i = 0; i <= steps; i++) {
+        const b = (first + i) * 6, a = (first + Math.max(0, i - 2)) * 6, c = (first + Math.min(steps, i + 2)) * 6, l = Math.hypot(places[c] - places[a], places[c + 1] - places[a + 1]);
+        places[b + 5] = l ? Math.asin(Math.max(-1, Math.min(1, places[a + 3] * places[c + 4] - places[a + 4] * places[c + 3]))) / l : 0;
+        const s = (i * e.length) / steps; if (s >= from && s <= to) this.bodies.add(this.square(places[b], places[b + 1]), first + i);
+      }
     });
+    this.cells.close(); this.bodies.close();
   }
 
-  private put<T>(cells: Map<number, T[]>, x: number, z: number, item: T): void {
-    const key = this.key(Math.floor(x / Tracks.SIZE), Math.floor(z / Tracks.SIZE)), list = cells.get(key);
-    if (list) list.push(item); else cells.set(key, [item]);
+  private square(x: number, z: number): number { return this.key(Math.floor(x / Tracks.SIZE), Math.floor(z / Tracks.SIZE)); }
+  private within(key: number): [Segment[], Body[]] {
+    let both = this.asked.get(key); if (both) return both;
+    this.asked.set(key, both = [[], []]); const { lines: l, places: b, cells, bodies } = this;
+    for (let e = cells.from(key); e >= 0; e = cells.after(e)) { const i = cells.thing(e) * 7; both[0].push({ edge: l[i], s: l[i + 1], ax: l[i + 2], az: l[i + 3], ux: l[i + 4], uz: l[i + 5], l: l[i + 6] }); }
+    for (let e = bodies.from(key); e >= 0; e = bodies.after(e)) { const i = bodies.thing(e) * 6; both[1].push({ x: b[i], z: b[i + 1], y: b[i + 2], ux: b[i + 3], uz: b[i + 4], k: b[i + 5] }); }
+    return both;
   }
   private key(i: number, j: number): number { return (i + 32768) * 65536 + j + 32768; }
 
   near(x: number, z: number, y: number, reach = 8): Nearby {
     const S = Tracks.SIZE, out: Segment[] = [], bodies: Body[] = [];
     for (let i = Math.floor((x - reach - 1) / S); i <= Math.floor((x + reach + 1) / S); i++) for (let j = Math.floor((z - reach - 1) / S); j <= Math.floor((z + reach + 1) / S); j++) {
-      const key = this.key(i, j);
-      for (const b of this.bodies.get(key) ?? []) if (Math.abs(b.y - y) < 3.5) bodies.push(b);
-      for (const g of this.cells.get(key) ?? []) {
+      const key = this.key(i, j); if (!this.cells.has(key) && !this.bodies.has(key)) continue;
+      const [pieces, places] = this.within(key);
+      for (const b of places) if (Math.abs(b.y - y) < 3.5) bodies.push(b);
+      for (const g of pieces) {
         const e = this.edges[g.edge];
         if (Math.abs(e.y[Math.round((g.s / e.length) * (e.y.length - 1))] - y) < 3.5) out.push(g);
       }

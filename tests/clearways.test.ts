@@ -10,8 +10,8 @@ const MOUTH = 'the road runs over the very mouth, and the land there falls to th
 const LEFT: readonly { name: string; x: number; z: number; r: number; most: number; why: string }[] = [
   { name: 'Lindeberg', x: 8783, z: -1758, r: 25, most: 18, why: LOW }, { name: 'Kalbakken', x: 7831, z: -4184, r: 25, most: 16, why: LOW }, { name: 'Grorud', x: 8604, z: -4782, r: 20, most: 9, why: LOW },
   { name: 'Skullerud, towards Mortensrud', x: 6252, z: 6089, r: 20, most: 15, why: LOW }, { name: 'Tveita, towards Hellerud', x: 6540, z: 302, r: 20, most: 13, why: LOW },
-  { name: 'Rødtvet', x: 7122, z: -3474, r: 20, most: 9, why: MOUTH }, { name: 'Rødtvet, the north side', x: 7110, z: -3412, r: 10, most: 1, why: MOUTH }, { name: 'Helsfyr', x: 4202, z: 685, r: 15, most: 5, why: MOUTH }, { name: 'Tveita', x: 6289, z: 620, r: 15, most: 8, why: MOUTH },
-  { name: 'Økern, towards Løren', x: 4499, z: -1109, r: 12, most: 4, why: MOUTH }, { name: 'Skullerud', x: 6260, z: 5851, r: 12, most: 4, why: MOUTH }, { name: 'Frøen', x: -1164, z: -1645, r: 12, most: 2, why: MOUTH }, { name: 'Bekkestua', x: -7814, z: 209, r: 12, most: 2, why: MOUTH },
+  { name: 'Rødtvet', x: 7122, z: -3474, r: 20, most: 1, why: MOUTH }, { name: 'Helsfyr', x: 4202, z: 685, r: 15, most: 2, why: MOUTH }, { name: 'Tveita', x: 6289, z: 620, r: 15, most: 1, why: MOUTH },
+  { name: 'Skullerud', x: 6260, z: 5851, r: 12, most: 1, why: MOUTH },
 ];
 
 describe('the roads', () => {

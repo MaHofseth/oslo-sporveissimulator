@@ -10,7 +10,7 @@ import { drawCut } from '../src/world/cuts/model';
 import { DECKS, deckHeight, streetHeight } from '../src/world/decks';
 import { drawDeck, Works } from '../src/world/decks/model';
 import { HOLES as SHORES } from '../src/world/areas/tjuvholmen/land';
-import { cutAway, patch } from '../src/world/ground';
+import { cutAway, drawnFor, patch } from '../src/world/ground';
 import { Index2d, Near } from '../src/world/index2d';
 import { digging, land, SITES } from '../src/world/land';
 import { Mesher, type Part } from '../src/world/mesh';
@@ -94,7 +94,7 @@ const holds = (x: number, z: number, p: readonly number[]): boolean => { let on 
 /** What a tube is called among the faults, and the earth heaped on it. */
 export const TUBE = 'a tube or the earth on it';
 /** The town, loaded: what the chunk worker knows. */
-export async function town(): Promise<{ net: NetworkData; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean } }> {
+export async function town(): Promise<{ net: NetworkData; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number }> {
   const net: NetworkData = withMetro(JSON.parse(readFileSync('public/map/network.json', 'utf8'))), /* as the game has it: without its lines the metro has no platforms, nor the land round them */ terrain = new Terrain(net, ''), size = net.chunkSize, real = globalThis.fetch;
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
@@ -124,7 +124,7 @@ export async function town(): Promise<{ net: NetworkData; survey: (keys: readonl
     for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) portal(front, m, { height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => near.building(x, z) || tracks.distance(x, z) < 4, town: busy });
     pile.put('a portal', front.part(), x0, z0);
     for (const f of fixtures) { const [x, , z, r] = f.part.sphere, px = f.x0 + x, pz = f.z0 + z; if (px + r > x0 - M && px - r < x0 + size + M && pz + r > z0 - M && pz - r < z0 + size + M) pile.put(f.name, f.part, f.x0, f.z0); }
-    const { holes, kept } = cutAway(tracks, key, height, near.road), boxed = holes.map((p) => { const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1); return { p, b: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] }; }).filter(({ b }) => b[2] > x0 && b[0] < x0 + size && b[3] > z0 && b[1] < z0 + size);
+    const { holes, kept } = cutAway(tracks, key, height, near.road, drawnFor(terrain, cell)), boxed = holes.map((p) => { const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1); return { p, b: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] }; }).filter(({ b }) => b[2] > x0 && b[0] < x0 + size && b[3] > z0 && b[1] < z0 + size);
     return { pile, cut: (x, z) => (boxed.some(({ p, b }) => x > b[0] && x < b[2] && z > b[1] && z < b[3] && holds(x, z, p)) || SHORES.some((p) => holds(x, z, p))) && !kept.some((p) => holds(x, z, p)) };
   };
 
@@ -197,7 +197,7 @@ export async function town(): Promise<{ net: NetworkData; survey: (keys: readonl
     }
     return out;
   };
-  return { net, survey, pile };
+  return { net, survey, pile, height, drawn };
 }
 
 /** Faults close to each other as one place, the worst first. */
