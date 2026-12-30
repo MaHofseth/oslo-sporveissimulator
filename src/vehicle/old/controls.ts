@@ -63,7 +63,7 @@ export class Desk implements Controls {
         : { ...way, m: spot(plan.faces[face], u, v, tall * 0.7).multiply(at(i ? 0.013 : -0.013, 0, 0)), half: new THREE.Vector3(0.012, 0.014, tall * 0.34) })),
       { action: 'KeyX', label: 'Nøytral: let it roll (X)', m: spot(plan.faces[neutral.face], neutral.u, neutral.v), half: new THREE.Vector3(0.016, 0.016, 0.006) },
       ...(plan.zones ?? []),
-      ...(added ? [{ action: 'cab:times', label: plan.screen?.label ?? 'Radio: the line, the next stops and how late you are', m: added.m, half: new THREE.Vector3(added.w / 2, added.h / 2, 0.003) }] : []),
+      ...(added ? [{ action: 'cab:times', label: plan.screen?.label ?? 'SIS: the line, the next stops and how late you are', m: added.m, half: new THREE.Vector3(added.w / 2, added.h / 2, 0.003) }] : []),
     ];
     const envMap = plainSky(), { knobs, caps, faces, live, slow, mirror: pictures } = this.parts, inside = <M extends THREE.Material>(m: M) => (plan.indoors ? inCab(m, plan, plan.indoors) : inCab(m, plan, CAB_SUN, CAB_SKY));
     this.materials = {

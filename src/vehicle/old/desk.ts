@@ -101,7 +101,7 @@ export interface DeskPlan {
   indoors?: number;
   /** Light and shade baked into the finer parts, where not as in the trams. */
   shade?: (p: THREE.Vector3, n: THREE.Vector3) => number;
-  /** A screen of its own in place of the radio's: when it has to be drawn again, how, and what pointing at it says. */
+  /** A screen of its own in place of the SIS's: when it has to be drawn again, how, and what pointing at it says. */
   screen?: { key(tram: Tram, shown: Shown): string; paint(c: CanvasRenderingContext2D, tram: Tram, shown: Shown, p: DeskPlan): void; label: string };
 }
 

@@ -101,7 +101,7 @@ export function paintGauges(c: C, p: DeskPlan, tram: Tram, limit: number): void 
   }
 }
 
-/** The screen of the radio that came in the last years: line, destination, the next stops and how late the tram is. */
+/** The screen of the SIS, the real-time information system that took over from the MADT: line, destination, the next stops and how late the tram is. */
 export const radioKey = (s: Shown): string => [s.line, s.text, s.ahead && [s.ahead.name, s.ahead.info, s.ahead.here], s.trip && [Math.round(s.trip.late / 15), ...s.trip.stops.slice(0, 4).map((q) => q.name + Math.round((q.at - s.trip!.time) / 60))], Math.floor(Date.now() / 60000)].flat().join('|');
 export function paintRadio(c: C, s: Shown, [w, h]: readonly [number, number] = SLOW): void {
   const { trip } = s, rows = Math.floor((h - 150) / 41), late = trip ? Math.round(trip.late / 60) : 0;
