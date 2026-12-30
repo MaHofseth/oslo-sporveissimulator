@@ -108,6 +108,24 @@ describe('walking in the tram', () => {
     expect(Math.sin(w.yaw - now.yaw - turn)).toBeCloseTo(0, 5);
   });
 
+  it('lets one walk to the back and to the front again in a tram that brakes from full speed', () => {
+    for (const track of ['curve', 'hill']) {
+      const { tram, w } = aboard(track);
+      let v = 22, s = 0;
+      for (const [turn, done] of [[Math.PI, () => tram.back > 12], [0, () => tram.back < CAB_END * K + 0.5]] as const) for (let t = 0; t < 20 && !done(); t += 0.05) {
+        const moved = (v = Math.max(0, v - 1.2 * 0.05)) * 0.05; s += moved;
+        tram.ride(w, (b) => TRACKS[track](b - s), 1, false, 0.05);
+        const { x, back } = tram;
+        w.yaw = tram.at(x, back).yaw + turn; w.step(0.05, go);
+        const at = tram.at(tram.x, tram.back);
+        expect(Math.hypot(tram.x - x, tram.back - back)).toBeLessThan(0.2);
+        expect(Math.hypot(w.x - at.x, w.z - at.z)).toBeLessThan(1e-6); expect(Math.abs(w.y - at.y)).toBeLessThan(0.1);
+        expect([tram.inside, inside(tram.x, tram.back)]).toEqual([true, undefined]);
+      }
+      expect(tram.atCab(w), track).toBe(true);
+    }
+  });
+
   it('never ends up in a seat, in a wall or outside, however one wanders about, and never gets stuck', () => {
     let seed = 7; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const { tram, w } = aboard('bend'); let been = [Infinity, -Infinity];

@@ -462,10 +462,9 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     }
   }
 
-  /** Out of the van, or up from the driver's seat into the saloon, to go on foot. The tram is left with the brakes on. */
+  /** Out of the van, or up from the driver's seat into the saloon, to go on foot, also at speed. What they leave brakes by itself, and the tram takes them along. */
   function alight(): void {
-    if (driving ? van!.car.speed > 1 : service.tram.v > 0.05) return hud.notice({ text: driving ? 'Stop before you get out' : 'Stop before you leave the seat', tone: 'bad' });
-    const about = surroundings(), w = new Walker(footing = footed());
+    const moving = driving ? van!.car.speed > 1 : service.tram.v > 0.05, about = surroundings(), w = new Walker(footing = footed());
     if (driving) { if (!van!.alight(w)) return hud.notice({ text: 'No room to get out here', tone: 'bad' }); }
     else {
       const { tram, path } = service;
@@ -481,7 +480,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     walker = w; cam = 1; saddle();
     if (driving) sound.doors();
     hud.walk(true, !driving);
-    hud.notice({ text: driving ? `On foot: WASD to walk, ${gaze.how} to look, Shift to run, E to use things and to get back in` : `You are in the saloon: WASD to walk, ${gaze.how} to look. E at a door opens and closes them, V puts you back in the seat`, tone: 'info' });
+    hud.notice({ text: driving ? `${moving ? 'You jumped out, and the van brakes by itself' : 'On foot'}: WASD to walk, ${gaze.how} to look, Shift to run, E to use things and to get back in` : `You are in the saloon${moving ? ', and the tram brakes by itself' : ''}: WASD to walk, ${gaze.how} to look. E at a door opens and closes them, V puts you back in the seat`, tone: 'info' });
   }
   /** Back in the vehicle, or out of the game altogether. */
   function board(): void {

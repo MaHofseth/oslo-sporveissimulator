@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Aboard } from '../src/car/aboard';
-import { HALF_TRAM } from '../src/car/around';
+import { Around, HALF_TRAM } from '../src/car/around';
+import { Fagleder } from '../src/car/fagleder';
 import { CityGround } from '../src/car/ground';
-import type { Ground } from '../src/car/physics';
+import { Car, HULL, IDLE, type Ground } from '../src/car/physics';
 import { Walls } from '../src/car/walls';
 import { Footing, WALK, Walker } from '../src/car/walker';
 import type { NetworkData } from '../src/map';
@@ -63,6 +64,45 @@ describe('on foot', () => {
     expect(city.touch(s.x + s.nx * s.e, s.z + s.nz * s.e, 0.3, s.y, s.y + 0.5)).toBeDefined();
     const w = new Walker(new Footing(city, platforms)); w.place(s.x, s.y, s.z, Math.atan2(-s.nx, -s.nz));
     walk(w, go, 1); expect(w.y).toBeCloseTo(s.y + s.h, 1);
+  });
+});
+
+describe('jumping out of the van', () => {
+  /** The van at `speed` m/s to the north, and whoever gets out of it. */
+  const jump = (speed: number, walls = new Walls()) => {
+    const ground = { ...on(walls), walls } as unknown as CityGround, car = new Car(ground), w = new Walker(ground), around = { ground, alight: Around.prototype.alight };
+    car.place(0, 1, 0, 0); car.vz = -speed;
+    const van = { car, around, out: false };
+    return { car, w, van, out: Fagleder.prototype.alight.call(van as unknown as Fagleder, w) };
+  };
+  const apart = (car: Car, w: Walker) => { const t = Math.max(-HULL.at[2], Math.min(HULL.at[2], (w.x - car.x) * car.dx + (w.z - car.z) * car.dz)); return Math.hypot(w.x - car.x - car.dx * t, w.z - car.z - car.dz * t); };
+  it('works at any speed: one stumbles on beside it, is never run over, and both come to rest', () => {
+    for (const speed of [0, 2, 8, 14, 30, 66]) {
+      const { car, w, van, out } = jump(speed), z = w.z;
+      expect([out, van.out], `${speed}`).toEqual([true, true]);
+      for (let t = 0; t < 12; t += 0.05) { car.step(0.05, { ...IDLE, handbrake: true }); w.step(0.05, { ...go, ahead: 0 }); expect(apart(car, w), `${speed} after ${t}`).toBeGreaterThan(HULL.r + WALK.r); }
+      expect([car.speed, w.speed]).toEqual([0, 0]);
+      if (speed < 1) expect(w.z).toBe(z); else { expect(z - w.z).toBeGreaterThan(speed < 8 ? 0 : 0.5); expect(z - w.z).toBeLessThan(5); }
+    }
+  });
+  it('is never out in front of it or behind it while it moves', () => {
+    const beside = new Walls();
+    for (const x of [-1.2, 1.2]) beside.add('house', x, -9, x, 9, 0, 9);
+    expect(jump(10, beside).out).toBe(false);
+    expect(jump(0, beside).out).toBe(true);
+  });
+  it('does not throw anybody through a wall', () => {
+    const across = new Walls(); across.add('house', -9, -3, 9, -3, 0, 9);
+    const { w, out } = jump(30, across);
+    expect(out).toBe(true);
+    for (const dt of [0.05, 0.1]) { walk(w, { ...go, ahead: 0 }, 2, dt); expect(w.z).toBeGreaterThan(-3); }
+  });
+  it('falls to the ground from a van in the air', () => {
+    const { car, van, w } = jump(20); car.y = 5; car.airborne = true;
+    expect(Fagleder.prototype.alight.call(van as unknown as Fagleder, w)).toBe(true);
+    expect(w.y).toBe(5);
+    walk(w, { ...go, ahead: 0 }, 0.3); expect(w.y).toBeLessThan(5); expect(w.y).toBeGreaterThan(1);
+    walk(w, { ...go, ahead: 0 }, 2); expect(w.y).toBeCloseTo(1, 3);
   });
 });
 

@@ -6,6 +6,8 @@ import type { Contact, Ground } from './physics';
 import { deep } from '../world/areas/undergrounds/plans';
 
 export const WALK = { speed: 2, run: 5.4, r: 0.28, eye: 1.65 };
+/** Whoever jumps out of something fast is thrown along at no more than so many m/s, and slows down by this much of it a second until they are back on their feet. */
+const THROWN = 12, STUMBLE = 3;
 const KNEE = 0.4, STEP = 0.6, CELL = 10, SHORE = 0.25; // metres: lower things are stepped over, kerbs are climbed, and the fjord begins, but for the stations underground
 export interface Steps { /** -1 back, 1 ahead. */ ahead: number; /** -1 left, 1 right. */ side: number; run: boolean }
 
@@ -63,6 +65,8 @@ export class Walker {
     Object.assign(this, { x, y, z, yaw, pitch: 0, vx: 0, vz: 0, fall: 0 });
     this.y = this.ground.height(x, z, y) ?? y;
   }
+  /** Out of something that moves at (vx, vz): they stumble on the way it went. */
+  thrown(vx: number, vz: number): void { const k = Math.min(1, THROWN / Math.max(1e-3, Math.hypot(vx, vz))); this.vx = vx * k; this.vz = vz * k; }
   /** Room to stand here, for somebody coming from height y? */
   free(x: number, z: number, y: number): boolean {
     const h = this.ground.height(x, z, y);
@@ -74,7 +78,7 @@ export class Walker {
 
   step(dt: number, c: Readonly<Steps>): void {
     const { dx, dz } = this, l = Math.max(1, Math.hypot(c.ahead, c.side)), v = (c.run ? WALK.run : WALK.speed) / l;
-    const wx = (dx * c.ahead - dz * c.side) * v, wz = (dz * c.ahead + dx * c.side) * v, k = Math.min(1, dt * 12);
+    const wx = (dx * c.ahead - dz * c.side) * v, wz = (dz * c.ahead + dx * c.side) * v, k = Math.min(1, dt * (this.speed > WALK.run * 1.05 ? STUMBLE : 12));
     this.vx += (wx - this.vx) * k; this.vz += (wz - this.vz) * k;
     if (!c.ahead && !c.side && this.speed < 0.05) this.vx = this.vz = 0;
     const n = Math.max(1, Math.ceil((this.speed * dt) / 0.1)); // short steps, or a thin wall could be jumped over

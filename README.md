@@ -47,8 +47,8 @@ You can also click the buttons in the cab. **N** switches between steering the v
 ## Things to try
 
 - **Free roam:** drive any track in town and choose your own way at every set of points. From Øraker, line 13 carries on through the tunnel to Jar and out to Bekkestua, as it used to.
-- **Get out and walk:** stop, press **V** to leave the seat, and walk through the tram or out onto the street. **E** does whatever the hint on screen says.
-- **The fagleder's van:** start at a depot, a tram stop or a metro station, and drive the streets with **W A S D**. It gets along the tracks too, under the bridges. Stop and press **E** to get out.
+- **Get out and walk:** press **V** to leave the seat, also on the move (the tram then brakes by itself), and walk through the tram or out onto the street. **E** does whatever the hint on screen says.
+- **The fagleder's van:** start at a depot, a tram stop or a metro station, and drive the streets with **W A S D**. It gets along the tracks too, under the bridges. Press **E** to get out, or to jump out at speed.
 - **Ride a bike or a scooter:** walk up to one and press **E**.
 - **Fast travel:** press **G** and pick a stop on the map.
 - **Super boost:** hold **Shift**. With **S** as well, it's a super brake.
