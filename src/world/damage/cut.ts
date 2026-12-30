@@ -58,6 +58,7 @@ function blocks(g: THREE.BufferGeometry): Float32Array { return known(g) ?? atOn
 export function* sorting(g: THREE.BufferGeometry): Pieces<Float32Array> {
   const had = known(g); if (had) return had; const of = g.index ?? g.attributes.position, at = g.attributes.position as THREE.BufferAttribute, turn = at.version;
   const p = places(g), index = g.index?.array, start = g.drawRange.start, end = ends(g), n = Math.max(0, Math.ceil((end - start) / (BLOCK * 3))), box = new Float32Array(n * 6);
+  if (!p.length) return new Float32Array(0); // packed, as it is far off (world/shapes.ts): nothing to be kept of that
   for (let k = 0; k < n; k++) {
     if (k % 64 === 63) yield;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; const from = start + k * BLOCK * 3, to = Math.min(end + 2, from + BLOCK * 3);

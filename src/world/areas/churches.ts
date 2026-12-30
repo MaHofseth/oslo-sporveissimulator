@@ -32,7 +32,7 @@ export class Churches implements Area {
 
   constructor() {
     for (const site of SITES) {
-      const [x, z] = onMap(site, 22, 0), group = new THREE.Group(), turn = turnOf(site); group.name = site.id; group.visible = false;
+      const [x, z] = onMap(site, 22, 0), group = new THREE.Group(), turn = turnOf(site); group.name = site.id; group.visible = false; group.userData.seen = SIGHT.clear;
       // Out of everybody's reach until the church is made, as the list of what is solid is read once.
       const solid = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([1e6, 0, 1e6, 1e6, 0, 1e6, 1e6, 0, 1e6], 3)));
       for (const o of [group, solid]) { o.position.set(site.x, 0, site.z); o.rotation.y = turn; o.updateMatrixWorld(); }

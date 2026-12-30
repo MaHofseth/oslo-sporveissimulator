@@ -1,3 +1,4 @@
+import { say } from '../words';
 /** Whatever the player has in the right hand, on foot or at the controls: how it is held, what a click does with it, and the wheel it is picked from. */
 import * as THREE from 'three';
 import { type Arm, arm as resting, bendArm } from '../body/seated';
@@ -147,7 +148,7 @@ export class Hands {
     if (id === 'cigarette') host.sound('lighter');
     if (id === 'beer') host.sound('pour');
     const { hint, use } = thing(id), touch = matchMedia('(pointer: coarse)').matches;
-    host.notice({ text: touch ? `Tap “${use}”${id === 'water' ? ' and hold it' : ''}` : `${hint}. Q for something else`, tone: 'info' });
+    host.notice({ text: touch ? say('Tap “{}”{}', say(use), id === 'water' ? say(' and hold it') : '') : say('{}. Q for something else', say(hint)), tone: 'info' });
   }
   /** Everything away at once, when leaving for somewhere else. */
   drop(): void { if (this.kit.held) { this.kit.take(); this.host.changed(); } this.settle(); this.waves.chosen = undefined; }
@@ -184,7 +185,7 @@ export class Hands {
     if (did === 'shown') { const { feet } = host.town(); rude(feet.x, feet.y, feet.z); host.greet('rude'); }
     if (did === 'puff') host.sound('puff');
     if (did === 'sip') host.sound('sip');
-    if (did === 'empty') host.notice({ text: 'The glass is empty. Q, and take a new one', tone: 'info' });
+    if (did === 'empty') host.notice({ text: say('The glass is empty. Q, and take a new one'), tone: 'info' });
   }
 
   /** A wave at once, whatever is in the hand. */
@@ -217,8 +218,8 @@ export class Hands {
       this.down += dt;
       if (was < HOLD && this.down >= HOLD) { this.waves.keep(); host.named(this.waves.name); } else if (this.down >= HOLD + NEXT) { this.down -= NEXT; this.turn(1); }
     } else this.down = 0;
-    if (what === 'finished') { host.changed(); host.notice({ text: 'That one is finished', tone: 'info' }); }
-    if (what === 'dry') host.notice({ text: 'Empty. Filling up…', tone: 'info' });
+    if (what === 'finished') { host.changed(); host.notice({ text: say('That one is finished'), tone: 'info' }); }
+    if (what === 'dry') host.notice({ text: say('Empty. Filling up…'), tone: 'info' });
   }
 
   /** How the vehicle goes, by how the eyes of whoever sits in it move: the hand is pushed about, and smoke and water go along. */

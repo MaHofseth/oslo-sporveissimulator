@@ -1,3 +1,4 @@
+import { say, written } from '../words';
 /** The wheel from which one picks what to have in the hand: with the mouse, a finger, the keys 1 to 7, or the arrow keys and Enter. */
 import { THINGS, type ThingId } from './kit';
 
@@ -35,6 +36,8 @@ const ICONS: Record<ThingId | 'away', string> = {
   bazooka: '<path d="M3 21 24.500 8.500l2.500 4.300L5.500 25.300z"/><path d="M24.500 8.500l3.800-.600.500 1.900-1.800 3M14.500 20.200l1.500 5.300 3-.900-1.300-6.200M12.500 15.500l-1-2.800 3.400-2 1.800 2.300"/>',
   away: '<path d="M9 9l14 14M23 9 9 23"/>',
 };
+/** A hand that waves, for the button on a touch screen as well (src/touch/signs.ts). */
+export const WAVE_SIGN = ICONS.wave;
 const icon = (id: ThingId | 'away') => `<svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[id]}</svg>`;
 const R = 100, HOLE = 37, GAP = 1.6; // of the drawing
 function slice(i: number): string {
@@ -61,6 +64,7 @@ export class Wheel {
   private driving = false;
 
   /** `pick` gets what was chosen, or nothing for empty hands. */
+  private readonly translate: () => void;
   constructor(private readonly pick: (id?: ThingId) => void) {
     this.el.id = 'wheel'; this.el.hidden = true;
     this.el.tabIndex = -1; this.el.setAttribute('role', 'dialog'); this.el.setAttribute('aria-modal', 'true'); this.el.setAttribute('aria-label', 'Inventory');
@@ -68,6 +72,7 @@ export class Wheel {
       const a = (i / PARTS) * Math.PI * 2, far = 34.5;
       return `<button type="button" style="left:${(50 + Math.sin(a) * far).toFixed(2)}%;top:${(50 - Math.cos(a) * far).toFixed(2)}%">${icon(t.id)}<span>${t.name}</span><kbd>${i + 1}</kbd></button>`;
     }).join('')}<button type="button" class="middle">${icon('away')}<span>Empty hands</span></button></div><p></p>`;
+    this.translate = written(this.el);
     this.face = this.el.querySelector('.face')!; this.title = this.el.querySelector('p')!;
     this.slices = [...this.el.querySelectorAll<SVGPathElement>('.face > svg path')];
     const all = [...this.el.querySelectorAll('button')];
@@ -94,6 +99,7 @@ export class Wheel {
   /** `byKey`: Q is down, and may be held and let go of. `driving`: the arrow keys and Space are for the vehicle. */
   show(held: ThingId | undefined, byKey = false, driving = false): void {
     this.driving = driving;
+    this.translate();
     this.open = true; this.held = held; this.at = undefined; this.start = undefined; this.sx = this.sy = 0;
     this.since = performance.now(); this.holding = byKey;
     this.el.hidden = false;
@@ -129,7 +135,7 @@ export class Wheel {
   private mark(): void {
     const { at } = this, t = typeof at === 'number' ? THINGS[at] : undefined;
     this.slices.forEach((s, i) => s.classList.toggle('at', i === at)); this.places.forEach((b, i) => b.classList.toggle('at', i === at)); this.middle.classList.toggle('at', at === 'middle');
-    this.title.textContent = t ? (t.id === this.held && t.id !== 'beer' ? 'Put it away' : t.name) : at === 'middle' ? (this.held ? 'Put everything away' : 'Nothing in your hands') : 'What do you want in your hand?';
+    this.title.textContent = t ? (t.id === this.held && t.id !== 'beer' ? say('Put it away') : say(t.name)) : at === 'middle' ? (this.held ? say('Put everything away') : say('Nothing in your hands')) : say('What do you want in your hand?');
   }
 
   /** Says whether the key was for the wheel. */

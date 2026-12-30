@@ -33,6 +33,7 @@ export class Bogstad implements Area {
   took = 0;
 
   constructor() {
+    this.group.userData.seen = SIGHT.clear;
     // Out of everybody's reach until the house is made, as the list of what is solid is read once.
     this.hard = new THREE.Mesh(this.wallsOf([1e6, 0, 1e6, 1e6, 0, 1e6, 1e6, 0, 1e6])); this.group.visible = false; this.group.name = 'bogstad';
     this.solids = [this.hard, ...shores().map((l) => new THREE.Mesh(this.wallsOf(l)))]; for (const s of this.solids) s.updateMatrixWorld();

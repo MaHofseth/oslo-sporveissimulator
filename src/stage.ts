@@ -7,29 +7,43 @@ import { failed } from './failed';
 import { whenLost } from './lost';
 import { Limit, SETTINGS, sharpness, type Graphics } from './frames';
 import { sparing } from './lean';
+import type { Place } from './resume';
+import { lean } from './phone';
 import type { StartMenu } from './choice';
 import { VEHICLES } from './livery';
+import { Smooth } from './pixels';
 import { Showroom } from './showroom';
 
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   readonly showroom: Showroom;
+  /** What everything is drawn to before it goes on the canvas. On a phone the menu does without: there the canvas has dots as small as the screen's. */
+  readonly smooth: Smooth;
   private graphics: Graphics = 'balanced';
   private readonly limit = new Limit(SETTINGS.balanced.fps);
   private readonly sized = () => this.resize();
   /** While the browser has taken the graphics away: nothing can be drawn. */
   lost = false;
+  /** What has to be done before anything is drawn on graphics that have come back. */
+  mend?: () => Promise<void>;
+  /** Where the drive is, to go on there if the page has to be loaded anew. */
+  place?: () => Place | undefined;
   /** When the first vehicle can be seen. */
   readonly drawn: Promise<void>;
 
   constructor(private readonly menu: StartMenu) {
-    const canvas = document.querySelector<HTMLCanvasElement>('#view')!, renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    const canvas = document.querySelector<HTMLCanvasElement>('#view')!, renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    if (lean) renderer.capabilities.maxTextureSize = Math.min(renderer.capabilities.maxTextureSize, lean.picture); // three.js makes larger ones smaller as it sends them
     renderer.shadowMap.enabled = true;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     sparing(renderer);
     renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking makes the game wait for every new shader
-    this.showroom = new Showroom(renderer, menu.stage, () => matchMedia('(prefers-reduced-motion: reduce)').matches);
-    whenLost(canvas, (yes) => { this.lost = yes; if (!yes) this.showroom.again(); });
+    this.smooth = new Smooth(renderer);
+    this.showroom = new Showroom(renderer, menu.stage, () => matchMedia('(prefers-reduced-motion: reduce)').matches, lean ? undefined : this.smooth);
+    whenLost(canvas, (yes) => {
+      const back = (): void => { this.lost = false; this.showroom.again(); };
+      if (yes) this.lost = true; else if (this.mend) void this.mend().then(back); else back();
+    }, () => (menu.choosing ? undefined : this.place?.()));
     canvas.style.visibility = 'hidden'; // until there is something on it
     addEventListener('resize', this.sized);
     this.resize();
@@ -45,7 +59,7 @@ export class Stage {
     menu.fresh.onStill = (to) => this.showroom.snap(to);
     menu.onPage = (page) => { if (page === 'drive') canvas.style.visibility = 'hidden'; };
     menu.tell();
-    void this.showroom.prepareAll(VEHICLES.flatMap(({ skins }) => skins.map(({ id }) => id))).catch(failed);
+    if (!lean) void this.showroom.prepareAll(VEHICLES.flatMap(({ skins }) => skins.map(({ id }) => id))).catch(failed);
     let last = performance.now();
     this.drawn = new Promise((done) => renderer.setAnimationLoop((now) => {
       if (this.lost || !this.limit.due(now)) return;
@@ -64,7 +78,7 @@ export class Stage {
   }
 
   private resize(): void {
-    this.renderer.setPixelRatio(sharpness(devicePixelRatio, this.graphics));
+    this.renderer.setPixelRatio(lean ? Math.min(devicePixelRatio, lean.menu) : sharpness(devicePixelRatio, this.graphics));
     this.renderer.setSize(innerWidth, innerHeight, false); this.showroom.again();
   }
   /** The game draws from now on, and sizes the canvas. */

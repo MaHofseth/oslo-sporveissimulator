@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lean } from '../phone';
 
 export const FONT = '"Helvetica Neue", Arial, sans-serif';
 
@@ -31,13 +32,15 @@ function maker(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   c.restore();
 }
 
+/** How finely they are painted: half as fine on a phone. */
+const GRAIN = lean?.paint ?? 1;
 /** Destination displays (LED matrix) and the fleet number, all on one texture. */
 export class Signs {
-  private readonly made = canvasTexture(1024, 512);
+  private readonly made = canvasTexture(1024 * GRAIN, 512 * GRAIN);
   readonly texture = this.made.texture;
   private shown = '';
 
-  constructor(private readonly fleet: number, private readonly ink: Ink = GREEN) { this.set('', 'Ikke i trafikk'); }
+  constructor(private readonly fleet: number, private readonly ink: Ink = GREEN) { if (GRAIN !== 1) this.made.c.scale(GRAIN, GRAIN); this.set('', 'Ikke i trafikk'); }
 
   set(line: string, text: string): void {
     if (this.shown === `${line}|${text}`) return;

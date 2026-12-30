@@ -1,5 +1,6 @@
 import { airAt } from './shade/air';
 import type { Weather } from './sim/tram';
+import { lean } from './phone';
 
 /**
  * How far the world is drawn, as chosen on the start menu. Medium is how far it always was; the others draw the town, its
@@ -9,6 +10,7 @@ export type Reach = 'near' | 'medium' | 'far' | 'farthest';
 export const REACHES: [Reach, string][] = [['near', 'Near'], ['medium', 'Medium'], ['far', 'Far'], ['farthest', 'Very far']];
 /** How many times as far as at Medium. */
 export const SCALE: Record<Reach, number> = { near: 2 / 3, medium: 1, far: 5 / 3, farthest: 8 / 3 };
+if (lean) for (const r of Object.keys(SCALE) as Reach[]) SCALE[r] *= lean.reach; // nearer on a phone, whatever is chosen
 
 /** Where the fog ends in clear weather at Medium, in metres. */
 const FOG = airAt('clear', 0).fog[1];
@@ -29,7 +31,7 @@ export interface Distances {
  */
 export function distances(r: Reach, w: Weather = 'clear'): Distances {
   const scale = SCALE[r], fog = airAt(w, 0).fog[1] * scale, load = fog + 200, dome = Math.max((2000 * airAt(w, 0).fog[1]) / FOG, load + 900);
-  return { scale, fog, load, drop: load + 300, forget: load + 1800, dome, far: dome + 500 };
+  return { scale, fog, load, drop: load + (lean?.keep ?? 300), forget: load + (lean ? 1100 : 1800), dome, far: dome + 500 };
 }
 
 /** Where the fog begins and ends, in any weather at any time, as `airAt` but at this reach. */
@@ -41,9 +43,9 @@ export function fogOf(r: Reach, w: Weather, dark: number): [number, number] {
 /** The reach from what the menu saved, or Medium. */
 export function reachOf(saved: unknown): Reach { return REACHES.find(([r]) => r === saved)?.[0] ?? 'medium'; }
 
-const now = { reach: 'medium' as Reach, scale: 1 };
+const now = { reach: 'medium' as Reach, scale: SCALE.medium };
 /** For shaders that put far things just inside the fog (areas/north/hill.ts, ekebergline/vista.ts): the scale now. */
-export const REACH_UNIFORM = { value: 1 };
+export const REACH_UNIFORM = { value: SCALE.medium };
 /** Sets the reach for everything that asks with `afar`. The world, the sky and the camera are told by main.ts. */
 export function setReach(r: Reach): void { now.reach = r; now.scale = REACH_UNIFORM.value = SCALE[r]; }
 export const reachNow = (): Reach => now.reach;

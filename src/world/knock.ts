@@ -12,6 +12,7 @@ import type { Bits } from './damage/bits';
 import { Flight, formOf, type Round } from './knock/flight';
 import { keeps, long, needs, sized, WEIGHTS, What, type Weight } from './knock/table';
 import { named, type Finder, type Piece, type Place } from './knock/find';
+import { stays } from './shapes';
 import { ROW, type Row, type Square, type Wood } from './knock/things';
 
 export { What } from './knock/table';
@@ -324,6 +325,7 @@ function within(off: number, eo: number, wide: number, along: number, ea: number
 /** Moves the corners of a thing to one place, so that nothing of it is drawn. What comes back undoes it. */
 function collapse(g: THREE.BufferGeometry, from: number, to: number): () => void {
   const a = g.attributes.position as THREE.BufferAttribute, p = a.array as Float32Array, was = p.slice(from * 3, to * 3), tell = () => { a.addUpdateRange(from * 3, (to - from) * 3); a.needsUpdate = true; }; if (to <= from) return () => {};
+  stays(g); // what is written in stays in the page
   for (let i = from + 1; i < to; i++) for (let k = 0; k < 3; k++) p[i * 3 + k] = p[from * 3 + k]; tell();
   return () => { p.set(was, from * 3); tell(); };
 }

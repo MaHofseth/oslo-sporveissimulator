@@ -74,7 +74,7 @@ export class Tjuvholmen implements Area {
     yield* build(this.all, ground, kits);
     const f = (this.finishes = new Finishes(Object.values(FACES), letters(), LAMPS)), material: Record<Part, THREE.Material> = { wall: f.wall, top: f.roof, clear: f.clear, sign: f.sign }; yield;
     for (const [i, k] of kits.entries()) {
-      const group = new THREE.Group(); group.position.set(HERE.origin.x, 0, HERE.origin.z);
+      const group = new THREE.Group(); group.userData.seen = SIGHT.clear; group.position.set(HERE.origin.x, 0, HERE.origin.z);
       for (const part of PARTS) if (k.has(part)) { const m = new THREE.Mesh(k.geometry(part), material[part]); m.castShadow = part === 'wall' || part === 'top'; m.receiveShadow = part !== 'clear'; if (part === 'top') this.roofs.push(m); group.add(m); yield; }
       if (i === 2) { const g = glass(); g.translate(-HERE.origin.x, 0, -HERE.origin.z); this.sail = new THREE.MeshStandardMaterial({ map: panes(), transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.25, forceSinglePass: true }); const m = new THREE.Mesh(g, this.sail); m.receiveShadow = true; group.add(m); yield; }
       const solid = this.hard[i]; solid.geometry = k.collider(); solid.position.copy(group.position); solid.updateMatrixWorld();

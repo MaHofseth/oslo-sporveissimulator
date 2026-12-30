@@ -104,7 +104,7 @@ const GRAVEL = rgb(PALETTES.clear.ballast), TIMBER = rgb(PALETTES.clear.sleeper)
 /** Earth heaped over a tube where the land lies lower, as far as HEAP metres in from a portal: it slopes down from 0.3 m over the lid, 1 in 1.5, at most 8 m out. */
 export const EARTH = rgb('#6f9350');
 /** The earth over a tube, which lies in the middle of the land: as that comes out with its grain (ground.ts). */
-export const TURF = rgb('#869663');
+export const TURF = rgb('#5f7044'); // as dark as grass on the ground is once its shader has been over it
 const HEAP = 80;
 /** So far past its edges a street's pavement lies on the land too: neither that land nor the street may be cut away over a tube. */
 const PAVED = 2.5;
@@ -879,7 +879,7 @@ export class Tracks {
   /**
    * Earth over a tube that the land beside a portal does not cover (holes() cuts that land away over it), so that no concrete box stands in
    * the open: a top 0.3 m over the lid, and a slope down to the land on each side that is not another track's tube. A slope stops short of
-   * another track, a road or a house; where there is no room for it the wall stays bare. Where the portal is, its end is closed.
+   * another track, a platform, a road or a house; where there is no room for it the wall stays bare. Where the portal is, its end is closed.
    */
   private heap(out: Mesher, r: Run, sections: Section[], near: Surroundings): void {
     const e = this.net.edges[r.edge], n = e.y.length - 1, step = this.step[r.edge];
@@ -903,6 +903,7 @@ export class Tracks {
       const o = q.w + 0.4, other = this.beside(c.p, side, r.edge, 14);
       let k = Math.min(8, Math.max(0.5, (top - ground(c.p, side * (o + 3))) * 1.5), other ? other.d - CLEAR - o : 8);
       while (k >= 0.5 && !free(c.p, side * (o + k))) k /= 2;
+      for (let by = 0.5; by <= k; by += 0.5) { const [x, , z] = beside(c.p, side * (o + by)); if (this.platform(x, z, c.p.y) < 1.5) k = by - 0.5; } // nor on a platform that ends at the portal
       for (const { d, up } of this.passing(c.p, 14, 2.3)) if (d * side > 0 && up - 0.4 < top - (d * side - 1.6 - o) / 1.5) k = Math.min(k, d * side - CLEAR - o);
       return k < 0.5 ? undefined : [o + k, ground(c.p, side * (o + k)) - 0.3];
     };

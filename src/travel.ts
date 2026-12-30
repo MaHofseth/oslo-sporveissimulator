@@ -1,3 +1,4 @@
+import { say, written } from './words';
 import './travel.css';
 import type { NetworkData, StopSite } from './map';
 import { color, onColor, pairs } from './menumap';
@@ -33,7 +34,7 @@ const STEP = 15, SHARED = 14, APART = 30; // metres
 const FADE = 220, ARRIVE = 500; // ms
 const AT_STOP = 40; // metres from the marker that still count as standing at a stop
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-const listed = (names: string[]) => names.join(', ').replace(/, ([^,]+)$/, ' or $1');
+const listed = (names: string[]) => names.join(', ').replace(/, ([^,]+)$/, say(' or $1'));
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '', ...inside: (Node | string)[]): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
@@ -69,6 +70,7 @@ export class Travel {
   /** Made when first opened. */
   private map?: TravelMap;
 
+  private readonly translate: () => void;
   constructor(private readonly net: NetworkData, private readonly host: TravelHost) {
     this.network = host.service().network;
     this.all = places(this.network);
@@ -91,6 +93,7 @@ export class Travel {
     input.addEventListener('input', () => this.filter());
     list.addEventListener('click', (e) => this.choose(this.row(e)));
     list.addEventListener('pointermove', (e) => { const i = this.row(e); if (i >= 0 && i !== this.active) this.activate(i, false); });
+    this.translate = written(root);
     // The game listens on window too. While the map is open no key is for it.
     addEventListener('keydown', (e) => { if (this.open) { e.stopImmediatePropagation(); this.key(e); } }, true);
   }
@@ -100,6 +103,7 @@ export class Travel {
   get covers(): boolean { return this.root.open && !this.going; }
 
   show(): void {
+    this.translate();
     if (this.open) return;
     if (!this.map) { document.body.append(this.root); this.map = new TravelMap(this.network, this.canvas, () => this.view()); this.listen(this.map); }
     this.host.opened();
@@ -110,20 +114,20 @@ export class Travel {
     if (line) {
       this.entries = route.map(({ site }, index) => {
         const r = results[index];
-        const note = index === next ? (stands ? 'You are here' : 'Next stop') : r ? (r.skipped ? 'Skipped' : r.error === null ? 'Missed' : 'Served') : index === route.length - 1 ? 'End of the line' : '';
+        const note = index === next ? (stands ? say('You are here') : say('Next stop')) : r ? (r.skipped ? say('Skipped') : r.error === null ? say('Missed') : say('Served')) : index === route.length - 1 ? say('End of the line') : '';
         return { name: site.name, ...spotOf(this.network, site), platforms: [], index, note };
       });
-      this.hint = `Line ${numberOf(line.id)} to ${line.to}. The timetable moves with you. Stops you jump over do not count, and going back starts again from there.`;
+      this.hint = say('Line {} to {}. The timetable moves with you. Stops you jump over do not count, and going back starts again from there.', numberOf(line.id), line.to);
     } else {
       const { x, z } = this.here, far = (p: Place) => Math.min(...(p.depot ? [p] : p.platforms.map((f) => spotOf(this.network, f.site))).map((s) => Math.hypot(s.x - x, s.z - z)));
       // The metro's six cars would not fit a tram stop, as in the start menu.
       const long = !car && service.tram.type.length > LONG, all = long ? (this.metro ??= places(this.network, (s) => !!this.net.edges[s.edge].third).filter((p) => !p.depot)) : this.all;
-      this.entries = all.map((p) => ({ ...p, ...(far(p) < AT_STOP && { note: 'You are here' }) }));
-      this.hint = car ? 'Pick a stop or depot: the car will stand on the nearest street.' : 'Pick a stop or depot, in the list or on the map.';
+      this.entries = all.map((p) => ({ ...p, ...(far(p) < AT_STOP && { note: say('You are here') }) }));
+      this.hint = car ? say('Pick a stop or depot: the car will stand on the nearest street.') : say('Pick a stop or depot, in the list or on the map.');
     }
     this.map.focus(line && { line: line.id, path: line.path });
     this.input.value = '';
-    this.input.placeholder = line ? 'Find a stop' : 'Find a stop or depot';
+    this.input.placeholder = line ? say('Find a stop') : say('Find a stop or depot');
     this.root.className = '';
     this.root.showModal();
     this.map.fit(this.entries);
@@ -139,8 +143,8 @@ export class Travel {
 
   private filter(): void {
     this.shown = search(this.entries, this.input.value);
-    this.list.replaceChildren(...this.shown.map((p) => this.item(p.name, p.note ?? (p.depot ? 'Depot' : ''), [...new Set(p.platforms.flatMap((f) => f.lines))].sort())));
-    if (!this.shown.length) this.list.append(make('p', 'none', 'No stop by that name here'));
+    this.list.replaceChildren(...this.shown.map((p) => this.item(p.name, p.note ?? (p.depot ? say('Depot') : ''), [...new Set(p.platforms.flatMap((f) => f.lines))].sort())));
+    if (!this.shown.length) this.list.append(make('p', 'none', say('No stop by that name here')));
     this.activate(this.input.value ? 0 : -1); // Enter does nothing until something is asked for
   }
 
@@ -173,7 +177,7 @@ export class Travel {
     this.picked = entry;
     this.input.hidden = true; this.back.hidden = false;
     this.title.textContent = entry.name;
-    this.sub.textContent = 'Which way?';
+    this.sub.textContent = say('Which way?');
     this.list.replaceChildren(...entry.platforms.map((f) => this.item(...this.says(f), f.lines)));
     this.list.focus();
     this.map!.fly(entry, 1.4);
@@ -181,8 +185,8 @@ export class Travel {
   }
 
   private says({ towards, next, lines }: Platform): [string, string] {
-    if (!towards.length) return [`End of line ${lines.join(', ')}`, 'Where trams arrive'];
-    return [`Towards ${listed(towards)}`, lines.length ? `Next stop ${next}` : 'No line stops here'];
+    if (!towards.length) return [say('End of line {}', lines.join(', ')), say('Where trams arrive')];
+    return [say('Towards {}', listed(towards)), lines.length ? say('Next stop {}', String(next)) : say('No line stops here')];
   }
 
   private unpick(): void {
@@ -190,7 +194,7 @@ export class Travel {
     this.sub.textContent = this.hint;
     this.picked = undefined;
     this.input.hidden = false; this.back.hidden = true;
-    this.title.textContent = 'Fast travel';
+    this.title.textContent = say('Fast travel');
     this.filter();
     if (was) this.activate(this.shown.indexOf(was));
     this.input.focus();
@@ -214,7 +218,7 @@ export class Travel {
   private async go(to: Entry, site?: StopSite): Promise<void> {
     if (this.going) return;
     this.going = true;
-    const bar = new Bar('Loading the streets…'), told = onward((share) => bar.show(share));
+    const bar = new Bar(say('Loading the streets…')), told = onward((share) => bar.show(share));
     this.curtain.replaceChildren(make('div', '', to.name), bar.el);
     this.root.className = 'going';
     await wait(FADE);

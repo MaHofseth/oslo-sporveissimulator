@@ -52,7 +52,8 @@ export class BigDipper implements Area {
     group.add(this.house.group, this.shop.group, this.clerk.group, this.boss.group, this.bucket.group, ...this.vases, this.till);
     for (const [i, { u, v, y }] of [VASE, OLDER].entries()) this.vases[i].position.set(u, y, -v);
     this.boss.group.position.set(BOSS.u, 0, -BOSS.v);
-    this.boss.group.visible = false;
+    this.boss.group.visible = false; this.house.group.userData.seen = SIGHT;
+    for (const o of [this.shop.group, this.clerk.group, this.boss.group, ...this.vases]) o.userData.seen = GLIMPSE;
     this.solids = [...this.house.solids, ...this.shop.solids];
     const walls = new THREE.Group();
     walls.position.copy(group.position); walls.rotation.copy(group.rotation);

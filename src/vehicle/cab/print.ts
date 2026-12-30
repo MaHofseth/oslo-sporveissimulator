@@ -1,5 +1,7 @@
 /** The printed page: panel faces with their legends, the tread plate, and every cap drawn unlit and lit. */
-import type { Pieces } from '../../breath';
+import { atOnce, type Pieces } from '../../breath';
+import { lean } from '../../phone';
+import { once } from '../../world/drawn';
 import { canvasTexture, FONT } from '../signs';
 import { BOARD, CAP, CAPS, CONTROLS, FACES, LIT, PAGE, PIVOT, RING, SCREENS, TREAD, type Colour, type Control, type Face, type Rect } from './layout';
 
@@ -66,7 +68,7 @@ export function drawCap(c: C, [x, y, w]: Rect, colour: Colour, id: string, lit: 
 }
 
 /** What is printed on the desk, in pieces. */
-export function* pageSoon(): Pieces<ReturnType<typeof canvasTexture>> { const page = canvasTexture(...PAGE); yield; yield* paint(page.c); return page; }
+export function* pageSoon(): Pieces<ReturnType<typeof canvasTexture>> { const page = canvasTexture(...PAGE); yield; yield* paint(page.c); if (lean) once(page.texture, (c) => atOnce(paint(c))); return page; } // a phone has no room for it twice
 function* paint(c: C): Pieces<void> {
   c.fillStyle = FACE; c.fillRect(0, 0, ...PAGE);
   // The fine grain of the powder coat.

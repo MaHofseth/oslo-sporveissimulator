@@ -125,7 +125,7 @@ export class Showroom {
   private free = false; private flight?: Flight; private readonly held = new Set<string>();
 
   /** `stage` is the part of the page that the vehicle should fill. */
-  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly stage: HTMLElement, private readonly still: () => boolean) {
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly stage: HTMLElement, private readonly still: () => boolean, private readonly smooth?: { show(draw: () => void, over?: boolean): void }) {
     this.light = Sky.studio(this.scene, FLOOR);
     const shade = this.carpet = new THREE.Mesh(new THREE.PlaneGeometry(140, 140).rotateX(-Math.PI / 2), this.shade);
     shade.receiveShadow = true; shade.position.y = 0.01;
@@ -341,9 +341,10 @@ export class Showroom {
   /** Draws it on the part of the window it can be seen in: the page covers the rest. */
   private surround(dt: number): void {
     const { renderer } = this, r = this.stage.parentElement?.getBoundingClientRect();
-    if (!r) return this.weathered(dt);
+    const draw = (): void => { if (this.smooth) this.smooth.show(() => this.weathered(dt), !!this.around.wet && !this.bare); else this.weathered(dt); };
+    if (!r) return draw();
     renderer.setScissorTest(true); renderer.setScissor(r.left, innerHeight - r.bottom, r.width, r.height);
-    try { this.weathered(dt); } finally { renderer.setScissorTest(false); }
+    try { draw(); } finally { renderer.setScissorTest(false); }
   }
   /** Draws it with the weather round it, and on wet ground first what that mirrors. */
   private weathered(dt: number): void {
@@ -441,7 +442,7 @@ export class Showroom {
     renderer.setRenderTarget(null);
     renderer.setScissorTest(true); renderer.setScissor(0, 0, w, h); renderer.setViewport(0, 0, w, h);
     this.light.shades(); this.cast = ''; this.drawn = '';
-    renderer.render(scene, face);
+    if (this.smooth) this.smooth.show(() => renderer.render(scene, face)); else renderer.render(scene, face);
     renderer.setScissorTest(false); renderer.setViewport(0, 0, ...full);
     if (!to) return; // only to have it ready
     renderer.getContext().finish(); // or the copy may be made before all of it is drawn: one in five lacked the body

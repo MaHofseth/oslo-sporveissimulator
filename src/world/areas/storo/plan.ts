@@ -9,15 +9,15 @@ import type { DeckPlan, Pier, Spot3 } from '../../decks';
 const AXIS: readonly Spot3[] = [[2799.4, -2974.7, 117.8], [2803.5, -2975.8, 118.02], [2807.5, -2976.8, 118.26], [2812, -2977.9, 118.52], [2817, -2979, 118.77], [2824, -2980.6, 118.9], [2831, -2982.3, 118.75], [2837, -2983.7, 118.56], [2842, -2984.8, 118.45], [2847, -2986, 118.42]];
 /** The same line so many metres to the right, as a pavement. */
 const beside = (o: number, from: number, to: number): Spot3[] => AXIS.slice(from, to).map(([x, z, y], i) => { const a = AXIS[Math.max(0, from + i - 1)], b = AXIS[Math.min(AXIS.length - 1, from + i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [x - ((b[1] - a[1]) / l) * o, z + ((b[0] - a[0]) / l) * o, y + 0.12]; });
-/** Between the tracks below: the two of the underground, the siding and the main line. */
-const PIERS: readonly Pier[] = [{ s: 17.2, at: [-13, -8, -3, 2, 7, 12], size: 0.4, head: 0.3 }, { s: 34.5, at: [-13, -8, -3, 2, 7, 12], size: 0.4, head: 0.3 }];
+/** Between the tracks below: the row to the west stands behind the wall of the underground, whose near track lies up to 16.5 m along, and before the siding, 22.5 m along. */
+const PIERS: readonly Pier[] = [{ s: 19, at: [-13, -8, -3, 2, 7, 12], size: 0.4, head: 0.3 }, { s: 34.5, at: [-13, -8, -3, 2, 7, 12], size: 0.4, head: 0.3 }];
 const WHITE = 0.13;
 export const BRIDGE: DeckPlan = {
   name: 'Storo bru', line: AXIS, half: [14.6, 16], rails: ['none', 'none'], beam: 0.12, thick: 0.75, walk: true, piers: PIERS, abut: [false, true],
   marks: [{ at: -9.7, dash: [1, 3], from: 9.8, w: WHITE }, { at: -5.1, w: WHITE, from: 4 }, { at: 5.1, w: WHITE, from: 4 }, { at: 8.6, dash: [3, 1], from: 8.4, w: WHITE }, { at: 12.2, dash: [3, 1], from: 8.4, w: WHITE }],
 };
 const PAVE = { thick: 0.8, beam: 0.3, foot: true, abut: [false, true] } as const;
-const north: DeckPlan = { ...PAVE, name: 'Storo bru, north pavement', line: beside(-17.3, 0, 10), half: [2.7, 2.7], rails: ['bars', 'none'], piers: [{ s: 17.2, at: [0], size: 0.4, head: 0.3 }, { s: 34.5, at: [0], size: 0.4, head: 0.3 }] };
+const north: DeckPlan = { ...PAVE, name: 'Storo bru, north pavement', line: beside(-17.3, 0, 10), half: [2.7, 2.7], rails: ['bars', 'none'], piers: [{ s: 19, at: [0], size: 0.4, head: 0.3 }, { s: 34.5, at: [0], size: 0.4, head: 0.3 }] };
 /** The pavement begins on firm ground, as the way down to the station cuts in close by. */
 const BEFORE: Spot3 = [2799.3, -2956.1, 117.75];
 // The south pavement has a gap in its parapet where the stairs come up.

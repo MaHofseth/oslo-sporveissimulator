@@ -3,6 +3,7 @@
  * A station says here how much of the plain hall it wants left, and draws the rest itself from `sides()`. To add one: a `Shell` in the
  * station's own plan file, and one line in SHELLS. No graphics: the worker that draws the tunnels asks here too.
  */
+import { atOnce, type Pieces } from '../../../breath';
 import type { NetworkData, StopSite } from '../../../map';
 import { platformOf } from '../../../sim/cars';
 import { SHELL as CARL_BERNERS } from './carlberners/plan';
@@ -116,11 +117,16 @@ export const TUBE = 2.6;
 export interface Side extends Cover { s: number[]; track: Point[]; dirs: [number, number][]; back: number[]; far: number[]; /** Whether there is a platform. */ on: boolean[]; /** How far off another track runs on the wall's side, if one does. */ next: (number | undefined)[] }
 
 /** The halls of one station, one for every platform. The wall stands a hand's breadth behind the platform as it is built (stops/layout.ts). */
-export function sides(net: NetworkData, station: string): Side[] {
-  return covers(net).filter((c) => c.site.name === station).map((c) => {
+export function sides(net: NetworkData, station: string): Side[] { return atOnce(sidesSoon(net, station)); }
+/** The same with a pause after every few samples, as each looks for tracks beside it on the whole net. */
+export function* sidesSoon(net: NetworkData, station: string): Pieces<Side[]> {
+  const all: Side[] = [];
+  for (const c of covers(net).filter(({ site }) => site.name === station)) {
+    yield;
     const e = net.edges[c.edge], step = e.length / (e.y.length - 1), out: Side = { ...c, s: [], track: [], dirs: [], back: [], far: [], on: [], next: [] }, wide: (number | undefined)[] = [];
     // As far as tracks.ts leaves its own tunnel out: every piece whose middle is in the hall.
     for (let i = Math.max(0, Math.ceil(c.from / step - 0.505)); i <= Math.min(e.y.length - 1, Math.floor(c.to / step + 0.505)); i++) {
+      if (i % 8 === 0) yield;
       const { p, dx, dz } = sample(net, c.edge, i), s = i * step, far = beside(net, p, dx, dz, (-c.side) as 1 | -1, c.edge, 7);
       out.s.push(s); out.track.push(p); out.dirs.push([dx, dz]); out.on.push(s > c.stand[0] - 0.6 && s < c.stand[1] + 0.6); out.far.push(far === undefined ? TUBE : far / 2);
       wide.push(c.site.outline && width(c.site.outline, p, -dz * c.side, dx * c.side));
@@ -129,9 +135,10 @@ export function sides(net: NetworkData, station: string): Side[] {
     const wish = wide.map((v) => Math.max(typical - 1, Math.min(typical + 1, v ?? typical))), at = (k: number): number => wish[Math.max(0, Math.min(wish.length - 1, k))];
     out.back = wish.map((_, k) => (out.on[k] ? [-2, -1, 0, 1, 2].reduce((n, d) => n + at(k + d) / 5, 0) + 0.2 : TUBE));
     // Where another track runs close behind the platform, the wall stands clear of its trains.
-    out.track.forEach((p, k) => { const [dx, dz] = out.dirs[k], next = beside(net, p, dx, dz, c.side, c.edge, 9); out.next.push(next); if (next !== undefined && out.on[k]) out.back[k] = Math.min(out.back[k], Math.max(TUBE, next - 1.9)); });
-    return out;
-  });
+    for (const [k, p] of out.track.entries()) { if (k % 8 === 0) yield; const [dx, dz] = out.dirs[k], next = beside(net, p, dx, dz, c.side, c.edge, 9); out.next.push(next); if (next !== undefined && out.on[k]) out.back[k] = Math.min(out.back[k], Math.max(TUBE, next - 1.9)); }
+    all.push(out);
+  }
+  return all;
 }
 /** How far from the track the back of a platform's outline is, along the normal (nx, nz). */
 function width(ring: number[], p: Point, nx: number, nz: number): number | undefined {

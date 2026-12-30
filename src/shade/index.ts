@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Weather } from '../sim/tram';
+import { lean } from '../phone';
 import { airAt, CLOUDS, isSmall, Pace, RIPPLES, ROUND, WIND, within } from './air';
 import { DOME, FIELDS, patch } from './chunks';
 import { sunlight } from './cabin';
@@ -32,6 +33,8 @@ export interface Mood { dark: number; sun: number; sunlight: string; fill: numbe
 
 /** How bright the ground is right under a street lamp. */
 const POWER = 6;
+/** Dots across the picture of the shadows. */
+const SHADE = lean?.shade ?? 2048;
 const dye = new THREE.Color(), FLIP = new THREE.Matrix4().makeScale(1, -1, 1);
 /**
  * What the shadows of a light are drawn to, as three.js would make it (WebGLShadowMap), but for the colours: nobody looks at them, only at how far
@@ -76,7 +79,7 @@ export class Sky {
     })) };
     this.dome = dome; dome.frustumCulled = false; dome.renderOrder = 1e3; // after all that is solid, so that only the sky that shows costs anything
     sun.castShadow = true; sunlight.airShadeAt.value = sun.shadow.matrix;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.setScalar(SHADE);
     Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 10, far: 420 });
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06;
     scene.fog = this.fog;
@@ -88,7 +91,7 @@ export class Sky {
       renderer.toneMappingExposure = this.exposure;
       if (this.fresh) { this.fresh = false; pools.render(renderer, this.eye, dark.value, moving.pools); moving.clear(); }
       eye.setFromMatrixPosition(camera.matrixWorld);
-      air[3] = target ? 1 : 0;
+      air[3] = target && !(target as { isXRRenderTarget?: boolean }).isXRRenderTarget ? 1 : 0; // the filter's picture and the mirrors' hold finished colours, as the canvas does (pixels.ts, reflection.ts)
       air[20] = within(eye.x - this.drift[0], CLOUDS); air[21] = within(eye.z - this.drift[1], CLOUDS);
       air[32] = this.lamp.x - eye.x; air[33] = this.lamp.y - eye.y; air[34] = this.lamp.z - eye.z; air[35] = this.power;
       air[40] = (eye.x - pools.middle.x) / ACROSS + 0.5; air[41] = (eye.z - pools.middle.z) / ACROSS + 0.5; air[42] = pools.middle.y - eye.y;
@@ -107,7 +110,7 @@ export class Sky {
   static studio(scene: THREE.Scene, backdrop: string): { from(x: number, y: number, z: number, reach?: number): void; mood(m: Mood): void; over(eye: number, snow: number): void; shades(): void; rest(): void; mirrored(draw: () => void): void } {
     air[15] = isSmall(innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches) ? 0 : 1; // as the town's sky sets it, which may come later
     const sun = new THREE.DirectionalLight('#fff3e2', 3), fill = new THREE.HemisphereLight('#cfe2f2', '#59656c', 1.5), way = new THREE.Vector3(), own = new Float32Array(air.length), kept = new Float32Array(air.length);
-    sun.castShadow = true; sun.shadow.autoUpdate = false; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+    sun.castShadow = true; sun.shadow.autoUpdate = false; sun.shadow.mapSize.setScalar(SHADE); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
     Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 5, far: 90 });
     scene.fog = new THREE.Fog(backdrop, 1e5, 2e5); // none to be seen, but with it the shaders are those of the town
     scene.add(sun, sun.target, fill);

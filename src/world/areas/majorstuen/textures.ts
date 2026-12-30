@@ -11,7 +11,7 @@ export const OWN = { MAJORSTUEN: [FACE, 452, 374], 'VINKELGÅRDEN': [FACE, 680, 
 export const CLOCK = cell(960, 412, 62, 62, 0), PLAN = cell(880, 474, 76, 36, 0);
 
 export const decals = (): THREE.CanvasTexture => canvas(W, H, (c) => {
-  c.drawImage(centre().image as HTMLCanvasElement, 0, 0); c.textBaseline = 'middle'; c.fillStyle = '#ffffff';
+  c.drawImage(centre().image as HTMLCanvasElement, 0, 0, W, H); c.textBaseline = 'middle'; c.fillStyle = '#ffffff';
   for (const [name, [font, x, y]] of Object.entries(OWN)) {
     c.font = `${font === SERIF ? 'bold' : '800'} ${name.length > 15 ? 22 : 26}px ${font}`; const w = Math.ceil(c.measureText(name).width) + 8;
     c.fillText(name, x + 4, y + ROW / 2 + 1); (SIGN as Record<string, { cell: Cell; wide: number }>)[name] = { cell: cell(x, y, w, ROW, 1), wide: w / ROW };

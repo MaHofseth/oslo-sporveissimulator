@@ -8,6 +8,7 @@ import { opened } from './heights';
 import { planted } from './street/muselunden';
 import { grefsen } from './street/grefsen';
 import { underWay } from './turns';
+import { again } from '../again';
 
 /** One cell of the world grid. Cells the map does not cover are filled in from their neighbours' edges. */
 export interface Cell { key: string; i: number; j: number; n: number; h: Float32Array; data?: ChunkData; /** What failed to load of the chunks it was filled in from. */ lacks?: string[] }
@@ -32,7 +33,7 @@ export class Terrain {
   private readonly failed = new Map<string, number>();
 
   /** `dress` may add to what the map says of a chunk as it is loaded. */
-  constructor(net: NetworkData, private readonly base: string, private readonly dress?: (key: string, data: ChunkData) => void) {
+  constructor(net: NetworkData, private readonly base: string, private readonly dress?: (key: string, data: ChunkData) => void, private readonly tries?: number) {
     this.size = net.chunkSize;
     this.known = new Set(net.chunks);
     this.old = new Set(net.changed);
@@ -107,9 +108,12 @@ export class Terrain {
   drawn(x: number, z: number): number | undefined { return this.height(x, z); }
 
   private async fetch(key: string): Promise<Cell> {
-    const res = await fetch(`${this.base}${this.old.has(key) ? 'old' : 'map'}/chunks/${key}.json`);
-    if (!res.ok) throw new Error(`chunk ${key}: HTTP ${res.status}`);
-    const data = opened(await res.json() as ChunkData), [i, j] = key.split('_').map(Number);
+    const file = await again(async () => {
+      const res = await fetch(`${this.base}${this.old.has(key) ? 'old' : 'map'}/chunks/${key}.json`);
+      if (!res.ok) throw new Error(`chunk ${key}: HTTP ${res.status}`);
+      return await res.json() as ChunkData;
+    }, this.tries);
+    const data = opened(file), [i, j] = key.split('_').map(Number);
     planted(data, i * this.size, j * this.size, this.size); grefsen(data, i * this.size, j * this.size, this.size); // the hedges at Muselunden, and Grefsen stasjon
     this.dress?.(key, data);
     const h = Float32Array.from(data.terrain.h, (v) => v / 100);

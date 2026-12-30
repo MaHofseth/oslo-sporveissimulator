@@ -61,7 +61,7 @@ export class LandmarksWest implements Area {
 
   constructor() {
     for (const site of SITES) {
-      const [x, z] = onMap(site, ...site.middle), group = new THREE.Group(); group.name = site.id; group.visible = false;
+      const [x, z] = onMap(site, ...site.middle), group = new THREE.Group(); group.name = site.id; group.visible = false; group.userData.seen = SIGHT.clear * site.far + 190;
       // Out of everybody's reach until the model is made, as the list of what is solid is read once.
       const solid = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([1e6, 0, 1e6, 1e6, 0, 1e6, 1e6, 0, 1e6], 3)));
       for (const o of [group, solid]) { o.position.set(site.x, 0, site.z); o.rotation.y = turnOf(site); o.updateMatrixWorld(); }

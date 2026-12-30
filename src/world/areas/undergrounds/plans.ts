@@ -1,6 +1,7 @@
 /** The ways through all stations that draw their own halls, laid once for each map. No graphics: for walkers and for the ground. */
+import { atOnce, type Pieces } from '../../../breath';
 import type { NetworkData } from '../../../map';
-import { across, floor as under, gates, lay, pits, stripsOf, walls, within, type Laid, type StationPlan } from './laid';
+import { across, floor as under, gates, laying, pits, stripsOf, walls, within, type Laid, type StationPlan } from './laid';
 import { PLAN as CARL_BERNERS } from './carlberners/plan';
 import { PLAN as GRONLAND } from './gronland/plan';
 import { PLAN as JERNBANETORGET } from './jernbanetorget/plan';
@@ -13,9 +14,14 @@ import { PLAN as STOVNER } from './stovner/plan';
 export const PLANS: readonly StationPlan[] = [CARL_BERNERS, GRONLAND, JERNBANETORGET, NATIONALTHEATRET, STORTINGET, STOVNER, TOYEN];
 const known = new WeakMap<NetworkData, Laid[]>();
 let last: Laid[] = [];
-export function laid(net: NetworkData): Laid[] {
-  let all = known.get(net); if (!all) known.set(net, (all = PLANS.filter((p) => net.stops.some((s) => s.name === p.station && net.edges[s.edge].third)).map((p) => lay(net, p))));
-  return (last = all);
+export function laid(net: NetworkData): Laid[] { return atOnce(laidSoon(net)); }
+/** The same with pauses: all of them together take longer than a picture may. */
+export function* laidSoon(net: NetworkData): Pieces<Laid[]> {
+  if (!known.has(net)) {
+    const all: Laid[] = []; for (const p of PLANS) if (net.stops.some((s) => s.name === p.station && net.edges[s.edge].third)) { yield; all.push(yield* laying(net, p)); }
+    if (!known.has(net)) known.set(net, all); // somebody may have needed them at once meanwhile
+  }
+  return (last = known.get(net)!);
 }
 /** Whether a place is in one of them on the map laid last, deep as it may be. */
 export const deep = (x: number, z: number): boolean => last.some((u) => within(u, x, z));

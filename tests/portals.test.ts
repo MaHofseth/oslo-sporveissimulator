@@ -16,7 +16,7 @@ import { FRAME, Yard, walls } from '../src/world/areas/majorstuen/station';
 import { majorstuhuset } from '../src/world/areas/vestbanen/majorstuen';
 import { matrix } from '../src/world/areas/vestbanen/model';
 import { Works } from '../src/world/decks/model';
-import { digging, land } from '../src/world/land';
+import { charting, digging, land } from '../src/world/land';
 import { Mesher } from '../src/world/mesh';
 import { MetroStructures } from '../src/world/metro/structures';
 import { Terrain } from '../src/world/terrain';
@@ -84,7 +84,7 @@ beforeAll(async () => {
   const keys = new Set<string>();
   for (const p of portals) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const k = `${Math.floor((p.x + a * 50) / size)}_${Math.floor((p.z + b * 50) / size)}`; if (known.has(k)) keys.add(k); }
   try { for (const k of keys) await terrain.load(k); } finally { globalThis.fetch = real; }
-  digging((x, z) => tracks.cutting.floor(x, z));
+  digging((x, z) => tracks.cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
   const near = { road: () => false, building: () => false, height };
   for (const k of keys) { const [i, j] = k.split('_').map(Number), t = tracks.build(k, i * size, j * size, near); if (t.props) add(`tracks ${k}`, t.props.pos, t.props.idx, i * size, j * size, undefined, t.props.col); }
   // The metro's structures near a portal.

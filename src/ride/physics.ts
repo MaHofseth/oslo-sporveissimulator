@@ -2,6 +2,7 @@
  * How a bicycle and an electric scooter go. Made for fun: they get going at once, lean and turn at a touch, slide on the rear wheel when
  * asked to, hop off crests and kerbs, and never throw anybody off by themselves. No graphics here, and nothing of the city but what `Ground` and `Rails` answer.
  */
+import { Filed } from '../filed';
 import { atOnce, type Pieces } from '../breath';
 import { follow, type Contact, type Ground } from '../car/physics';
 import type { NetworkData } from '../map';
@@ -260,23 +261,28 @@ const swayed = (wobble: number, shake: number) => wobble * 0.13 * Math.sin(shake
 
 /** All rails in the streets, to be asked about a wheel. */
 export class Rails implements Tracks {
-  private readonly cells = new Map<number, number[]>(); // ax, az, dx, dz, length of each piece of track
+  /** Each piece of track: ax, az, dx, dz and its length; and which of them pass through a square or beside it. Lists of their own for each square took 25 MB. */
+  private pieces = new Float64Array(0); private readonly cells = new Filed();
   constructor(net: Pick<NetworkData, 'edges'>, now = true) { if (now) atOnce(this.lay(net)); }
   /** The same as `new Rails(net)`, with pauses. */
   static *soon(net: Pick<NetworkData, 'edges'>): Pieces<Rails> { const rails = new Rails(net, false); yield* rails.lay(net); return rails; }
   private *lay(net: Pick<NetworkData, 'edges'>): Pieces<void> {
+    let n = 0; const all = this.pieces = new Float64Array(5 * net.edges.reduce((sum, { p, tunnel }) => sum + (tunnel ? 0 : Math.max(0, p.length / 2 - 1)), 0));
     for (const { p, tunnel } of net.edges) if (!tunnel) for (let i = 2; i < p.length; i += 2) {
       if (i === 2) yield;
       const ax = p[i - 2], az = p[i - 1], l = Math.hypot(p[i] - ax, p[i + 1] - az);
       if (l < 1e-6) continue;
-      for (const k of new Set([-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [key(ax + a, az + b), key(p[i] + a, p[i + 1] + b)])))) { const list = this.cells.get(k), piece = [ax, az, (p[i] - ax) / l, (p[i + 1] - az) / l, l]; if (list) list.push(...piece); else this.cells.set(k, piece); }
+      all.set([ax, az, (p[i] - ax) / l, (p[i + 1] - az) / l, l], n * 5);
+      for (const k of new Set([-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [key(ax + a, az + b), key(p[i] + a, p[i + 1] + b)])))) this.cells.add(k, n);
+      n++;
     }
+    this.cells.close();
   }
   cross(ax: number, az: number, bx: number, bz: number): number | undefined {
-    const list = this.cells.get(key(bx, bz)), go = Math.hypot(bx - ax, bz - az);
-    if (!list || go < 1e-5) return undefined;
-    for (let i = 0; i < list.length; i += 5) {
-      const dx = list[i + 2], dz = list[i + 3], t = (bx - list[i]) * dx + (bz - list[i + 1]) * dz;
+    const { cells, pieces: list } = this, go = Math.hypot(bx - ax, bz - az);
+    if (go < 1e-5) return undefined;
+    for (let e = cells.from(key(bx, bz)); e >= 0; e = cells.after(e)) {
+      const i = cells.thing(e) * 5, dx = list[i + 2], dz = list[i + 3], t = (bx - list[i]) * dx + (bz - list[i + 1]) * dz;
       if (t < 0 || t > list[i + 4]) continue;
       const a = (az - list[i + 1]) * dx - (ax - list[i]) * dz, b = (bz - list[i + 1]) * dx - (bx - list[i]) * dz;
       for (const rail of [-RAIL, RAIL]) if ((a - rail) * (b - rail) <= 0 && a !== b) return Math.abs(b - a) / go;
@@ -285,10 +291,9 @@ export class Rails implements Tracks {
   }
   /** Metres to the middle of the nearest track, if that is within 4 m. */
   away(x: number, z: number): number {
-    let best = Infinity;
-    for (const a of [-CELL, 0, CELL]) for (const b of [-CELL, 0, CELL]) {
-      const list = this.cells.get(key(x + a, z + b)) ?? [];
-      for (let i = 0; i < list.length; i += 5) { const t = Math.max(0, Math.min(list[i + 4], (x - list[i]) * list[i + 2] + (z - list[i + 1]) * list[i + 3])); best = Math.min(best, Math.hypot(list[i] + list[i + 2] * t - x, list[i + 1] + list[i + 3] * t - z)); }
+    let best = Infinity; const { cells, pieces: list } = this;
+    for (const a of [-CELL, 0, CELL]) for (const b of [-CELL, 0, CELL]) for (let e = cells.from(key(x + a, z + b)); e >= 0; e = cells.after(e)) {
+      const i = cells.thing(e) * 5; const t = Math.max(0, Math.min(list[i + 4], (x - list[i]) * list[i + 2] + (z - list[i + 1]) * list[i + 3])); best = Math.min(best, Math.hypot(list[i] + list[i + 2] * t - x, list[i + 1] + list[i + 3] * t - z));
     }
     return best;
   }

@@ -52,7 +52,7 @@ export class Enerhaugen implements Area {
   /** What the camera and the walker bump into: the houses, then the planters and the lamps. Out of everybody's reach until they are made, as the list of them is read once. */
   private readonly hard = [0, 1].map(() => new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([1e6, 0, 1e6, 1e6, 0, 1e6, 1e6, 0, 1e6], 3))));
 
-  constructor(private readonly net: NetworkData) { this.terrain = new Terrain(net, import.meta.env.BASE_URL); this.group.add(this.near); this.group.visible = false; for (const m of this.hard) { m.updateMatrixWorld(); this.solids.push(m); } }
+  constructor(private readonly net: NetworkData) { this.terrain = new Terrain(net, import.meta.env.BASE_URL); this.group.add(this.near); this.group.visible = false; this.group.userData.seen = SIGHT.clear; for (const m of this.hard) { m.updateMatrixWorld(); this.solids.push(m); } }
 
   private async start(): Promise<void> {
     this.started = true; const s = this.net.chunkSize, had = new Set(this.net.chunks), keys: string[] = [];

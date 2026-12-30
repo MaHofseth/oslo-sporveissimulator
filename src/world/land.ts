@@ -22,7 +22,7 @@ import { SITE as SKOYEN } from './areas/skoyen/land';
 import { SITE as STORO, clear } from './areas/storo/land';
 import { walled } from './areas/stwest/cutting';
 import { BRIDGE, SITE as EIKSMARKA } from './areas/stwest/land';
-import type { Site } from './cuts/site';
+import { FINE_STEP, type Site } from './cuts/site';
 import { ceiling, deckHeight } from './decks';
 
 /** Places with finer land and cuttings in it. A new one is added here. */
@@ -32,6 +32,40 @@ const NONE: readonly Site[] = [], CELL = 100, cells = new Map<number, Site[]>(),
 for (const s of SITES) for (let i = Math.floor(s.box[0] / CELL); i <= Math.floor(s.box[2] / CELL); i++) for (let j = Math.floor(s.box[1] / CELL); j <= Math.floor(s.box[3] / CELL); j++) { const k = key(i, j), l = cells.get(k); if (l) l.push(s); else cells.set(k, [s]); }
 const site = (x: number, z: number): Site | undefined => { for (const s of cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE) if (s.has(x, z)) return s; return undefined; };
 const inBox = (x: number, z: number): boolean => site(x, z) !== undefined, floor = (x: number, z: number, covered = false): ReturnType<Site['floor']> => site(x, z)?.floor(x, z, covered);
+
+// ---------- the land of the places, one over another ----------
+let charted: ((x: number, z: number) => number | undefined) | undefined;
+/** The corners asked for so far, by the same squares of 100 m: 1.6 kB for each that a place reaches into, and less than a megabyte for all of them. */
+const SIDE = CELL / FINE_STEP, corners = new Map<number, Float32Array>();
+/** The map's own land, undefined where it is not loaded: whoever has it says so here, or the places only know its height where they are asked. */
+export function charting(map?: (x: number, z: number) => number | undefined): void { charted = map; corners.clear(); }
+/** The land of the places at a spot. Where two overlap it is the first one's, which goes over into the next one's along its edges, and the last one's into the map's, `h`. */
+export function layered(x: number, z: number, h: number): number {
+  const l = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE;
+  for (let i = l.length - 1; i >= 0; i--) if (l[i].has(x, z)) h = l[i].surface(x, z, h);
+  return h;
+}
+/** Corners of those squares that are lower than the survey has them, x, z and height, or a bank would lie on what comes down there: the ramp to the platform at Bøler. */
+const LOW: readonly (readonly [number, number, number])[] = [[6565, 3830, 152.9]];
+/** The same at a corner of the squares they are drawn in, kept. */
+function corner(i: number, j: number): number | undefined {
+  const a = Math.floor(i / SIDE), b = Math.floor(j / SIDE), at = (j - b * SIDE) * SIDE + i - a * SIDE, k = key(a, b); let sheet = corners.get(k); if (!sheet) corners.set(k, sheet = new Float32Array(SIDE * SIDE).fill(NaN));
+  const had = sheet[at]; if (had === had) return had;
+  const x = i * FINE_STEP, z = j * FINE_STEP, h = charted!(x, z); if (h === undefined) return undefined;
+  // On the edge of them all it is the map's, whose own squares begin there.
+  const rim = [0, -1].some((a) => [0, -1].some((b) => !site(x + (a + 0.5) * FINE_STEP, z + (b + 0.5) * FINE_STEP)));
+  let y = rim ? h : layered(x, z, h); for (const [lx, lz, low] of LOW) if (lx === x && lz === z) y = Math.min(y, low);
+  return sheet[at] = y;
+}
+/** The land there as it is drawn, without the car roads: on the two flat triangles of each square of 5 m, as terrain.ts has it for the map's of 10 m. `h` is the map's. */
+export function bare(x: number, z: number, h: number): number {
+  if (!charted || !site(x, z)) return layered(x, z, h);
+  const u = x / FINE_STEP, v = z / FINE_STEP, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+  if (!a && !b) return corner(i, j) ?? layered(x, z, h);
+  const p = corner(i + 1, j), q = corner(i, j + 1), r = a + b < 1 ? corner(i, j) : corner(i + 1, j + 1); if (p === undefined || q === undefined || r === undefined) return layered(x, z, h);
+  return a + b < 1 ? r + (p - r) * a + (q - r) * b : r + (q - r) * (1 - a) + (p - r) * (1 - b);
+}
+// ----------
 let dug: ((x: number, z: number) => number | undefined) | undefined, spanned: ((x: number, z: number) => { y: number; high: number } | undefined) | undefined;
 /** The floor of the metro's cuttings (metro/cutting.ts), and under the bridges over them, known once the network is: whoever has that says so here. */
 export function digging(floor: (x: number, z: number) => number | undefined, under?: typeof spanned): void { dug = floor; spanned = under; }
@@ -47,7 +81,7 @@ export const placeAt = (x: number, z: number): Site | undefined => site(x, z);
 // ----------
 
 /** The land without anything dug into it, with the car roads in it. `h` is the map's. */
-export const surface = (x: number, z: number, h: number): number => { const s = site(x, z); return s ? roadbed(x, z, s.surface(x, z, h)) : h; };
+export const surface = (x: number, z: number, h: number): number => (inBox(x, z) ? roadbed(x, z, bare(x, z, h)) : h);
 
 /** The height of the land at a place open to the sky: of the floor in a cutting, and of what is on top over a tunnel. `h` is the map's. */
 export function land(x: number, z: number, h: number): number {

@@ -1,3 +1,4 @@
+import { say } from './words';
 /**
  * Two ways to look and point. First person: the browser hides the cursor (pointer lock), the mouse turns the view, and the
  * middle of the picture is what a click uses. Mouse: the cursor is free, and the view turns by dragging. No graphics here.
@@ -102,7 +103,7 @@ export class Look {
     this.locked = this.page.pointerLockElement === this.picture;
     if (this.locked) {
       this.stop(); this.tries = 0; this.giving = false;
-      if (!this.seen) { this.seen = true; this.save(); this.host.tell('Move the mouse to look, and click to use what is in the middle. N gives you the cursor back'); }
+      if (!this.seen) { this.seen = true; this.save(); this.host.tell(say('Move the mouse to look, and click to use what is in the middle. N gives you the cursor back')); }
     } else if (was && !this.giving) {
       this.lostAt = this.now();
       if (this.host.wants()) this.host.lost();
@@ -114,12 +115,12 @@ export class Look {
     if (!this.asked) return; // told twice, or too late
     this.stop();
     if (!this.host.wants()) return;
-    if (!this.active()) return this.host.tell('Click in the picture to look around with the mouse');
+    if (!this.active()) return this.host.tell(say('Click in the picture to look around with the mouse'));
     if (!this.tries++) return this.later(COOL); // it may only have been too soon
     this.refuse();
     this.host.changed();
   }
-  private refuse(): void { this.refused = true; this.host.tell('This window does not let the game have the mouse, so drag to look around'); }
+  private refuse(): void { this.refused = true; this.host.tell(say('This window does not let the game have the mouse, so drag to look around')); }
   private save(): void { try { localStorage.setItem(STORE, JSON.stringify({ first: this.chosen, seen: this.seen })); } catch { /* private browsing: just not remembered */ } }
 }
 

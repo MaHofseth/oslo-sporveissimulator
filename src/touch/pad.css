@@ -1,0 +1,97 @@
+/* Driving a tram with the thumbs (src/touch/pad.ts). Only where a finger is what one points with. */
+#pad { display: none; }
+@media (pointer: coarse) {
+  /* The picture goes out to the edges of the phone, and what is pressed or read stays clear of its notch, corners and home bar. */
+  #hud { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #dot, #crosshair, #tip { position: fixed !important; }
+  #travel { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #pause { border-left: env(safe-area-inset-left) solid var(--paper); }
+  #hud #buttons { display: none; }
+  #pause-game { display: block; position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; padding: 0; font-weight: 700; }
+  #hud.car #company { right: 60px; }
+
+  #hud#hud#hud:not(.car, .foot, .loose) {
+    --edge: 14px; --glass: rgb(14 22 27 / .62);
+    #pad { display: block; }
+    #pad, #points { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    #pad button, #points button { touch-action: none; }
+
+    /* Where one is going, the map, and how fast: small, along the top. */
+    #next { display: block; left: 8px; top: 8px; min-width: 0; max-width: 42vw; padding: 6px 12px; background: var(--glass); }
+    #next-name { font-size: 17px; } #next-info { font-size: 13px; }
+    #minimap { left: 8px; right: auto; top: 68px; bottom: auto; width: 88px; height: 88px; }
+    #drive { display: grid; left: auto; bottom: auto; top: 8px; right: 60px; padding: 4px 10px; gap: 0 10px; grid-template-columns: auto auto; justify-content: end; background: var(--glass); }
+    #drive > :is(#speed, #limit) { display: grid; } #drive > #speed { display: block; }
+    #speed b { font-size: 30px; min-width: 1.2em; } #speed span { font-size: 13px; margin-left: 4px; }
+    #limit { width: 36px; height: 36px; font-size: 16px; border-width: 3px; } #limit.road { border-width: 5px; } #limit.metro { border: 0; font-size: 14px; padding-top: 4px; }
+    #notches { display: none; }
+    #ahead { grid-column: 1 / 3; min-height: 0; max-width: 210px; font-size: 13px; line-height: 1.3; text-align: right; }
+    #line { width: 26vw; }
+    #notices { top: 64px; }
+
+    /* The lever. --u is a step of it, --at where the handle is and --n where a mark is, in steps from the middle. */
+    .lever { --u: clamp(12px, 4dvh, 18px); --mark: var(--dim); position: absolute; right: 0; bottom: 0; padding: 16px var(--edge) var(--edge) 10px; pointer-events: auto; touch-action: none; }
+    .way { position: relative; width: 64px; height: calc(14 * var(--u) + 52px); border-radius: 14px; background: var(--glass); }
+    .way > * { position: absolute; left: 0; right: 0; top: calc(26px + (5.5 - var(--n)) * var(--u)); translate: 0 -50%; }
+    .way i { margin: 0 14px; height: 4px; border-radius: 2px; background: rgb(255 255 255 / .22); } .way .zero { margin: 0 8px; height: 2px; background: var(--dim); }
+    .way i.on { background: var(--mark); }
+    .lever[data-does='power'] { --mark: var(--green); } .lever[data-does='hold'] { --mark: var(--blue); } .lever[data-does='brake'] { --mark: var(--amber); } .lever[data-does='end'] { --mark: var(--red); }
+    .way .end { margin: 0 4px; height: 44px; display: grid; place-items: center; border-radius: 10px; background: #8f2a1c; color: #ffd9d0; font-size: 14px; letter-spacing: .04em; }
+    .way .handle { --n: var(--at, 0); margin: 0 -4px; height: 44px; border-radius: 12px; background: linear-gradient(#e9eef0, #b9c4ca); box-shadow: 0 2px 8px rgb(0 0 0 / .45), inset 0 0 0 3px var(--mark); transition: top .14s ease-out; }
+    .way .handle::before { content: ''; position: absolute; inset: 14px 16px; border-block: 3px solid #55646d; }
+    .way .handle::after { content: ''; position: absolute; left: 16px; right: 16px; top: 50%; height: 3px; margin-top: -1.5px; background: #55646d; }
+    .held .handle { transition: none; }
+    .lever em { position: absolute; right: calc(100% + 2px); top: 0; bottom: 0; font-style: normal; font-weight: 600; font-size: 15px; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 8px rgb(0 0 0 / .8); transition: opacity 1.5s; }
+    .lever em span { position: absolute; right: 0; top: calc(42px + .2 * var(--u)); translate: 0 -50%; white-space: nowrap; } .lever em span + span { top: calc(42px + 11.2 * var(--u)); }
+    .known .lever em { opacity: 0; }
+
+    /* Super boost and super brake, held, beside the half of the lever they belong to. */
+    .super { --u: clamp(12px, 4dvh, 18px); position: absolute; right: calc(var(--edge) + 74px); bottom: var(--edge); height: calc(14 * var(--u) + 52px); width: 48px; }
+    .super button { position: absolute; left: 0; width: 48px; height: 48px; padding: 9px; border-radius: 50%; translate: 0 -50%; background: var(--glass); color: var(--amber); top: calc(26px + 3 * var(--u)); }
+    .super .superbrake { top: calc(26px + 9 * var(--u)); color: #ff9a86; }
+    .super .boost.on { background: var(--amber); color: #111; } .super .superbrake.on { background: #b5301f; color: #fff; }
+    .super .use { left: auto; right: calc(100% + 8px); width: auto; min-width: 48px; padding: 0 12px; border-radius: 24px; white-space: nowrap; background: #1f5f8d; color: var(--ink); font-size: 14px; }
+
+    /* What is needed now, the bell and the rest, by the other thumb. */
+    .thumb { position: absolute; left: var(--edge); bottom: var(--edge); display: flex; gap: 8px; align-items: flex-end; }
+    .thumb button { width: 52px; height: 52px; padding: 10px; border-radius: 50%; background: var(--glass); }
+    .thumb .needed { width: 88px; height: 88px; padding: 6px; border-radius: 22px; background: rgb(14 22 27 / .8); display: grid; justify-items: center; align-content: center; gap: 1px; font-size: 14px; font-weight: 600; line-height: 1.15; }
+    .thumb .needed[hidden] { display: grid; visibility: hidden; } .needed svg { width: 40px; }
+    .thumb .needed.ready { background: var(--amber); color: #14202a; }
+    .lever[data-does='power'] ~ .thumb .needed.ready { animation: nudge .5s infinite alternate ease-in-out; } /* it cannot set off before that is done */
+    .thumb button:active, .super button:active { filter: brightness(1.35); }
+    #pad svg { display: block; pointer-events: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .rest { position: absolute; z-index: 2; left: var(--edge); bottom: calc(var(--edge) + 98px); display: grid; grid-template-columns: repeat(5, 78px); gap: 4px; padding: 6px; border-radius: 14px; background: rgb(14 22 27 / .92); }
+    .rest[hidden] { display: none; }
+    .rest button { display: grid; justify-items: center; align-content: start; gap: 3px; min-height: 72px; padding: 7px 2px 5px; background: none; font-size: 12.5px; line-height: 1.15; }
+    .rest button:active { background: #24506f; } .rest svg { width: 30px; }
+
+    /* The next points, right above that thumb. */
+    #points { top: auto; bottom: calc(var(--edge) + 98px); left: var(--edge); translate: none; padding: 0; max-width: none; background: none; text-align: left; }
+    #points > p { width: max-content; margin: 0 0 5px; padding: 3px 9px 3px 4px; border-radius: 8px; background: var(--glass); color: var(--ink); font-size: 13px; gap: 7px; }
+    #points > p > i { padding: 3px; grid-template-columns: repeat(3, 4px); gap: 2px; } #points > p > i i { width: 4px; height: 4px; }
+    #points > div { flex-wrap: nowrap; gap: 6px; justify-content: flex-start; }
+    #points button { flex: none; width: 88px; min-width: 0; min-height: 68px; padding: 5px 6px; display: grid; grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 2px; text-align: center; border-radius: 14px; background: var(--glass); }
+    #points button[aria-pressed='true'] { background: var(--blue); }
+    #points button b { grid-row: auto; width: 36px; height: 34px; font-size: 0; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 28V5M7 14l9-9 9 9'/%3E%3C/svg%3E") center / contain no-repeat; }
+    #points button b:is(.left, .right) { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23000' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M23 28V17q0-6-6-6H5M13 3l-8 8 8 8'/%3E%3C/svg%3E"); } #points button b.right { scale: -1 1; } #points button small { display: none; }
+    #points button span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 11.5px; overflow-wrap: anywhere; }
+    &:has(.rest:not([hidden])) #points { visibility: hidden; }
+
+    /* For the left hand: the other way round. */
+    &.lefty {
+      .lever { right: auto; left: 0; padding: 16px 10px var(--edge) var(--edge); } .lever em { right: auto; left: calc(100% + 2px); } .lever em span { right: auto; left: 0; }
+      .super { right: auto; left: calc(var(--edge) + 74px); } .super .use { right: auto; left: calc(100% + 8px); }
+      .thumb { left: auto; right: var(--edge); flex-direction: row-reverse; } .rest, #points { left: auto; right: var(--edge); }
+      #points > div { justify-content: flex-end; } #points > p { margin-left: auto; }
+      #next { left: auto; right: 60px; } #minimap { left: auto; right: 8px; } #drive { right: auto; left: 8px; }
+    }
+    @media (orientation: portrait) {
+      #next { max-width: calc(100vw - 72px); } #drive { top: 60px; right: 8px; } &.lefty #drive { right: auto; left: 8px; } &.lefty #next { left: 8px; right: auto; } &.lefty #minimap { top: 68px; }
+      #notices { top: 170px; } .rest { grid-template-columns: repeat(3, 74px); }
+    }
+    @media (min-width: 1000px) { #minimap { width: 140px; height: 140px; } }
+  }
+  @keyframes nudge { to { scale: 1.08; } }
+  @media (prefers-reduced-motion: reduce) { #pad :is(.handle, .needed) { transition: none !important; animation: none !important; } }
+}

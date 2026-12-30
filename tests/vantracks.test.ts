@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, expect, it } from 'vitest';
 import { CityGround } from '../src/car/ground';
 import type { NetworkData } from '../src/map';
-import { digging, land } from '../src/world/land';
+import { charting, digging, land } from '../src/world/land';
 import { Cutting } from '../src/world/metro/cutting';
 import { pave } from '../src/world/street/bed';
 import { Terrain } from '../src/world/terrain';
@@ -14,7 +14,7 @@ beforeAll(async () => {
   const real = globalThis.fetch; globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   const terrain = new Terrain(net, ''); for (const k of net.chunks) await terrain.load(k); globalThis.fetch = real;
   pave(net, (k) => terrain.cells.get(k)?.data?.roads);
-  const cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z), (x, z) => cutting.under(x, z));
+  const cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z), (x, z) => cutting.under(x, z)); charting((x, z) => terrain.drawn(x, z));
   ground = new CityGround(net, [], (x, z) => { const h = terrain.drawn(x, z); return h === undefined ? undefined : land(x, z, h); });
 }, 120000);
 

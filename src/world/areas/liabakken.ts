@@ -43,7 +43,7 @@ export class Liabakken implements Area {
       const blocks = BLOCKS.filter((b) => b.at[1] < to && b.at[1] >= (EDGES[i - 1] ?? -Infinity)), at = [0, 1].map((c) => Math.round(blocks.reduce((a, b) => a + b.at[c] / blocks.length, 0))) as [number, number];
       // Out of everybody's reach until the blocks are made, as the list of what is solid is read once.
       const group = new THREE.Group(), hard = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([1e6, 0, 1e6, 1e6, 0, 1e6, 1e6, 0, 1e6], 3)));
-      group.visible = false; group.name = `liabakken-${i}`; hard.updateMatrixWorld(); this.group.add(group); this.solids.push(hard); this.places.push({ at, blocks, group, hard, done: false });
+      group.visible = false; group.userData.seen = SIGHT.clear + 120; group.name = `liabakken-${i}`; hard.updateMatrixWorld(); this.group.add(group); this.solids.push(hard); this.places.push({ at, blocks, group, hard, done: false });
     });
   }
   private async read(net: NetworkData): Promise<void> {

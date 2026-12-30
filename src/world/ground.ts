@@ -20,15 +20,17 @@ import { BALLAST, CUTOUT } from './areas/oslos/plan';
 import { UP_HOLES } from './structures/mouth/land';
 import { aloft } from './areas/saeter/plan';
 import { grounded } from './decks';
-import { FINE, land, placeAt, SITES, sunk, surface } from './land';
+import { bare, FINE, land, placeAt, SITES, sunk, surface } from './land';
 import { canopyOf } from './greenery';
 import { inside } from './index2d';
 import { BENDS, aside } from './areas/akerselva/plan';
 import { bedAt } from './street/bed';
 import type { Edges } from './street/brink';
-import { type Finer, finer, lay, piece, smooth, square } from './street/laid';
+import { type Finer, finer, lay, type Mesh, piece, rest, smooth, square } from './street/laid';
 
 type Ctx = OffscreenCanvasRenderingContext2D;
+/** Its room is given back at once, not when the browser clears up: a phone has a limit for all canvases together, and beyond it there are no more. */
+const done = (canvas: OffscreenCanvas): void => { canvas.width = canvas.height = 0; };
 interface Shape { box: [number, number, number, number]; path: Path2D; draw: (c: Ctx, p: Path2D, pal: Palette) => void }
 
 function toPath(rings: number[][], close: boolean): { path: Path2D; box: Shape['box'] } {
@@ -155,7 +157,7 @@ export class Painter {
       l.setTransform(t); l.fillStyle = pal.water; l.fill(p, 'evenodd');
       l.globalCompositeOperation = 'destination-out'; l.fillStyle = '#000';
       for (const q of quads) if (touches(q, box)) l.fill(q.path);
-      c.save(); c.resetTransform(); c.drawImage(layer, 0, 0); c.restore();
+      c.save(); c.resetTransform(); c.drawImage(layer, 0, 0); c.restore(); done(layer);
     } });
   }
 
@@ -268,7 +270,7 @@ export class Painter {
     const kept = this.kept.filter((h) => hits(h.box));
     if (holes.length) for (const k of kept) { const clip = new Path2D(); clip.rect(x0 - 10, z0 - 10, span + 20, span + 20); clip.addPath(k.path); c.clip(clip, 'evenodd'); } // all but those
     for (const h of holes) c.fill(h.path);
-    return canvas.transferToImageBitmap();
+    const made = canvas.transferToImageBitmap(); done(canvas); return made;
   }
 
   /** Bare ground: paving between town houses, gardens and grass where houses are few. Outside the middle of town no two lawns are alike. */
@@ -285,6 +287,7 @@ export class Painter {
     s.putImageData(image, 0, 0);
     c.imageSmoothingEnabled = true;
     c.drawImage(small, x0 - fine / 2, z0 - fine / 2, n * fine, n * fine); // pixel centres on grid points
+    done(small);
   }
 }
 
@@ -367,19 +370,22 @@ const lesser = (terrain: Terrain) => (x: number, z: number): boolean => {
   }
   return !!m[Math.min(n - 1, Math.floor((z - j * size) / SPOT)) * n + Math.min(n - 1, Math.floor((x - i * size) / SPOT))];
 };
+/** The boxes of the places with finer land that reach into a square of the map, or lie right beside it: asked for some thousand times each. */
+const finest = (x: number, z: number, size: number): typeof FINE => FINE.filter((b) => b[0] <= x + size + 20 && b[2] >= x - 20 && b[1] <= z + size + 20 && b[3] >= z - 20);
 let last: { cell: Cell; f: Finer } | undefined;
 /** How finely each square of a chunk's ground is drawn where the car roads move it, and how high it is drawn: the same for its ground and for the marks laid on it. */
 export function finerFor(terrain: Terrain, cell: Cell): Finer {
   if (last?.cell !== cell) {
     const step = terrain.size / cell.n;
     const { size } = terrain, cx = cell.i * size, cz = cell.j * size;
+    const fine = finest(cx, cz, size);
     const grid = (x: number, z: number): number | undefined => (x >= cx && z >= cz && x <= cx + size && z <= cz + size ? faceted(cell.h, cell.n, size, x - cx, z - cz) : terrain.drawn(x, z));
-    last = { cell, f: finer(step, grid, (x, z) => FINE.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01), lesser(terrain)) };
+    last = { cell, f: finer(step, grid, (x, z) => fine.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01), lesser(terrain)) };
   }
   return last.f;
 }
 /** How high the ground of a chunk is drawn: its banks are less steep than the land's, as its triangles are longer. */
-export const drawnFor = (terrain: Terrain, cell: Cell) => (x: number, z: number): number => finerFor(terrain, cell).drawn(x, z) ?? land(x, z, terrain.drawn(x, z) ?? 0);
+export const drawnFor = (terrain: Terrain, cell: Cell) => (x: number, z: number): number => (placeAt(x, z) ? undefined : finerFor(terrain, cell).drawn(x, z)) ?? land(x, z, terrain.drawn(x, z) ?? 0);
 // ----------
 
 /** A square of terrain. (cx, cz) is the chunk's corner; positions are relative to it. */
@@ -388,9 +394,9 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
   const pos = new Float32Array((n + 1) ** 2 * 3), nor = new Int8Array((n + 1) ** 2 * 4), uv = new Float32Array((n + 1) ** 2 * 2), idx = new Uint16Array(n * n * 6);
   const own = (x: number, z: number) => faceted(cell.h, cell.n, size, x - cx, z - cz);
   const high = (x: number, z: number) => (x < cx || z < cz || x > cx + size || z > cz + size ? terrain.height(x, z) : undefined) ?? own(x, z);
-  let q = 0;
+  const fine = finest(x0, z0, span); let q = 0;
   // ---------- squares that the car roads move are drawn finer (ROAD2: street/laid.ts) ----------
-  const roads = finerFor(terrain, cell), moved: [number, number][] = [], /** Whole squares under a street, whose light must not come from a cutting beside it, ten metres off. */ flat: [number, number][] = [];
+  const roads = finerFor(terrain, cell), moved: [number, number][] = [], /** Whole squares under a street, whose light must not come from a cutting beside it, ten metres off. */ flat: [number, number][] = [], shared: [number, number][] = [];
   // ----------
   for (let j = 0, k = 0; j <= n; j++) for (let i = 0; i <= n; i++, k++) {
     const x = x0 + i * step, z = z0 + j * step;
@@ -398,8 +404,8 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
     const nx = high(x - step, z) - high(x + step, z), ny = 2 * step, nz = high(x, z - step) - high(x, z + step), l = Math.hypot(nx, ny, nz) / 127;
     nor[k * 4] = nx / l; nor[k * 4 + 1] = ny / l; nor[k * 4 + 2] = nz / l;
     uv[k * 2] = i / n; uv[k * 2 + 1] = j / n;
-    // A square is left out only where it lies wholly in a finer site: one that reaches past its edge would leave a gap, as at Bjørvika.
-    if (i < n && j < n && !FINE.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01)) { if (roads.moved(x, z)) moved.push([x, z]); else if (bedAt(x + step / 2, z + step / 2)?.reaches(x + step / 2, z + step / 2)) flat.push([x, z]); else { idx.set([k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2], q); q += 6; } }
+    // A square is left out only where it lies wholly in finer sites: of one that reaches past their edge, as at Bjørvika, the quarters outside are drawn.
+    if (i < n && j < n && !fine.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01)) { if (fine.some((b) => x + step > b[0] && z + step > b[1] && x < b[2] && z < b[3])) shared.push([x, z]); else if (roads.moved(x, z)) moved.push([x, z]); else if (bedAt(x + step / 2, z + step / 2)?.reaches(x + step / 2, z + step / 2)) flat.push([x, z]); else { idx.set([k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2], q); q += 6; } }
   }
   if (q === idx.length) return { pos, nor, uv, idx, sphere: sphereOf(pos) };
   // Some of it is drawn finer, with cuttings in it.
@@ -409,14 +415,29 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
     const at = (a: number, b: number): [number, number, number] => [x + a * step, z + b * step, roads.corner(x + a * step, z + b * step)];
     lay(more, [at(0, 0), at(0, 1), at(1, 0)], cx, cz, x0, z0, span, roads); lay(more, [at(1, 0), at(0, 1), at(1, 1)], cx, cz, x0, z0, span, roads);
   }
-  // Where two places overlap the land is the first one's (land.ts), with its cuttings. Along the first one's edges, where it goes over into the
-  // map's, the other's comes down just under it, and further in it is left out.
-  const within = (s: (typeof SITES)[number], x: number, z: number): number => { const f = placeAt(x, z); if (!f || f === s) return 0; const b = f.box; return Math.min(1, Math.min(x - b[0], b[2] - x, z - b[1], b[3] - z) / 10); };
-  const under = (s: (typeof SITES)[number]) => (x: number, z: number, y: number): number => {
-    const w = within(s, x, z); return w <= 0 ? y : y - Math.max(0, y - surface(x, z, own(x, z)) + 0.02) * w;
-  };
+  for (const [x, z] of shared) {
+    const half = step / 2, left = [[x, z], [x + half, z], [x, z + half], [x + half, z + half]].filter(([a, b]) => !placeAt(a + half / 2, b + half / 2)); if (left.length) rest(more, x, z, roads, left.map(([a, b]) => [a, b, a + half, b + half]), cx, cz, x0, z0, span);
+  }
+  // Where two places overlap the land is the first one's (land.ts), with its cuttings, and is drawn once.
+  const mine = (s: (typeof SITES)[number], p: readonly (readonly number[])[]): boolean => { let x = 0, z = 0; for (const q of p) { x += q[0] / p.length; z += q[1] / p.length; } return placeAt(x, z) === s; };
+  // Where the floor of a cutting goes on past the edge of its place, but the land out there is not dug, an upright face closes what is between the two.
+  const skirt = (out: Mesh, p: readonly (readonly [number, number, number])[], s: (typeof SITES)[number]): void => p.forEach((q, i) => {
+    const r = p[(i + 1) % p.length], [bx0, bz0, bx1, bz1] = s.box, on = (k: 0 | 1, v: number): boolean => Math.abs(q[k] - v) < 1e-6 && Math.abs(r[k] - v) < 1e-6;
+    // The edges of its own box, and those of the places before it, which have the land from there on.
+    const lines = SITES.slice(0, SITES.indexOf(s)).filter(({ box: b }) => b[0] <= bx1 && b[2] >= bx0 && b[1] <= bz1 && b[3] >= bz0).flatMap(({ box: b }) => [[0, b[0], 1], [0, b[2], -1], [1, b[1], 1], [1, b[3], -1]]);
+    for (const [k, v, way] of [[0, bx0, -1], [0, bx1, 1], [1, bz0, -1], [1, bz1, 1], ...lines] as [0 | 1, number, 1 | -1][]) {
+      if (!on(k, v)) continue; const ox = k ? 0 : way, oz = k ? way : 0, past = (a: readonly number[], b: readonly number[]): number => { const x = a[0] + (b[0] - a[0]) * 0.02 + ox * 0.02, z = a[1] + (b[1] - a[1]) * 0.02 + oz * 0.02; return land(x, z, high(x, z)); };
+      if (placeAt((q[0] + r[0]) / 2 + ox * 0.02, (q[1] + r[1]) / 2 + oz * 0.02) === s) continue;
+      const a = past(q, r), b = past(r, q), up = (a - q[2] + b - r[2]) / 2; if (Math.max(Math.abs(a - q[2]), Math.abs(b - r[2])) < 0.03) return;
+      const first = out.pos.length / 3, f = up > 0 ? -127 : 127;
+      for (const [w, y] of [[q, q[2]], [r, r[2]], [r, b], [q, a]] as const) { out.pos.push(w[0] - cx, y, w[1] - cz); out.nor.push(ox * f, 0, oz * f, 0); out.uv.push((w[0] + ox * 0.4 - x0) / span, (w[1] + oz * 0.4 - z0) / span); }
+      // Seen from the lower side.
+      const turn = (r[0] - q[0]) * oz < (r[1] - q[1]) * ox; for (const n of turn ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) out.idx.push(first + n);
+      return;
+    }
+  });
   for (const s of SITES) s.fine(x0, z0, span, own, (p, floor) => {
-    if (!floor && p.every(([x, z]) => within(s, x, z) >= 1)) return;
+    if (!mine(s, p)) return;
     if (!floor && piece(more, p, s.box, roads, cx, cz, x0, z0, span)) return; // a road comes near (ROAD2)
     const first = more.pos.length / 3;
     for (const [x, z, y] of p) {
@@ -424,7 +445,8 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
       more.pos.push(x - cx, y, z - cz); more.nor.push(nx / l, 4 / l, nz / l, 0); more.uv.push((x - x0) / span, (z - z0) / span);
     }
     for (let i = 2; i < p.length; i++) more.idx.push(first, first + i - 1, first + i);
-  }, under(s));
+    if (floor) skirt(more, p, s);
+  }, (x, z) => bare(x, z, own(x, z)));
   smooth(more, (n + 1) ** 2);
   const all = new Float32Array(more.pos);
   return { pos: all, nor: new Int8Array(more.nor), uv: new Float32Array(more.uv), idx: all.length < 3 * 65536 ? new Uint16Array(more.idx) : new Uint32Array(more.idx), sphere: sphereOf(all) };

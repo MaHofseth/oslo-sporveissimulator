@@ -9,7 +9,7 @@ import { CUTS, RING3, TRAM } from '../src/world/areas/sinsen/cuts';
 import { BOX, SITE, surface } from '../src/world/areas/sinsen/land';
 import { SINSEN } from '../src/world/areas/sinsen/plan';
 import { DECKS, deckHeight, grounded, out, streetHeight } from '../src/world/decks';
-import { below, land, roof } from '../src/world/land';
+import { below, land, placeAt, roof } from '../src/world/land';
 import { bilinear } from '../src/world/terrain';
 import { Drivers, type Street } from '../src/world/traffic/drivers';
 
@@ -62,7 +62,8 @@ describe('the ground there', () => {
     });
     const all = (BOX[2] - 3000) * (-2000 - BOX[1]); expect(Math.abs(area - all)).toBeLessThan(all * 2e-4);
     for (let x = BOX[0]; x <= BOX[2]; x += 7) for (const z of [BOX[1], BOX[3]]) expect(height(x, z)).toBeCloseTo(map(x, z), 3);
-    for (let z = BOX[1]; z <= BOX[3]; z += 7) for (const x of [BOX[0], BOX[2]]) expect(height(x, z)).toBeCloseTo(map(x, z), 3);
+    // On the west side another place lies beside it for 80 m, under the metro's bridge over Hans Nielsen Hauges gate: there it meets that one's land.
+    for (let z = BOX[1]; z <= BOX[3]; z += 7) for (const [x, way] of [[BOX[0], -1], [BOX[2], 1]]) expect(height(x, z)).toBeCloseTo(placeAt(x + way * 0.01, z) ? height(x + way * 1e-4, z) : map(x, z), 3);
   });
   it('meets every road where its bridge ends', () => {
     for (const d of decks) for (const [s, way] of [[0, -1], [d.length, 1]]) {

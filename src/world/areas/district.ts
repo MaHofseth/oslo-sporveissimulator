@@ -51,7 +51,7 @@ export class District implements Area {
   constructor(name: string, sites: readonly Site[], private readonly fetch: () => Promise<{ MODELS: Models }>, private readonly net?: NetworkData) {
     this.group.name = name;
     for (const site of sites) {
-      const group = new THREE.Group(), turn = turnOf(site); group.name = site.id; group.visible = false;
+      const group = new THREE.Group(), turn = turnOf(site); group.name = site.id; group.visible = false; group.userData.seen = SIGHT.clear;
       // Out of everybody's reach until the building is made, as the list of what is solid is read once.
       const solid = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([1e6, 0, 1e6, 1e6, 0, 1e6, 1e6, 0, 1e6], 3)));
       for (const o of [group, solid]) { o.position.set(site.x, 0, site.z); o.rotation.y = turn; o.updateMatrixWorld(); }

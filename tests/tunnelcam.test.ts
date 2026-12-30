@@ -23,14 +23,14 @@ import { MATERIALS, rooms } from '../src/world/areas/undergrounds/parts';
 import { majorstuhuset } from '../src/world/areas/vestbanen/majorstuen';
 import { matrix } from '../src/world/areas/vestbanen/model';
 import { covers, sides } from '../src/world/areas/undergrounds/shells';
-import { digging, hidden, land, lens } from '../src/world/land';
+import { charting, digging, hidden, land, lens } from '../src/world/land';
 import { Terrain } from '../src/world/terrain';
 import { CEILING, Tracks } from '../src/world/tracks';
 
 const net: NetworkData = JSON.parse(readFileSync('public/map/network.json', 'utf8'));
 net.lines = [...net.lines, ...metroLines(net)];
 const network = new Network(net), tracks = new Tracks(net), tubes = new Tubes(net), size = net.chunkSize;
-digging((x, z) => tracks.cutting.floor(x, z));
+digging((x, z) => tracks.cutting.floor(x, z)); charting((x, z) => terrain?.drawn(x, z));
 let terrain: Terrain;
 const height = (x: number, z: number): number | undefined => { const h = terrain.height(x, z); return h === undefined ? undefined : land(x, z, h); };
 

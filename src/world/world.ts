@@ -11,11 +11,12 @@ import { clearStreet, height as fortress } from './areas/akershus/ground';
 import { bilinear, faceted, PAUSE } from './terrain';
 import { exact } from './areas/majorstuen/plan';
 import { harbour, onPaving } from './areas/vestbanen/plan';
-import { cover, digging, land } from './land';
+import { charting, cover, digging, land } from './land';
 import { roofed } from '../shade/roofs';
 import { unseen, type Told } from '../progress';
 import { Cutting } from './metro/cutting';
 import { Bank } from './metro/bank';
+import { lean } from '../phone';
 import { distances, fogOf, type Distances, type Reach } from '../reach';
 import { around, extent } from '../lean';
 import { lamps } from '../shade/lamps';
@@ -24,6 +25,7 @@ import { walks, type Spot } from './sidewalks/walks';
 import { MARK_RANGE, street } from './street/look';
 import { RAIL } from './tracks';
 import { Outlines, packed } from './outlines';
+import { forget, ofSquare, tend } from './shapes';
 import type { Square } from './knock/things';
 import { known, plot } from './stops/layout';
 import platformRooms from 'virtual:platform-rooms';
@@ -60,7 +62,7 @@ type Kind = 'chunk' | 'detail' | 'paint' | 'tile';
 const CLOSE = MARK_RANGE + 130, CLOSEST = MARK_RANGE + 30;
 /** Metres round a place within which the ground is sharp before anybody sees it. */
 const SHARP = 150;
-const SHARP_RANGE = 330, NEAR_BY = 130, SIGNAL_RANGE = 400, WALK_RANGE = 280, MAX_LAMPS = 96;
+const SHARP_RANGE = lean ? 220 : 330, NEAR_BY = 130, SIGNAL_RANGE = 400, WALK_RANGE = 280, MAX_LAMPS = 96;
 const NONE: ChunkResult['streets'] = [];
 /** From how many metres the trees of a square are drawn all at once, and no longer by quarters. */
 const WOODS = 250;
@@ -75,9 +77,11 @@ const HIDDEN = 100;
 export const READY = 1700;
 /** Chunks let go of at most in one prune, every eighth picture: a jump across town at Very far is done within a second or so. */
 const DROPS = 12, /** Milliseconds of a picture for it. */ DROPPING = 1.2;
-const BYTES_PER_FRAME = 1.5e6, IN_FLIGHT = 3;
+const BYTES_PER_FRAME = 1.5e6, IN_FLIGHT = lean?.flight ?? 3;
 /** As many while the player waits for the drive: nobody changes their mind any more, and the page may be too busy to ask again before these are done. */
-const AHEAD = 8;
+const AHEAD = lean?.flight ?? 8;
+/** Dots across the ground of a square near by. */
+const NEAR_RES = lean?.ground ?? COARSE;
 /** Seconds into the drive until the helpers are let go of, where there are any (`Options.helpers`). */
 const LINGER = 20;
 /** Seconds. The camera may stay further from the place than one can tell: high above it, or flying freely. */
@@ -184,7 +188,7 @@ export class World {
 
   private pave(net: NetworkData): void {
     const cutting = new Cutting(net), bank = new Bank(net);
-    digging((x, z) => cutting.floor(x, z) ?? bank.floor(x, z), (x, z) => cutting.under(x, z));
+    digging((x, z) => cutting.floor(x, z) ?? bank.floor(x, z), (x, z) => cutting.under(x, z)); charting((x, z) => this.charted(x, z));
     pave(net, (key) => this.chunks.get(key)?.streets);
   }
 
@@ -194,7 +198,7 @@ export class World {
     this.worker.onmessage = (e: MessageEvent<Result>) => { const t0 = performance.now(), r = e.data; this.receive(r); this.received += performance.now() - t0; };
     const broken = (why: string): void => this.receive({ kind: 'broken', message: why });
     this.worker.onerror = (e) => broken(e.message || 'the worker did not start'); this.worker.onmessageerror = () => broken('an answer could not be read');
-    this.send(this.first = { type: 'init', net, base: new URL(opts.baseUrl, document.baseURI).href });
+    this.send(this.first = { type: 'init', net, base: new URL(opts.baseUrl, document.baseURI).href, ...(lean && { tries: lean.tries }) });
     if (paveNow) this.pave(net);
     walks.open(this.size, (key) => this.send({ type: 'walks', id: 0, key }));
     this.materials = new Materials(opts.anisotropy, paveNow);
@@ -231,12 +235,17 @@ export class World {
     for (const t of this.tiles.values()) t.weather = LOST;
   }
 
+  /** The map's own land, where it is loaded. */
+  private charted(x: number, z: number): number | undefined {
+    const i = Math.floor(x / this.size), j = Math.floor(z / this.size), c = this.chunks.get(`${i}_${j}`);
+    return c && harbour(x, z, faceted(c.heights, c.n, this.size, x - i * this.size, z - j * this.size));
+  }
+
   /** How high the ground is where one stands: as it is drawn (terrain.ts). */
   height(x: number, z: number): number | undefined {
     const fort = fortress(x, z), stone = onPaving(x, z) || exact(x, z); if (fort !== undefined && !stone) return fort;
-    const i = Math.floor(x / this.size), j = Math.floor(z / this.size), c = this.chunks.get(`${i}_${j}`);
-    if (!c) return fort;
-    const y = land(x, z, harbour(x, z, faceted(c.heights, c.n, this.size, x - i * this.size, z - j * this.size)));
+    const h = this.charted(x, z); if (h === undefined) return fort;
+    const y = land(x, z, h);
     return fort === undefined ? y : Math.max(fort, y); // where the fortress and the paving of the quay lie over each other, on the upper one
   }
 
@@ -275,6 +284,8 @@ export class World {
     for (const c of this.chunks.values()) {
       const { x, z } = c.group.position, away = Math.hypot(Math.max(0, x - camera.x, camera.x - x - this.size), Math.max(0, z - camera.z, camera.z - z - this.size));
       for (const [o, range] of [[c.walk, WALK_RANGE], [c.mark, MARK_RANGE]] as const) if (o) o.visible = away < range || this.drawn.includes(o);
+      // On a phone the page keeps the numbers of a shape only near by (shapes.ts). Of trees all that is large is shared, and the blades of points are written in.
+      if (lean && this.tick % 8 === 0) for (const o of c.group.children) if (!(o instanceof THREE.InstancedMesh) && o !== c.points?.mesh) tend((o as THREE.Mesh).geometry, away, true);
       if (moved > 2 || this.tick % 8 === 0) for (const o of c.group.children) if (o !== c.walk && o !== c.mark) o.visible = this.drawn.includes(o) || (away < (o.userData.to ?? Infinity) && away >= (o.userData.from ?? 0) && !gone(o as THREE.Mesh, c.group.position, camera, this.fog));
     }
     if (this.tick % 15 === 0) this.posts = [...this.chunks.values()].flatMap((c) => c.signals.filter((s) => Math.hypot(s.x - camera.x, s.z - camera.z) < SIGNAL_RANGE)).slice(0, MAX_LAMPS);
@@ -394,11 +405,13 @@ export class World {
     if (this.tick % 4 === 0) this.prune();
     // Looking for what is missing goes through hundreds of squares, so not in every picture.
     const most = hurry > 1 ? (hurrying() ? AHEAD : IN_FLIGHT) * (1 + (this.helpers?.length ?? 0)) : IN_FLIGHT;
-    if ((hurry > 1 || this.tick % 4 === 1) && this.asked.size < most && this.queue.length < 60) for (const [kind, key] of this.wanted(most - this.asked.size)) this.ask(kind, key, kind === 'tile' ? undefined : this.resOf(key), kind === 'chunk' && this.off(key) >= this.close);
+    if ((hurry > 1 || this.tick % 4 === 1) && this.asked.size < most && this.queue.length < 60) for (const [kind, key] of this.wanted(most - this.asked.size)) this.ask(kind, key, kind === 'tile' ? lean?.tile : this.resOf(key), kind === 'chunk' && this.off(key) >= this.close);
   }
 
   /** Chunks whose roads have no bed yet. The first question about a height there would lay it all in one picture. */
   private readonly bare: Chunk[] = [];
+  /** Whether some are left. Whoever has time should leave the heights alone until then. */
+  get laying(): boolean { return this.bare.length > 0; }
   private lay(ms: number): void {
     const until = performance.now() + ms, time = (): boolean => performance.now() < until;
     while (this.bare.length && time()) { const c = this.bare[0]; if (this.chunks.get(c.key) === c && !bedAhead(c.streets, time)) return; this.bare.shift(); }
@@ -436,7 +449,7 @@ export class World {
   }
 
   /** Pixels across the ground of a chunk `d` metres from the nearest point; the plain land beyond the map is coarse anyway. */
-  private resAt(key: string, d: number): number { return d < this.fine || !this.known.has(key) ? COARSE : FAR_RES; }
+  private resAt(key: string, d: number): number { return d < this.fine || !this.known.has(key) ? NEAR_RES : Math.min(NEAR_RES, FAR_RES); }
   /** From how many metres it may be coarse. */
   private get fine(): number { return Math.min(FINE, this.far.fog + HIDDEN); }
   private resOf(key: string): number { return this.resAt(key, this.off(key)); }
@@ -547,7 +560,8 @@ export class World {
     }
     this.chunks.set(r.key, c); this.bare.push(c);
     walks.add(r.key, r.walks); lamps.set(r.key, r.lamps); this.homes.set(r.key, r.homes);
-    if (r.nooks) nookMap.set(r.key, i * this.size, j * this.size, r.nooks, (u, v) => bilinear(r.heights, r.n, this.size, u, v));
+    const { heights, n } = r; // and not all of `r`, which would stay as long as this does
+    if (r.nooks) nookMap.set(r.key, i * this.size, j * this.size, r.nooks, (u, v) => bilinear(heights, n, this.size, u, v));
     this.group.add(group);
     this.put(c, ground, this.known.has(r.key) ? 4e6 * (res / COARSE) ** 2 : 2e5, false, true);
     this.fit(c, r.parts);
@@ -591,6 +605,7 @@ export class World {
   private put(c: Chunk, o: THREE.Object3D, bytes: number, casts: boolean, receives: boolean): void {
     o.castShadow = casts; o.receiveShadow = receives;
     o.matrixAutoUpdate = false; // everything sits at the chunk's origin
+    if (lean && !(o instanceof THREE.InstancedMesh)) ofSquare((o as THREE.Mesh).geometry);
     c.waiting++;
     this.queue.push({ bytes, chunk: c, show: () => {
       c.group.add(o);
@@ -606,7 +621,7 @@ export class World {
     for (const until = performance.now() + 0.6; this.litter.length && performance.now() < until;) {
       const o = this.litter.pop()!;
       if (o instanceof THREE.InstancedMesh) o.dispose(); // the tree shape itself is shared
-      else (o as THREE.Mesh).geometry.dispose();
+      else { const { geometry: g } = o as THREE.Mesh; if (lean) forget(g); g.dispose(); }
     }
   }
   private dropChunk(key: string): void {

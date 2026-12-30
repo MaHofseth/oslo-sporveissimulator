@@ -2,7 +2,7 @@
 import { Mesher, rgb, type Vec } from './mesh';
 
 const CLEAR = 4.7, TOP = 5.8, PIER = 0.7, LONG = 24, DEEP = 1.2, ROUND = 6, LEAST = 8, BANK = 16, BESIDE = 4, RIM = 0.35, OUT = 8, SHUT = 1.8; // the opening, the front and its sides, how far back the slope goes, how far in the dark begins, within how far a bank is one it goes in under, and how much higher than the road the land at its sides may be and still count as what it stands on, and the edge on top
-const CONCRETE = rgb('#a9a69d'), EDGE = rgb('#c3c0b6'), DARK = rgb('#0b0c0e'), GATE = rgb('#2f3337'), SHADE = rgb('#4b4a47'), GRASS = rgb('#869663'), PAVING = rgb('#a39d92');
+const CONCRETE = rgb('#a9a69d'), EDGE = rgb('#c3c0b6'), DARK = rgb('#0b0c0e'), GATE = rgb('#2f3337'), SHADE = rgb('#4b4a47'), GRASS = rgb('#5f7044'), PAVING = rgb('#a39d92');
 
 export interface Mouth { x: number; z: number; dx: number; dz: number; w: number; /** How long the tunnel is. */ run: number }
 export interface Place { height(x: number, z: number): number; /** A house, a track or anything else that must stay free. */ taken(x: number, z: number): boolean; street(x: number, z: number): boolean; /** In the middle of town, and no park: what lies over the tunnel is paved. */ town?(x: number, z: number): boolean }

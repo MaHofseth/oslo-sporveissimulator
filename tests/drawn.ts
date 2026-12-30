@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import type { NetworkData } from '../src/map';
 import { patch } from '../src/world/ground';
-import { digging } from '../src/world/land';
+import { charting, digging } from '../src/world/land';
 import { pave } from '../src/world/street/bed';
 import { Terrain } from '../src/world/terrain';
 import { Tracks } from '../src/world/tracks';
@@ -37,6 +37,6 @@ export const drawn = (x: number, z: number): number | undefined => {
 export async function lay(): Promise<void> {
   const real = globalThis.fetch; globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
-  digging((x, z) => tracks.cutting.floor(x, z));
+  digging((x, z) => tracks.cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
   pave(net, (k) => terrain.cells.get(k)?.data?.roads); // the car roads at their own heights
 }

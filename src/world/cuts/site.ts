@@ -99,12 +99,12 @@ export class Site {
 
   /**
    * Calls `put` with every shape (turned to face up) of a square of ground, its corner points in world metres; `floor` says it lies in a cutting.
-   * `under(x, z, y)` is the height to draw a corner at where another place has the land.
+   * `at(x, z)` is the height of the land at a corner, where that is known better than from here: another place may lie there too (land.ts).
    */
-  fine(x0: number, z0: number, span: number, coarse: (x: number, z: number) => number, put: (p: P[], floor: boolean) => void, under = (_x: number, _z: number, y: number): number => y): void {
+  fine(x0: number, z0: number, span: number, coarse: (x: number, z: number) => number, put: (p: P[], floor: boolean) => void, high = (x: number, z: number): number => this.surface(x, z, coarse(x, z))): void {
     const { box } = this, from = [Math.max(x0, box[0]), Math.max(z0, box[1])], to = [Math.min(x0 + span, box[2]), Math.min(z0 + span, box[3])];
     for (let z = from[1]; z < to[1]; z += STEP) for (let x = from[0]; x < to[0]; x += STEP) {
-      const at = (a: number, b: number): P => [a, b, under(a, b, this.surface(a, b, coarse(a, b)))], A = at(x, z), B = at(x + STEP, z), C = at(x, z + STEP), D = at(x + STEP, z + STEP);
+      const at = (a: number, b: number): P => [a, b, high(a, b)], A = at(x, z), B = at(x + STEP, z), C = at(x, z + STEP), D = at(x + STEP, z + STEP);
       const near = this.quads.filter(({ box }) => box[0] < x + STEP && box[2] > x && box[1] < z + STEP && box[3] > z);
       for (const t of [[A, C, B], [B, C, D]]) {
         let rest: P[][] = [t];

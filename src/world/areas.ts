@@ -99,11 +99,13 @@ export class Areas implements Area {
     this.solids.push(...this.all.flatMap((a) => a.solids));
     this.group.add(...this.all.map((a) => a.group)); this.building.push(...this.all);
   }
+  /** Where whoever looks was last, or will be. */
+  at?: THREE.Vector3;
   /** Somebody else who puts things up as one comes near, and takes turns with the places. */
   join(one: Pick<Area, 'update'>): void { this.building.push(one); }
 
   setWeather(w: Weather): void { for (const a of this.all) a.setWeather(w); }
-  update(camera: THREE.Vector3, dt = 0, passing?: readonly Passing[], build = PICTURE): void { this.turns.take(build, (a) => a.update(camera, dt, passing)); }
+  update(camera: THREE.Vector3, dt = 0, passing?: readonly Passing[], build = PICTURE): void { (this.at ??= new THREE.Vector3()).copy(camera); this.turns.take(build, (a) => a.update(camera, dt, passing)); }
   /** Whether something near by is still being put up. */
   get busy(): boolean { return this.turns.busy; }
 }

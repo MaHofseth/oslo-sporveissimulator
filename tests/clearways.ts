@@ -7,12 +7,12 @@
 import { readFileSync } from 'node:fs';
 import type { ChunkData, NetworkData } from '../src/map';
 import { drawCut } from '../src/world/cuts/model';
-import { DECKS, deckHeight, streetHeight } from '../src/world/decks';
+import { DECKS, deckHeight, STAIR_DECKS, streetHeight } from '../src/world/decks';
 import { drawDeck, Works } from '../src/world/decks/model';
 import { HOLES as SHORES } from '../src/world/areas/tjuvholmen/land';
 import { cutAway, drawnFor, patch } from '../src/world/ground';
 import { Index2d, Near } from '../src/world/index2d';
-import { digging, land, SITES } from '../src/world/land';
+import { charting, digging, land, placeAt, SITES } from '../src/world/land';
 import { Mesher, type Part } from '../src/world/mesh';
 import { MetroStructures } from '../src/world/metro/structures';
 import { kerbs } from '../src/world/street/brink';
@@ -97,12 +97,12 @@ export const TUBE = 'a tube or the earth on it';
 /** And the kerb of a street that ends over one, which is part of that street: only `gone`, where it lies on the very edge, is no fault of it. */
 export const KERB = 'a kerb over a tunnel';
 /** The town, loaded: what the chunk worker knows. */
-export async function town(): Promise<{ net: NetworkData; /** The ground of a square, as its triangles. */ ground: (key: string) => Part; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number }> {
+export async function town(): Promise<{ net: NetworkData; /** The ground of a square, as its triangles. */ ground: (key: string) => Part; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number; /** The map's own, before anything is laid into it. */ map: (x: number, z: number) => number | undefined }> {
   const net: NetworkData = withMetro(JSON.parse(readFileSync('public/map/network.json', 'utf8'))), /* as the game has it: without its lines the metro has no platforms, nor the land round them */ terrain = new Terrain(net, ''), size = net.chunkSize, real = globalThis.fetch;
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
   const platforms = layout(net), tracks = new Tracks(net), scenery = new Scenery(net, terrain);
-  digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z));
+  digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
   pave(net, (k) => terrain.cells.get(k)?.data?.roads, platforms);
   const fixed = { ...plots(net, platforms), rails: new Rails(net.edges) }, halls = new Near([...net.depots.flatMap((d) => d.buildings.map((b) => b.p)), ...(net.landmarks ?? []).map((l) => l.p)], -1e6, -1e6, 2e6);
   const height = (x: number, z: number): number => land(x, z, terrain.height(x, z) ?? 0), drawn = (x: number, z: number): number => land(x, z, terrain.drawn(x, z) ?? 0);
@@ -202,7 +202,7 @@ export async function town(): Promise<{ net: NetworkData; /** The ground of a sq
     return out;
   };
   const ground = (key: string): Part => { const c = terrain.cells.get(key)! as Cell; return patch(terrain, c, c.i * size, c.j * size, size); };
-  return { net, ground, survey, pile, height, drawn };
+  return { net, ground, survey, pile, height, drawn, map: (x, z) => terrain.drawn(x, z) };
 }
 
 /** Faults close to each other as one place, the worst first. */
@@ -354,6 +354,78 @@ export function heaps(t: Town, keys: readonly string[], by = 0.2, box?: readonly
         if (up > by && [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].every(([p, q]) => Math.abs(t.height(px + p, pz + q) - h) < 0.2) && !(cut ??= t.pile(key).cut)(px, pz)) out.off.push({ x: px, z: pz, by: up });
       }
     }
+  }
+  return out;
+}
+
+/**
+ * Cracks in the ground: places on the lines of the map's 10 m squares, a tenth of a metre apart, where what is drawn on the two sides of the line is more than `by`
+ * metres apart in height, though nothing stands there that closes it, as the wall at the end of a cutting does, and the ground is not cut away.
+ */
+export function cracks(t: Town, keys: readonly string[], by = 0.1): { looked: number; off: { x: number; z: number; by: number }[] } {
+  const S = t.net.chunkSize, G = 10, D = 0.1, ASIDE = 0.03, out: ReturnType<typeof cracks> = { looked: 0, off: [] };
+  for (const key of keys) {
+    const { pos, idx } = t.ground(key), [x0, z0] = key.split('_').map((n) => Number(n) * S), lines = new Map<number, [number[], number[]]>(); let all: ReturnType<Town['pile']> | undefined;
+    for (let i = 0; i < idx!.length; i += 3) {
+      const v = [idx![i] * 3, idx![i + 1] * 3, idx![i + 2] * 3], mid = [0, 2].map((a) => (pos[v[0] + a] + pos[v[1] + a] + pos[v[2] + a]) / 3);
+      for (let k = 0; k < 3; k++) for (const dir of [0, 1]) { // along x at one z, and along z at one x
+        const a = v[k], b = v[(k + 1) % 3], fix = dir ? 0 : 2, run = 2 - fix, r = Math.round(pos[a + fix] / G); if (r <= 0 || r * G >= S || Math.abs(pos[a + fix] - r * G) > 0.004 || Math.abs(pos[b + fix] - r * G) > 0.004) continue;
+        const [p, q] = pos[a + run] < pos[b + run] ? [a, b] : [b, a]; if (pos[q + run] - pos[p + run] < 0.02) continue;
+        const id = (Math.floor((pos[p + run] + pos[q + run]) / 2 / G) * 1000 + r) * 2 + dir; let l = lines.get(id); if (!l) lines.set(id, l = [[], []]);
+        l[mid[fix / 2] > r * G ? 1 : 0].push(pos[p + run], pos[p + 1], pos[q + run], pos[q + 1]);
+      }
+    }
+    const top = (l: readonly number[], s: number): number => { let h = -Infinity; for (let i = 0; i < l.length; i += 4) if (s >= l[i] - 1e-6 && s <= l[i + 2] + 1e-6) h = Math.max(h, l[i + 1] + ((l[i + 3] - l[i + 1]) * (s - l[i])) / (l[i + 2] - l[i])); return h; };
+    for (const [id, [a, b]] of lines) {
+      const dir = id % 2, cell = Math.floor((id - dir) / 2000), r = (((id - dir) / 2) % 1000) * G; if (!a.length || !b.length) continue;
+      for (let s = cell * G + D / 2; s < (cell + 1) * G; s += D) {
+        const h = top(a, s), g = top(b, s); if (h === -Infinity || g === -Infinity) continue; out.looked++; if (!(Math.abs(h - g) > by)) continue;
+        const at = (o: number): [number, number] => (dir ? [x0 + r + o, z0 + s] : [x0 + s, z0 + r + o]), [x, z] = at(0); all ??= t.pile(key); if (all.cut(x, z)) continue;
+        // Just beside the line, as an edge there may be a hair off it.
+        const [u, w] = [-ASIDE, ASIDE].map((o) => Math.max(...all!.pile.through(...at(o)).filter((q) => q.what === 'the ground').map((q) => q.y))), off = Math.abs(u - w); if (!(off > by) || off === Infinity) continue;
+        const y = (u + w) / 2, [p, q] = [at(-0.12), at(0.12)]; if (all.pile.across(p[0], y, p[1], q[0], y, q[1]) !== undefined) continue;
+        out.off.push({ x, z, by: off });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Steps in the land along the edges of the places with finer land of their own (land.ts), where it goes over into the map's or into the next place's: the land a hand's breadth
+ * inside and outside each edge, every metre. Not where either is the floor of a cutting, whose end is closed by a wall.
+ */
+export function borders(t: Town, by = 0.15): { looked: number; off: { x: number; z: number; by: number }[] } {
+  const ASIDE = 0.02, out: ReturnType<typeof borders> = { looked: 0, off: [] };
+  for (const { box: [x0, z0, x1, z1] } of SITES) for (const [ax, az, bx, bz] of [[x0, z0, x1, z0], [x0, z1, x1, z1], [x0, z0, x0, z1], [x1, z0, x1, z1]]) {
+    const l = Math.hypot(bx - ax, bz - az), ox = az === bz ? 0 : ASIDE, oz = az === bz ? ASIDE : 0;
+    for (let s = 0.5; s < l; s++) {
+      const x = ax + ((bx - ax) * s) / l, z = az + ((bz - az) * s) / l; if (floored(x - ox, z - oz) || floored(x + ox, z + oz)) continue;
+      const d = Math.abs(t.height(x - ox, z - oz) - t.height(x + ox, z + oz)); out.looked++; if (d > by) out.off.push({ x, z, by: d });
+    }
+  }
+  return out;
+}
+const floored = (x: number, z: number): boolean => !!placeAt(x, z)?.floor(x, z);
+
+/**
+ * Where a flight of stairs or a ramp of the stations (decks.ts, STAIR_DECKS) ends in the air: at an end that is not shut, a tenth and half a metre on, and beside each stretch
+ * left open in its railings, what is closest to it in height of what is drawn there, or of another deck, or of a platform, whose floor goes on up to three metres past its back
+ * to such stairs (stops/station.ts). `by` is how many metres are missing.
+ */
+export function ledge(t: Town): { looked: number; off: { name: string; where: string; x: number; z: number; by: number; what: string }[] } {
+  const at = near(t), out: ReturnType<typeof ledge> = { looked: 0, off: [] }, floors = layout(t.net).flatMap((p) => p.runs.flat());
+  const under = (d: (typeof DECKS)[number], x: number, z: number, y: number): { by: number; what: string } => {
+    let best = { by: Infinity, what: 'nothing' }; const look = (h: number, what: string): void => { if (Math.abs(h - y) < Math.abs(best.by)) best = { by: h - y, what }; }, p = at(x, z);
+    for (const h of p?.pile.through(x, z) ?? []) if (!h.what.endsWith(d.plan.name) && h.what !== 'a structure of the metro' && !(h.what === 'the ground' && p!.cut(x, z))) look(h.y, h.what);
+    for (const e of DECKS) if (e !== d) { const f = e.find(x, z, 0.1); if (f) look(f.y, e.plan.name); }
+    for (const r of floors) { const a = (x - r.x) * r.nx + (z - r.z) * r.nz; if (a > r.e - 0.05 && a < r.w + 3 && (x - r.x) ** 2 + (z - r.z) ** 2 - a * a < 1.2) look(r.y + r.h, 'a platform'); }
+    return best;
+  };
+  const tell = (d: (typeof DECKS)[number], where: string, x: number, z: number, l: { by: number; what: string }[]): void => { out.looked++; const b = l.sort((p, q) => Math.abs(p.by) - Math.abs(q.by))[0]; out.off.push({ name: d.plan.name, where, x, z, ...b }); };
+  for (const d of STAIR_DECKS) {
+    for (const [s, way] of [[0, -1], [d.length, 1]]) if (!d.plan.shut?.[s ? 1 : 0]) { const q = d.at(s); tell(d, s ? 'its end' : 'its start', q.x, q.z, [0.1, 0.5].flatMap((on) => [-0.7, -0.35, 0, 0.35, 0.7].map((o) => { const w = o * (o < 0 ? q.l : q.r); return under(d, q.x + q.dx * way * on - q.dz * w, q.z + q.dz * way * on + q.dx * w, q.y); }))); }
+    for (const [side, from, to] of d.plan.openings ?? []) for (let s = from + 0.25; s < Math.min(to, d.length); s += 0.4) { const q = d.at(s), w = (side ? q.r : -q.l) + (side ? 0.35 : -0.35), x = q.x - q.dz * w, z = q.z + q.dx * w; tell(d, `open on the ${side ? 'right' : 'left'} at ${s.toFixed(1)} m`, x, z, [under(d, x, z, q.y)]); }
   }
   return out;
 }

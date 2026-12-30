@@ -1,7 +1,7 @@
 /** Draws the cuttings and tunnels of cut.ts: walls, portals, railings, and the insides with their lamps. */
 import { mark, railing, CONCRETE, type Works } from '../decks/model';
 import { Deck, out, type Rail, type Station } from '../decks';
-import { land, surface } from '../land';
+import { land, placeAt, surface } from '../land';
 import { Mesher, rgb, type RGB, type Vec } from '../mesh';
 import type { Cut } from './cut';
 
@@ -10,15 +10,29 @@ const COPING = rgb('#b9b6ad'), DARK = rgb('#8d8a83');
 const INSIDE = { wall: '#8f8c84', roof: '#6d6b66', floor: '#5a5854' }, LAMPS = 9;
 const WALL = 0.35; // thickness of what shows on top of a wall
 
+/** The land of the place there alone, going over into the height `y` along its edges: what closes a floor is no higher than that, or it would stand across a track that goes on in a tunnel there, or beside it in another. */
+const own = (x: number, z: number, y: number): number => placeAt(x, z)?.surface(x, z, y) ?? y;
+/** Metres the land beside a wall may bend between two places on its line before there is one more between them, and how close together they may come. */
+const BEND = 0.12, CLOSE = 0.6;
+/** Those places, and more where the land beside the wall bends: else its top would run straight from one to the next, and leave a gap under the land. */
+function followed(deck: Deck, l: readonly Station[], land: (q: Station) => number): Station[] {
+  const all: Station[] = [l[0]], ys = new Map<Station, number>(), y = (q: Station): number => { let v = ys.get(q); if (v === undefined) ys.set(q, v = land(q)); return v; };
+  const fill = (a: Station, b: Station): void => {
+    if (b.s - a.s > CLOSE * 2) { let far = BEND, at: Station | undefined; for (const t of [0.25, 0.5, 0.75]) { const q = deck.at(a.s + (b.s - a.s) * t), off = Math.abs(y(q) - y(a) - (y(b) - y(a)) * t); if (off > far) { far = off; at = q; } } if (at) { fill(a, at); fill(at, b); return; } }
+    all.push(b);
+  };
+  for (let i = 1; i < l.length; i++) fill(l[i - 1], l[i]); return all;
+}
+
 /** Walls, mouths and insides of one cutting. `inner` takes the insides of tunnels. */
 export function drawCut(to: Works, inner: Mesher, cut: Cut): void { const steps = cutting(to, inner, cut); while (!steps.next().done); }
 /** The same a little at a time, for a long one. */
 export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
   const { plan, deck } = cut, top = (x: number, z: number, y: number): number => surface(x, z, y), edge = (q: Station, side: number): number => (side < 0 ? -q.l : q.r);
-  for (const { open, from, to: till, stations: l } of cut.parts) {
-    if (!open) { tunnel(to, inner, cut, from, till, l); yield; continue; }
+  for (const { open, from, to: till, stations } of cut.parts) {
+    if (!open) { tunnel(to, inner, cut, from, till, stations); yield; continue; }
     for (const side of [-1, 1] as const) {
-      const land = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.2); return top(p[0], p[2], q.y); };
+      const land = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.2); return top(p[0], p[2], q.y); }, l = followed(deck, stations, land);
       for (let i = 1; i < l.length; i++) {
         if (i % 8 === 0) yield;
         // Its face is towards the middle, and what shows of its back above the ground away from it.
@@ -26,7 +40,7 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
         const [a, b] = side > 0 ? [l[i - 1], l[i]] : [l[i], l[i - 1]], A = land(a), B = land(b), w = (q: Station): number => edge(q, side);
         if (bare) { // no wall, but nothing to look through either: the land bends every 5 m, so in short pieces
           const n = Math.ceil(Math.abs(b.s - a.s)), at = Array.from({ length: n + 1 }, (_, k) => deck.at(a.s + ((b.s - a.s) * k) / n));
-          const up = (q: Station): number => { const p = out(q, w(q)); return top(p[0], p[2], q.y) - q.y; };
+          const up = (q: Station): number => { const p = out(q, w(q)); return own(p[0], p[2], q.y) - q.y; };
           for (let k = 1; k <= n; k++) for (const [p, q] of [[at[k], at[k - 1]], [at[k - 1], at[k]]]) to.stone.quad(out(p, w(p), Math.min(0, up(p)) - 0.2), out(q, w(q), Math.min(0, up(q)) - 0.2), out(q, w(q), Math.max(0, up(q)) + 0.1), out(p, w(p), Math.max(0, up(p)) + 0.1), DARK);
           continue;
         }
@@ -66,7 +80,7 @@ export function sills(to: Works, cut: Cut): void {
   const { deck, plan } = cut;
   for (const [s, way] of [[0, -1], [deck.length, 1]]) {
     const q = deck.at(s), at = (k: number): readonly [number, number, number] => {
-      const o = -q.l + ((q.l + q.r) * k) / 6, p = out(q, o), up = cut.lean(s, o), past = land(p[0] + q.dx * way * 0.05, p[2] + q.dz * way * 0.05, q.y + up) - q.y; const top = Math.min(past, surface(p[0], p[2], q.y + up) - q.y);
+      const o = -q.l + ((q.l + q.r) * k) / 6, p = out(q, o), up = cut.lean(s, o), past = land(p[0] + q.dx * way * 0.05, p[2] + q.dz * way * 0.05, q.y + up) - q.y; const top = Math.min(past, own(p[0], p[2], q.y + up) - q.y);
       return [o, Math.min(up, past) - 0.1, Math.min(Math.max(up - (plan.lean ? 0.01 : 0), top), (plan.low?.(p[0], p[2]) ?? Infinity) - q.y)]; // as high as the higher of the two, or one sees the sky through the crack between them
     };
     if (way > 0 && plan.on) { // but for the tubes that go on there, which are higher than this one

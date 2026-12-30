@@ -1,6 +1,7 @@
 /** Builds chunks away from the main thread: geometry as arrays, ground textures as bitmaps. */
 import * as THREE from 'three';
 import type { ChunkData, NetworkData } from '../map';
+import { lean } from '../phone';
 import { clear as storo } from './areas/storo/land';
 import { clearStreet, height as fortress } from './areas/akershus/ground';
 import { Network } from '../sim/network';
@@ -27,7 +28,7 @@ import { COARSE, Mesher, PLAIN, SHARP, TILE, type ChunkResult, type Part, type R
 import { water } from './lakes';
 import { mouthsOf, portal, type Mouth } from './mouths';
 import { placePointSignals } from './pointsignals';
-import { built, digging, land } from './land';
+import { built, charting, digging, land } from './land';
 import { Scenery } from './scenery';
 import { HALL, nooks, TUNNEL, type Dug } from '../shade/nooks';
 import { PLANS } from './areas/undergrounds/plans';
@@ -51,8 +52,8 @@ import { EKEBERGLINE } from './ekebergline/models';
 import { beneath } from './areas/saeter/plan';
 
 export type Request =
-  | { type: 'init'; net: NetworkData; base: string }
-  | { type: 'chunk' | 'paint' | 'tile'; id: number; key: string; weather: Weather; /** Pixels across a chunk's ground, less than COARSE far off. */ res?: number; /** Without what is only seen from close by (`detail`). */ far?: boolean }
+  | { type: 'init'; net: NetworkData; base: string; /** How often a file that did not come is asked for once more (src/phone.ts). */ tries?: number }
+  | { type: 'chunk' | 'paint' | 'tile'; id: number; key: string; weather: Weather; /** Pixels across a chunk's ground, less than COARSE far off, or across a tile. */ res?: number; /** Without what is only seen from close by (`detail`). */ far?: boolean }
   /** What a chunk made as `far` was left without. */
   | { type: 'detail'; id: number; key: string }
   | { type: 'walks'; id: number; key: string }
@@ -68,6 +69,8 @@ let dug: Dug[] = [];
 /** Houses along line 13 in the west that are made here and not by an area. */
 let west: Standing[] = [];
 const painters = new Map<string, Painter>(), laid = new Map<string, Laid>(), indices = new Map<string, Index2d>(), banks = new Map<string, Row[]>(), stones = new Map<string, Set<string>>();
+/** So many painters are kept on a phone. */
+const PAINTERS = 6;
 /** What was missing round a chunk when the last three of those were made for it, where something was. */
 const gaps = new Map<string, string>();
 const post = self as unknown as { postMessage(m: Result, transfer: Transferable[]): void };
@@ -139,6 +142,10 @@ async function around(key: string): Promise<Cell> {
 async function painter(key: string): Promise<Painter> {
   const c = await around(key);
   let p = painters.get(key);
+  if (lean) { // each holds all that is painted on its square: a phone keeps those used last
+    if (p) { painters.delete(key); painters.set(key, p); }
+    for (const k of painters.keys()) { if (painters.size < PAINTERS) break; if (k !== key) painters.delete(k); }
+  }
   if (!p) painters.set(key, p = new Painter(c, tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road, drawnFor(terrain, c)));
   return p;
 }
@@ -248,11 +255,11 @@ async function handle(m: Request): Promise<void> {
   if (m.type === 'init') {
     known(m.net, JSON.parse(platformRooms));
     if (m.net.changed) { openForTracks(m.net.edges); clearStreet(); }
-    terrain = new Terrain(m.net, m.base, dress); // the houses and yards of Grünerløkka
+    terrain = new Terrain(m.net, m.base, dress, m.tries); // the houses and yards of Grünerløkka
     scenery = new Scenery(m.net, terrain);
     const network = new Network(m.net), platforms = layout(m.net), points = placePointSignals(network);
     tracks = new Tracks(m.net, [...points, ...placeLineSignals(network, points), ...gates(m.net)].flatMap((s) => [s.x, s.z]), platformPoints(platforms));
-    digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z));
+    digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
     pave(m.net, (key) => terrain.cells.get(key)?.data?.roads, platforms); // reuse the track layout for the land under the platforms
     shelters = platforms.flatMap((p) => p.items.filter((i) => i.kind === 'shelter' || i.kind === 'house').map((i) => ({ x: i.x, z: i.z, at: [i.x + i.nx * i.r, i.z + i.nz * i.r], reach: i.house ? i.along / 2 + 2.5 : 0 })));
     mouths = mouthsOf(m.net.mouths); dug = undergroundOf(m.net);
@@ -275,7 +282,7 @@ async function handle(m: Request): Promise<void> {
     const { size } = terrain, tile = m.type === 'tile';
     const [i, j] = m.key.split('_').map(Number), x0 = i * (tile ? TILE : size), z0 = j * (tile ? TILE : size);
     const key = tile ? `${Math.floor((x0 + 1) / size)}_${Math.floor((z0 + 1) / size)}` : m.key;
-    const p = await painter(key), texture = p.paint(x0, z0, tile ? TILE : size, tile ? SHARP : terrain.cells.get(key)?.data ? Math.min(m.res ?? COARSE, COARSE) : PLAIN, m.weather);
+    const p = await painter(key), texture = p.paint(x0, z0, tile ? TILE : size, tile ? m.res ?? SHARP : terrain.cells.get(key)?.data ? Math.min(m.res ?? COARSE, COARSE) : PLAIN, m.weather);
     if (!tile) return post.postMessage({ kind: 'paint', id: m.id, key: m.key, weather: m.weather, texture }, [texture]);
     const ground = patch(terrain, terrain.cells.get(key)!, x0, z0, TILE);
     post.postMessage({ kind: 'tile', id: m.id, key: m.key, weather: m.weather, ground, texture }, [texture, ground.pos.buffer, ground.nor!.buffer, ground.uv!.buffer, ground.idx!.buffer] as Transferable[]);

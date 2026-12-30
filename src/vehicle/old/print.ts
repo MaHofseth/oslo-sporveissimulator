@@ -1,5 +1,7 @@
 /** What is printed on an older tram's desk, and what its instruments and the screen that was added later show. */
-import type { Pieces } from '../../breath';
+import { atOnce, type Pieces } from '../../breath';
+import { lean } from '../../phone';
+import { once } from '../../world/drawn';
 import type { Tram } from '../../sim/tram';
 import { drawCap } from '../cab/print';
 import { danger, next, type Shown } from '../cab/screens';
@@ -25,7 +27,7 @@ export function* partsSoon(p: DeskPlan): Pieces<Parts> { const made = yield* det
 
 /** What is printed on a desk, in pieces. */
 export function* pageSoon(p: DeskPlan): Pieces<ReturnType<typeof canvasTexture>> {
-  const [w, h] = pageOf(p).size, page = canvasTexture(w, h); yield; yield* paint(page.c, p); return page;
+  const [w, h] = pageOf(p).size, page = canvasTexture(w, h); yield; yield* paint(page.c, p); if (lean && !p.number) once(page.texture, (c) => atOnce(paint(c, p))); return page; // a phone has no room for it twice
 }
 function* paint(c: C, p: DeskPlan): Pieces<void> {
   const { panel, ink } = p.colours, { size: PAGE, caps: CAPS } = pageOf(p), framed = Object.keys(p.faces).filter((f) => p.faces[f].framed !== false);

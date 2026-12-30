@@ -1,7 +1,7 @@
 /** Nothing is drawn over a road that does not belong there: the measure is in clearways.ts, which follows every road over its whole width.
  * The two longest measures have files of their own, so that they run beside this one: clearways.wheels.test.ts and clearways.small.test.ts. */
 import { describe, expect, it } from 'vitest';
-import { hanging, heaps, KERB, ledges, places, town, TUBE, splinters } from './clearways';
+import { borders, cracks, hanging, heaps, KERB, ledge, ledges, places, town, TUBE, splinters } from './clearways';
 
 /**
  * Where a tube still comes up through a street, by the station closest to it: the place, how many metres round it, how many of the places looked at
@@ -12,6 +12,12 @@ const LEFT: readonly { name: string; x: number; z: number; r: number; most: numb
   { name: 'Lindeberg', x: 8783, z: -1758, r: 25, most: 18, why: LOW }, { name: 'Kalbakken', x: 7831, z: -4184, r: 25, most: 16, why: LOW }, { name: 'Grorud', x: 8604, z: -4782, r: 20, most: 9, why: LOW },
   { name: 'Skullerud, towards Mortensrud', x: 6252, z: 6089, r: 20, most: 15, why: LOW }, { name: 'Tveita, towards Hellerud', x: 6540, z: 302, r: 20, most: 13, why: LOW },
   { name: 'Rødtvet', x: 7122, z: -3474, r: 20, most: 1, why: MOUTH }, { name: 'Helsfyr', x: 4202, z: 685, r: 15, most: 2, why: MOUTH },
+];
+
+/** Where something stands within 1.2 m of the middle of a track, which is left so for now: what, where, and at how many places looked at. Nothing may be added here to make a test pass. */
+const BESIDE: readonly { what: string; x: number; z: number; most: number }[] = [
+  { what: 'the bridge Storo bru', x: 2817, z: -2972, most: 5 }, { what: 'the ground', x: 2808, z: -2952, most: 1 }, { what: 'the bridge Traktorveien at 4916, 2062', x: 4915, z: 2063, most: 5 },
+  { what: 'the bridge The cycleway over the metro', x: 4749, z: 1046, most: 2 }, { what: 'the cutting The footway under Kolsåsbanen at Haslum', x: -9250, z: 394, most: 2 }, { what: 'the bridge Cycle path over Hoffselva at Hoff', x: -2806, z: -677, most: 1 },
 ];
 
 const the = town(); // loaded once for all of these
@@ -47,6 +53,40 @@ describe('the roads', () => {
     const bend = heaps(t, ['4_7'], 0.4, [2380, 3842, 2400, 3860]);
     expect(bend.looked).toBeGreaterThan(1000);
     expect(bend.off).toEqual([]);
+  }, 600_000);
+});
+
+describe('the land', () => {
+  it('goes over without a step where a place has land of its own, into the map\'s and into the next place\'s', async () => {
+    const { looked, off } = borders(await the);
+    expect(looked).toBeGreaterThan(80_000);
+    expect(off.length / looked).toBeLessThan(1 / 5000); // those by rails and walls right on the edge. It was 1 in 48 while two places that overlap each had their own land there
+  }, 600_000);
+
+  it('has no cracks along the lines of the map\'s squares', async () => {
+    const t = await the, { looked, off } = cracks(t, t.net.chunks.filter((_, i) => i % 4 === 1));
+    expect(looked).toBeGreaterThan(100_000_000 / 4);
+    expect(off.length).toBeLessThan(30); // tenths of a metre more than 0.1 m high: 39 on the whole map, and 5,589 before the squares beside those that are cut had their points too
+  }, 600_000);
+});
+
+describe('the tracks', () => {
+  it('have nothing over them, from the first metre in the open to the last', async () => {
+    const { net, survey } = await the, { looked, faults } = survey(net.chunks, (way) => way === 'tram' || way === 'metro');
+    expect(looked.tram).toBeGreaterThan(40_000); expect(looked.metro).toBeGreaterThan(55_000);
+    // Not the cover of the third rail and what else belongs to a track, nor what is missing under it: Majorstuen's own station is not among what is looked at.
+    const at = (b: (typeof BESIDE)[number]) => (f: { kind: string; what: string; x: number; z: number }): boolean => f.kind === 'wall' && f.what === b.what && Math.hypot(f.x - b.x, f.z - b.z) < 10;
+    const wrong = faults.filter((f) => ((f.kind === 'over' && f.by > 0.3) || f.kind === 'wall') && f.what !== 'something along a track' && !BESIDE.some((b) => at(b)(f)));
+    expect(places(wrong).map((p) => `${Math.round(p.x)}, ${Math.round(p.z)}: ${p.what} ${p.by.toFixed(2)}`)).toEqual([]);
+    expect(BESIDE.filter((b) => faults.filter(at(b)).length > b.most).map((b) => b.what)).toEqual([]);
+  }, 600_000);
+});
+
+describe('the stairs and ramps of the stations', () => {
+  it('come out on something at both ends, and wherever their railings are open', async () => {
+    const { looked, off } = ledge(await the); expect(looked).toBeGreaterThan(100);
+    // Half a metre: where two flights cross at the side one steps over from the one to the other while they climb.
+    expect(off.filter((q) => Math.abs(q.by) > (q.where.startsWith('its') ? 0.3 : 0.65)).map((q) => `${q.name}, ${q.where}: ${q.by.toFixed(2)} m to ${q.what}`)).toEqual([]);
   }, 600_000);
 });
 

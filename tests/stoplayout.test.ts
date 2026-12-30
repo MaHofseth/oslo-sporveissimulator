@@ -4,7 +4,7 @@ import type { NetworkData } from '../src/map';
 import { owned } from '../src/world/areas/own';
 import { deckHeight } from '../src/world/decks';
 import { patch } from '../src/world/ground';
-import { bottom, digging, land, roadbed } from '../src/world/land';
+import { bottom, charting, digging, land, roadbed } from '../src/world/land';
 import { Cutting } from '../src/world/metro/cutting';
 import { layout, type Platform, type Section } from '../src/world/stops/layout';
 import { pave } from '../src/world/street/bed';
@@ -29,7 +29,7 @@ beforeAll(async () => {
   for (const p of open) for (const s of p.runs.flat()) for (const a of [-60, 0, 60]) for (const b of [-60, 0, 60]) near.add(`${Math.floor((s.x + a) / size)}_${Math.floor((s.z + b) / size)}`);
   for (const k of near) if (known.has(k)) await terrain.load(k);
   vi.unstubAllGlobals();
-  cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z));
+  cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
   pave(net, (k) => (terrain as any).cells.get(k)?.data?.roads);
 }, 120_000);
 

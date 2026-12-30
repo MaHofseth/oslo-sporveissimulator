@@ -1,11 +1,14 @@
+import { again } from './again';
 import type { Told } from './progress';
 import type { NetworkData } from './map';
 import type { Timetable } from './sim/fleet';
 
 async function mapFile(file: string, folder = 'map'): Promise<unknown> {
-  const response = await fetch(`${import.meta.env.BASE_URL}${folder}/${file}.json`);
-  if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
-  return response.json();
+  return again(async () => {
+    const response = await fetch(`${import.meta.env.BASE_URL}${folder}/${file}.json`);
+    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+    return await response.json() as unknown;
+  });
 }
 
 /** The map of today, or the one with the old tracks too (src/oldlines.ts). */
@@ -51,8 +54,12 @@ export async function download(files: File[], told: Told): Promise<void> {
   let here = 0;
   await Promise.all(files.map(async ([url]) => {
     try {
-      const reader = (await fetch(url)).body!.getReader();
-      for (;;) { const { done, value } = await reader.read(); if (done) return; told((here += value.length) / all); }
+      let mine = 0;
+      await again(async () => {
+        here -= mine; mine = 0; // from the beginning, if it broke off
+        const reader = (await fetch(url)).body!.getReader();
+        for (;;) { const { done, value } = await reader.read(); if (done) return; mine += value.length; told((here += value.length) / all); }
+      });
     } catch { /* import() or fetch() will say so */ }
   }));
   told(1);

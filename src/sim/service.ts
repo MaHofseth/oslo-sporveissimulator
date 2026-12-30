@@ -1,3 +1,4 @@
+import { say } from '../words';
 import type { Link, StopSite } from '../map';
 import { autopilot } from './autopilot';
 import { markerShift } from './cars';
@@ -246,7 +247,7 @@ export class Service {
     const f = this.facing, now = this.points;
     if (!f || !now || option === now.chosen || !now.options[option]) return;
     if (now.locked) {
-      this.onNotice({ text: 'Too close: the points are locked', tone: 'info' });
+      this.onNotice({ text: say('Too close: the points are locked'), tone: 'info' });
       return;
     }
     this.path.choose(f, option, this.tram.s);
@@ -369,7 +370,7 @@ export class Service {
     this.path.leaveRoute();
     this.halt = undefined;
     this.mode = { kind: 'free', depot: this.network.data.depots[0]?.id ?? 'grefsen' };
-    this.onNotice({ text: `Off line ${line}: you are in free roam now`, tone: 'info' });
+    this.onNotice({ text: say('Off line {}: you are in free roam now', String(line)), tone: 'info' });
     this.onLeftLine();
   }
 
@@ -394,10 +395,10 @@ export class Service {
       this.pulled = false;
       return this.leaveStop(() => this.onDoors(false));
     }
-    if (this.refuses) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
-    if (tram.doorSwitch?.mode === 'off') return this.onNotice({ text: 'The door switch is up: the doors are switched off', tone: 'info' });
+    if (this.refuses) return this.onNotice({ text: say('Stop before opening the doors'), tone: 'info' });
+    if (tram.doorSwitch?.mode === 'off') return this.onNotice({ text: say('The door switch is up: the doors are switched off'), tone: 'info' });
     if (tram.doorSwitch instanceof DoorHandles && this.atStop) tram.doorSwitch.side = this.current!.site.side;
-    if (!this.openUp()) this.onNotice({ text: 'Doors open, but there is no stop here', tone: 'info' });
+    if (!this.openUp()) this.onNotice({ text: say('Doors open, but there is no stop here'), tone: 'info' });
   }
   /** Opens the doors, and lets people on and off if there is a stop here. Says whether there is. */
   private openUp(): boolean {
@@ -420,7 +421,7 @@ export class Service {
       tram.passengers -= left; this.flow.on -= left;
       if (left) {
         this.crowds.get(stop.site.id)!.left = left;
-        this.onNotice({ text: `Doors closed early, ${left} left behind`, tone: 'bad' });
+        this.onNotice({ text: say('Doors closed early, {} left behind', left), tone: 'bad' });
       }
     }
     this.served = false;
@@ -547,7 +548,7 @@ export class Service {
   private handleDoors(sw: DoorHandles, mode: DoorMode): void {
     const { tram } = this;
     if (mode === 'off' || sw.forced) { if (tram.doorsOpen) this.toggleDoors(); if (mode === 'off') return; }
-    if (this.refuses || this.loose) { if (this.refuses) this.onNotice({ text: 'Stop before opening the doors', tone: 'info' }); return; }
+    if (this.refuses || this.loose) { if (this.refuses) this.onNotice({ text: say('Stop before opening the doors'), tone: 'info' }); return; }
     if (tram.doorsOpen && !sw.alone) { sw.mode = mode; for (const i of sw.usable) sw.hold(i, SHUTS); return; } // in the middle those not in use shut by themselves
     sw.mode = mode; sw.alone = tram.doorsOpen = false;
     this.toggleDoors();
@@ -563,8 +564,8 @@ export class Service {
   workDoor(n: number): void {
     const { tram } = this, sw = tram.doorSwitch, door = SL95_DOORS.right[n - 1];
     if (!(sw instanceof DoorHandles)) return this.toggleDoors();
-    if (this.refuses) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
-    if (tram.doorsOpen && sw.side < 0) return this.onNotice({ text: 'The doors on the left are in use: shut them first', tone: 'info' });
+    if (this.refuses) return this.onNotice({ text: say('Stop before opening the doors'), tone: 'info' });
+    if (tram.doorsOpen && sw.side < 0) return this.onNotice({ text: say('The doors on the left are in use: shut them first'), tone: 'info' });
     if (n > 1) sw.manual.add(door);
     if (!tram.doorsOpen) { sw.side = 1; sw.alone = true; tram.doorsOpen = true; tram.wild = tram.v > 0; sw.work(door, true); return this.onDoors(true); }
     sw.work(door, true);
@@ -602,7 +603,7 @@ export class Service {
       // Being early costs nothing up to a minute; being late only has 20 s of grace.
       const outside = late > 0 ? Math.max(0, late - 20) : Math.max(0, -late - 60);
       if (line) points += Math.round(50 * Math.max(0, 1 - outside / 100));
-      this.onNotice({ text: `${name}: ${Math.abs(error).toFixed(1)} m from the marker`, tone: points >= (line ? 60 : 35) ? 'good' : 'info' });
+      this.onNotice({ text: say('{}: {} m from the marker', name, Math.abs(error).toFixed(1)), tone: points >= (line ? 60 : 35) ? 'good' : 'info' });
     }
     this.score += points;
     this.results.push({ name, error, late, points });
@@ -649,7 +650,7 @@ export class Service {
     if (this.mode.kind === 'line' && stop && !tram.boards && this.toStop < -STOP_MARGIN) {
       const { name } = stop.site, last = this.next === this.route.length - 1;
       this.results.push({ name, error: null, late: 0, points: 0 });
-      this.penalty(`${last ? 'Overran' : 'Missed'} ${name}`, 60);
+      this.penalty(`${last ? say('Overran') : say('Missed')} ${name}`, 60);
       if (last) { this.finished = true; return; } // the shift still has to end
       this.next++;
       this.doneTo = stop.s;
@@ -667,7 +668,7 @@ export class Service {
     if (tram.kmh > limit + 4) {
       this.speeding += dt;
       this.speedingFor += dt;
-      if (this.speedingFor > 2) { this.penalty(`Speeding in a ${limit} zone`, 10); this.speedingFor = -4; }
+      if (this.speedingFor > 2) { this.penalty(say('Speeding in a {} zone', limit), 10); this.speedingFor = -4; }
     } else this.speedingFor = Math.min(0, this.speedingFor + dt);
 
     // Standing passengers feel forward/backward force and cornering together. Gravity does part of the
@@ -677,7 +678,7 @@ export class Service {
     if (Math.hypot(Math.min(Math.abs(felt), Math.abs(tram.a)), side) > ROUGH && this.roughCooldown <= 0) {
       this.rough++;
       this.roughCooldown = 5;
-      this.penalty('Passengers thrown about', 8);
+      this.penalty(say('Passengers thrown about'), 8);
     }
   }
 
@@ -708,7 +709,7 @@ export class Service {
       if (ahead < -0.5) {
         if ((seen.get(index) ?? blocks.seenBy(this, index)) === 'stop') {
           this.redsPassed++;
-          this.penalty('Passed a signal at stop', 50);
+          this.penalty(say('Passed a signal at stop'), 50);
           tram.emergency = true;
         }
         seen.delete(index);
@@ -733,7 +734,7 @@ export class Service {
       if (ahead > CALL_RANGE) break;
       const state = called.get(index);
       if (ahead < -0.5) { // passed in this step
-        if (this.signalAspect(index) === 'stop') { this.redsPassed++; this.penalty('Passed a signal at stop', 50); }
+        if (this.signalAspect(index) === 'stop') { this.redsPassed++; this.penalty(say('Passed a signal at stop'), 50); }
         called.delete(index);
         continue;
       }

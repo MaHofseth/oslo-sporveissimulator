@@ -10,8 +10,7 @@ import { Filed } from '../../filed';
 import type { ChunkData, NetworkData } from '../../map';
 import type { Cut } from '../cuts/cut';
 import { streetHeight } from '../decks';
-import { paving, placeAt, SITES } from '../land';
-import { behind } from '../areas/sinsen/rails';
+import { bare, layered, paving, placeAt, SITES } from '../land';
 import type { Platform } from '../stops/layout';
 import { shelvesOf, type Shelves } from '../stops/shelf';
 import { driven } from './roads';
@@ -88,8 +87,8 @@ function free(x: number, z: number): number {
   return f;
 }
 
-/** Whether a track lies in a cutting with walls at its k-th point, the map's (metro/cutting.ts) or one of a place with land of its own (cuts/site.ts), or in the hill behind a portal of the scenery's. */
-const walled = (e: NetworkData['edges'][number], k: number): boolean => { const c = e.cut; if (c) for (let i = 0; i < c.length; i += 2) if (k >= c[i] && k <= c[i + 1]) return true; const x = e.p[k * 2], z = e.p[k * 2 + 1], f = placeAt(x, z)?.floor(x, z); return behind(x, z) || !!f && Math.abs(f.y - e.y[k]) < APART; };
+/** Whether a track lies in a cutting with walls at its k-th point, the map's (metro/cutting.ts) or one of a place with land of its own (cuts/site.ts). */
+const walled = (e: NetworkData['edges'][number], k: number): boolean => { const c = e.cut; if (c) for (let i = 0; i < c.length; i += 2) if (k >= c[i] && k <= c[i + 1]) return true; const x = e.p[k * 2], z = e.p[k * 2 + 1], f = placeAt(x, z)?.floor(x, z); return !!f && Math.abs(f.y - e.y[k]) < APART; };
 
 /** The rails in the open, for the height of street track: segments of every edge but those in tunnels and on bridges. */
 export class Rails {
@@ -315,7 +314,7 @@ export class Bed {
    */
   creases(x0: number, z0: number, x1: number, z1: number, grid: (x: number, z: number) => number, least: number): number[] {
     // In a place with finer land of its own the roads lie on that (placed), and bend that.
-    const under = (x: number, z: number): number => { const h = grid(x, z); return placeAt(x, z)?.surface(x, z, h) ?? h; };
+    const under = (x: number, z: number): number => bare(x, z, grid(x, z));
     if (!this.folds) {
       const cells = new Map<number, number[]>(), segs: number[] = [];
       const put = (line: number[]): void => {
@@ -569,7 +568,7 @@ function placed(y: Float32Array, m: number, point: (k: number) => readonly numbe
     const [x, z] = point(k), place = placeAt(x, z); if (!place) continue;
     const over = deck[k], cut = Number.isNaN(over) ? place.floor(x, z) : undefined, f = !cut ? (over === over ? { y: over } : undefined) : across(cut, point(k), y[k]) ? undefined : cut;
     for (const { box: b } of SITES) part[k] = Math.max(part[k], Math.min(EDGE, x - b[0], b[2] - x, z - b[1], b[3] - z) / EDGE); // where two such places overlap, a road out of the one is still in the other (STOPS)
-    if (f) { raw[k] = f.y; pin[k] = 1; part[k] = 1; } else raw[k] = cut ? y[k] : place.surface(x, z, y[k]);
+    if (f) { raw[k] = f.y; pin[k] = 1; part[k] = 1; } else raw[k] = cut ? y[k] : layered(x, z, y[k]);
     if (first < 0) first = k; last = k;
   }
   if (first < 0) return undefined;

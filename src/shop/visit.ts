@@ -1,3 +1,4 @@
+import { say, language } from '../words';
 import * as THREE from 'three';
 import { WALK, type Walker } from '../car/walker';
 import type { Notice } from '../sim/service';
@@ -56,7 +57,7 @@ export class Visit {
     if (this.quiet > 0 || (this.place.clerk.busy && !now)) return;
     this.quiet = 3;
     this.place.clerk.talk(0.3 + LINES[line][0].length * 0.045 + (LINES[line][0].match(/[.!?]/g) ?? []).length * 0.5);
-    this.host.say(line, LINES[line][1]);
+    this.host.say(line, LINES[line][language() === 'nb' ? 0 : 1]);
   }
 
   /** What a ray meets that is close enough to use. */
@@ -66,14 +67,14 @@ export class Visit {
       ray.near = 0; ray.far = TALK;
       const there = ray.intersectObject(this.place.bucket.hit, false).length > 0;
       ray.far = Infinity;
-      return there ? this.bucket() ?? (this.flowers.at === 'hand' && this.keep <= 0 ? { key: 'flowers', label: 'Put the flowers back', use: () => this.returnFlowers() } : undefined) : undefined;
+      return there ? this.bucket() ?? (this.flowers.at === 'hand' && this.keep <= 0 ? { key: 'flowers', label: say('Put the flowers back'), use: () => this.returnFlowers() } : undefined) : undefined;
     }
     const { shop, clerk, till } = this.place;
     ray.near = 0; ray.far = TALK;
     const [hit] = ray.intersectObjects([shop.sleeves, clerk.body, till, shop.staff], true);
     ray.far = Infinity;
     if (!hit) return undefined;
-    if (hit.object === shop.staff) return { key: 'staff', label: this.place.staff ? 'Close the door' : 'Open the door (kun ansatte)', use: () => this.staffDoor(!this.place.staff) };
+    if (hit.object === shop.staff) return { key: 'staff', label: this.place.staff ? say('Close the door') : say('Open the door (kun ansatte)'), use: () => this.staffDoor(!this.place.staff) };
     if (hit.object !== shop.sleeves) return this.counter();
     if (hit.distance > REACH || hit.faceIndex == null) return undefined;
     const slot = shop.slotOf(hit.faceIndex), r = shop.recordAt(slot);
@@ -96,12 +97,12 @@ export class Visit {
   }
 
   /** The flowers outside, while there are any. */
-  private bucket(): Offer | undefined { return this.flowers.at === 'bucket' ? { key: 'flowers', label: 'Pick up the flowers', use: () => this.takeFlowers() } : undefined; }
+  private bucket(): Offer | undefined { return this.flowers.at === 'bucket' ? { key: 'flowers', label: say('Pick up the flowers'), use: () => this.takeFlowers() } : undefined; }
   private takeFlowers(): void {
     if (!this.flowers.take()) return;
     this.place.bucket.flowers.visible = false; this.shown = 0; this.keep = 1.5;
     this.host.sound('pick');
-    this.host.notice({ text: 'A lovely bouquet. Who could it be for?', tone: 'info' });
+    this.host.notice({ text: say('A lovely bouquet. Who could it be for?'), tone: 'info' });
   }
   private returnFlowers(): void { if (this.flowers.putBack()) { this.place.bucket.flowers.visible = true; this.host.sound('pick'); } }
   private giveFlowers(): void {
@@ -115,11 +116,11 @@ export class Visit {
   /** At the counter: flowers first. Then she adds up, then one pays. */
   counter(): Offer | undefined {
     const { sale } = this;
-    if (this.flowers.at === 'hand' && this.away < HAND_OVER) return { key: 'give', label: 'Give her the flowers', use: () => this.giveFlowers() };
-    if (sale.rung) return { key: 'pay', label: `Pay ${kr(sale.total)} by card`, use: () => this.pay() };
-    if (sale.hand.length) return { key: 'ring', label: `Hand over ${count(sale.hand.length)}, ${kr(sale.total)}`, use: () => this.ring() };
+    if (this.flowers.at === 'hand' && this.away < HAND_OVER) return { key: 'give', label: say('Give her the flowers'), use: () => this.giveFlowers() };
+    if (sale.rung) return { key: 'pay', label: say('Pay {} by card', kr(sale.total)), use: () => this.pay() };
+    if (sale.hand.length) return { key: 'ring', label: say('Hand over {}, {}', count(sale.hand.length), kr(sale.total)), use: () => this.ring() };
     if (this.place.clerk.busy) return undefined; // she has something nicer to see to
-    return { key: 'talk', label: 'Say hello', use: () => { this.place.clerk.wave(); this.say(this.lines++ % 2 ? 'hello' : 'browse'); } };
+    return { key: 'talk', label: say('Say hello'), use: () => { this.place.clerk.wave(); this.say(this.lines++ % 2 ? 'hello' : 'browse'); } };
   }
   /** What is close enough to use without pointing: the counter, or the flowers outside. */
   nearby(w: Walker): Offer | undefined {
@@ -130,7 +131,7 @@ export class Visit {
 
   private pick(slot: number): void {
     const { shop } = this.place, was = this.sale.rung;
-    if (this.sale.hand.length >= ARMFUL) return this.host.notice({ text: `You can't carry more than ${ARMFUL}. Pay at the till, or put some back with R`, tone: 'info' });
+    if (this.sale.hand.length >= ARMFUL) return this.host.notice({ text: say('You can\'t carry more than {}. Pay at the till, or put some back with R', ARMFUL), tone: 'info' });
     const r = shop.take(slot);
     if (!r) return;
     this.sale.pick(r);
@@ -142,11 +143,11 @@ export class Visit {
   putBack(): void {
     if (this.sale.rung) this.place.shop.onCounter([]);
     const r = this.sale.putBack();
-    if (!r) return this.host.notice({ text: 'You have no records to put back', tone: 'info' });
+    if (!r) return this.host.notice({ text: say('You have no records to put back'), tone: 'info' });
     this.hands.remove(this.held.pop()!.mesh);
     for (const h of this.held) h.mesh.visible = true;
     this.host.sound('pick');
-    this.host.notice({ text: `Put back ${r.artist} – ${r.title}`, tone: 'info' });
+    this.host.notice({ text: say('Put back {} – {}', r.artist, r.title), tone: 'info' });
   }
 
   private ring(): void {
@@ -163,7 +164,7 @@ export class Visit {
   private pay(): void {
     const { shop, clerk } = this.place, cost = this.sale.total, n = this.sale.pay();
     this.host.sound('paid');
-    this.host.notice({ text: `Paid ${kr(cost)} for ${count(n)}`, tone: 'good' });
+    this.host.notice({ text: say('Paid {} for {}', kr(cost), count(n)), tone: 'good' });
     shop.onCounter([]);
     this.clear();
     clerk.wave();
@@ -184,7 +185,7 @@ export class Visit {
       const line: LineId = this.caught++ % 2 ? 'boss2' : 'boss1';
       this.quiet = 6;
       this.place.boss.talk(LINES[line][0].length * 0.075);
-      this.host.say(line, LINES[line][1]);
+      this.host.say(line, LINES[line][language() === 'nb' ? 0 : 1]);
     }
     // It falls shut behind whoever walks away.
     if (this.place.staff && Math.hypot(u - (STAFF_DOOR[0] + STAFF_DOOR[1]) / 2, v - 17) > 7) this.staffDoor(false);
@@ -194,7 +195,7 @@ export class Visit {
     if (was && this.sale.hand.length && v < 0.3) {
       const back = toMap(Math.min(7, Math.max(6.15, u)), 0.3);
       w.x = back.x; w.z = back.z;
-      if (this.quiet <= 0) { this.host.sound('alarm'); this.host.notice({ text: 'Pay at the till first, or put the records back with R', tone: 'bad' }); this.say('wait', true); }
+      if (this.quiet <= 0) { this.host.sound('alarm'); this.host.notice({ text: say('Pay at the till first, or put the records back with R'), tone: 'bad' }); this.say('wait', true); }
     }
     this.inside = room && (v > 0.25 || was);
     if (this.inside && !was) { this.been++; clerk.wave(); this.say(this.been > 1 ? 'again' : 'hello'); }
@@ -242,7 +243,7 @@ export class Visit {
     this.bag.position.set((flowers ? -0.4 : -0.27) - out, (flowers ? -0.33 : -0.27) + sway, flowers ? -0.56 : -0.5);
   }
 }
-const at = new THREE.Vector3(), count = (n: number) => (n === 1 ? '1 record' : `${n} records`);
+const at = new THREE.Vector3(), count = (n: number) => (n === 1 ? say('1 record') : say('{} records', n));
 
 /** The shop's paper bag, with seven stars on it. */
 function bag(): THREE.Mesh {

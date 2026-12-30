@@ -10,7 +10,7 @@ function texture(c: Pen, repeat: boolean, again: () => THREE.Texture, color = tr
   if (color) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
-  return once(t, (p) => p.drawImage(again().image as HTMLCanvasElement, 0, 0));
+  return once(t, (p) => p.drawImage(again().image as HTMLCanvasElement, 0, 0), true); // they are worked out dot by dot
 }
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 /** Smooth noise on a grid that repeats every `px` by `py` steps. The grid is worked out once, as textures ask for it a million times. */

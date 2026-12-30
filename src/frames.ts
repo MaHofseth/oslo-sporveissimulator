@@ -1,3 +1,5 @@
+import { lean } from './phone';
+
 /** How much work the graphics card is given: light for a cool, quiet laptop, sharp for the most a screen can show. */
 export type Graphics = 'light' | 'balanced' | 'sharp';
 export const GRAPHICS: [Graphics, string][] = [['light', 'Light'], ['balanced', 'Balanced'], ['sharp', 'Sharp']];
@@ -12,7 +14,7 @@ export type Pixelated = 'on' | 'off';
 export const PIXELATED: [Pixelated, string][] = [['on', 'On'], ['off', 'Off']];
 
 /** The pixel ratio to draw at on a screen with `dpr` pixels a point. */
-export const sharpness = (dpr: number, g: Graphics): number => Math.max(1, Math.min(dpr, SETTINGS[g].dots));
+export const sharpness = (dpr: number, g: Graphics): number => Math.max(1, Math.min(dpr, SETTINGS[g].dots, lean?.dots ?? Infinity));
 
 /**
  * Lets through about `fps` frames a second of those the screen offers, evenly spaced: a 120 Hz screen draws every other one at 60.

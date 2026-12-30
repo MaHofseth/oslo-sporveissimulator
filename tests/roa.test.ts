@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { NetworkData } from '../src/map';
 import { Walls } from '../src/car/walls';
 import { ceiling, DECKS } from '../src/world/decks';
-import { below, digging, land, support } from '../src/world/land';
+import { below, charting, digging, land, support } from '../src/world/land';
 import { Cutting } from '../src/world/metro/cutting';
 import { LIDS } from '../src/world/metro/lids';
 import { pave } from '../src/world/street/bed';
@@ -26,7 +26,7 @@ beforeAll(async () => {
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url.replace(/^\//, '')}`, 'utf8')) })) as unknown as typeof fetch;
   try { terrain = new Terrain(net, '/'); await Promise.all(['-10_-7', '-10_-8', '-9_-7', '-10_-6', '-9_-6', '-9_-8'].filter((k) => net.chunks.includes(k)).map((k) => terrain.load(k))); } finally { globalThis.fetch = real; }
   pave(net, (k) => terrain.cells.get(k)?.data?.roads);
-  const cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z), (x, z) => cutting.under(x, z));
+  const cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z), (x, z) => cutting.under(x, z)); charting((x, z) => terrain.drawn(x, z));
 }, 60000);
 
 describe('the street over the tunnel at Røa', () => {

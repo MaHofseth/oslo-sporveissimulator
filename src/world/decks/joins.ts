@@ -14,7 +14,7 @@ export const JOINS: Readonly<Record<string, readonly (readonly [side: 0 | 1, fro
   '-3922,-597': [[0, 27.9, 30.7], [1, 27.9, 30.7]], // Cycle path over Lilleakerbanen at Ullern
   '3410,7762': [[1, 1.5, 9.3]], // Herregårdsveien
   '4261,7728': [[0, 0, 2.7], [0, 35.4, 40.2], [1, 35.1, 39.9]], // Ljabruveien
-  '5671,7647': [[1, 0, 4.8]], // Mortensrudveien
+  '5671,7647': [[0, 15, 18.6], [1, 0, 4.8]], // Mortensrudveien
   '5743,6202': [[1, 0, 12.1]], // Enebakkveien
   '3383,5527': [[0, 52.5, 56.7]], // Solveien
   '2713,5145': [[1, 158.3, 166.9]], // Vargveien

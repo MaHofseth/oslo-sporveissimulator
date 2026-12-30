@@ -3,14 +3,15 @@ import type { Runner } from '../sim/fleet';
 import type { Service } from '../sim/service';
 import { TramWreck, type Piece } from './tramwreck';
 import { Vehicle } from '../vehicle';
-import { kindOf, KINDS, type TramKind } from '../vehicle/kinds';
+import { lean } from '../phone';
+import { kindOf, KINDS, modelSoon, modelThere, type TramKind } from '../vehicle/kinds';
 import { NextCab } from '../vehicle/nextcab';
 import { onDuty } from '../vehicle/driver/cast';
 import { SIGHT } from '../vehicle/driver';
 import type { Seen, Who } from '../vehicle/driver/greet';
 import type { TramView } from './traffic/drivers';
 
-const MOST = 14, SEEN = 60, FACES = 120; // trams drawn at once, metres past the fog's end at which one is still drawn, and within which its passengers are
+const MOST = lean ? 7 : 14, SEEN = 60, FACES = 120; // trams drawn at once, metres past the fog's end at which one is still drawn, and within which its passengers are
 
 /** A tram as cars and the van see it: places, never the tram itself, so there is nothing they could do to it. */
 export function viewOf({ tram, path }: Service): TramView {
@@ -35,8 +36,8 @@ export class Trams {
   /** The real desk in the cab of the one that the player on foot is nearest to. */
   private readonly desk = new NextCab();
 
-  /** Makes the first one ahead of time, so that its materials are ready when it is needed. */
-  constructor() { this.make(); }
+  /** Makes the first one ahead of time, so that its materials are ready when it is needed. Not on a phone, where it might be one of a type that never comes. */
+  constructor() { if (!lean) this.make(); }
 
   private make(kind: TramKind = KINDS.sl18): Car {
     const car: Car = { vehicle: new Vehicle({ pose: (s) => car.runner!.service.path.pose(s) }, kind) };
@@ -109,6 +110,7 @@ export class Trams {
       let car = this.cars.find((c) => c.runner === runner);
       if (!car) {
         const kind = kindOf(runner.service.tram.type);
+        if (lean && !modelThere(kind)) { void modelSoon(kind).catch(() => {}); continue; } // on a phone a type is made when the first of them comes by, and seen a little later
         car = this.cars.find((c) => !c.runner && !c.wreck && c.vehicle.kind === kind);
         if (!car) { if (made) continue; made = true; car = this.make(kind); } // one a frame
         car.runner = car.vehicle.group.userData.who = runner; // whose it is, for the marks on it

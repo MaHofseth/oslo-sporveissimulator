@@ -1,3 +1,4 @@
+import { say } from '../words';
 import type { NetworkData } from '../map';
 import { besideStreet, nearestStreet, railsNear, streetsNear, type Spot } from '../sim/travel';
 import type { Weather } from '../sim/tram';
@@ -107,7 +108,7 @@ export class Fagleder implements VanView {
     this.car.step(dt, c);
     for (const tram of trams) this.dodge(tram);
     this.swim = this.car.y < WET ? this.swim + dt : 0;
-    if (this.swim > 0.8) { this.recover(); this.onNotice('The fjord is no place for a van. Back on the street', 'info'); }
+    if (this.swim > 0.8) { this.recover(); this.onNotice(say('The fjord is no place for a van. Back on the street'), 'info'); }
   }
 
   /** The driver is out on foot, and the city's walls are kept ready around them instead. */
@@ -132,7 +133,7 @@ export class Fagleder implements VanView {
     }
     if (hard < 2) return;
     if (hard > 7) { car.vy = Math.min(6, hard * 0.35); car.airborne = true; }
-    if (this.told <= 0) { this.told = 6; this.onNotice('Hit by a tram. Trams always win', 'bad'); }
+    if (this.told <= 0) { this.told = 6; this.onNotice(say('Hit by a tram. Trams always win'), 'bad'); }
   }
 
   near(to: { x: number; z: number } = this.car): { name: string; away: number } { return this.around.near(to); }

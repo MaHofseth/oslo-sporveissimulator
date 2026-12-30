@@ -15,6 +15,8 @@ export const blockOf = (height: number): number => Math.max(2, Math.round(height
 export const blocksOf = (height: number): { near: number; far: number } => { const b = blockOf(height); return { near: Math.max(b + 1, Math.round(b * NEAR)), far: Math.max(1, Math.round(b * FAR)) }; };
 
 const VERTEX = 'void main() { gl_Position = vec4(position.xy, 0., 1.); }';
+/** The picture as it is. */
+const PLAIN = 'uniform sampler2D picture; uniform vec2 size; void main() { gl_FragColor = texture2D(picture, gl_FragCoord.xy / size); }';
 const f = (n: number) => n.toFixed(4);
 const FRAGMENT = `uniform sampler2D picture, depth; uniform vec2 size, lens; uniform vec2 blocks; uniform vec4 kept;
   float two(vec2 p) { p = mod(floor(p), 2.); return mod(2. * p.x + 3. * p.y, 4.); }
@@ -86,31 +88,63 @@ export function legible(mesh: THREE.Mesh): void {
 export class Pixels {
   on = true;
   private readonly size = new THREE.Vector2();
-  private target?: THREE.WebGLRenderTarget;
   private readonly uniforms = {
     picture: { value: null as THREE.Texture | null }, depth: { value: null as THREE.Texture | null }, size: { value: this.size },
     lens: { value: new THREE.Vector2() }, blocks: { value: new THREE.Vector2() }, kept: { value: kept },
   };
-  private readonly sheet = new THREE.Mesh(
-    new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), // one triangle that covers it all
-    new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.uniforms, depthTest: false, depthWrite: false, toneMapped: false }));
-  private readonly eye = new THREE.Camera();
-  constructor(private readonly renderer: THREE.WebGLRenderer) { this.sheet.frustumCulled = false; }
+  private readonly blocks = new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.uniforms, depthTest: false, depthWrite: false, toneMapped: false }); 
+  private readonly sheet = cover(this.blocks);
+  constructor(private readonly renderer: THREE.WebGLRenderer, private readonly smooth: Smooth) {}
 
   /** Has the picture drawn, and puts it on the canvas in blocks. */
   show(camera: THREE.PerspectiveCamera, draw: () => void): void {
     const { renderer, size, uniforms } = this;
-    if (!this.on) { this.target?.dispose(); this.target = undefined; return draw(); }
-    renderer.getDrawingBufferSize(size);
-    if (this.target?.width !== size.x || this.target.height !== size.y) { this.target?.dispose(); this.target = like(size); }
-    const { target } = this;
+    if (!this.on) return this.smooth.show(draw);
+    const target = this.smooth.picture(); renderer.getDrawingBufferSize(size);
     kept.set(0, 0, 0, 0);
     renderer.setRenderTarget(target);
     try { draw(); } finally { renderer.setRenderTarget(null); }
     const { near, far } = blocksOf(size.y);
     uniforms.picture.value = target.texture; uniforms.depth.value = target.depthTexture;
     uniforms.lens.value.set(camera.near, camera.far); uniforms.blocks.value.set(near, far);
-    renderer.render(this.sheet, this.eye);
+    renderer.render(this.sheet, EYE);
+  }
+}
+
+/** One triangle that covers all of the canvas, and somebody to look at it. */
+function cover(material: THREE.ShaderMaterial): THREE.Mesh {
+  const sheet = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), material); sheet.frustumCulled = false; return sheet;
+}
+const EYE = new THREE.Camera();
+
+/**
+ * Where edges are smoothed: a picture as large as the canvas, with four samples a dot. The canvas has one only, as with samples of its own the two
+ * together took twice the room, and hardly anything but this picture ever goes on it. One for the menu and the game together.
+ */
+export class Smooth {
+  private readonly size = new THREE.Vector2();
+  private target?: THREE.WebGLRenderTarget;
+  private readonly uniforms = { picture: { value: null as THREE.Texture | null }, size: { value: this.size } };
+  private readonly sheet = cover(new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader: PLAIN, uniforms: this.uniforms, depthTest: false, depthWrite: false, toneMapped: false }));
+  constructor(private readonly renderer: THREE.WebGLRenderer) {}
+
+  /** The picture, as large as the canvas is now, and all of it to be drawn on. */
+  picture(): THREE.WebGLRenderTarget {
+    const { renderer, size } = this; renderer.getDrawingBufferSize(size);
+    if (this.target?.width !== size.x || this.target.height !== size.y) { this.target?.dispose(); this.target = like(size); }
+    this.target.viewport.set(0, 0, size.x, size.y); this.target.scissorTest = false; return this.target;
+  }
+  /**
+   * Has something drawn there instead of on the canvas, in the part of it that the renderer is set to, and puts it on the canvas dot for dot.
+   * `over`: it is drawn in several goes on top of each other. three.js throws the samples away after each, so they are held on to meanwhile.
+   */
+  show(draw: () => void, over = false): void {
+    const { renderer, uniforms } = this, target = this.picture(), dots = renderer.getPixelRatio(), gl = renderer.getContext() as Partial<WebGL2RenderingContext>;
+    renderer.getViewport(target.viewport).multiplyScalar(dots).round(); renderer.getScissor(target.scissor).multiplyScalar(dots).round(); target.scissorTest = renderer.getScissorTest();
+    if (over) gl.invalidateFramebuffer = () => {};
+    renderer.setRenderTarget(target);
+    try { draw(); } finally { if (over) delete gl.invalidateFramebuffer; renderer.setRenderTarget(null); }
+    uniforms.picture.value = target.texture; renderer.render(this.sheet, EYE);
   }
 }
 

@@ -185,6 +185,8 @@ export class Departure {
   // --- what the game asks of it ---
 
   get choosing(): boolean { return !this.root.hidden && !this.away && !this.root.classList.contains('over'); }
+  /** The tram or train that stands there, or that waits while the van does. */
+  get wears(): { tram: Livery; cars: Cars } { return { tram: this.choice.tram, cars: this.train().cars }; }
   get streets() { return { mode: this.mode(), weather: this.choice.weather, reach: this.choice.reach }; }
 
   show(): void {

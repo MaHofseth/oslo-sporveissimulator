@@ -57,6 +57,24 @@ describe('shaders made ahead', () => {
     expect(sent).toEqual([kept]); expect([a.layers.mask, b.layers.mask]).toEqual([5, 5]);
   });
 
+  it('have the pictures of a place only while one is near it or sees it, but those that others wear stay', async () => {
+    const picture = (): THREE.Texture => { const t = new THREE.Texture({ width: 8, height: 8 }); t.needsUpdate = true; return t; }, { ahead, scene, sent, renderer } = stage(), town = new THREE.Group(), eye = { x: 0, y: 0, z: 0 };
+    const own = picture(), both = picture(), common = picture(), dropped = vi.fn(), here = thing({ map: own, roughnessMap: both, metalnessMap: common }), there = thing({ map: both }), tram = thing({ map: common }), all = [here, there, tram];
+    for (const t of [own, both, common]) t.addEventListener('dispose', () => { dropped(t); delete (renderer.properties.get(t) as { __version?: number }).__version; });
+    here.position.x = 3000; there.position.x = 5000; here.visible = there.visible = false; town.add(here, there); scene.add(town, tram); ahead.places = [town]; ahead.eye = () => eye;
+    const go = async (x: number) => { eye.x = x; sent.length = 0; dropped.mockClear(); const r = ahead.ready(); await vi.advanceTimersByTimeAsync(50); await r; return all.map((o) => o.layers.mask); };
+    expect(await go(0)).toEqual([0, 0, 5]); expect(sent).toEqual([common]);
+    expect(await go(2000)).toEqual([5, 0, 5]); expect(new Set(sent)).toEqual(new Set([own, both])); expect(dropped).not.toHaveBeenCalled();
+    expect(await go(4000)).toEqual([5, 5, 5]); expect(sent).toEqual([]);
+    expect(await go(6000)).toEqual([0, 5, 5]); expect(dropped.mock.calls).toEqual([[own]]); // the other one is worn there as well, and the third by the tram
+    expect(await go(9000)).toEqual([0, 0, 5]); expect(dropped.mock.calls).toEqual([[both]]);
+    here.visible = true; expect(await go(9000)).toEqual([5, 0, 5]); expect(new Set(sent)).toEqual(new Set([own, both])); // whoever sees it from there sees all of it
+    here.visible = false; expect(await go(9000)).toEqual([0, 0, 5]);
+    const bare = thing(); bare.position.x = 9000; town.add(bare); await go(9000); expect(bare.layers.mask).toBe(5); // it wears nothing at all
+    ahead.blind = () => true; here.visible = true; expect(await go(9000)).toEqual([0, 0, 5]); // behind the menu nobody does
+    ahead.eye = () => undefined; expect(await go(0)).toEqual([5, 5, 5]);
+  });
+
   it('do not keep what was put together and thrown away while nobody looked, and still find what stayed', async () => {
     const { ahead, scene } = stage(), stay = thing(); let most = 0;
     scene.add(stay);

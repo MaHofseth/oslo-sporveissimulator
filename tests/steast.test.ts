@@ -16,12 +16,14 @@ import { SKINS, type Station } from '../src/world/areas/steast/kit';
 import { BLUE, BOLER, FLIGHTS, LAMBERTSETER, LINDERUD, SITES, VEE, onMap, toFrame, turnOf } from '../src/world/areas/steast/plan';
 import { DECKS, STAIR_DECKS, deckHeight, type Deck } from '../src/world/decks';
 import { inside } from '../src/world/index2d';
-import { digging, land } from '../src/world/land';
+import { bare, charting, digging, land } from '../src/world/land';
 import { Bank } from '../src/world/metro/bank';
 import { Cutting } from '../src/world/metro/cutting';
 import { plainOf } from '../src/world/plain';
 import { Terrain } from '../src/world/terrain';
 import { layout } from '../src/world/stops/layout';
+import { pave } from '../src/world/street/bed';
+import { withMetro } from '../src/sim/metrolines';
 
 const boler_ = (u: number, v: number): [number, number] => onMap(BOLER, u, v) as [number, number];
 const lam_ = (u: number, v: number): [number, number] => onMap(LAMBERTSETER, u, v) as [number, number];
@@ -114,18 +116,18 @@ describe('the land by the stairs and ramps', () => {
     for (const p of FLIGHTS) for (const [x, z] of p.line) for (const a of [-20, 20]) for (const b of [-20, 20]) near.add(`${Math.floor((x + a) / size)}_${Math.floor((z + b) / size)}`);
     globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
     try { for (const k of near) if (net.chunks.includes(k)) await terrain.load(k); } finally { globalThis.fetch = real; }
-    digging((x, z) => cutting.floor(x, z) ?? bank.floor(x, z), (x, z) => cutting.under(x, z));
+    digging((x, z) => cutting.floor(x, z) ?? bank.floor(x, z), (x, z) => cutting.under(x, z)); charting((x, z) => terrain.drawn(x, z)); pave(net, (k) => terrain.cells.get(k)?.data?.roads, layout(withMetro(structuredClone(net)))); // all as in the game
     const over: string[] = [], high: string[] = [];
     try {
       for (const p of FLIGHTS) {
         const d = STAIR_DECKS.find((q) => q.plan === p)!, up = (s: number, o: number): number => { const q = d.at(s), w = o * (o < 0 ? q.l : q.r), x = q.x - q.dz * w, z = q.z + q.dx * w; return land(x, z, terrain.drawn(x, z) ?? 0) - q.y; };
         for (let s = 0.3; s < d.length; s += 0.5) for (const o of [-0.8, -0.4, 0, 0.4, 0.8]) { const y = up(s, o); if (y > (Math.abs(o) > 0.5 ? 0.35 : 0.15)) over.push(`${p.name}: ${y.toFixed(2)} m over it ${s.toFixed(1)} m along, ${o} to the side`); }
-        // The lower end: on the land, or on the floor of a platform, which lies on top of that.
+        // The lower end: on the land as it is before it is dug down for the platforms, or on the floor of a platform, which lies on top of that.
         if (!/^(Stairs|The ramp)/.test(p.name)) continue;
         const foot = p.line[0][2] <= p.line.at(-1)![2] ? 0.3 : d.length - 0.3, q = d.at(foot), floors = stops.flatMap((t) => t.runs.flat()).filter((r) => { const a = (q.x - r.x) * r.nx + (q.z - r.z) * r.nz, b = Math.hypot(q.x - r.x, q.z - r.z); return b < 12 && a > r.e && a < r.w + 1.5 && b * b - a * a < 4; }).map((r) => r.y + r.h - q.y);
-        const step = Math.max(...[-0.4, 0, 0.4].map((o) => up(foot, o)), ...floors); if (step < -0.6) high.push(`${p.name}: ${step.toFixed(2)}`);
+        const step = Math.max(...[-0.4, 0, 0.4].map((o) => bare(q.x - q.dz * o * q.r, q.z + q.dx * o * q.r, terrain.drawn(q.x, q.z) ?? 0) - q.y), ...floors); if (step < -0.6) high.push(`${p.name}: ${step.toFixed(2)}`);
       }
-    } finally { digging(() => undefined); }
+    } finally { digging(() => undefined); charting(); }
     expect(over).toEqual([]); expect(high).toEqual([]);
   }, 60_000);
 });

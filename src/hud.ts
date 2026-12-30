@@ -4,6 +4,7 @@ import type { NetworkData } from './map';
 import { Minimap } from './minimap';
 import { kr, type Sale } from './shop/sale';
 import { STOP_WINDOW, type Notice, type Service } from './sim/service';
+import { say, written, language } from './words';
 
 const $ = <T extends HTMLElement = HTMLElement>(q: string) => document.querySelector<T>(q)!;
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -19,6 +20,8 @@ export class Hud {
   };
   private points = document.createElement('section');
   private pointsShown = '';
+  /** The player has no keys and no mouse, but the pad (src/touch/pad.ts). */
+  private readonly touch = matchMedia('(pointer: coarse)');
   readonly map: Minimap;
   private company = document.createElement('section');
   private tip = document.createElement('p');
@@ -30,7 +33,21 @@ export class Hud {
   /** Set by main: the player clicked an option. */
   onPoints: (option: number) => void = () => {};
 
+  private first = false;
+  private held?: { id: string; use: string; aims: boolean };
+  private riding?: string;
+
   constructor(net: NetworkData) {
+    const buttons = written(this.el.root), report = written($('#report'));
+    const translate = () => {
+      buttons(); report(); this.el.root.lang = language();
+      this.pointsShown = this.basketShown = '';
+      this.look(this.first, !this.dot.hidden);
+      if (this.held) this.holds(this.held);
+      if (this.riding) this.ride(this.riding);
+    };
+    document.addEventListener('languagechange', translate);
+    translate();
     for (let n = 5; n >= -5; n--) { const i = document.createElement('i'); if (n === 0) i.className = 'zero'; this.el.notches.append(i); }
     this.map = new Minimap(net);
     this.points.id = 'points';
@@ -70,9 +87,10 @@ export class Hud {
 
   /** Which way to look and point is on. The dot stands in the middle while the mouse is locked. */
   look(first: boolean, locked: boolean): void {
+    this.first = first;
     for (const b of document.querySelectorAll<HTMLElement>('.look-mode')) {
-      b.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${first ? '<circle cx="8" cy="8" r="5"/><path d="M8 0v4M8 12v4M0 8h4M12 8h4"/>' : '<path d="M4 1.5v11l3-2.6 1.9 4.4 1.9-.8L8.9 9.2h4z"/>'}</svg>${first ? 'First person' : 'Mouse mode'} <kbd>N</kbd>`;
-      b.title = first ? 'The mouse turns the view. Change to a free cursor' : 'The cursor is free, drag to look. Change to first person';
+      b.innerHTML = `<svg viewBox="0 0 16 16" aria-hidden="true">${first ? '<circle cx="8" cy="8" r="5"/><path d="M8 0v4M8 12v4M0 8h4M12 8h4"/>' : '<path d="M4 1.5v11l3-2.6 1.9 4.4 1.9-.8L8.9 9.2h4z"/>'}</svg>${first ? say('First person') : say('Mouse mode')} <kbd>N</kbd>`;
+      b.title = first ? say('The mouse turns the view. Change to a free cursor') : say('The cursor is free, drag to look. Change to first person');
     }
     this.dot.hidden = !locked;
   }
@@ -92,24 +110,24 @@ export class Hud {
     text(e.kmh, String(Math.round(car.kmh)));
     e.speed.classList.remove('over');
     text(e.name, car.near.name);
-    text(e.info, paused ? 'Paused' : car.near.away < 45 ? 'At the stop' : `${round(car.near.away)} to the stop`);
+    text(e.info, paused ? say('Paused') : car.near.away < 45 ? say('At the stop') : say('{} to the stop', round(car.near.away)));
     e.next.classList.remove('here');
-    text(line.children[0] as HTMLElement, car.tram.line ? `Line ${numberOf(car.tram.line)}` : `Your ${car.tram.sort}`); text(line.children[1] as HTMLElement, car.tram.to && `to ${car.tram.to}`);
-    text(away.children[0] as HTMLElement, car.tram.away ? round(car.tram.away) : 'On board'); text(away.children[1] as HTMLElement, car.tram.note);
+    text(line.children[0] as HTMLElement, car.tram.line ? say('Line {}', numberOf(car.tram.line)) : say('Your {}', say(car.tram.sort))); text(line.children[1] as HTMLElement, car.tram.to && say('to {}', car.tram.to));
+    text(away.children[0] as HTMLElement, car.tram.away ? round(car.tram.away) : say('On board')); text(away.children[1] as HTMLElement, car.tram.note);
   }
 
   /** Switches between the panels for the vehicle and those for going on foot, which are the van's with a few changes. */
   walk(on: boolean, tram = false): void { const { classList } = this.el.root; classList.toggle('foot', on); if (tram) { classList.toggle('car', on); classList.remove('cab'); } this.basket.hidden = this.offer.hidden = true; this.basketShown = ''; }
   /** On a bicycle or a scooter, or off it again: its speed, and buttons of its own. */
-  ride(what?: string): void { this.el.root.classList.toggle('ride', !!what); if (what) { this.el.root.classList.add('foot'); text($('#ride-go'), what === 'bike' ? 'Pedal' : 'Go'); } }
+  ride(what?: string): void { this.riding = what; this.el.root.classList.toggle('ride', !!what); if (what) { this.el.root.classList.add('foot'); text($('#ride-go'), what === 'bike' ? say('Pedal') : say('Go')); } }
   /** At the wheel of a car from the menu, or out of it again: the van's buttons, and its beacon only where there is one. */
   wheels(on: boolean, beacon = false): void { const { classList } = this.el.root; classList.toggle('beaconless', on && !beacon); if (on) { classList.add('car'); classList.remove('foot', 'cab'); this.offer.hidden = true; } }
   /** Something in the hand, with a button that says what using it does, and crosshairs if it is for aiming. */
-  holds(what?: { id: string; use: string; aims: boolean }): void { const { classList } = this.el.root; classList.toggle('holds', !!what); classList.toggle('waves', what?.id === 'wave'); classList.toggle('gun', !!what?.aims); if (what) for (const s of document.querySelectorAll<HTMLElement>('.use span')) text(s, what.use); }
+  holds(what?: { id: string; use: string; aims: boolean }): void { this.held = what; const { classList } = this.el.root; classList.toggle('holds', !!what); classList.toggle('waves', what?.id === 'wave'); classList.toggle('gun', !!what?.aims); if (what) for (const s of document.querySelectorAll<HTMLElement>('.use span')) text(s, say(what.use)); }
   /** The picture is what the player sees with their own eyes, so there is something to aim with. */
   eyes(on: boolean): void { this.el.root.classList.toggle('eyes', on); }
   /** Shows the name of what was picked for a moment. */
-  picked(name: string): void { const { choice } = this; choice.textContent = name; const small = document.createElement('small'); small.textContent = 'Scroll, or hold the button, to change'; choice.append(small); choice.hidden = false; choice.style.animation = 'none'; void choice.offsetWidth; choice.style.animation = ''; }
+  picked(name: string): void { const { choice } = this; choice.textContent = say(name); const small = document.createElement('small'); small.textContent = say('Scroll, or hold the button, to change'); choice.append(small); choice.hidden = false; choice.style.animation = 'none'; void choice.offsetWidth; choice.style.animation = ''; }
   /** On foot: where one is, what E does right now, and V beside the driver's seat, whether there is a `seat` for V to go to at all, and the records in the hand. */
   updateWalk(place: string, offers: { E?: string; V?: string }, sale: Sale, seat = true): void {
     if (place) { text(this.el.name, 'Big Dipper'); text(this.el.info, place); }
@@ -125,10 +143,14 @@ export class Hud {
     $('#put-back').hidden = !sale.hand.length;
     this.basket.hidden = !sale.hand.length && !sale.bought.length;
     const row = (a: string, b: string, cls = '') => { const p = document.createElement('p'), s = document.createElement('span'), n = document.createElement('b'); p.className = cls; s.textContent = a; n.textContent = b; p.append(s, n); return p; };
-    this.basket.replaceChildren(...sale.hand.map((r) => row(`${r.artist} – ${r.title}`, kr(r.price))), ...(sale.hand.length ? [row(sale.rung ? 'At the till' : 'To pay at the till', kr(sale.total), 'total')] : []), ...(sale.bought.length ? [row(`In your bag: ${sale.bought.length}`, `${kr(sale.spent)} paid`, 'bag')] : []));
+    this.basket.replaceChildren(...sale.hand.map((r) => row(`${r.artist} – ${r.title}`, kr(r.price))), ...(sale.hand.length ? [row(sale.rung ? say('At the till') : say('To pay at the till'), kr(sale.total), 'total')] : []), ...(sale.bought.length ? [row(say('In your bag: {}', sale.bought.length), say('{} paid', kr(sale.spent)), 'bag')] : []));
   }
 
-  show(on: boolean): void { this.el.root.hidden = !on; this.el.root.classList.remove('loose', 'arriving'); }
+  show(on: boolean): void {
+    // During a drive the picture also fills the strip beside a phone's notch; the start menu stays out of it.
+    document.querySelector('meta[name=viewport]')?.setAttribute('content', `width=device-width, initial-scale=1${on ? ', viewport-fit=cover' : ''}`);
+    this.el.root.hidden = !on; this.el.root.classList.remove('loose', 'arriving');
+  }
   /** While the tram comes in by itself there is nothing to press and nothing to read but the notices. */
   arriving(on: boolean): void { this.el.root.classList.toggle('arriving', on); }
 
@@ -152,17 +174,17 @@ export class Hud {
     e.limit.classList.toggle('road', !metro && !suburban(spot.x, spot.z)); e.limit.classList.toggle('metro', metro);
 
     const coming = path.nextLimit(tram.s), sig = service.nextSignal, notes: string[] = [];
-    if (coming && coming.s - tram.s < 200 && coming.v !== path.limit(tram.s)) notes.push(`${coming.v} in ${Math.round(coming.s - tram.s)} m`);
-    if (sig && sig.s - tram.s < 200) notes.push(`Signal ${{ stop: 'at stop', ready: 'about to clear', go: 'clear', ending: 'about to stop' }[sig.aspect]} in ${Math.max(0, Math.round(sig.s - tram.s))} m`);
-    if (path.deadEnd && path.end - tram.s < 150) notes.unshift(`Track ends in ${Math.max(0, Math.round(path.end - tram.s))} m`);
+    if (coming && coming.s - tram.s < 200 && coming.v !== path.limit(tram.s)) notes.push(say('{} in {} m', coming.v, Math.round(coming.s - tram.s)));
+    if (sig && sig.s - tram.s < 200) notes.push(say('Signal {} in {} m', { stop: say('at stop'), ready: say('about to clear'), go: say('clear'), ending: say('about to stop') }[sig.aspect], Math.max(0, Math.round(sig.s - tram.s))));
+    if (path.deadEnd && path.end - tram.s < 150) notes.unshift(say('Track ends in {} m', Math.max(0, Math.round(path.end - tram.s))));
     if (loose) notes.length = 0;
-    if (!tram.powered && !loose) notes.unshift(tram.armUp ? (tram.cut ? 'No power: the main breaker is open' : 'Power on its way') : metro ? 'No power: the main breaker is open' : 'No power: the pantograph is down');
-    if (tram.superbrake && tram.v > 0) notes.unshift('Super brake');
-    else if (tram.slipping) notes.unshift('Wheels slipping: ease off');
-    else if (tram.sanding) notes.unshift('Sanding');
+    if (!tram.powered && !loose) notes.unshift(tram.armUp ? (tram.cut ? say('No power: the main breaker is open') : say('Power on its way')) : metro ? say('No power: the main breaker is open') : say('No power: the pantograph is down'));
+    if (tram.superbrake && tram.v > 0) notes.unshift(say('Super brake'));
+    else if (tram.slipping) notes.unshift(say('Wheels slipping: ease off'));
+    else if (tram.sanding) notes.unshift(say('Sanding'));
     // The first notch of power holds the speed (src/sim/tram.ts).
-    if (tram.cruise !== undefined) notes.push(`Holding ${Math.round(tram.cruise * 3.6)} km/h`);
-    else if (tram.notch === 1 && tram.v === 0 && !autopilot && !loose && !tram.emergency && !tram.doorsOpen) notes.push('This notch holds the speed: W again to set off');
+    if (tram.cruise !== undefined) notes.push(say('Holding {} km/h', Math.round(tram.cruise * 3.6)));
+    else if (tram.notch === 1 && tram.v === 0 && !autopilot && !loose && !tram.emergency && !tram.doorsOpen) notes.push(this.touch.matches ? say('Push further to set off') : say('This notch holds the speed: W again to set off'));
     text(e.ahead, notes.slice(0, 2).join('\n')); // a line each
 
     [...e.notches.children].forEach((c, i) => {
@@ -173,11 +195,11 @@ export class Hud {
     });
 
     const d = service.toStop, here = service.atStop && Math.abs(d) <= STOP_WINDOW;
-    text(e.name, loose ? 'Off the tracks' : stop?.site.name ?? (free ? 'Free roam' : 'End of the line'));
-    const info = paused ? 'Paused' : !tram.doorsOpen && tram.doors > 0 ? 'Doors closing' : tram.boards ? (loose ? 'Doors open' : service.boarding > 0 ? `Boarding, ${Math.ceil(service.boarding)} s` : 'Ready: close the doors')
-      : loose ? 'Steer with A and D. J puts you back' : !stop ? 'No stop ahead on this track' : here ? 'Open the doors' : d < 0 ? `${Math.abs(d).toFixed(0)} m past the marker`
-      : d < 100 ? `${d.toFixed(1)} m to the marker` : `${Math.round(d / 10) * 10} m`;
-    text(e.info, [info, tram.wild && tram.doorsOpen && 'Doors open', service.stopRequested && 'Stop requested', autopilot && 'Autopilot'].filter(Boolean).join(' · '));
+    text(e.name, loose ? say('Off the tracks') : stop?.site.name ?? (free ? say('Free roam') : say('End of the line')));
+    const info = paused ? say('Paused') : !tram.doorsOpen && tram.doors > 0 ? say('Doors closing') : tram.boards ? (loose ? say('Doors open') : service.boarding > 0 ? say('Boarding, {} s', Math.ceil(service.boarding)) : say('Ready: close the doors'))
+      : loose ? say('Steer with A and D. J puts you back') : !stop ? say('No stop ahead on this track') : here ? say('Open the doors') : d < 0 ? say('{} m past the marker', Math.abs(d).toFixed(0))
+      : d < 100 ? say('{} m to the marker', d.toFixed(1)) : `${Math.round(d / 10) * 10} m`;
+    text(e.info, [info, tram.wild && tram.doorsOpen && say('Doors open'), service.stopRequested && say('Stop requested'), autopilot && say('Autopilot')].filter(Boolean).join(' · '));
     e.next.classList.toggle('here', here || (tram.boards && service.boarding === 0));
 
     e.line.hidden = free;
@@ -206,9 +228,9 @@ export class Hud {
         b.dataset.option = String(i);
         b.disabled = p.locked;
         b.setAttribute('aria-pressed', String(i === p.chosen));
-        const arrow = document.createElement('b'), to = document.createElement('span'), lines = document.createElement('small');
-        arrow.textContent = o.bend === undefined ? ARROW[o.turn] : ARROW.straight; if (o.bend !== undefined) arrow.style.rotate = `${o.bend.toFixed(2)}rad`; // on the old tracks it points where the way leads
-        to.textContent = o.towards; lines.textContent = i === p.plan ? 'Your line' : o.lines.length ? `Line ${o.lines.join(', ')}` : 'No service';
+        const arrow = document.createElement('b'), way = o.bend === undefined ? o.turn : 'straight', to = document.createElement('span'), lines = document.createElement('small');
+        arrow.textContent = ARROW[way]; arrow.className = way; if (o.bend !== undefined) arrow.style.rotate = `${o.bend.toFixed(2)}rad`; // on the old tracks it points where the way leads
+        to.textContent = o.towards === 'End of track' ? say('End of track') : o.towards; lines.textContent = i === p.plan ? say('Your line') : o.lines.length ? say('Line {}', o.lines.join(', ')) : say('No service');
         b.append(arrow, to, lines);
         return b;
       });
@@ -217,14 +239,14 @@ export class Hud {
       this.points.replaceChildren(head, row);
     }
     const m = Math.max(0, Math.round((p.s - service.tram.s) / 5) * 5);
-    text(this.points.firstElementChild!.lastElementChild as HTMLElement, p.locked ? `Points locked, ${m} m` : `Points in ${m} m: ← → to set`);
+    text(this.points.firstElementChild!.lastElementChild as HTMLElement, this.touch.matches ? (p.locked ? say('{} m, locked', m) : `${m} m`) : p.locked ? say('Points locked, {} m', m) : say('Points in {} m: ← → to set', m));
   }
 
   report(service: Service, usedAutopilot: boolean): void {
-    $('#summary').textContent = `Driven in ${mmss(service.time)}. ${Math.round(service.speeding)} s over the limit, ${service.redsPassed} signals passed at stop, ${service.rough} rough moments.${usedAutopilot ? ' The autopilot drove some of this.' : ''}${service.travelled ? ' Fast travel was used.' : ''}`;
+    $('#summary').textContent = say('Driven in {}. {} s over the limit, {} signals passed at stop, {} rough moments.{}{}', mmss(service.time), Math.round(service.speeding), service.redsPassed, service.rough, usedAutopilot ? say(' The autopilot drove some of this.') : '', service.travelled ? say(' Fast travel was used.') : '');
     $('#report tbody').replaceChildren(...service.results.slice(1).map((r) => {
       const tr = document.createElement('tr'), late = Math.round(r.late);
-      const cells = [r.name, r.skipped ? 'skipped' : r.error === null ? 'missed' : `${Math.abs(r.error).toFixed(1)} m`, r.error === null ? '' : late > 0 ? `${late} s late` : `${-late} s early`];
+      const cells = [r.name, r.skipped ? say('skipped') : r.error === null ? say('missed') : `${Math.abs(r.error).toFixed(1)} m`, r.error === null ? '' : late > 0 ? say('{} s late', late) : say('{} s early', -late)];
       tr.append(...cells.map((c) => { const td = document.createElement('td'); td.textContent = c; return td; }));
       return tr;
     }));

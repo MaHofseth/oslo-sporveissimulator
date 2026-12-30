@@ -3,8 +3,9 @@
  * strips of floor between the platforms and the street. Strips run a little into each other, or into a hall, and where they do the walls
  * between them are left out. No graphics: whoever walks and whatever digs in the ground ask here; passages.ts draws what is laid.
  */
+import { atOnce, type Pieces } from '../../../breath';
 import type { NetworkData } from '../../../map';
-import { off, sides, type Point, type Side } from './shells';
+import { off, sidesSoon, type Point, type Side } from './shells';
 
 export type { Point } from './shells';
 /** A place on the way: x, z, the height of the floor, and how one gets there from the place before, on the level or a gentle slope if not said. */
@@ -118,15 +119,18 @@ function cut(w: Omit<Piece, 'lintel'>, all: readonly Opening[]): Piece[] {
 /** The strips alone, which are the same on every map. */
 export const stripsOf = (plan: StationPlan): Strip[] => plan.strips.map(strip);
 
-export function lay(net: NetworkData, plan: StationPlan): Laid {
-  const strips = stripsOf(plan), halls = sides(net, plan.station);
+export function lay(net: NetworkData, plan: StationPlan): Laid { return atOnce(laying(net, plan)); }
+/** The same with pauses. */
+export function* laying(net: NetworkData, plan: StationPlan): Pieces<Laid> {
+  const strips = stripsOf(plan), halls = yield* sidesSoon(net, plan.station); yield;
   const floors = strips.flatMap((s) => s.legs.map((l, i) => ({ of: s.index, q: corners(s, i), high: s.high, y: (p: Point) => slope(l, Math.max(0, Math.min(1, ((p.x - l.a.x) * (l.b.x - l.a.x) + (p.z - l.a.z) * (l.b.z - l.a.z)) / (l.l * l.l)))) })));
   const rooms: Opening[] = halls.flatMap((h) => h.track.slice(1).flatMap((_, k) => {
     if (!h.on[k] || !h.on[k + 1]) return [];
     const y = off(h, k, 0, 0.5).y + PLATFORM; return [{ q: [off(h, k, 1.7), off(h, k + 1, 1.7), off(h, k + 1, h.back[k + 1]), off(h, k, h.back[k])], high: 9, y: () => y }];
   }));
-  const walls = strips.flatMap((s) => {
-    const others = [...floors.filter((f) => f.of !== s.index), ...rooms], out: Piece[] = []; let from = 0;
+  const walls: Piece[] = [];
+  for (const s of strips) {
+    yield; const others = [...floors.filter((f) => f.of !== s.index), ...rooms], out = walls; let from = 0;
     s.legs.forEach((l, i) => {
       for (const [edge, side] of [[s.left, 1], [s.right, -1]] as const) out.push(...cut({ of: s.index, side, leg: i, a: edge[i], b: edge[i + 1], ha: s.high, hb: s.high, s: [from, from + l.l] }, others));
       from += l.l;
@@ -134,8 +138,8 @@ export function lay(net: NetworkData, plan: StationPlan): Laid {
     const end = (i: number, leg: number): void => { out.push(...cut({ of: s.index, side: 0, leg, a: s.left[i], b: s.right[i], ha: s.high, hb: s.high, s: [0, s.wide] }, others)); };
     if (s.shut === 'start' || s.shut === 'both') end(0, 0);
     if (s.shut === 'end' || s.shut === 'both') end(s.legs.length, s.legs.length - 1);
-    return out;
-  });
+  }
+  yield;
   const backs = halls.flatMap((h, of) => h.track.slice(1).flatMap((_, k) => {
     if (!h.on[k] || !h.on[k + 1]) return [];
     const a = off(h, k, h.back[k]), b = off(h, k + 1, h.back[k + 1]); a.y += PLATFORM; b.y += PLATFORM;

@@ -1,3 +1,4 @@
+import { lean } from '../phone';
 import { FIELDS } from '../shade/chunks';
 import * as THREE from 'three';
 import { atOnce, type Pieces } from '../breath';
@@ -142,7 +143,7 @@ export class Materials {
   finish!: () => Pieces<void>;
   /** All facades in one array texture, so a block of houses is a single draw call. */
   private facades(): THREE.MeshStandardMaterial {
-    const W = 1024, H = 256; let shop!: HTMLCanvasElement; const pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, 250, 250, 0, 0, 256, 256); }), garages, ...HALLWAYS], data = new Uint8Array(W * H * 4 * pictures.length).fill(255);
+    const K = lean?.paint ?? 1, W = 1024 * K, H = 256 * K; let shop!: HTMLCanvasElement; const pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, shop.width * 250 / 2048, shop.width * 250 / 2048, 0, 0, 256, 256); }), garages, ...HALLWAYS], data = new Uint8Array(W * H * 4 * pictures.length).fill(255);
     this.finish = function* () {
       shop = wares().image as HTMLCanvasElement;
       for (const [layer, draw] of pictures.entries()) { yield; paint(draw, layer); }
@@ -153,12 +154,13 @@ export class Materials {
       const canvas = document.createElement('canvas');
       canvas.width = W; canvas.height = H;
       const c = canvas.getContext('2d', { willReadFrequently: true })!;
-      c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+      c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); if (K !== 1) c.scale(K, K);
       for (let i = 0; i < 4; i++) { c.save(); c.translate(i * 256, 0); draw(c, i); c.restore(); }
       const img = c.getImageData(0, 0, W, H).data;
       // Panes are bluish and nothing else is; shop windows have a warm light in them. Their alpha says how much they mirror.
-      for (let i = 0; i < img.length; i += 4) if (((layer + 1 < ROOFING || layer + 1 >= HALLS || (layer + 1 >= STREET && layer + 1 <= LIT[0])) && img[i + 2] - img[i] > 8) || (layer + 1 > LIT[0] && layer + 1 <= LIT[1]) || (layer === 2 && isPane((i / 4) % W, Math.floor(i / 4 / W)))) img[i + 3] = 0;
+      for (let i = 0; i < img.length; i += 4) if (((layer + 1 < ROOFING || layer + 1 >= HALLS || (layer + 1 >= STREET && layer + 1 <= LIT[0])) && img[i + 2] - img[i] > 8) || (layer + 1 > LIT[0] && layer + 1 <= LIT[1]) || (layer === 2 && isPane(((i / 4) % W) / K, Math.floor(i / 4 / W) / K))) img[i + 3] = 0;
       for (let y = 0; y < H; y++) data.set(img.subarray(y * W * 4, (y + 1) * W * 4), (layer * H + H - 1 - y) * W * 4); // bottom row first
+      canvas.width = canvas.height = 0;
     };
     const tex = new THREE.DataArrayTexture(data, W, H, pictures.length);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;

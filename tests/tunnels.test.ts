@@ -25,7 +25,7 @@ import { buildings } from '../src/world/buildings';
 import { cutting } from '../src/world/cuts/model';
 import { Works } from '../src/world/decks/model';
 import { Index2d } from '../src/world/index2d';
-import { digging, land } from '../src/world/land';
+import { charting, digging, land } from '../src/world/land';
 import { Mesher } from '../src/world/mesh';
 import { MetroStructures } from '../src/world/metro/structures';
 import { layout } from '../src/world/stops/layout';
@@ -81,7 +81,7 @@ beforeAll(async () => {
   for (const e of net.edges) if (e.tunnel) for (let k = 0; k < e.y.length; k++) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = `${Math.floor(e.p[k * 2] / size) + a}_${Math.floor(e.p[k * 2 + 1] / size) + b}`; if (known.has(q)) keys.add(q); }
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   try { for (const k of keys) await terrain.load(k); } finally { globalThis.fetch = real; }
-  digging((x, z) => tracks.cutting.floor(x, z));
+  digging((x, z) => tracks.cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
   const height = (x: number, z: number): number => land(x, z, terrain.drawn(x, z) ?? 0);
   const plans = new Map<string, Index2d>(), data = (terrain as unknown as { cells: Map<string, { data: ConstructorParameters<typeof Index2d>[0] }> }).cells;
   const plan = (x: number, z: number): Index2d => { const k = `${Math.floor(x / size)}_${Math.floor(z / size)}`; let i = plans.get(k); if (!i) plans.set(k, i = new Index2d(data.get(k)?.data as ConstructorParameters<typeof Index2d>[0])); return i; };

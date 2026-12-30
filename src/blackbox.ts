@@ -2,6 +2,8 @@
  * Notes what goes wrong while the game runs, so that a crash can be read about afterwards: errors, lost graphics, long stops, and pages that ended
  * without being closed. It stays in this browser's own storage and is sent nowhere. To read it: localStorage['oslo-tram-sim.report'].
  */
+import { step } from './diary';
+
 const STORE = 'oslo-tram-sim.report', OPEN = 'oslo-tram-sim.open';
 /** So many different things are kept, the newest last. */
 const KEPT = 20;
@@ -33,6 +35,7 @@ export function note(what: string, where?: string): void {
   if (at - (waiting.get(key) ?? -Infinity) < 1000) return;
   if (waiting.size > 100) waiting = new Map();
   waiting.set(key, at);
+  step(`! ${what}`);
   try { localStorage.setItem(STORE, JSON.stringify(noted(read(), what, new Date().toISOString(), { where, after: Math.round(at / 1000), memory: used(), doing: now() }))); }
   catch { /* no storage: nothing is kept */ }
 }

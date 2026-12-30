@@ -3,7 +3,7 @@ import { atOnce, calmly, type Pieces } from '../breath';
 import { afar } from '../reach';
 import type { NetworkData } from '../map';
 import type { Weather } from '../sim/tram';
-import { Atlas, MINUTE_STEP, MINUTES } from './stops/atlas';
+import { Atlas, GRAIN, MINUTE_STEP, MINUTES } from './stops/atlas';
 import { buildPlatform } from './stops/build';
 import { Builder, Faces, type Area } from './stops/geometry';
 import { around } from './stops/ekeberg';
@@ -500,7 +500,7 @@ if (tinted) { // printed stripes with clearer gaps between them
   /** Sign faces glow a little, as most are lit from inside. Minute cells count down by sliding along a strip of numbers. */
   private signs(map: THREE.Texture): THREE.Material {
     const m = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0.32, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-    const step = { value: MINUTE_STEP / (map.image as HTMLCanvasElement).height };
+    const step = { value: (MINUTE_STEP * GRAIN) / (map.image as HTMLCanvasElement).height };
     m.onBeforeCompile = (s) => {
       s.uniforms.uTime = this.wardrobe.time; s.uniforms.uStep = step;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 due; uniform float uTime, uStep; varying float vPlain;').replace('#include <uv_vertex>', `#include <uv_vertex>

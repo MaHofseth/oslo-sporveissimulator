@@ -149,6 +149,9 @@ export const MX6_KIND: TramKind = {
 /** What to draw a tram by, for the paint chosen; the MX3000 with as many cars as it has. */
 /** The models being put together: who waits for each, and when each of them would have the work go on. */
 const making = new Map<TramKind, { model: Promise<Model>; may: (() => boolean)[] }>();
+const there = new Set<TramKind>();
+/** Whether the model is there already. */
+export const modelThere = (kind: TramKind): boolean => there.has(kind);
 /** The model a little at a time, once for all who ask. The work rests while `may` says no to everybody. */
 export function modelSoon(kind: TramKind, may: () => boolean = () => true): Promise<Model> {
   const known = making.get(kind);
@@ -159,7 +162,7 @@ export function modelSoon(kind: TramKind, may: () => boolean = () => true): Prom
       const { done, value } = pieces.next(); if (done) return value;
     }
   })();
-  making.set(kind, { model, may: all });
+  making.set(kind, { model, may: all }); void model.then(() => there.add(kind), () => {});
   return model;
 }
 export const drawnAs = (l: Livery, cars: 3 | 6 = 3): TramKind => (l === 'original79' ? SL79_FIRST : l === 'mx3000' && cars === 6 ? MX6_KIND : KINDS[typeOf(l)]);

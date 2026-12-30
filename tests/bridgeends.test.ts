@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NetworkData } from '../src/map';
 import { streetHeight } from '../src/world/decks';
-import { bottom, digging, land, placeAt } from '../src/world/land';
+import { bottom, charting, digging, land, placeAt } from '../src/world/land';
 import { Cutting } from '../src/world/metro/cutting';
 import { bedAt, pave } from '../src/world/street/bed';
 import { driven } from '../src/world/street/roads';
@@ -22,7 +22,7 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', async (u: string) => ({ ok: true, json: async () => map(u.slice(u.indexOf('chunks/'))) }));
   for (const k of net.chunks) await terrain.load(k);
   vi.unstubAllGlobals();
-  cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z));
+  cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
   const of = (k: string): any[] | undefined => (terrain as any).cells.get(k)?.data?.roads;
   pave(net, of as Parameters<typeof pave>[1]);
   for (const k of net.chunks) for (const r of of(k) ?? []) {

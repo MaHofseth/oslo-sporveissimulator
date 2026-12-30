@@ -60,7 +60,9 @@ function along(tracks: Tracks, key: string, data: Lines, at: Ground, kind: Kind,
       const r = tracks.platform(...spot(kind.nearer[kind.nearer.length - 1])) > kind.stop && open(a, side) ? place(kind, last, free, (o) => at.height(...spot(o)) - a.y) : undefined;
       const [x, z] = spot(r ?? 0);
       if (r === undefined || own(x, z)) { run = undefined; last = 0; continue; }
-      if (run && Math.abs(r - last) <= JUMP) run.push(x, z); else out.push({ p: run = [x, z], h: kind.high, k: 4 });
+      // Where it goes up on a slope or comes down again it stands across that, if nothing is in its way there.
+      const on = !!run && (Math.abs(r - last) <= JUMP || Array.from({ length: Math.ceil(Math.abs(r - last) / STEP) }, (_, k) => Math.min(r, last) + k * STEP).every(free));
+      if (run && on) run.push(x, z); else out.push({ p: run = [x, z], h: kind.high, k: 4 });
       last = r;
     }
   }

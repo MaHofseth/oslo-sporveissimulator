@@ -18,7 +18,7 @@ export const FENCE = { spears: cell(680, 412, 170, 96, 0), picket: cell(852, 412
 
 /** The picture of the centre's names, balconies and fruit, with these names and fences added. */
 export const decals = (): THREE.CanvasTexture => canvas(W, H, (c) => {
-  c.drawImage(centre().image as HTMLCanvasElement, 0, 0);
+  c.drawImage(centre().image as HTMLCanvasElement, 0, 0, W, H);
   c.textBaseline = 'middle'; c.fillStyle = '#ffffff';
   for (const [name, [font, x, y]] of Object.entries(NAMES)) {
     c.font = `${font === SERIF ? 'bold' : '800'} 26px ${font}`; const w = Math.ceil(c.measureText(name).width) + 8;

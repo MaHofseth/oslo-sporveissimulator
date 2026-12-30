@@ -1,3 +1,4 @@
+import { lean } from '../../../phone';
 import { atDusk } from '../../../shade/dark';
 import { flood } from '../../../shade/flood';
 import { rooms } from '../../../shade/rooms';
@@ -10,7 +11,7 @@ import type { Weather } from '../../../sim/tram';
  */
 export type Pen = CanvasRenderingContext2D;
 export interface Sheet { w: number; h: number; draw: (c: Pen, w: number, h: number) => void }
-const SIZE = 512, STOREY = 3.65;
+const SIZE = lean ? 256 : 512, STOREY = 3.65;
 
 export const rand = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 export const fill = (c: Pen, css: string, x: number, y: number, w: number, h: number) => { c.fillStyle = css; c.fillRect(x, y, w, h); };
@@ -367,6 +368,7 @@ function paint(list: readonly Sheet[]): THREE.DataArrayTexture {
     draw(c, w, h);
     data.set(c.getImageData(0, 0, SIZE, SIZE).data, i * SIZE * SIZE * 4);
   });
+  el.width = el.height = 0;
   const t = new THREE.DataArrayTexture(data, SIZE, SIZE, list.length);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;

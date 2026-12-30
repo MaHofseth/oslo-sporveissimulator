@@ -16,7 +16,7 @@ const E = 1e-7;
 const NEAR = 0.05;
 /** Metres the roads may move the land at a corner of the grid and still count as leaving it be. */
 const STILL = 0.005;
-/** Metres one corner of a square may lie off the plane of the other three before a square by a track keeps the grid's own fold. */
+/** Metres one corner of a square may lie off the plane of the other three before a square by a track or a road keeps the grid's own fold: its middle would be drawn half as much off. */
 const FOLD = 0.1;
 /** Metres the ground drawn may be off the roads' heights before a square or a piece of one is cut further. */
 export const TOL = 0.04;
@@ -154,14 +154,16 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
     const u = (s - e[i - 2]) / (e[i] - e[i - 2] || 1);
     return e[i - 1] + (e[i + 1] - e[i - 1]) * Math.max(0, Math.min(1, u));
   };
-  const off = new Map<number, boolean>();
+  const off = new Map<number, boolean>(), reached = (x: number, z: number): boolean => !!bedAt(x, z)?.reaches(x, z);
   const moved = (x: number, z: number): boolean => {
     x = floor(x); z = floor(z);
     const k = key(x, z); let m = off.get(k);
     if (m !== undefined) return m;
     m = false;
     const mid = own(x, z) ? undefined : bedAt(x + size / 2, z + size / 2), track = !!mid?.track(x, z, x + size, z + size);
-    if (mid && (track || mid.reaches(x + size / 2, z + size / 2))) {
+    // No road reaches it, but one the square beside it, whose edge may be cut: it has the same points there, or a crack opens.
+    if (mid && !track && !mid.reaches(x + size / 2, z + size / 2)) m = (reached(x + size, z + size / 2) && edge(x + size, z, 1).length > 4) || (reached(x + size / 2, z + size) && edge(x, z + size, 0).length > 4); // its two other edges lie in the square itself, by bed.ts's count
+    else if (mid) {
       const l = across(x, z), c00 = corner(x, z) - g(x, z), c10 = corner(x + size, z) - g(x + size, z), c01 = corner(x, z + size) - g(x, z + size), c11 = corner(x + size, z + size) - g(x + size, z + size);
       // Where no line crosses it and the roads move none of its corners, they leave it be (as edge() does).
       if (track || l.length || Math.abs(c00) >= STILL || Math.abs(c10) >= STILL || Math.abs(c01) >= STILL || Math.abs(c11) >= STILL) {
@@ -199,8 +201,10 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
       const close = !!bedAt(x + size / 2, z + size / 2)?.station(x + size / 2, z + size / 2), under = close ? (): number => 0 : g;
       // By a track first from corner to corner, where the map's two triangles meet at an angle there: a piece on both would leave a hole beside the
       // track where a bank falls away in one of them.
-      const fold = !close && Math.abs(g(x, z) + g(x + size, z + size) - g(x + size, z) - g(x, z + size)) > FOLD && !!bedAt(x + size / 2, z + size / 2)?.track(x, z, x + size, z + size);
-      out = refine(ring, across(x, z), [x, z, x + size, z + size], height, under, (px, pz) => [bed(px, pz) - under(px, pz), slack()], knife, close, rails(x, z, x + size, z + size, g), fold, crossed(x, z));
+      // So would one anywhere else be drawn: folded the other way, with earth over a lane that the roads themselves leave be.
+      const small = crossed(x, z), l = across(x, z), most = l.length || bedAt(x + size / 2, z + size / 2)?.track(x, z, x + size, z + size) ? FOLD : 2 * (small ? WAY : LOOSE);
+      const fold = !close && Math.abs(g(x, z) + g(x + size, z + size) - g(x + size, z) - g(x, z + size)) > most;
+      out = refine(ring, l, [x, z, x + size, z + size], height, under, (px, pz) => [bed(px, pz) - under(px, pz), slack()], knife, close, rails(x, z, x + size, z + size, g), fold, small);
       knives.set(k, knife);
       cut.set(k, out);
     }
@@ -490,6 +494,22 @@ export function smooth({ pos, nor, idx, lit }: Mesh, from: number): void {
 /** Adds a square of the grid cut along the roads, its corner nearest the origin at (x, z). */
 export function square(out: Mesh, x: number, z: number, f: Finer, cx: number, cz: number, x0: number, z0: number, span: number): void {
   for (const p of f.pieces(x, z)) lay(out, p, cx, cz, x0, z0, span, f);
+}
+
+/** The same for one that a place with land of its own reaches into: only what lies in the boxes (x0, z0, x1, z1) that this leaves. */
+export function rest(out: Mesh, x: number, z: number, f: Finer, boxes: readonly (readonly number[])[], cx: number, cz: number, x0: number, z0: number, span: number): void {
+  const s = f.size, at = (a: number, b: number): P => [x + a * s, z + b * s, f.corner(x + a * s, z + b * s)], all = f.moved(x, z) ? f.pieces(x, z) : [[at(0, 0), at(0, 1), at(1, 0)], [at(1, 0), at(0, 1), at(1, 1)]];
+  for (const p of all) {
+    const t = fan(p), q = t.includes(p.length) ? [...p, middle(p)] : p;
+    for (let i = 0; i < t.length; i += 3) for (const b of boxes) {
+      let l = [q[t[i]], q[t[i + 1]], q[t[i + 2]]];
+      for (const [k, v, way] of [[0, b[0], 1], [0, b[2], -1], [1, b[1], 1], [1, b[3], -1]] as const) l = l.flatMap((a, j) => {
+        const c = l[(j + 1) % l.length], d = (a[k] - v) * way, e = (c[k] - v) * way, put: P[] = d >= 0 ? [a] : [];
+        if ((d > 0 && e < 0) || (d < 0 && e > 0)) { const u = d / (d - e), m: P = [a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u, a[2] + (c[2] - a[2]) * u]; m[k] = v; put.push(m); } return put;
+      });
+      if (l.length > 2) lay(out, l, cx, cz, x0, z0, span, f);
+    }
+  }
 }
 
 /**

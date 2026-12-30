@@ -1,3 +1,4 @@
+import { say } from '../words';
 /**
  * Getting on what stands about town, riding it, and getting off again, or being thrown off without a scratch. The walker of car/walker.ts
  * stays the player all the time and is carried along here, so that everybody else knows where they are. No graphics here.
@@ -66,7 +67,7 @@ export class Rider {
   get busy(): boolean { return !!(this.ride ?? this.flight); }
   /** What can be taken from here. */
   near(w: Pick<Walker, 'x' | 'y' | 'z'>): Thing | undefined { return this.on || this.flight ? undefined : this.town.drivers.nearest(w.x, w.y, w.z, REACH); }
-  label(t: Thing): string { return t.kind === 'scooter' ? (lies(t) ? 'Pick up the scooter and ride it' : 'Ride the scooter') : lies(t) ? 'Pick up the bicycle and ride it' : t.city ? 'Take a city bike' : 'Borrow the bicycle'; }
+  label(t: Thing): string { return t.kind === 'scooter' ? (lies(t) ? say('Pick up the scooter and ride it') : say('Ride the scooter')) : lies(t) ? say('Pick up the bicycle and ride it') : t.city ? say('Take a city bike') : say('Borrow the bicycle'); }
 
   /** Gets on, pointing where there is room: out of its dock, and the way the player looks, if that will do. */
   mount(w: Walker, what: Thing, weather: Weather): boolean {
@@ -80,7 +81,7 @@ export class Rider {
       if (met && met.what !== what) continue;
       least = cost; best = { x, z, yaw };
     }
-    if (!best) { host.notice(`There is no room to ride that ${NAME[make]} here`, 'bad'); return false; }
+    if (!best) { host.notice(say('There is no room to ride that {} here', say(NAME[make])), 'bad'); return false; }
     town.drivers.take(what);
     ride.place(best.x, y, best.z, best.yaw);
     ride.onBump = (speed) => { host.bump(speed); this.ask(w); };
@@ -99,9 +100,9 @@ export class Rider {
     if (!ride) return;
     for (const f of [0.9, 1.3]) {
       const x = ride.x + ride.dx * f, z = ride.z + ride.dz * f, h = town.ground.height(x, z, ride.y);
-      if (town.room(x, z)) return this.say('No riding in the shop: get off with E');
-      if (h !== undefined && h < SHORE) return this.say('That is the fjord. Better turn round');
-      if (town.walls.touch(x, z, BODY.r, w.y + BODY.knee, w.y + 1, (o: unknown) => o !== KERBS)) return this.say('People wait on the platform: get off with E to walk there');
+      if (town.room(x, z)) return this.say(say('No riding in the shop: get off with E'));
+      if (h !== undefined && h < SHORE) return this.say(say('That is the fjord. Better turn round'));
+      if (town.walls.touch(x, z, BODY.r, w.y + BODY.knee, w.y + 1, (o: unknown) => o !== KERBS)) return this.say(say('People wait on the platform: get off with E to walk there'));
     }
   }
   bell(): void { this.rung = 2.5; }
@@ -159,8 +160,8 @@ export class Rider {
       for (const f of at(ride.make)) { const hit = inside(ride.x + ride.dx * f, ride.y, ride.z + ride.dz * f, body, HALF_TRAM + BODY.r); if (hit && hit.depth > (deep?.depth ?? 0)) { deep = hit; where = f; } }
       if (!deep) continue;
       const hard = ride.shove(deep, where, dx * v, dz * v);
-      if (hard > HARD || Math.abs(v) > 2.5 && hard > 1) { this.crash(w, deep, Math.max(hard, 5), dx * v * 0.5, dz * v * 0.5); if (body.length > 2) this.say('A tram does not give way. Bicycles have to', 'bad', 4); return; }
-      if (hard > 0.8) { this.host.bump(hard); if (Math.abs(v) < 0.3 && body.length > 2) this.say('No riding on the tram: get off with E to get in'); }
+      if (hard > HARD || Math.abs(v) > 2.5 && hard > 1) { this.crash(w, deep, Math.max(hard, 5), dx * v * 0.5, dz * v * 0.5); if (body.length > 2) this.say(say('A tram does not give way. Bicycles have to'), 'bad', 4); return; }
+      if (hard > 0.8) { this.host.bump(hard); if (Math.abs(v) < 0.3 && body.length > 2) this.say(say('No riding on the tram: get off with E to get in')); }
     }
   }
 
@@ -208,7 +209,7 @@ export class Rider {
     const { ride, thing, town } = this;
     if (!ride || !thing) return;
     town.drivers.leave({ ...thing, x: ride.x, y: ride.y, z: ride.z, yaw: ride.yaw, pitch: ride.pitch, roll: 0.12 });
-    if (town.rails.away(ride.x, ride.z) < 1.9) this.say('That is on the rails: a tram may come');
+    if (town.rails.away(ride.x, ride.z) < 1.9) this.say(say('That is on the rails: a tram may come'));
     this.ride = this.thing = undefined; this.stopping = false;
   }
   /** At once, wherever it is, as the player goes somewhere else. */

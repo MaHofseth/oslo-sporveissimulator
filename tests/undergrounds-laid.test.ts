@@ -6,7 +6,7 @@ import { surface } from '../src/world/land';
 import { Terrain } from '../src/world/terrain';
 import { inQuad, across, along, corners, floor, holes, lip, opens, rise, skyward, slope, walls, within, type Laid, type Strip } from '../src/world/areas/undergrounds/laid';
 import { DRESSED } from '../src/world/areas/undergrounds/dressed';
-import { PLANS, laid } from '../src/world/areas/undergrounds/plans';
+import { PLANS, laid, laidSoon } from '../src/world/areas/undergrounds/plans';
 import { SHELLS, off } from '../src/world/areas/undergrounds/shells';
 import { MATERIALS, rooms, triangles } from '../src/world/areas/undergrounds/parts';
 
@@ -36,6 +36,10 @@ const STATIONS: Record<string, { ways: number; most: number }> = {
 function* places(s: Strip, by = 0.5): Generator<{ i: number; t: number; d: number }> { let d = 0; for (const [i, l] of s.legs.entries()) { const n = Math.max(2, Math.ceil(l.l / by)); for (let k = 0; k <= n; k++) yield { i, t: k / n, d: d + (l.l * k) / n }; d += l.l; } }
 
 describe('stations with halls of their own', () => {
+  it('are laid in small pieces for whoever has little time, and come out the same', () => {
+    const own = structuredClone(net), work = laidSoon(own); let pieces = 0, last = work.next(); while (!last.done) { pieces++; last = work.next(); }
+    expect(pieces).toBeGreaterThan(100); expect(JSON.stringify(last.value)).toBe(JSON.stringify(all)); expect(laid(own)).toBe(last.value);
+  });
   it('is in all three lists at once: the hall, the ways and the drawing', () => {
     const names = SHELLS.map((s) => s.station).sort();
     expect(PLANS.map((p) => p.station).sort()).toEqual(names); expect(DRESSED.map((d) => d.station).sort()).toEqual(names);

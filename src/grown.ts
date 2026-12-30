@@ -1,9 +1,11 @@
+import { lean } from './phone';
+
 /**
  * Numbers for a shape while it is being made. A plain list takes twice the room of what goes to the graphics card, leaves a copy behind each time it grows,
  * and the browser is slow to clear these away: the platforms alone left some hundred megabytes. These grow in room that is used again for the next shape.
  */
 type Row = Float32Array | Uint32Array | Int8Array;
-const spare: Row[] = [], /** Bytes that wait at most. */ KEPT = 16e6;
+const spare: Row[] = [], /** Bytes that wait at most. */ KEPT = lean ? 2e6 : 16e6;
 let held = 0;
 /** The smallest room that is large enough, or -1. */
 function fit(Kind: new (n: number) => Row, least: number): number { let best = -1; for (let i = 0; i < spare.length; i++) if (spare[i] instanceof Kind && spare[i].length >= least && (best < 0 || spare[i].length < spare[best].length)) best = i; return best; }

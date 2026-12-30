@@ -1,10 +1,11 @@
 /** The worker that makes the town (src/world/world.ts). It takes a moment to read its code, so it is called in while the page still fetches the game. */
 import workerUrl from 'virtual:town-worker';
+import { crewName } from './phone';
 
 let waiting: { worker: Worker; failed?: ErrorEvent } | undefined;
 
 function call(): NonNullable<typeof waiting> {
-  const one: NonNullable<typeof waiting> = { worker: new Worker(workerUrl, { type: 'module' }) };
+  const one: NonNullable<typeof waiting> = { worker: new Worker(workerUrl, { type: 'module', name: crewName }) };
   one.worker.onerror = (e) => { one.failed = e; };
   return one;
 }
