@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MX3000, MX6, SL79, SL95 } from '../src/sim/drives';
 import { TRAM } from '../src/sim/tram';
 import { inverters } from '../src/vehicle/sl95/sound';
-import { voiceOf } from '../src/vehicle/voice';
+import { MOST_TONES, voiceOf } from '../src/vehicle/voice';
 
 describe('the sound of the SL95', () => {
   it('changes step as in the film: a quick rise, a second at 2000 Hz, then climbs that drop back', () => {
@@ -14,8 +14,9 @@ describe('the sound of the SL95', () => {
     expect(drops.length).toBe(6); // from the held tone, and from 6 pulses down to 1
   });
   it('is loudest from its motors as it pulls away, and always has as many tones', () => {
-    const { tones } = voiceOf(SL95), n = tones(0, 0).length, main = (v: number, w = 1) => tones(v, w)[0];
+    const { tones, rest } = voiceOf(SL95), n = tones(0, 0).length, main = (v: number, w = 1) => tones(v, w)[0];
     for (let v = 0; v < 23; v += 0.1) for (const w of [-1, 0, 1]) { const all = tones(v, w); expect(all.length).toBe(n); for (const [hz, level] of all) expect(Number.isFinite(hz) && level >= 0 && level < 0.1).toBe(true); }
+    expect(rest.hum).toHaveLength(3); expect(n + 3).toBeLessThanOrEqual(MOST_TONES); // the hum has room beside them
     expect(main(2)[0]).toBeCloseTo(300, 0); expect(main(2)[1]).toBeGreaterThan(4 * main(4)[1]); expect(main(2, 0)[1]).toBeLessThan(main(2)[1] / 5);
   });
   it('leaves the others as they are', () => {

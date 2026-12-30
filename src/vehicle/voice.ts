@@ -9,11 +9,11 @@ import { MX3000, MX6, SL79, SL95 } from '../sim/drives';
 import type { Drive } from '../sim/tram';
 import type { Name } from '../sound/shelf';
 import { motors } from './mx3000/sound';
-import { tonesOf, UNDER } from './sl95/sound';
+import { HUM, tonesOf, UNDER } from './sl95/sound';
 
 export interface Voice {
-  /** Standing: fans, converter and whatever else never stops. */
-  rest: { name: Name; level: number };
+  /** Standing: fans, converter and whatever else never stops, with the steady tones the recording lacks. */
+  rest: { name: Name; level: number; hum?: readonly Tone[] };
   /** Rolling, as heard on board: the recording, how fast the train went in it, m/s, and how loud at 50 km/h. */
   roll: { name: Name; at: number; level: number };
   /** Noise made here on top of that, for what the recording lacks, a rumble below one pitch and a rush round another: the pitch, how sharp, and how loud at 7 m/s. */
@@ -70,7 +70,7 @@ const SL18_VOICE: Voice = {
 };
 const VOICES = new Map<Drive, Voice>([
   [SL95, {
-    rest: { name: 'tramIdle', level: 0.42 }, roll: { name: 'tramLow', at: 11, level: 0.95 }, under: UNDER,
+    rest: { name: 'tramIdle', level: 0.42, hum: HUM }, roll: { name: 'tramLow', at: 11, level: 0.95 }, under: UNDER,
     tones: (v, work) => tonesOf(v, current(v, work, 1), work < 0), // measured in sl95/sound.ts
     speaker: 4800, bell: GONG, beeps: CHIRPS, stop: { groan: 330, hiss: 0.05 },
   }],

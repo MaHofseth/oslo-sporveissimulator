@@ -14,6 +14,9 @@ const part = (x: number, from: number, to: number): number => Math.max(0, Math.m
 /** What its floor adds to the rolling, in the same film: a deep rumble, and a soft rush over it. */
 export const UNDER = [{ hz: 140, q: 3, level: 1 }, { hz: 800, q: 0.7, level: 0.07 }] as const;
 
+/** Its converters, which hum whether it stands or goes. */
+export const HUM: readonly Tone[] = [[275, 0.008], [695, 0.0055], [1187, 0.0018]];
+
 /** What the inverters sing at a main tone: the middle of it, how far away the tones beside it are, and which step it is: 0 at first, 1 held, then 2 and up. */
 export function inverters(main: number, braking = false): { pitch: number; aside: number; step: number } {
   const from = braking ? FROM.brake : FROM.pull, aside = main / 6;
@@ -30,11 +33,9 @@ export function tonesOf(v: number, live: number, braking: boolean): readonly Ton
   // Pulling away it is the loudest thing on board; past about 9 km/h it sinks into the rolling, and the one at half its pitch comes up.
   const strong = 1 - 0.86 * part(main, 300, 430), sing = first ? 0.0055 : step === 1 ? 0.0036 : 0.0033;
   return [
-    [main, on * 0.053 * strong + turning * 0.004], [main / 2, turning * (0.003 + 0.009 * live * part(main, 380, 560))],
+    [main, on * 0.0455 * strong + turning * 0.004], [main / 2, turning * (0.003 + 0.009 * live * part(main, 380, 560))],
     [(main < 255 ? 2 : 1.5) * main, first ? on * 0.009 : 0],
     [pitch, on * sing], [first ? pitch * 0.68 : pitch - aside, on * sing * (first ? 0.8 : 0.6)], [pitch + aside, first ? 0 : on * sing * 0.6],
-    // Its converters, which hum whether it stands or goes.
-    [275, 0.008], [695, 0.0055], [1187, 0.0018],
     // The gears.
     [38 * v, 0.014 * turning],
   ];

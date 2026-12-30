@@ -122,7 +122,7 @@ export class RailSound {
     this.under.forEach(({ filter, gain }, i) => { const u = voice.under?.[i]; if (u) { glide(filter.frequency, u.hz, t, 0.05); glide(filter.Q, u.q, t, 0.05); } set(gain.gain, u ? u.level * push : 0); });
 
     // The motors. No machine holds a tone quite still: each wavers a little in pitch and in strength.
-    const tones = voice.tones(v, h.loose ? h.work * 0.6 : h.work);
+    const tones = [...voice.tones(v, h.loose ? h.work * 0.6 : h.work), ...(voice.rest.hum ?? [])];
     this.tones.forEach((o, i) => {
       const [hz, level] = tones[i] ?? [0, 0];
       o.drift += (Math.random() * 2 - 1) * Math.sqrt(dt) * 1.4 - o.drift * Math.min(1, dt * 3);
