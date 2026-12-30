@@ -21,7 +21,7 @@ const PAINTS = ['#e9ebea', '#e9ebea', '#16181a', '#16181a', '#6f777c', '#a9b0b3'
 const RENTAL = ['#ff5a4a', '#28c7a0', '#2d6bff', '#f2d21f'].map((c) => new THREE.Color(c));
 /** City bikes are all alike, the others are not. */
 const CITY = new THREE.Color('#2f8f7c'), FRAMES = ['#23262b', '#b8433a', '#34506b', '#e9e6dc', '#7d8f5c', '#d9a52e', '#6d7a86', '#5a2f4c'].map((c) => new THREE.Color(c));
-const FLAME = ['#fff6c8', '#ffd23a', '#ff8a1c', '#d8380e', '#3a2f2b'].map((c) => new THREE.Color(c)), SMOKE = ['#2a2727', '#4a4747', '#77787a'].map((c) => new THREE.Color(c)), DUST = new THREE.Color('#a39c90'), RUBBLE = ['#8d4a35', '#9a9284', '#7a3d2c', '#b9b2a4', '#cfe3e6'].map((c) => new THREE.Color(c)), GLASS = new THREE.Color('#cfe3e6');
+const FLAME = ['#fff6c8', '#ffd23a', '#ff8a1c', '#d8380e', '#3a2f2b'].map((c) => new THREE.Color(c)), SMOKE = ['#2a2727', '#4a4747', '#77787a'].map((c) => new THREE.Color(c)), DUST = new THREE.Color('#a39c90'), GLASS = new THREE.Color('#cfe3e6');
 const TRAM_BLUE = new THREE.Color('#2b7fc4');
 const MOST = 1600;
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; kind: 'flash' | 'fire' | 'smoke' | 'bit'; color?: THREE.Color }
@@ -209,12 +209,6 @@ export class Traffic {
   /** Bare metal along the road. */
   private scrape({ x, y, z, vx, vz }: Wreck): void {
     for (let i = 0; i < 2; i++) this.puff({ x: x + spread(0.8), y: y + 0.1, z: z + spread(0.8), vx: vx * 0.5 + spread(1.5), vy: 0.5 + Math.random() * 1.8, vz: vz * 0.5 + spread(1.5), age: 0, life: 0.25 + Math.random() * 0.2, size: 0.035, kind: 'bit', color: FLAME[1] });
-  }
-  /** A wall gives way: brick, plaster and glass out of it, and a cloud of dust. `k` from 0 to 1. */
-  crumble(at: THREE.Vector3, out: THREE.Vector3, k: number): void {
-    const wide = 0.3 + 1.6 * k, go = 2 + 7 * k;
-    for (let i = 0; i < 8 + 60 * k; i++) this.puff({ x: at.x + spread(wide), y: at.y + spread(wide * 0.9), z: at.z + spread(wide), vx: out.x * go * Math.random() + spread(1 + 2 * k), vy: Math.random() * (1.5 + 4 * k), vz: out.z * go * Math.random() + spread(1 + 2 * k), age: 0, life: 0.8 + Math.random() * 0.7, size: 0.02 + Math.random() ** 2 * (0.05 + 0.2 * k), kind: 'bit', color: RUBBLE[i % RUBBLE.length] });
-    for (let i = 0; i < 3 + 16 * k; i++) this.puff({ x: at.x + spread(wide), y: at.y + spread(wide), z: at.z + spread(wide), vx: out.x * go * 0.5 * Math.random() + spread(1), vy: 0.3 + Math.random() * 1.2, vz: out.z * go * 0.5 * Math.random() + spread(1), age: -Math.random() * 0.12, life: 0.7 + Math.random() * (0.6 + k), size: 0.12 + Math.random() * (0.15 + 0.75 * k), kind: 'smoke', color: DUST });
   }
   private explode(w: Wreck): void { this.blast({ ...w, y: w.y + 0.6 }, small(w.kind) ? 0.45 : w.kind === 'van' ? 1.2 : 1, colorOf(w)); }
   /** Something as big as a tram goes up: at once where it was hit, with everybody on board out by parachute. */

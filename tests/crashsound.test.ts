@@ -26,6 +26,12 @@ describe('the sound of a crash', () => {
     expect(loud(fast)).toBeGreaterThan(loud(slow) * 2.5);
     expect(mean(fast.map((p) => Math.max(...p.map((b) => b.at))))).toBeGreaterThan(0.3); // a chain, not one bang
   });
+  it('of a wall is a blow and then a shower of small pieces, more of them the more has gone, with glass only where there is some', () => {
+    const wall = (hard: number, more: Partial<Impact> = {}) => many(car(hard, { what: 'wall', ...more })), few = wall(1.5), lots = wall(13), late = (p: Bit[]) => p.filter((b) => b.at > 0.2).length;
+    expect(mean(lots.map(late))).toBeGreaterThan(mean(few.map(late)) * 2); expect(few.every((p) => late(p) >= 2)).toBe(true);
+    for (const p of [...few, ...lots]) { for (const part of ['slam', 'crumple', 'bell', 'frame', 'glass'] as const) expect(has(p, part)).toEqual([]); expect(Math.max(...p.map((b) => b.level))).toBeLessThan(LOUDEST); }
+    expect(wall(5, { glass: true }).every((p) => has(p, 'glass').length > 0)).toBe(true);
+  });
   it('of a bicycle has nothing of a car in it, and a rider is only a soft bump', () => {
     for (const p of [...many(bike(14, { rider: true })), ...many(bike(4, { how: 'land' }))]) for (const part of ['slam', 'crumple', 'glass', 'bang'] as const) expect(has(p, part)).toEqual([]);
     for (const p of many(bike(20, { rider: true }))) { expect(has(p, 'soft').length).toBe(1); expect(has(p, 'soft')[0].level).toBeLessThan(0.25); }

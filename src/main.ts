@@ -3,7 +3,7 @@ import { Sound } from './audio';
 import { bases, meeting } from './car/bases';
 import { Company } from './car/company';
 import { Aboard, type Door } from './car/aboard';
-import { Around } from './car/around';
+import { Around, street } from './car/around';
 import { atRear, canWalkTo, getUp, SEAT, sitDown, towards, type Passage } from './car/passage';
 import { Fagleder } from './car/fagleder';
 import { Homing } from './car/homing';
@@ -83,6 +83,7 @@ import type { Stage } from './stage';
 import { Shelter } from './world/shelter';
 import { REACHES, Shots } from './world/shots';
 import { Damage, HURT } from './world/damage';
+import { Beneath } from './world/damage/beneath';
 import { isButton, within, type Struck } from './world/struck';
 import { withinReach } from './hands/press';
 import { Stops } from './world/stops';
@@ -91,7 +92,7 @@ import { stairFloor } from './world/decks';
 import { World } from './world/world';
 import { distances, reachNow, setReach } from './reach';
 import { Ahead } from './ahead';
-import { SL18_AT } from './shade/lamps';
+import { moving, SL18_AT } from './shade/lamps';
 import { nookMap } from './shade/nooks';
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
@@ -266,9 +267,17 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** Holes in houses, from shots and from trams off their rails. */
   const damage = new Damage([world.group, areas.group, landmarks.group, square.group, depots.group], (x, z) => world.height(x, z));
   scene.add(damage.group); shots.onMet = (met) => damage.shot(met);
-  damage.onBreak = (at, out, hard) => {
-    traffic.crumble(at, out, hard); const level = 1 / (1 + at.distanceTo(camera.position) / 30);
-    sound.impact({ what: 'car', how: 'hit', hard: 3 + 20 * hard, level, big: true }, shutIn()); if (hard > 0.4) { sound.crash(0.6 * level); jolt = Math.max(jolt, 0.5 * hard); }
+  const floor = (damage.under = new Beneath((x, z, y) => (around ? around.ground.height(x, z, y) : street(world, x, z)))), walking = { walker: { r: 0.4 }, front: { r: 1.1 }, back: { r: 1.1 } };
+  /** Whatever may knock the pieces of a wall aside, or have them on its roof. */
+  const strewn = (dt: number): void => {
+    if (!damage.bits.count) return; const eye = camera.position, by: Parameters<Beneath['look']>[2][number][] = [];
+    if (walker && !inTram()) by.push({ key: walking.walker, x: walker.x, y: walker.y, z: walker.z, r: 0.4 });
+    if (van) for (const [key, k] of [[walking.front, 1.6], [walking.back, -1.6]] as const) by.push({ key, x: van.x + van.dx * k, y: van.y, z: van.z + van.dz * k, r: key.r });
+    floor.look(eye, driving ? othersNear(eye) : [ours(), ...othersNear(eye)], by, dt);
+  };
+  damage.onBreak = (at, _out, hard, glass) => {
+    const level = 1 / (1 + at.distanceTo(camera.position) / 30);
+    sound.impact({ what: 'wall', how: 'hit', hard: 14 * hard, level, glass }, shutIn()); if (hard > 0.4) { sound.crash(0.6 * level); jolt = Math.max(jolt, 0.5 * hard); }
   };
   hud.map.marks = [{ x: DIPPER.x, z: DIPPER.z, r: 10, color: '#3fd0a4' }];
 
@@ -1671,7 +1680,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     landmarks.update(camera.position);
     square.update(camera.position);
     areas.update(camera.position, still ? 0 : dt, [...(driving ? [van!] : sweeps()), ...hands.wetting, ...(ride ? rides!.passing : [])]);
-    shots.marks.update(camera.position); damage.update(camera.position, dt);
+    shots.marks.update(camera.position); strewn(still ? 0 : dt); damage.light = 1 - 0.88 * moving.dark; damage.update(camera.position, still ? 0 : dt);
     fallout.update(camera.position, dt, inTram() ? saloon : undefined, shelter.around(camera.position.x, camera.position.z));
     const c = walker ? walker : driving ? { x: van!.x + van!.dx * 25, y: van!.y, z: van!.z + van!.dz * 25 } : service.path.pose(tram.s + 25);
     if (driving) sky.beam({ x: van!.x + van!.dx * 2, y: van!.y, z: van!.z + van!.dz * 2, dx: van!.dx, dz: van!.dz }, 1);

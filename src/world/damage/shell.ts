@@ -8,11 +8,20 @@ export interface Room { x0: number; x1: number; floor: number; roof: number; dee
 /** The same numbers every time for the same seed, so that a hole looks the same when its street has been away. */
 export function dice(seed: number): () => number { let s = Math.floor(seed * 2147483646) + 1; return () => ((s = (s * 48271) % 2147483647) / 2147483647); }
 
-/** A ragged round hole, `r` metres from the middle to the edge. */
-export function round(r: number, seed: number): Outline {
-  const roll = dice(seed), n = 12; // as many for every size, so that a larger one always covers a smaller one
-  return Array.from({ length: n }, (_, i) => { const a = ((i + roll() * 0.5) / n) * Math.PI * 2, d = r * (0.78 + 0.22 * roll()); return [Math.cos(a) * d, Math.sin(a) * d] as const; });
+/** Corners round a hole, at angles that are its own and stay as they are while it grows. */
+const CORNERS = 22;
+const angles = (seed: number): number[] => { const roll = dice(seed); return Array.from({ length: CORNERS }, (_, i) => ((i + roll() * 0.7) / CORNERS) * Math.PI * 2); };
+/** How far a hole goes to each of its corners once a hit at (x, y) has knocked out as much as `r` metres round there. It never gets smaller, so what is cut already lies within it. `most` is how far it may go that way. */
+export function grown(was: readonly number[] | undefined, seed: number, x: number, y: number, r: number, roll: () => number, most: (dx: number, dy: number) => number = () => Infinity): number[] {
+  const lean = roll() * Math.PI, long = 0.12 + 0.2 * roll(), jag = Array.from({ length: CORNERS }, roll);
+  return angles(seed).map((a, i) => {
+    const dx = Math.cos(a), dy = Math.sin(a), b = r * (0.66 + 0.34 * (jag[i] * 0.5 + jag[(i + 1) % CORNERS] * 0.3 + jag[(i + CORNERS - 1) % CORNERS] * 0.2)) * (1 + long * Math.cos((a - lean) * 2)), along = x * dx + y * dy, off = x * x + y * y - along * along;
+    const to = off < b * b ? along + Math.sqrt(b * b - off) : 0, old = was?.[i] ?? 0; return Math.max(old, Math.min(most(dx, dy), Math.max(to, old * (1 + 0.05 * roll()), was ? 0 : r * 0.4)));
+  });
 }
+export const outline = (rays: readonly number[], seed: number): Outline => angles(seed).map((a, i) => [Math.cos(a) * rays[i], Math.sin(a) * rays[i]] as const);
+/** A ragged hole, some `r` metres from the middle to the edge. */
+export const round = (r: number, seed: number): Outline => outline(grown(undefined, seed, 0, 0, r, dice(seed + 0.19)), seed);
 /** The hole something large has driven: straight sides down to the street at `low`, and a ragged top. The middle of it is (0, 0). */
 export function gate(half: number, low: number, high: number, seed: number): Outline {
   const roll = dice(seed), out: [number, number][] = [[-half, low], [half, low]], steps = 3, tops = Math.max(4, Math.round(half * 2.2));
@@ -44,25 +53,30 @@ const tone = (c: V, k: number): V => [c[0] * k, c[1] * k, c[2] * k];
 /** Daylight does not get far in. */
 const dim = (z: number): number => 0.16 + 0.84 / (1 + Math.max(0, -z) * 0.55);
 
-/** A hole that stops in the wall: `deep` metres of broken brick. */
-export function crater(ring: Outline, deep: number, seed: number): THREE.BufferGeometry {
-  const o = new Pile(), roll = dice(seed + 0.37), n = ring.length, mid = ring.map(([x, y]): V => { const k = 0.5 + roll() * 0.25; return [x * k, y * k, -deep * (0.6 + roll() * 0.4)]; }), end: V = [0, 0, -deep];
+/** The edge of a hole: plaster has come off a little further than the brick behind it. Gives the corners it ends in, `deep` metres in. */
+function rim(o: Pile, ring: Outline, deep: number, seed: number, wide: number): V[] {
+  const roll = dice(seed + 0.53), n = ring.length, long = ring.map(([x, y]) => Math.hypot(x, y)), size = long.reduce((s, l) => s + l, 0) / n;
+  const step = (far: number, z: number, uneven: number): V[] => ring.map(([x, y], i): V => { const k = Math.max(0.3, 1 - (far * (0.25 + 1.2 * roll())) / Math.max(0.05, long[i])); return [x * k, y * k, -z * (1 - uneven / 2 + uneven * roll())]; });
+  const shelf = step(Math.min(0.13, size * wide), Math.min(0.045, deep * 0.25), 0.9), lip = shelf.map(([x, y, z]): V => [x * 0.985, y * 0.985, z - Math.min(0.05, deep * 0.2) * (0.5 + roll())]), back = step(Math.min(0.24, size * wide * 1.7), deep, 0.25);
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, a: V = [ring[i][0], ring[i][1], 0], b: V = [ring[j][0], ring[j][1], 0], c = tone(BRICK, 0.8 + roll() * 0.5), d = tone(PLASTER, 0.8 + roll() * 0.3);
-    o.quad(a, b, mid[j], mid[i], d, d, c, c); o.tri(mid[i], mid[j], end, c, c, tone(BRICK, 0.45));
+    const j = (i + 1) % n, a: V = [ring[i][0], ring[i][1], 0], b: V = [ring[j][0], ring[j][1], 0], c = tone(BRICK, 0.8 + roll() * 0.7), d = tone(PLASTER, 0.85 + roll() * 0.4), e = tone(roll() < 0.3 ? CONCRETE : BRICK, 0.55 + roll() * 0.6);
+    o.quad(a, b, shelf[j], shelf[i], d); o.quad(shelf[i], shelf[j], lip[j], lip[i], tone(PLASTER, 0.6)); o.quad(lip[i], lip[j], back[j], back[i], c, c, tone(e, 0.5), tone(e, 0.5));
+    // Half a brick sticks out here and there.
+    if (size > 0.28 && roll() < 0.3) { const [x, y] = lip[i], a = Math.atan2(y, x); o.block([x * 0.97, y * 0.97, -deep * (0.3 + 0.4 * roll())], [0.1 + 0.1 * roll(), 0.065, 0.11], new THREE.Euler(0, 0, Math.abs(Math.cos(a)) > 0.7 ? 0.1 * (roll() - 0.5) : 0.3 * (roll() - 0.5)), tone(BRICK, 0.8 + roll() * 0.7)); }
   }
+  return back;
+}
+/** A hole that stops in the wall: `deep` metres of broken brick, dark at the bottom. */
+export function crater(ring: Outline, deep: number, seed: number): THREE.BufferGeometry {
+  const o = new Pile(), roll = dice(seed + 0.37), n = ring.length, mid = rim(o, ring, deep * 0.6, seed, 0.42), low = mid.map(([x, y]): V => { const k = 0.35 + roll() * 0.4; return [x * k, y * k, -deep * (0.75 + roll() * 0.25)]; }), end: V = [0, 0, -deep];
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n, c = tone(BRICK, 0.22 + roll() * 0.3), dark = tone(BRICK, 0.1); o.quad(mid[i], mid[j], low[j], low[i], c, c, dark, dark); o.tri(low[i], low[j], end, dark); }
   return o.geometry();
 }
 
 /** A hole right through, with the `room` behind it. Without one it is only an edge, as in a fence: the other side is seen through it. */
 export function breach(ring: Outline, thick: number, room: Room | undefined, seed: number, rubble = 1): THREE.BufferGeometry {
   const o = new Pile(), roll = dice(seed + 0.71), n = ring.length, big = Math.max(...ring.map((p) => p[1])) - Math.min(...ring.map((p) => p[1]));
-  // The edge of the wall, ragged further in, with brick behind the plaster.
-  const back = ring.map(([x, y]): V => { const k = 1 + (roll() - 0.35) * Math.min(0.16, 0.12 / Math.max(0.3, Math.hypot(x, y))); return [x * k, y * k, -thick]; }), half = ring.map(([x, y], i): V => [(x + back[i][0]) / 2 + (roll() - 0.5) * 0.06, (y + back[i][1]) / 2 + (roll() - 0.5) * 0.06, -thick * 0.25]);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, a: V = [ring[i][0], ring[i][1], 0], b: V = [ring[j][0], ring[j][1], 0], c = tone(BRICK, 0.75 + roll() * 0.5);
-    o.quad(a, b, half[j], half[i], PLASTER, PLASTER, PLASTER, PLASTER); o.quad(half[i], half[j], back[j], back[i], c);
-  }
+  const back = rim(o, ring, thick, seed, big < 3 ? 0.36 : 0.1);
   if (!room) return o.geometry();
   const { x0, x1, floor, roof, deep } = room, z0 = -thick, z1 = -deep, steps = Math.max(1, Math.ceil((z0 - z1) / 1.5));
   const at = (k: number): number => z0 + ((z1 - z0) * k) / steps, side = (a: (z: number) => V, b: (z: number) => V, c: V): void => { for (let k = 0; k < steps; k++) { const u = at(k), v = at(k + 1), p = tone(c, dim(u)), q = tone(c, dim(v)); o.quad(a(u), b(u), b(v), a(v), p, p, q, q); } };

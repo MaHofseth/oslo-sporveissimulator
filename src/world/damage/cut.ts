@@ -43,16 +43,48 @@ function outside(t: Piece, { ring, out, inn }: Hole): Piece[] {
 }
 
 type Plain = Float32Array | Int8Array | Uint8Array | Int16Array | Uint16Array | Uint32Array;
-/** Where triangles begin in the index that come near a box, which is in the mesh's own measure. Only plain numbers are looked at, as there may be a hundred thousand. */
+const BLOCK = 96; // triangles
+/** The box round every so many triangles, in the mesh's own measure. Neighbours in the list are mostly neighbours in town, so nearly all can be passed over at once. */
+const boxes = new WeakMap<THREE.BufferGeometry, { of: unknown; box: Float32Array }>();
+const places = (g: THREE.BufferGeometry): ArrayLike<number> => { const pos = g.attributes.position as THREE.BufferAttribute & { isInterleavedBufferAttribute?: boolean }; return !pos.isInterleavedBufferAttribute && !pos.normalized && pos.itemSize === 3 ? pos.array : Float32Array.from({ length: pos.count * 3 }, (_, i) => pos.getComponent((i / 3) | 0, i % 3)); };
+const ends = (g: THREE.BufferGeometry): number => Math.min(g.index?.count ?? g.attributes.position.count, g.drawRange.start + g.drawRange.count) - 2;
+/** Works that out ahead of time. Says how many triangles it had to look at. */
+export function sorted(g: THREE.BufferGeometry): number { const had = boxes.get(g); if (had && had.of === (g.index ?? g.attributes.position)) return 0; blocks(g); return ends(g) / 3; }
+function blocks(g: THREE.BufferGeometry): Float32Array {
+  const of = g.index ?? g.attributes.position, had = boxes.get(g); if (had?.of === of) return had.box;
+  const p = places(g), index = g.index?.array, start = g.drawRange.start, end = ends(g), n = Math.max(0, Math.ceil((end - start) / (BLOCK * 3))), box = new Float32Array(n * 6);
+  for (let k = 0; k < n; k++) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; const from = start + k * BLOCK * 3, to = Math.min(end + 2, from + BLOCK * 3);
+    for (let i = from; i < to; i++) { const v = (index ? index[i] : i) * 3, x = p[v], y = p[v + 1], z = p[v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const o = k * 6; box[o] = x0; box[o + 1] = y0; box[o + 2] = z0; box[o + 3] = x1; box[o + 4] = y1; box[o + 5] = z1;
+  }
+  boxes.set(g, { of, box }); return box;
+}
+/** Where triangles begin in the index that come near a box, which is in the mesh's own measure. */
 function nearby(g: THREE.BufferGeometry, { min, max }: THREE.Box3): number[] {
-  const pos = g.attributes.position as THREE.BufferAttribute & { isInterleavedBufferAttribute?: boolean }, plain = !pos.isInterleavedBufferAttribute && !pos.normalized && pos.itemSize === 3, p = plain ? pos.array : Float32Array.from({ length: pos.count * 3 }, (_, i) => pos.getComponent((i / 3) | 0, i % 3));
-  const index = g.index?.array, end = Math.min(index?.length ?? pos.count, g.drawRange.start + g.drawRange.count) - 2, out: number[] = [], { x: x0, y: y0, z: z0 } = min, { x: x1, y: y1, z: z1 } = max;
-  for (let i = g.drawRange.start; i < end; i += 3) {
-    const a = (index ? index[i] : i) * 3, b = (index ? index[i + 1] : i + 1) * 3, c = (index ? index[i + 2] : i + 2) * 3;
-    if ((p[a] < x0 && p[b] < x0 && p[c] < x0) || (p[a] > x1 && p[b] > x1 && p[c] > x1) || (p[a + 2] < z0 && p[b + 2] < z0 && p[c + 2] < z0) || (p[a + 2] > z1 && p[b + 2] > z1 && p[c + 2] > z1) || (p[a + 1] < y0 && p[b + 1] < y0 && p[c + 1] < y0) || (p[a + 1] > y1 && p[b + 1] > y1 && p[c + 1] > y1)) continue;
-    out.push(i);
+  const p = places(g), index = g.index?.array, start = g.drawRange.start, end = ends(g), out: number[] = [], { x: x0, y: y0, z: z0 } = min, { x: x1, y: y1, z: z1 } = max, box = blocks(g);
+  for (let k = 0; k * 6 < box.length; k++) {
+    const o = k * 6; if (box[o] > x1 || box[o + 3] < x0 || box[o + 1] > y1 || box[o + 4] < y0 || box[o + 2] > z1 || box[o + 5] < z0) continue;
+    for (let i = start + k * BLOCK * 3, to = Math.min(end, i + BLOCK * 3); i < to; i += 3) {
+      const a = (index ? index[i] : i) * 3, b = (index ? index[i + 1] : i + 1) * 3, c = (index ? index[i + 2] : i + 2) * 3;
+      if ((p[a] < x0 && p[b] < x0 && p[c] < x0) || (p[a] > x1 && p[b] > x1 && p[c] > x1) || (p[a + 2] < z0 && p[b + 2] < z0 && p[c + 2] < z0) || (p[a + 2] > z1 && p[b + 2] > z1 && p[c + 2] > z1) || (p[a + 1] < y0 && p[b + 1] < y0 && p[c + 1] < y0) || (p[a + 1] > y1 && p[b + 1] > y1 && p[c + 1] > y1)) continue;
+      out.push(i);
+    }
   }
   return out;
+}
+/** The triangles in a box of the world that lie more or less level and face up, nine numbers each and no more than `most` of them, those nearest to the middle first: sills, awnings, steps and streets. */
+export function ledges(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4 }>, box: THREE.Box3, most: number): Float32Array {
+  const found: { away: number; t: number[] }[] = [], inv = new THREE.Matrix4(), own = new THREE.Box3(), mid = box.getCenter(new THREE.Vector3());
+  for (const { geometry: g, matrixWorld } of meshes) {
+    const p = g.attributes.position, index = g.index?.array;
+    for (const i of nearby(g, own.copy(box).applyMatrix4(inv.copy(matrixWorld).invert()))) {
+      const t: number[] = []; for (let k = 0; k < 3; k++) { const v = index ? index[i + k] : i + k; P.set(p.getX(v), p.getY(v), p.getZ(v)).applyMatrix4(matrixWorld); t.push(P.x, P.y, P.z); }
+      N.set(t[3] - t[0], t[4] - t[1], t[5] - t[2]).cross(P.set(t[6] - t[0], t[7] - t[1], t[8] - t[2])).normalize(); if (N.y < 0.7) continue;
+      const near = (k: number) => Math.max(0, Math.min(t[k], t[k + 3], t[k + 6]) - mid.getComponent(k), mid.getComponent(k) - Math.max(t[k], t[k + 3], t[k + 6])); found.push({ away: Math.hypot(near(0), near(2)), t });
+    }
+  }
+  return Float32Array.from(found.sort((a, b) => a.away - b.away).slice(0, most).flatMap((f) => f.t));
 }
 /** Calls `each` for every triangle near a box; it says what comes in its place, or nothing to leave it. Gives nothing if all were left. */
 function remake(g: THREE.BufferGeometry, box: THREE.Box3, each: (a: number, b: number, c: number) => Piece[] | undefined, move?: (at: THREE.Vector3) => void): THREE.BufferGeometry | undefined {
@@ -147,11 +179,12 @@ export function dent(g: THREE.BufferGeometry, place: THREE.Matrix4, { at, way, r
 }
 
 /** What a hole would go through: how much of it is wall that faces whoever made it, how much the back of something thin, from 0 to 1, and how high that wall goes over its middle. */
-export function measure(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4 }>, hole: Hole): { front: number; back: number; top: number } {
+export function measure(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4; material: THREE.Material | THREE.Material[] }>, hole: Hole): { front: number; back: number; top: number; /** The colour of the wall. */ tint: THREE.Color } {
   const xs = hole.ring.map((p) => p[0]), ys = hole.ring.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), inv = new THREE.Matrix4().copy(hole.frame).invert(), M = new THREE.Matrix4(), q = new Float64Array(9);
   const all = hole.ring.reduce((s, [x, y], i) => { const [u, v] = hole.ring[(i + 1) % hole.ring.length]; return s + (x * v - y * u) / 2; }, 0);
-  let front = 0, back = 0, top = -Infinity;
-  for (const { geometry: g, matrixWorld } of meshes) {
+  let front = 0, back = 0, top = -Infinity; const tint = new THREE.Color(0, 0, 0);
+  for (const mesh of meshes) {
+    const { geometry: g, matrixWorld, material } = mesh, paint = (Array.isArray(material) ? material[0] : material) as THREE.MeshStandardMaterial, hue = paint.vertexColors ? g.attributes.color as THREE.BufferAttribute | undefined : undefined;
     const e = M.multiplyMatrices(inv, matrixWorld).elements, p = g.attributes.position, index = g.index?.array;
     for (const i of nearby(g, reach(hole, matrixWorld, 12))) {
       for (let k = 0; k < 3; k++) { const v = index ? index[i + k] : i + k, x = p.getX(v), y = p.getY(v), z = p.getZ(v); q[k * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; q[k * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; q[k * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
@@ -160,10 +193,11 @@ export function measure(meshes: Iterable<{ geometry: THREE.BufferGeometry; matri
       if (N.z > 0 && !apart(q, 0, -0.5, 0.5)) top = Math.max(top, q[1], q[4], q[7]);
       if (apart(q, 1, y0, y1)) continue;
       const t: Piece = [[q[0], q[1], q[2], 1, 0, 0], [q[3], q[4], q[5], 0, 1, 0], [q[6], q[7], q[8], 0, 0, 1]], inside = (size(t) - outside(t, hole).reduce((s, o) => s + size(o), 0)) * Math.abs(N.z);
-      if (N.z > 0) front += inside; else back += inside;
+      if (N.z <= 0) { back += inside; continue; }
+      const v = index ? index[i] : i, own = paint.color, dull = paint.map && !hue ? 0.6 : 1; front += inside; tint.r += inside * dull * (own?.r ?? 1) * (hue ? hue.getX(v) : 1); tint.g += inside * dull * (own?.g ?? 1) * (hue ? hue.getY(v) : 1); tint.b += inside * dull * (own?.b ?? 1) * (hue ? hue.getZ(v) : 1);
     }
   }
-  return { front: front / all, back: back / all, top };
+  return { front: front / all, back: back / all, top, tint: front ? tint.multiplyScalar(1 / front) : tint.setScalar(0.6) };
 }
 
 /** How far the wall round a place goes on without a break: to the left, to the right, down and up, no further than `far`. */

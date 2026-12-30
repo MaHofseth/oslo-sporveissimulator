@@ -26,6 +26,9 @@ const ball = new THREE.Sphere();
 /** Owns the walls of the ways down to the metro. */
 const UNDER = 'underground';
 
+/** The street, its pavements and the steps drawn on it. */
+export function street(city: Pick<City, 'height'>, x: number, z: number): number | undefined { const h = city.height(x, z); if (h === undefined) return undefined; const s = stepped(x, z); return s === undefined ? h + walks.rise(x, z, true) : Math.max(h, s); }
+
 export class Around {
   readonly ground: CityGround;
   private looked = { x: Infinity, z: 0, left: 0 };
@@ -34,7 +37,7 @@ export class Around {
   /** `fixed` are shapes to bump into that are always there, next to those the city streams in, and `trams` those parked in the depots. */
   constructor(net: NetworkData, private readonly city: City, platforms: readonly Platform[], private readonly fixed: readonly THREE.Object3D[], trams: readonly THREE.Matrix4[]) {
     // Steps that areas draw on the terrain are climbed one by one, by feet and by wheels alike.
-    this.ground = new CityGround(net, platforms, (x, z) => { const h = city.height(x, z); if (h === undefined) return undefined; const s = stepped(x, z); return s === undefined ? h + walks.rise(x, z, true) : Math.max(h, s); });
+    this.ground = new CityGround(net, platforms, (x, z) => street(city, x, z));
     // Parapets and columns of road bridges, and the walls of cuttings and tunnels, up to the railing on top.
     for (const d of DECKS) { const low = Math.min(...d.stations.map((q) => q.y)) - 14; d.walls(this.ground.walls, net, () => low); }
     for (const m of PORTALS) mouthWalls(this.ground.walls, net, m);

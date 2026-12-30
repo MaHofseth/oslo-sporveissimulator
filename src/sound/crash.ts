@@ -4,8 +4,8 @@
  */
 import { CRASH_FILE, GRAINS, type Part } from './crashgrains';
 
-/** `hard`: m/s. `level`: 0 to 1, less with the distance. `big`: a van. `rider`: somebody sat on it. */
-export interface Impact { what: 'car' | 'bike'; how: 'hit' | 'land' | 'scrape'; hard: number; level: number; big?: boolean; rider?: boolean }
+/** `hard`: m/s. `level`: 0 to 1, less with the distance. `big`: a van. `rider`: somebody sat on it. `glass`: there is some in the wall. */
+export interface Impact { what: 'car' | 'bike' | 'wall'; glass?: boolean; how: 'hit' | 'land' | 'scrape'; hard: number; level: number; big?: boolean; rider?: boolean }
 /** One piece: which, seconds from now, how loud, and how fast it is played. */
 export interface Bit { part: Part; n: number; at: number; level: number; rate: number }
 
@@ -32,7 +32,7 @@ export class Crashes {
     return { part, n, at, level: level * this.between(0.8, 1), rate: this.between(low, high) };
   }
 
-  plan({ what, how, hard, big, rider }: Impact): Bit[] {
+  plan({ what, how, hard, big, rider, glass }: Impact): Bit[] {
     const out: Bit[] = [], put = (...b: Parameters<Crashes['bit']>) => { out.push(this.bit(...b)); };
     const k = Math.min(1, hard / 14), low = big ? 0.72 : 0.86, high = big ? 0.92 : 1.12;
     if (how === 'scrape') put('scrape', 0, 0.05 + 0.13 * k, what === 'car' ? low : 1.2, what === 'car' ? high : 1.5);
@@ -48,6 +48,11 @@ export class Crashes {
         if (this.chance(0.7)) put('glass', this.between(0.25, 0.6), 0.05 + 0.1 * k, 1, 1.3);
       }
       if (hard < 6 || this.chance(0.6)) put('scrape', this.between(0.1, 0.3) + 0.2 * k, 0.07 + 0.08 * k, low, high);
+    } else if (what === 'wall') { // a blow without any sheet metal in it, and then what has come loose, piece by piece: many small ones and few large
+      put('thump', 0, 0.16 + 0.42 * k, 0.75 - 0.2 * k, 1 - 0.2 * k);
+      if (k > 0.4) put('thump', this.between(0.02, 0.09), 0.2 + 0.25 * k, 0.55, 0.75);
+      for (let i = Math.round(this.between(2, 5) + 13 * k); i > 0; i--) { const s = this.random() ** 2, late = this.between(0.22, 0.6 + 1.1 * k); put(s > 0.45 ? 'thump' : this.chance(0.55) ? 'soft' : 'rattle', late, (0.02 + 0.07 * k + 0.05 * s) * this.between(0.4, 1), 1.9 - s, 2.3 - s); }
+      if (glass) for (let i = Math.round(1 + 2.5 * k); i > 0; i--) put('glass', this.between(0, 0.1 + 0.7 * k), 0.09 + 0.16 * k, 0.95, 1.3);
     } else if (what === 'car') {
       const h = Math.min(1, hard / 7);
       put('bang', 0, 0.12 + 0.36 * h, low, high);
