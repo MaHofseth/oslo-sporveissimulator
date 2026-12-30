@@ -477,6 +477,13 @@ export class Vehicle {
   get drafty(): boolean { return this.hit.some((p) => p.gone && !p.leaf && !p.section && this.facesAhead(p.box)); }
   private facesAhead({ min, max }: THREE.Box3): boolean { const { eye, sections } = this.kind.plan; return min.x < eye[0] && max.x > eye[0] && min.z < eye[1] - sections[0].centre - 0.4; }
   private wipers(on: boolean): void { this.driver?.controls.group.traverse((o) => { if (rains(o)) for (const w of o.parent!.children) if (w !== o) w.visible = on; }); }
+  /** In which section something of it is, or whatever else is nearest to a place there. */
+  sectionOf(on: THREE.Object3D, { x, z }: { x: number; z: number }): number {
+    for (let o: THREE.Object3D | null = on; o; o = o.parent) { const i = this.sections.indexOf(o as THREE.Bone); if (i >= 0) return i; if (o === this.cab) return this.rear ? this.sections.length - 1 : 0; }
+    let best = 0, near = Infinity; this.lies.forEach((f, i) => { const { from, to, centre } = this.kind.plan.sections[i], b = (x - f.x) * Math.sin(f.yaw) + (z - f.z) * Math.cos(f.yaw) + centre, off = Math.max(0, from - b, b - to) + Math.abs((x - f.x) * Math.cos(f.yaw) - (z - f.z) * Math.sin(f.yaw)) * 0.1; if (off < near) { near = off; best = i; } }); return best;
+  }
+  /** Where its sections are at this very moment, which may be after they were last drawn: for whoever stands on it. */
+  now(tram: Pick<Tram, 's'>, to: Frame[]): Frame[] { const { plan } = this.kind, at = (back: number): Pose => this.track.pose(tram.s - this.behind(back)); if (at(0).roll !== undefined) strewn(at, to, plan); else lay(at, to, plan); return to; }
   /** The panes that are drawn with the cab: the rain on them, and the tinted ones behind the seat. */
   private cabGlass(): More[] {
     const out: More[] = []; this.driver?.controls.group.traverse((o) => { if (rains(o) || (o as THREE.Mesh).isMesh && o.parent === this.saloonBehind) out.push({ section: 0, mesh: o as THREE.Mesh, place: this.placed(o, true)!.place }); }); return out;

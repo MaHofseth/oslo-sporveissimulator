@@ -13,18 +13,22 @@ import { stepped } from '../world/steps';
 import { barriers, floor as beneath, laid } from '../world/areas/undergrounds/plans';
 import type { Street, TramView } from '../world/traffic/drivers';
 import { CityGround, KERBS, RAILS } from './ground';
-import { HULL, type Car, type Ground } from './physics';
+import type { Ground, Hull } from './physics';
 import { WALK, type Steps, type Walker } from './walker';
 
 export interface City { height(x: number, z: number): number | undefined; streets(x: number, z: number): readonly Street[]; /** Those without traffic too. */ roads?(x: number, z: number): readonly Street[]; /** Zebra crossings and driveways. */ mouths?(x: number, z: number): readonly Street[]; readonly solids: readonly THREE.Object3D[]; readonly group: THREE.Object3D }
 export interface Place { x: number; y: number; z: number }
 type At = { x: number; z: number };
+/** A car that somebody on foot may walk into. */
+export interface Standing { x: number; y: number; z: number; dx: number; dz: number; hull: Hull }
 
 const WALLS = 260, TREES = 150; // metres around within which walls and trees count
 /** Enough for people who fall and run about. */
 export const CLOSE = 60;
 const LOOK = 25; // it looks for new ones after so many metres
 export const HALF_TRAM = 1.33;
+/** Whoever is higher up than this over the ground they stand on is on top of them, and not in their way, metres. */
+const ROOF = { van: 0.9, tram: 2.6 };
 const ball = new THREE.Sphere();
 const SLICE = 6000; // corners of a shape at a time, when it must not take long
 interface Missing { o: THREE.Mesh; trees: boolean; away: number }
@@ -82,19 +86,19 @@ export class Around {
 
   /**
    * Takes in the walls of houses and the trees as they come near, and forgets those left behind. `dt` is the time since the last call, `now` after a jump. `reach` is for whoever needs only the nearest walls.
-   * That may take a while where there was nothing before. With `most` it does so many milliseconds of it, the nearest first, and goes on with the next call.
+   * That may take a while where there was nothing before. With `most` it does so many milliseconds of it, the nearest first, and goes on with the next call. True once all of it is there.
    */
-  gather(at: At, dt: number | 'now', reach = WALLS, most = Infinity): void {
+  gather(at: At, dt: number | 'now', reach = WALLS, most = Infinity): boolean {
     const began = performance.now(), last = this.looked, whole = most === Infinity; if (whole && this.half) this.take(Infinity);
-    if (dt !== 'now' && !this.todo && (last.left -= dt) > 0 && reach <= last.reach && Math.hypot(at.x - last.x, at.z - last.z) < LOOK) return;
+    if (dt !== 'now' && !this.todo && (last.left -= dt) > 0 && reach <= last.reach && Math.hypot(at.x - last.x, at.z - last.z) < LOOK) return true;
     if (!this.todo || whole || reach > this.todo.reach || Math.hypot(at.x - this.todo.x, at.z - this.todo.z) >= LOOK) this.todo = { x: at.x, z: at.z, reach, list: this.missing(at, reach) };
     const { list, x, z } = this.todo;
     while (this.half || list.length) {
       if (this.half) this.take(whole ? Infinity : SLICE);
       else { const { o, trees } = list.pop()!; if (!this.ground.walls.has(o)) { if (trees) this.plant(o as THREE.InstancedMesh); else this.half = { o, from: 0 }; } }
-      if (performance.now() - began > most) return;
+      if (performance.now() - began > most) return false;
     }
-    this.looked = { x, z, left: 1, reach: this.todo.reach }; this.todo = undefined;
+    this.looked = { x, z, left: 1, reach: this.todo.reach }; this.todo = undefined; return true;
   }
   /** What is still to be taken in round a place, the nearest last, and how far the shape is that has been begun. */
   private todo?: At & { reach: number; list: Missing[] };
@@ -131,16 +135,16 @@ export class Around {
     return false;
   }
 
-  /** One step on foot. The van is in the way, and so are trams, which are worse: returns true when one has hit. An open door of one's own tram lets one in. */
-  stroll(w: Walker, dt: number, c: Readonly<Steps>, trams: readonly TramView[], van?: Readonly<Car>): boolean {
+  /** One step on foot. Cars that stand about are in the way, and so are trams, which are worse: returns true when one has hit. An open door of one's own tram lets one in. */
+  stroll(w: Walker, dt: number, c: Readonly<Steps>, trams: readonly TramView[], cars: readonly Readonly<Standing>[] = []): boolean {
     this.gather(w, dt);
     w.step(dt, c);
-    if (w.tram?.inside) return false; // whatever comes, it meets the tram first
-    if (van && Math.abs(w.y - van.y) < 2) w.avoid(van, HULL.at[2], HULL.r + WALK.r);
+    if (w.tram?.inside || w.climbing) return false; // whatever comes, it meets the tram first
+    for (const c of cars) if (c.y - w.y < 2 && w.y - c.y < ROOF.van) w.avoid(c, c.hull.at.at(-1)!, c.hull.r + WALK.r);
     let struck = false;
     for (const { body, dx, dz, v } of trams) for (let i = 1; i < body.length; i++) {
       const a = body[i - 1], b = body[i], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, dx: (b.x - a.x) / l, dz: (b.z - a.z) / l };
-      if (Math.abs(a.y - w.y) > 3 || !w.avoid(mid, l / 2, HALF_TRAM + WALK.r) || v < 2) continue;
+      if (a.y - w.y > 3 || w.y - a.y > ROOF.tram || !w.avoid(mid, l / 2, HALF_TRAM + WALK.r) || v < 2) continue;
       // Thrown clear to whichever side is nearer.
       const s = Math.sign((w.x - mid.x) * -dz + (w.z - mid.z) * dx) || 1;
       for (let k = 0; k < 8; k++) w.shove(-dz * s * 0.25, dx * s * 0.25);

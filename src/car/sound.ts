@@ -8,6 +8,8 @@ export interface CarHeard extends Drive {
   airborne: boolean;
   /** Heard from the driver's seat. */ inside: boolean;
   horn: boolean;
+  /** Does not beep when it backs. */ quiet?: boolean;
+  /** No engine: a hum that rises with the speed. */ electric?: boolean;
 }
 
 /** The firing loop is drawn for this speed, and played faster or slower for others. */
@@ -86,18 +88,18 @@ export class CarSound {
     for (let left = dt; left > 1e-6; left -= 0.02) engine.step(Math.min(0.02, left), car);
     const to = (p: AudioParam, v: number, soon = 0.05) => glide(p, v, t, soon);
 
-    const { rpm, load, turbo } = engine, cranking = engine.crank > 0;
+    const { rpm, load, turbo } = engine, { electric } = car, cranking = engine.crank > 0 && !electric, burns = electric ? 0 : 1;
     const revs = Math.max(0, Math.min(1, (rpm - IDLE_RPM) / (TOP_RPM - IDLE_RPM))), v = Math.abs(car.v), speed = Math.min(1, v / 30);
     for (const s of this.firing) to(s.playbackRate, Math.max(0.2, rpm / DRAWN), 0.025);
-    to(this.body.gain.gain, cranking ? 0.08 : 0.3 + load * 0.34 + revs * 0.1, 0.04);
+    to(this.body.gain.gain, burns * (cranking ? 0.08 : 0.3 + load * 0.34 + revs * 0.1), 0.04);
     to(this.body.tone.frequency, 420 + load * 1300 + revs * 900, 0.04);
-    to(this.knock.gain, cranking ? 0.02 : 0.1 + load * 0.16 + revs * 0.05);
+    to(this.knock.gain, burns * (cranking ? 0.02 : 0.1 + load * 0.16 + revs * 0.05));
     to(this.intake.filter.frequency, 260 + rpm * 0.28);
-    to(this.intake.gain.gain, cranking ? 0 : 0.012 + revs * (0.05 + load * 0.1));
-    to(this.turbo.osc.frequency, 2400 + turbo * 5200, 0.08);
-    to(this.turbo.gain.gain, turbo * turbo * 0.011);
+    to(this.intake.gain.gain, cranking || electric ? 0 : 0.012 + revs * (0.05 + load * 0.1));
+    to(this.turbo.osc.frequency, electric ? 190 + v * 62 : 2400 + turbo * 5200, 0.08);
+    to(this.turbo.gain.gain, electric ? Math.min(1, v / 3) * (0.006 + load * 0.02) : turbo * turbo * 0.011);
     // Off the gas, or between gears, the turbo lets out its breath.
-    to(this.sigh.gain, before - load > 0.004 && turbo > 0.35 ? turbo * 0.13 : 0, before - load > 0.004 ? 0.02 : 0.12);
+    to(this.sigh.gain, !electric && before - load > 0.004 && turbo > 0.35 ? turbo * 0.13 : 0, before - load > 0.004 ? 0.02 : 0.12);
     to(this.starter.osc.frequency, 165 + Math.sin(t * 46) * 22, 0.01);
     to(this.starter.gain.gain, cranking ? 0.2 + Math.sin(t * 46) * 0.07 : 0, 0.015);
 

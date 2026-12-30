@@ -6,6 +6,7 @@ export type Language = 'en' | 'nb';
 
 const NORWEGIAN: Record<string, string> = {
   Paused: 'Pause', Resume: 'Fortsett', Teleport: 'Teleporter', 'Change vehicle': 'Bytt kjøretøy', Quit: 'Avslutt', 'While you play': 'Mens du spiller', Back: 'Tilbake', 'Getting the {}…': 'Henter {}…', 'Getting the van…': 'Henter bilen…', // src/pause.ts
+  'Get a vehicle': 'Hent et kjøretøy', 'It will stand outside, by the nearest street.': 'Det blir stående ute, ved nærmeste gate.', 'City bike': 'Bysykkel', Bicycle: 'Sykkel', 'E-scooter': 'Elsparkesykkel', 'Fagleder’s van': 'Faglederbilen', 'Small car': 'Småbil', Saloon: 'Sedan', 'Estate car': 'Stasjonsvogn', SUV: 'SUV', Taxi: 'Drosje', 'Delivery van': 'Varebil', // src/car/makes.ts
   // The keys under the menu while the game is paused: the names on the HUD's buttons (index.html, hud.ts, hands/kit.ts)
   Power: 'Gi på', Brake: 'Brems', Coast: 'Rull', Doors: 'Dører', 'Change ends': 'Bytt ende', 'Leave the tracks': 'Forlat sporet', 'Back on the tracks': 'Tilbake på sporet', 'Leave the seat': 'Forlat setet',
   Wave: 'Vink', 'Wave it': 'Vis den', Inventory: 'Ting', Fire: 'Skyt', Launch: 'Fyr av', Squirt: 'Sprut', 'Take a puff': 'Ta et trekk', 'Take a sip': 'Ta en slurk', Bell: 'Bjelle', Horn: 'Horn', Camera: 'Kamera', 'First person': 'Førsteperson', 'Mouse mode': 'Fri musepeker',

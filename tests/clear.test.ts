@@ -4,6 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { Clear, type Ask, type Course, type Spot, type Wish } from '../src/camera/clear';
 import { Round } from '../src/camera/round';
 import { RideView } from '../src/ride/view';
+import { lowest, Steady } from '../src/camera/outside';
+import { IDLE, type Ground } from '../src/car/physics';
+import { offRails } from '../src/car/train';
+import { SL18 } from '../src/vehicle/plan';
+import { SL79 } from '../src/vehicle/sl79/plan';
+import { SL95 } from '../src/vehicle/sl95/plan';
 import { Roofs } from '../src/camera/roofs';
 import type { Tubes } from '../src/camera/tunnel';
 import type { TramView } from '../src/world/traffic/drivers';
@@ -37,7 +43,7 @@ describe('the camera outside', () => {
   it.each([38, 80, 160])('comes closer before the houses in its place in time, %d m off, from the same angle as ever, without a jump and never from within one', (dist) => {
     const at = Math.cos(0.16) * dist, r = pass(row(at - 7, 14, (i) => 14 + (i % 3) * 5 + (dist > 100 ? 14 : 0)), { dist });
     expect(r.inside).toBe(0); expect(r.high).toBeCloseTo(0.16, 3); expect(r.far).toBeCloseTo(dist, 2); expect(r.near).toBeLessThan(dist - 6); expect(r.near).toBeGreaterThan(dist - 13);
-    expect(r.step / dist).toBeLessThan(0.006); expect(r.push / dist).toBeLessThan(2.5); // as a share of the distance, which is what is seen
+    expect(r.step).toBeLessThan(0.1); expect(r.push / dist).toBeLessThan(2); // the push as a share of the distance, which is what is seen
   });
   it('is calm past a row of houses with gaps: in once, and out again only when all are past', () => {
     const r = pass(row(72, 14, () => 22), {}, { secs: 38 }); expect(r.ins).toBe(1); expect(r.inside).toBe(0);
@@ -140,4 +146,29 @@ it('the camera round a tram slides over the roof of that very tram, all the way 
 });
 it('behind a ride the hand has no way to go that does nothing: at its lowest the camera is half a metre over the ground, at any distance', () => {
   const view = new RideView(); for (const dist of [2.6, 4.4, 12]) { view.dist = dist; const pitch = 0.24 - view.steepest, y = 1.25 + 0.15 + Math.sin(pitch) * dist * 0.91; expect(y).toBeCloseTo(0.5, 6); }
+});
+it('is hardly moved by something narrow on a house that it has not seen in time', () => {
+  // A long house along the street, and on it piers, each a little further out than the one before, and narrower than the camera's places along the way are apart.
+  let most = 0, met = 0;
+  for (const v of [6, 9, 13]) {
+    const houses: House[] = [{ x0: 20, x1: 60, z0: -900, z1: 60, high: 20 }, ...Array.from({ length: 24 }, (_, i) => ({ x0: 19.6 - i * 0.4, x1: 21, z0: -20.1 - i * 13.1, z1: -20 - i * 13.1, high: 20 }))];
+    const cam = new Clear(over(houses, 0.3)); let z = 0, was: number | undefined, speed: number | undefined;
+    for (let i = 0; i < (60 * 400) / v; i++) {
+      z -= v * DT; const e = cam.view(DT, (t) => ({ x: 0, y: 1.8, z: z - v * t, yaw: 1.57 }), { pitch: 0.16, dist: 38, far: 12, v }), { d } = seen(e, 0, z); expect(solid(houses, e), `${v} m/s, ${i}`).toBe(false);
+      if (was !== undefined) { const now = (d - was) / DT; if (speed !== undefined && i > 30) most = Math.max(most, Math.abs(now - speed)); speed = now; if (d < was - 1e-4) met++; } was = d;
+    }
+  }
+  expect(met).toBeGreaterThan(100); expect(most).toBeLessThan(6);
+});
+it('takes a real jump of a tram calmly, at the lowest angle and far off', () => {
+  const ramp = (s: number): number => (s > 0 ? 0 : Math.max(0, 2 + s * 0.176)), ground: Ground = { height: (_, z) => ramp(-z), floor: (_, z) => ramp(-z), water: () => undefined, touch: () => undefined }, v = 22.2;
+  for (const [name, plan] of [['SL18', SL18], ['SL95', SL95], ['SL79', SL79]] as const) {
+    const l = offRails(ground, (b) => ({ x: 0, y: ramp(-40 - b), z: 40 + b, dx: 0, dz: -1 }), v, 'clear', plan), calm = new Steady(), eased: number[] = [], raw: number[] = []; l.landed(); let down = 0; l.onLand = () => { down++; };
+    for (let i = 0; i < 60 * 6; i++) {
+      if (!l.flying) l.v = v; l.step(DT, IDLE); const half = plan.length / 2, y = l.pose(half).y, slope = (l.pose(half - 5).y - l.pose(half + 5).y) / 10, s = calm.view(DT, Math.min(1, i / 40 + 0.01), y, slope);
+      const high = (at: { y: number; slope: number }): number => at.y + 1.8 + Math.sin(lowest(-at.slope)) * 38; raw.push(high({ y, slope })); eased.push(high(s));
+    }
+    const jerk = (of: number[]): number => Math.max(...of.slice(62).map((_, i) => Math.abs(of[i + 62] - 2 * of[i + 61] + of[i + 60]) / DT));
+    expect(l.fall, name).toBeUndefined(); expect(down, name).toBeGreaterThan(0); expect(jerk(raw), `${name}, as it is`).toBeGreaterThan(5); expect(jerk(eased), name).toBeLessThan(2); expect(eased.at(-1), name).toBeCloseTo(raw.at(-1)!, 1);
+  }
 });

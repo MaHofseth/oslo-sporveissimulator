@@ -38,6 +38,9 @@ export const SITES: readonly Site[] = [
   { id: 'forskningsparken-white', x: -589.75, z: -2654.67, ux: 0.6110, uz: -0.7916, ground: 82.7, in: [-589.7, -2654.7] }, // way 1023061296
   { id: 'forskningsparken-brick', x: -633.70, z: -2687.25, ux: 0.6082, uz: -0.7940, ground: 86.6, in: [-633.7, -2687.3] }, // relation 13698998
   { id: 'domus-medica', x: -698.69, z: -3129.36, ux: 0.7866, uz: 0.6175, ground: 114.1, in: [-698.7, -3129.4] }, // relation/8848405
+  { id: 'rikshospitalet', x: -688.66, z: -3477.68, ux: 0.9914, uz: -0.1309, ground: 121.4, in: [-688.7, -3477.7] }, // way/5047659
+  { id: 'rikshospitalet-south', x: -712.96, z: -3318.25, ux: 0.1219, uz: 0.9925, ground: 115.3, in: [-730.3, -3336.3] }, // relation/13698996
+  { id: 'rikshospitalet-west', x: -783.06, z: -3450.21, ux: 0.9837, uz: 0.1801, ground: 115.3, in: [-827.5, -3346.5] }, // relation/1629001
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-657, -2647.3]]; // and the second laboratory of the science park

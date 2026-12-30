@@ -1,3 +1,6 @@
+import { rikshospitaletWest } from './rikshospital';
+import { rikshospitaletSouth } from './rikshospital';
+import { rikshospitalet } from './rikshospital';
 import { domus } from './domus';
 import type { Models } from '../../district';
 import { abel, bjerknes, bugge, frederikke, holter, lie, ottosen, sports, sverdrup } from './campus';
@@ -11,4 +14,4 @@ import { physics } from './physics';
 export const MODELS: Models = { 'niels-henrik-abel': abel, 'vilhelm-bjerknes': bjerknes, 'sophus-lie': lie, frederikke, idrettsbygningen: sports, 'kristian-ottosen': ottosen, 'lucy-smith': smith, 'villa-eika': eika, 'georg-sverdrup': sverdrup, 'harriet-holter': holter, 'sophus-bugge': bugge,
   'helga-eng': eng, 'svein-rosseland': rosseland, farmasibygningen: pharmacy, 'kristine-bonnevie': bonnevie, studenthjem: students, 'studenthjem-east': east, 'studenthjem-west': west, 'studenthjem-gate': gate, 'studenthjem-north': north, meteorologisk: weather, tallhall, 'harald-schjelderup': schjelderup,
   kjemibygningen: chemistry, 'kjemibygningen-north': chemistryhall, 'kjemibygningen-low': chemistrylow, fysikkbygningen: physics,
-  forskningsparken: labs, 'forskningsparken-white': white, 'forskningsparken-brick': brick, 'domus-medica': domus };
+  forskningsparken: labs, 'forskningsparken-white': white, 'forskningsparken-brick': brick, 'domus-medica': domus, 'rikshospitalet': rikshospitalet, 'rikshospitalet-south': rikshospitaletSouth, 'rikshospitalet-west': rikshospitaletWest };

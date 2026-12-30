@@ -34,6 +34,7 @@ Drag the vehicle to turn it and see it from all sides. The page remembers your c
 | **T** | Autopilot |
 | **M** | Sound on or off |
 | **0** | Pixelated picture on or off (also under **Settings**) |
+| **P** | Get a vehicle: a bike, a scooter, a van or a car |
 | **Esc** | Pause, with a menu; there **Q** takes you back to the start |
 
 **How to score:**
@@ -49,9 +50,10 @@ You can also click the buttons in the cab. **N** switches between steering the v
 
 - **Free roam:** drive any track in town and choose your own way at every set of points. From Øraker, line 13 carries on through the tunnel to Jar and out to Bekkestua, as it used to.
 - **Historical tracks:** tick the box on the start page, and Oslo's closed tram tracks are back in the streets: Grønland, Vålerenga, Kampen, Sagene, Korsvoll, Rodeløkka, Vippetangen, Simensbråten and more. Drive one of ten old lines, such as line 7 from Ullevål Hageby to Kampen as in 1957, or go anywhere in free roam.
-- **Get out and walk:** press **V** to leave the seat, also on the move (the tram then brakes by itself), and walk through the tram or out onto the street. **Space** jumps. **E** does whatever the hint on screen says, such as opening a door. Walk back in and press **V** at the seat to drive again.
+- **Get out and walk:** press **V** to leave the seat, also on the move (the tram then brakes by itself), and walk through the tram or out onto the street. **Space** jumps, and held towards an edge it pulls you up onto platforms, walls and cars. **C** shows you from behind. **E** does whatever the hint on screen says, such as opening a door. Walk back in and press **V** at the seat to drive again.
 - **The fagleder's van:** start at a depot, a tram stop or a metro station, and drive the streets with **W A S D**. It gets along the tracks too, under the bridges. Press **E** to get out, or to jump out at speed.
 - **Ride a bike or a scooter:** walk up to one and press **E**.
+- **Get a car:** press **P** and pick one of ten vehicles, from a city bike to a delivery van. It then stands by the kerb beside you; **E** gets you in.
 - **Fast travel:** press **G** and pick a stop on the map.
 - **Super boost:** hold **Shift**. With **S** as well, it's a super brake.
 - **Leave the tracks:** press **J** and drive the tram like a car. Press **J** again near a track and it drives back onto it by itself.

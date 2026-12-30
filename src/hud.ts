@@ -102,6 +102,8 @@ export class Hud {
   walk(on: boolean, tram = false): void { const { classList } = this.el.root; classList.toggle('foot', on); if (tram) { classList.toggle('car', on); classList.remove('cab'); } this.basket.hidden = this.offer.hidden = true; this.basketShown = ''; }
   /** On a bicycle or a scooter, or off it again: its speed, and buttons of its own. */
   ride(what?: string): void { this.el.root.classList.toggle('ride', !!what); if (what) { this.el.root.classList.add('foot'); text($('#ride-go'), what === 'bike' ? 'Pedal' : 'Go'); } }
+  /** At the wheel of a car from the menu, or out of it again: the van's buttons, and its beacon only where there is one. */
+  wheels(on: boolean, beacon = false): void { const { classList } = this.el.root; classList.toggle('beaconless', on && !beacon); if (on) { classList.add('car'); classList.remove('foot', 'cab'); this.offer.hidden = true; } }
   /** Something in the hand, with a button that says what using it does, and crosshairs if it is for aiming. */
   holds(what?: { id: string; use: string; aims: boolean }): void { const { classList } = this.el.root; classList.toggle('holds', !!what); classList.toggle('waves', what?.id === 'wave'); classList.toggle('gun', !!what?.aims); if (what) for (const s of document.querySelectorAll<HTMLElement>('.use span')) text(s, what.use); }
   /** The picture is what the player sees with their own eyes, so there is something to aim with. */

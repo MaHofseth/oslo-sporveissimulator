@@ -22,6 +22,8 @@ export const SITES: readonly Site[] = [
   { id: 'hammeren-valves', x: 1248.82, z: -8661.41, ux: 0.1878, uz: 0.9822, ground: 153.8, in: [1248.8, -8661.4] }, // way 1216582779
   { id: 'lilloseter', x: 7538.22, z: -8844.61, ux: 0.9995, uz: -0.0314, ground: 361.4, in: [7538.2, -8844.6] }, // way 27679638
   { id: 'idrettshogskolen', x: 225.99, z: -5380.54, ux: 0.3626, uz: 0.9319, ground: 192.8, in: [226, -5380.5] }, // way/102951333
+  { id: 'kringsja-skole', x: 96, z: -4909, ux: 1, uz: 0, ground: 181, in: [106, -4893.9] }, // way/66966809
+  { id: 'nordberg-skole', x: 195.15, z: -4921.08, ux: 0.9974, uz: -0.0723, ground: 181.2, in: [195.2, -4921.1] }, // way/66966810
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [1237.3, -8693.1]]; // and the low rooms at Hammeren

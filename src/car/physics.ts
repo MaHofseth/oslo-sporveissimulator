@@ -4,15 +4,32 @@
  */
 import type { Weather } from '../sim/tram';
 
-export const CAR = {
+/** The van as three circles along its length, for bumping into things. */
+export const HULL: Hull = { r: 0.97, at: [-1.6, 0, 1.6] };
+export interface Hull { r: number; at: readonly number[] }
+/** What one car has of its own. All of them are driven by what is below. */
+export interface Build {
+  length: number; width: number; height: number; wheelbase: number; track: number;
+  /** m/s2, and W per kg: where speed starts to eat the acceleration. */ accel: number; power: number;
+  /** m/s. */ top: number; reverse: number;
+  boostAccel: number; boostTop: number;
+  /** Boost and brake at once. */ superBrake: number;
+  /** The handbrake bites harder the faster it goes, up to so many m/s, and then with this much of what holds it in a bend. */
+  yankAt: number; yank: number;
+  /** Front wheels at full lock, radians. */ lock: number;
+  /** How well it holds the road in a bend, beside the van. */ hold: number;
+  /** kg, for what it knocks over, and how much of a blow it takes. */ mass: number;
+  hull: Hull;
+}
+export const CAR: Build = {
   length: 5.14, width: 1.92, height: 1.98, wheelbase: 3.2, track: 1.62,
-  accel: 5.2, power: 200, // m/s2, and W per kg: where speed starts to eat the acceleration
+  accel: 5.2, power: 200,
   top: 240 / 3.6, reverse: 30 / 3.6,
   boostAccel: 14, boostTop: 350 / 3.6, // the same joke as the tram's, but faster
-  superBrake: 20, // boost and brake at once
-  /** The handbrake bites harder the faster it goes, up to so many m/s, and then with this much of what holds it in a bend. */
+  superBrake: 20,
   yankAt: 40, yank: 0.7,
-  lock: 0.62, // front wheels at full lock, radians
+  lock: 0.62,
+  hold: 1, mass: 2500, hull: HULL,
 };
 /** Tyres on the road, with winter tyres in snow. */
 export const GRIP: Record<Weather, number> = { clear: 1.0, rain: 0.7, snow: 0.32 };
@@ -31,8 +48,6 @@ export const DRIFT = { from: 5, least: 0.6, most: 1, power: 0.65, round: 1.45, s
 /** The body on its springs: turns a second (as rad/s), how soon that dies out, how much of a blow it takes up, and how far it goes down and up, metres. */
 const SPRING = { stiff: 12, damp: 0.35, blow: 0.08, down: -0.04, up: 0.07 };
 const G = 9.81;
-/** The van as three circles along its length, for bumping into things. */
-export const HULL = { r: 0.97, at: [-1.6, 0, 1.6] } as const;
 /** Bumps start this far above the road, so kerbs and steps are driven over. */
 const BUMPER = 0.4;
 /**
@@ -90,10 +105,12 @@ export class Car {
   get drifting(): boolean { return !!this.side; }
   reversing = false;
   braking = false;
-  /** Hit something, at so many m/s. */
-  onBump: (speed: number) => void = () => {};
+  /** Hit something, at so many m/s: `at` metres ahead of its middle, from the side that (nx, nz) points away from. Without that it was the road. */
+  onBump: (speed: number, at?: number, nx?: number, nz?: number) => void = () => {};
 
-  constructor(private readonly ground: Ground, public weather: Weather = 'clear') {}
+  constructor(private readonly ground: Ground, public weather: Weather = 'clear', readonly build: Build = CAR) {}
+  /** What holds it sideways, m/s2. */
+  private get corner(): number { return CORNER[this.weather] * G * this.build.hold; }
 
   get dx(): number { return -Math.sin(this.yaw); }
   get dz(): number { return -Math.cos(this.yaw); }
@@ -116,13 +133,13 @@ export class Car {
 
   private move(dt: number, c: Readonly<Controls>): void {
     const { dx, dz } = this;
-    const u = this.vx * dx + this.vz * dz, w = -this.vx * dz + this.vz * dx, grip = GRIP[this.weather] * G, corner = CORNER[this.weather] * G, fast = Math.abs(u), yank = c.handbrake ? Math.min(1, fast / CAR.yankAt) : 0;
+    const u = this.vx * dx + this.vz * dz, w = -this.vx * dz + this.vz * dx, grip = GRIP[this.weather] * G, corner = this.corner, fast = Math.abs(u), yank = c.handbrake ? Math.min(1, fast / this.build.yankAt) : 0;
 
     // The wheels never turn further than the tyres hold, so that steering alone never makes it slide, at any speed. The handbrake does.
-    const lock = Math.min(CAR.lock, Math.atan((CAR.wheelbase * (c.handbrake ? grip * 2.2 + corner * yank * 0.8 : corner * 0.95)) / Math.max(1, u * u)));
+    const lock = Math.min(this.build.lock, Math.atan((this.build.wheelbase * (c.handbrake ? grip * 2.2 + corner * yank * 0.8 : corner * 0.95)) / Math.max(1, u * u)));
     const want = Math.max(-1, Math.min(1, c.turn)) * lock, back = want === 0 || want * this.wheel < 0;
     const rate = Math.min(back ? 3.4 : 1.9, lock / (back ? 0.1 : 0.18)) * dt; // at speed the little there is of it still takes a moment, or it would twitch
-    this.wheel = within(this.wheel + within(want - this.wheel, rate), CAR.lock);
+    this.wheel = within(this.wheel + within(want - this.wheel, rate), this.build.lock);
     this.steer += (this.wheel - this.steer) * Math.min(1, dt * 25);
 
     if (this.airborne) this.fly(dt, c, u, w, this.wheel / lock);
@@ -130,11 +147,11 @@ export class Car {
     else {
       const brakes = c.handbrake || (c.gas < 0 && u > 0.4) || (c.gas > 0 && u < -0.4);
       let pull = 0, hold = (c.gas ? 0.12 + 0.018 * fast : 0.5 + 0.03 * fast) + 0.0006 * u * u; // rolling, the wind, and off the gas the motor
-      if (c.gas > 0 && u >= -0.4) pull = u < CAR.top ? c.gas * Math.min(CAR.accel, grip * 0.62, CAR.power / Math.max(1, fast)) : 0;
-      else if (c.gas < 0 && u <= 0.4) pull = u > -CAR.reverse ? c.gas * Math.min(3, grip * 0.5) - (u > -2 ? Math.max(0, -G * Math.sin(this.pitch)) : 0) : 0; // slowly it gets up any slope, or it would be stuck nose down against a wall
-      if (brakes) { hold += c.handbrake ? grip * (c.gas < 0 ? 0.92 : 0.55) : grip * 1.2; hold += corner * CAR.yank * yank * (1 - 0.6 * Math.min(1, Math.abs(c.turn))); pull = 0; } // in a turn less of it, as there it throws the tail out
-      if (c.boost && c.gas < 0) hold += u > 0.4 ? CAR.superBrake : 0;
-      else if (c.boost && u < CAR.boostTop) { pull += CAR.boostAccel; hold = 0; }
+      if (c.gas > 0 && u >= -0.4) pull = u < this.build.top ? c.gas * Math.min(this.build.accel, grip * 0.62, this.build.power / Math.max(1, fast)) : 0;
+      else if (c.gas < 0 && u <= 0.4) pull = u > -this.build.reverse ? c.gas * Math.min(3, grip * 0.5) - (u > -2 ? Math.max(0, -G * Math.sin(this.pitch)) : 0) : 0; // slowly it gets up any slope, or it would be stuck nose down against a wall
+      if (brakes) { hold += c.handbrake ? grip * (c.gas < 0 ? 0.92 : 0.55) : grip * 1.2; hold += corner * this.build.yank * yank * (1 - 0.6 * Math.min(1, Math.abs(c.turn))); pull = 0; } // in a turn less of it, as there it throws the tail out
+      if (c.boost && c.gas < 0) hold += u > 0.4 ? this.build.superBrake : 0;
+      else if (c.boost && u < this.build.boostTop) { pull += this.build.boostAccel; hold = 0; }
       if (!pull && !brakes && fast < 0.6) hold += 4; // it holds itself on hills
       this.braking = brakes && fast > 0.2; this.reversing = u < -0.3 || (c.gas < 0 && u < 0.4);
       // Friction stops it, but never sends it the other way.
@@ -145,7 +162,7 @@ export class Car {
       const side = (c.handbrake && fast > 3 ? grip * 0.42 : corner * (brakes ? 0.9 : 1)) * dt, keep = Math.abs(w) <= side ? 0 : w - Math.sign(w) * side;
       this.slide += (Math.min(1, Math.abs(keep) / 3) - this.slide) * Math.min(1, dt * 10);
       this.ax = (next - u) / dt; this.ay = Math.max(-grip, Math.min(grip, -u * this.spin)); // it leans as before, or it would look about to tip over
-      const turn = -(next * Math.tan(this.wheel)) / CAR.wheelbase * (c.handbrake && fast > 5 ? 1.5 + 0.7 * yank : 1);
+      const turn = -(next * Math.tan(this.wheel)) / this.build.wheelbase * (c.handbrake && fast > 5 ? 1.5 + 0.7 * yank : 1);
       const tail = -Math.atan2(w, Math.max(4, fast)) * Math.sign(u || 1) * (c.handbrake ? 0.6 : 2.4); // the tail falls in behind
       this.spin += (turn + tail - this.spin) * Math.min(1, dt * (c.handbrake ? 5 : 14));
       if (next === 0 && keep === 0) this.spin = 0;
@@ -196,7 +213,7 @@ export class Car {
 
   /** The tail is out. The wheel says how far and how tight the bend is, the gas keeps it going, and without either the van gathers itself up and goes where it points. */
   private drift(dt: number, c: Readonly<Controls>): void {
-    const { side, out } = this, was = this.speed, grip = GRIP[this.weather] * G, corner = CORNER[this.weather] * G;
+    const { side, out } = this, was = this.speed, grip = GRIP[this.weather] * G, corner = this.corner;
     const into = -Math.max(-1, Math.min(1, c.turn)) * side, more = Math.max(0, into), gas = c.gas > 0 || (c.boost && c.gas >= 0);
     const want = !c.handbrake ? (gas ? DRIFT.power * more : 0) : gas ? DRIFT.least + (DRIFT.most - DRIFT.least) * more : DRIFT.round * more;
     // The path bends less than on wheels that hold, and as it gathers itself up it comes round to where the nose points.
@@ -205,9 +222,9 @@ export class Car {
     const nose = side * (rate + within((want - out) * (want > out ? DRIFT.swing : DRIFT.gather) * (0.6 + 0.4 * GRIP[this.weather]), 3));
     this.spin += (nose - this.spin) * Math.min(1, dt * 10);
 
-    let pull = c.gas > 0 && was < CAR.top ? c.gas * Math.min(CAR.accel * 0.6, grip * 0.45, (CAR.power * 0.6) / was) : 0;
-    if (c.boost && c.gas >= 0 && was < CAR.boostTop) pull += CAR.boostAccel * 0.7;
-    const drag = grip * (c.gas < 0 ? 1 : c.handbrake ? (gas ? 0.3 : 0.75) : 0.12) + (c.boost && c.gas < 0 ? CAR.superBrake : 0) + 0.0006 * was * was;
+    let pull = c.gas > 0 && was < this.build.top ? c.gas * Math.min(this.build.accel * 0.6, grip * 0.45, (this.build.power * 0.6) / was) : 0;
+    if (c.boost && c.gas >= 0 && was < this.build.boostTop) pull += this.build.boostAccel * 0.7;
+    const drag = grip * (c.gas < 0 ? 1 : c.handbrake ? (gas ? 0.3 : 0.75) : 0.12) + (c.boost && c.gas < 0 ? this.build.superBrake : 0) + 0.0006 * was * was;
     const v = Math.max(0, was + (pull - drag - G * this.rise * Math.cos(out)) * dt), way = Math.atan2(-this.vx, -this.vz) + side * rate * dt;
     this.vx = -Math.sin(way) * v; this.vz = -Math.cos(way) * v;
 
@@ -215,7 +232,7 @@ export class Car {
     this.ax = (v - was) / dt; this.ay = within(-side * rate * v, grip);
     this.braking = c.handbrake || c.gas < 0; this.reversing = false;
     this.rolled += v * Math.cos(out) * dt;
-    this.steer += (within(side * out * 0.8 + this.wheel, CAR.lock) - this.steer) * Math.min(1, dt * 12);
+    this.steer += (within(side * out * 0.8 + this.wheel, this.build.lock) - this.steer) * Math.min(1, dt * 12);
   }
 
   /** In the air the keys do what they do on the road, only more gently. Left alone it flies straight on, and comes down level, nose ahead. */
@@ -229,12 +246,12 @@ export class Car {
     const cos = Math.cos(turn * dt), sin = Math.sin(turn * dt), { vx, vz } = this;
     this.vx = vx * cos + vz * sin; this.vz = vz * cos - vx * sin;
     if (c.handbrake || c.gas * u < 0) { const keep = Math.max(0, 1 - (AIR.brake * dt) / Math.max(1e-3, speed)); this.vx *= keep; this.vz *= keep; }
-    else if (c.gas > 0 ? u < CAR.top : u > -CAR.reverse) { this.vx += this.dx * c.gas * AIR.push * dt; this.vz += this.dz * c.gas * AIR.push * dt; }
+    else if (c.gas > 0 ? u < this.build.top : u > -this.build.reverse) { this.vx += this.dx * c.gas * AIR.push * dt; this.vz += this.dz * c.gas * AIR.push * dt; }
   }
 
   /** Turns the body to lie on the road under its wheels, slowly and not too far while in the air. Returns the height there. */
   private settle(dt: number): number {
-    const { dx, dz } = this, a = CAR.wheelbase / 2, b = CAR.track / 2;
+    const { dx, dz } = this, a = this.build.wheelbase / 2, b = this.build.track / 2;
     // Each wheel looks for the road from its own height on the tilted body. From the middle's, the land under the upper wheels on a steep bank is out of reach, and threw the van up when it was found again.
     const up = Math.tan(this.pitch), over = Math.tan(this.roll);
     const at = (f: number, r: number) => {
@@ -242,17 +259,17 @@ export class Car {
       return this.ground.height(x, z, y) ?? this.ground.height(x, z, this.y) ?? y;
     };
     const front = at(a, 0), rear = at(-a, 0), left = at(0, -b), right = at(0, b);
-    this.rise = (front - rear) / CAR.wheelbase; this.cant = (right - left) / CAR.track;
+    this.rise = (front - rear) / this.build.wheelbase; this.cant = (right - left) / this.build.track;
     const most = this.airborne ? AIR.tilt : Math.PI, quick = this.airborne ? AIR.level : 14;
     const lie = (rise: number, over: number) => Math.max(-most, Math.min(most, Math.atan2(rise, over)));
-    [this.pitch, this.pitching] = follow(this.pitch, this.pitching, lie(front - rear, CAR.wheelbase), quick, dt);
-    [this.roll, this.rolling] = follow(this.roll, this.rolling, lie(left - right, CAR.track), quick, dt);
+    [this.pitch, this.pitching] = follow(this.pitch, this.pitching, lie(front - rear, this.build.wheelbase), quick, dt);
+    [this.roll, this.rolling] = follow(this.roll, this.rolling, lie(left - right, this.build.track), quick, dt);
     return (front + rear + left + right) / 4;
   }
 
   private bump(): void {
-    for (let again = 0; again < 2; again++) for (const f of HULL.at) {
-      const hit = this.ground.touch(this.x + this.dx * f, this.z + this.dz * f, HULL.r, this.y + BUMPER, this.y + CAR.height);
+    for (let again = 0; again < 2; again++) for (const f of this.build.hull.at) {
+      const hit = this.ground.touch(this.x + this.dx * f, this.z + this.dz * f, this.build.hull.r, this.y + BUMPER, this.y + this.build.height);
       if (hit) this.shove(hit, f);
     }
   }
@@ -271,7 +288,7 @@ export class Car {
     const tx = -nz, tz = nx, slip = (this.vx - vx) * tx + (this.vz - vz) * tz, rub = Math.sign(slip) * Math.min(Math.abs(slip), into * 0.25 * share);
     this.vx -= tx * rub; this.vz -= tz * rub;
     this.spin += Math.max(-2.5, Math.min(2.5, (this.dz * nx - this.dx * nz) * at * into * 0.12 * share));
-    this.onBump(into);
+    this.onBump(into, at, nx, nz);
     return into;
   }
 }

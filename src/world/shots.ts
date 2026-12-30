@@ -1,6 +1,8 @@
 /** A shot, from the gun to what it does to things: what it meets, the marks it leaves, and which car it ends in. */
 import * as THREE from 'three';
+import type { Holder, Piece, Spot } from '../car/tops';
 import { Marks, on } from './marks';
+import { around } from './near';
 import { aimed, Fallen } from './fallen';
 import { crowds } from './stops/manners';
 import { isWater, strike, type Crown, type Struck } from './struck';
@@ -26,6 +28,11 @@ export class Shots {
   look(from: THREE.Vector3, dir: THREE.Vector3, most = REACHES, but: readonly THREE.Object3D[] = [], leaves?: (crown: Crown) => void): Struck[] {
     const { scene, traffic, marks } = this, not = new Set<THREE.Object3D | undefined>([...this.not(), ...crowds, marks.mesh, ...but]);
     return strike(scene, from, dir, most, (o) => not.has(o) || (o.parent === traffic.group && !traffic.marked(o)), leaves);
+  }
+  /** All that is drawn round a place, for whoever climbs about on it. */
+  around(at: Spot, whose: (o: THREE.Mesh, copy: number, at: Spot) => Holder | undefined, but: readonly THREE.Object3D[] = []): Piece[] {
+    const { scene, traffic, marks } = this, not = new Set<THREE.Object3D | undefined>([...this.not(), ...crowds, marks.mesh, ...but]);
+    return around(scene, at, (o) => not.has(o) || (o.parent === traffic.group && !traffic.marked(o)), whose);
   }
   /** How far it gets, if it meets anything at all, and any car there. */
   fire(from: THREE.Vector3, dir: THREE.Vector3): { far?: number; car?: Thing; /** Somebody was hit. */ who?: true } {

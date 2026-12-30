@@ -26,12 +26,15 @@ export const LOOSE = 0.25;
 export const WAY = 0.08;
 /** How many times an edge of the grid is halved, at most, to follow the roads. */
 const DEPTH = 3;
-/** How many times a piece of a square may be cut, and every how many metres it is looked at. */
-const CUTS = 6, LOOK = 10 / 3;
-/** STOPS: a piece still so many metres off may be cut on, as many times again: where a wall holds a road up behind a platform (stops/shelf.ts). */
-const GROSS = 0.5;
+/** How many times a piece of a square may be cut, how many times at most while it is still far off (GROSS, BANKED), and every how many metres it is looked at. */
+const CUTS = 6, MOST = 14, LOOK = 10 / 3;
+/**
+ * A piece still so many metres further off than it may be is cut on: on a road, where its bank would else lie on the asphalt in splinters, as between
+ * the legs of a hairpin bend, and down the bank itself, or where a wall holds a road up behind a platform (stops/shelf.ts).
+ */
+const GROSS = 0.06, BANKED = 0.25;
 /** Metres between the lowest and the highest corner of a square from which it is looked at three times as closely: a street under a wall may lie in it. */
-const CLIFF = 4;
+const CLIFF = 1.5;
 /** Metres beside an edge of the grid within which rails hold it down. */
 const SIDE = 0.5;
 /** Twice the area in square metres under which a triangle is let be. */
@@ -332,7 +335,7 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
   const good = new Map<P[], [number, number[]]>();
   while (work.length) {
     const [p, d, seen] = work.pop()!;
-    if (d >= CUTS * 2) continue;
+    if (d >= MOST) continue;
     const f = fan(p), v = p.map((q) => [q[0], q[1], q[2] - base(q[0], q[1])] as P); if (f.includes(p.length)) v.push(middle(v));
     const w = f.includes(p.length) ? [...p, middle(p)] : p; // as drawn, for the rails: the land under a piece may be two planes
     let worst = -1, most = 0, bend = -1, sharp = 0, lx = Infinity, lz = Infinity, hx = -Infinity, hz = -Infinity;
@@ -350,7 +353,7 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
       const m = middle([a, b, c]), [lift, may] = probe(m[0], m[1]), miss = Math.abs(lift - m[2]) - may; if (miss <= Math.max(most, may)) continue; // in a street half as far off as down its banks is far too much
       most = miss; worst = test.length; test.push(m[0], m[1], -1); dev.push(lift); slack.push(may); mine.push(worst);
     }
-    if (worst < 0 || (d >= CUTS && most < GROSS && land(worst))) { if (close || steep || street || tops.length) good.set(p, [d, mine]); continue; }
+    if (worst < 0 || (d >= CUTS && most < (slack[worst / 3] > TOL ? BANKED : GROSS) && land(worst))) { if (close || steep || street || tops.length) good.set(p, [d, mine]); continue; }
     const at = test[worst + 2], px = test[worst], pz = test[worst + 1], made: [P, P, P][] = [];
     let two = at === -2 ? strip(p, tops, (worst - first) * 2, [x0, z0, x1, z1], knife, made) : at >= 0 ? halve(p, l[at], l[at + 1], l[at + 2], l[at + 3], x0, z0, x1, z1, made) : [p];
     if (two.length > 1) { if (at >= 0) knife.push(l[at], l[at + 1], l[at + 2], l[at + 3]); }

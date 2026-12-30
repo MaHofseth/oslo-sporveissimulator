@@ -95,7 +95,7 @@ th { text-align: left; color: var(--dim); font-weight: 500; } td, th { padding: 
 
 /* The fagleder's van: speed, the stop it is near, and the tram in its care. */
 #car-buttons, #company { display: none; }
-#hud.car #car-buttons { display: flex; }
+#hud.car #car-buttons { display: flex; } #hud.beaconless #car-buttons [data-key=KeyL] { display: none; }
 #hud.car #company { display: grid; gap: 2px; top: 16px; right: 16px; width: 200px; }
 #company p { min-width: 0; } #company span { min-width: 0; }
 #company p { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }

@@ -235,7 +235,7 @@ export function besideStreet(streets: Streets, to: Spot, taken: (at: Spot) => bo
   return best?.at;
 }
 /** Whether a place on one street is too near where another, or a zebra crossing, crosses it or runs into it. */
-function corner(streets: Iterable<Street>, own: Street, { x, z, dx, dz }: Spot): boolean {
+export function corner(streets: Iterable<Street>, own: Street, { x, z, dx, dz }: Spot): boolean {
   for (const street of streets) if (street !== own) for (let i = 0, { p, w } = street; i + 3 < p.length; i += 2) {
     const ux = p[i + 2] - p[i], uz = p[i + 3] - p[i + 1], l = Math.hypot(ux, uz) || 1;
     if (Math.abs(ux * dx + uz * dz) > 0.8 * l) continue; // the same street going on, or the other half of it

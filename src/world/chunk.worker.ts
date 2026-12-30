@@ -19,6 +19,7 @@ import { Painter, drawnFor, finerFor, patch, split } from './ground';
 import { Index2d, inside, Near } from './index2d';
 import { canopies } from './canopies';
 import { plainOf } from './plain';
+import { hung, pylons } from './pylons';
 import { gates } from './crossings';
 import { decked, openForTracks } from './decks';
 import { placeLineSignals } from './linesignals';
@@ -157,6 +158,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   if (!data && cell.h.some((h) => h < 0.3)) sea.quad([x0, 0.3, z0 + size], [x0 + size, 0.3, z0 + size], [x0 + size, 0.3, z0], [x0, 0.3, z0], blue);
   for (const [ax, az, bx, bz, y] of water(x0, z0, size)) sea.quad([ax, y, bz], [bx, y, bz], [bx, y, az], [ax, y, az], blue);
   add('sea', sea.part());
+  const lines = pylons(data?.power, x0, z0); if (lines.towers) parts.push({ mat: 'prop', part: lines.towers, solid: 1 });
   const track = tracks.build(key, x0, z0, { ...surroundings, stones: (x, z) => stonesOf(cell).has(`${x}_${z}`) });
   const portals = new Mesher(x0, z0), busy = scenery.town(cell), parks = (data?.areas ?? []).filter((a) => a.t !== 'p');
   for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) {
@@ -198,7 +200,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
       road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),
     }),
     texture: (await painter(key)).paint(x0, z0, size, data ? Math.min(res, COARSE) : PLAIN, weather),
-    wires: track.wires, points: track.points, signals: track.signals, lamps, homes: packed([...(data?.buildings ?? []), ...farOf(cell).buildings, ...extra.buildings, ...besides].filter((b) => !open(b.p))),
+    wires: hung(track.wires, lines.wires), points: track.points, signals: track.signals, lamps, homes: packed([...(data?.buildings ?? []), ...farOf(cell).buildings, ...extra.buildings, ...besides].filter((b) => !open(b.p))),
     nooks: data && nooks([...housesBy(cell).filter((b) => !open(b.p)), ...extra.buildings], shady(forests, x0, z0), x0, z0, size, dug.filter((d) => d.x + d.r > x0 && d.x - d.r < x0 + size && d.z + d.r > z0 && d.z - d.r < z0 + size)),
   };
   post.postMessage(result, transferables(result));

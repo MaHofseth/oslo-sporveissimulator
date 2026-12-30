@@ -36,7 +36,7 @@ const NIGHT = '(prefers-color-scheme: dark)';
 const isDark = (): boolean => { const { theme } = document.documentElement.dataset; return theme === 'dark' || theme !== 'light' && matchMedia(NIGHT).matches; };
 const pictureOf = (id: string): string => PICTURES[`./pictures/${isDark() ? 'dark/' : ''}${id}.png`];
 /** A vehicle from the side. On a dark page its windows and what is black on it are lighter; only the pictures in use are fetched. */
-export const sideOf = (id: Choosable, more = ''): string => `<img data-side="${id}" src="${pictureOf(id)}" alt="" draggable="false"${more}>`;
+export const sideOf = (id: string, more = ''): string => `<img data-side="${id}" src="${pictureOf(id)}" alt="" draggable="false"${more}>`;
 /** All those on the page, when it has turned dark or light. */
 function repaint(): void { for (const img of document.querySelectorAll<HTMLImageElement>('img[data-side]')) { const src = pictureOf(img.dataset.side!); if (img.getAttribute('src') !== src) img.src = src; } }
 /** Every paint as it stands on the stage in every light and weather, in place of the model until that is built, and how much wider than high each of these pictures is. */

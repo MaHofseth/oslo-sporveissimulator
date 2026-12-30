@@ -22,7 +22,7 @@ const LEVER = pose(GRIP.clone().add(V(0.005, 0.055, -0.095)), V(0, -0.28, 0.96),
 const SHELF = pose(V(-0.34, 1.765, 0.47), V(0.12, -0.3, 0.95), V(0.2, -0.95, -0.3), V(-0.5, -1, -0.3), 0.3, 0.4, 0.2), LAP = pose(V(-0.15, 1.715, 0.22), V(0.45, -0.25, 0.85), V(0.1, -0.95, -0.2), V(-0.7, -0.7, -0.4), 0.25, 0.3, 0.1);
 
 /** A place that is not the seat of a tram's cab. There the figure is a trunk with the legs of the player's body, and the hands are where it says, in the figure's own frame before it is moved. */
-export interface Post { /** The legs, in the cab's frame. */ sits: Sits; /** How far the trunk is moved, in the cab's frame. */ by: THREE.Vector3; /** Radians the trunk leans further ahead. */ lean: number; left: Pose; right: Pose }
+export interface Post { /** The legs, in the cab's frame. */ sits: Sits; /** How far the trunk is moved, in the cab's frame. */ by: THREE.Vector3; /** Radians the trunk leans further ahead. */ lean: number; /** Other legs than one sits or stands with there. */ legs?: THREE.BufferGeometry; left: Pose; right: Pose }
 
 /** The geometry of those seen so far, and of trunks without legs (`~person`) for those with a Post. Somebody new is made a little at a time. */
 const made = new Map<number, THREE.BufferGeometry>();
@@ -93,7 +93,7 @@ export class Driver {
     if (this.legs) this.legs.visible = !!post;
     if (!post) return;
     this.mesh.position.add(post.by);
-    if (!this.legs) this.group.add((this.legs = new THREE.Mesh(trousers(stance(post.sits, aside)), material())));
+    if (!this.legs) this.group.add((this.legs = new THREE.Mesh(post.legs ?? trousers(stance(post.sits, aside)), material())));
   }
   hide(): void { this.group.visible = false; }
 

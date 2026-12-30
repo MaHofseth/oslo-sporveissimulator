@@ -25,6 +25,12 @@ export const SITES: readonly Site[] = [
   { id: 'oslofjord-folkehogskole', x: -6898.81, z: 1651.87, ux: 0.9587, uz: 0.2844, ground: 10.3, in: [-6890.2, 1653.9] }, // way 97684977
   { id: 'baerum-sykehus', x: -12161.47, z: 2232.14, ux: 0.9941, uz: -0.1081, ground: 82.8, in: [-12161.5, 2232.1] }, // relation 13828627
   { id: 'baerum-sykehus-gamle', x: -12070.12, z: 2240.05, ux: 0.0726, uz: 0.9974, ground: 76.5, in: [-12070.1, 2240] }, // way/1033416721
+  { id: 'telenor-north', x: -5504, z: 2030, ux: 1, uz: 0, ground: 10, in: [-5492.3, 2036.8] }, // way/23652206
+  { id: 'telenor-south', x: -5537, z: 2192, ux: 1, uz: 0, ground: 10, in: [-5581, 2202] }, // way/85610489
+  { id: 'telenor-square', x: -5547, z: 2113, ux: 1, uz: 0, ground: 13.5, in: [-5574.5, 2128.6] }, // way/68580112
+  { id: 'henie-onstad', x: -9783, z: 3318, ux: 1, uz: 0, ground: 10, in: [-9774.1, 3319] }, // way/41801211
+  { id: 'osteras-senter', x: -6738.23, z: -2789.31, ux: 0.2717, uz: -0.9624, ground: 161.1, in: [-6742.2, -2775] }, // way/229971808
+  { id: 'storoya', x: -6526, z: 2672, ux: 0.2298, uz: 0.9732, ground: 12.5, in: [-6522.9, 2671.7] }, // way/292629831
 ];
 /** Spots inside the houses of the map that these take the place of. */
 export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-6162.7, 144.4], [-6885.2, 1679.8], [-6897.4, 1641.0], [-12105.2, 2194.5]];

@@ -3,7 +3,7 @@
  * The tram is only ever seen as a list of places (TramView), so nothing in this file can slow it down or move it.
  * The fagleder's van is different: it is one of the cars, and gets its share of every bump.
  */
-import { HULL, type Car, type Contact } from '../../car/physics';
+import { HULL, type Car, type Contact, type Hull } from '../../car/physics';
 import type { Rack, Stand, Stands } from '../../ride/stands';
 import { sideOf, Tumble } from './tumble';
 
@@ -16,8 +16,8 @@ export interface TramView {
   readonly ahead: readonly Readonly<Spot>[];
   readonly dx: number; readonly dz: number; readonly v: number;
 }
-/** The fagleder's van. With the beacon on, those ahead of it keep to the side. */
-export type VanView = Pick<Car, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'vx' | 'vz' | 'shove'> & { beacon: boolean };
+/** The fagleder's van, or another car that the player drives. With the beacon on, those ahead of it keep to the side. */
+export type VanView = Pick<Car, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'vx' | 'vz' | 'shove'> & { beacon: boolean; /** As wide and long as the van if it does not say. */ hull?: Hull };
 export interface Surroundings {
   /** Streets in the map tile at a place, or nothing while it is not loaded. */
   streets(x: number, z: number): readonly Street[];
@@ -39,7 +39,10 @@ export interface Surroundings {
 export type Kind = 'car' | 'van' | 'scooter' | 'bike';
 /** What somebody sits or stands on without a roof. */
 export const small = (kind: Kind): kind is 'scooter' | 'bike' => kind === 'scooter' || kind === 'bike';
-export interface Thing { kind: Kind; color: number; x: number; y: number; z: number; yaw: number; pitch: number; roll: number; /** Shots it has taken. */ shot?: number; /** Squirted at, 0 to 1. */ wet?: number; /** Of a bicycle: one of those from the racks. */ city?: boolean; /** Left by the player, so it stays. */ keep?: boolean }
+export interface Thing { kind: Kind; color: number; x: number; y: number; z: number; yaw: number; pitch: number; roll: number; /** Shots it has taken. */ shot?: number; /** Squirted at, 0 to 1. */ wet?: number; /** Of a bicycle: one of those from the racks. */ city?: boolean; /** Left by the player, so it stays. */ keep?: boolean; /** From the menu, see src/car/garage.ts, which counts these. */ made?: Made }
+/** The mark of one that the player got from the menu: it stays the same one while it is ridden, thrown about and put down again. A car has a size of its own, and is drawn by the garage. */
+export interface Made { size?: Size }
+export interface Size { reach: readonly number[]; r: number }
 export interface Mover extends Thing {
   /** Metres driven, and how far the bar is turned, to the right. */
   rolled: number; steer: number;
@@ -85,7 +88,8 @@ export const BIKES = 190;
 const KEPT = 4; // that the player has left about
 const LYING = 1.42, FLAT = 0.1; // how far over one lies, and how high its middle line is then
 const HALF_TRAM = 1.33, BASE = 2.6;
-const SIZE: Record<Kind, { reach: number[]; r: number }> = { car: { reach: [-1.4, 0, 1.4], r: 0.85 }, van: { reach: [-1.9, 0, 1.9], r: 0.95 }, scooter: { reach: [0], r: 0.35 }, bike: { reach: [-0.45, 0.45], r: 0.35 } };
+const SIZE: Record<Kind, Size> = { car: { reach: [-1.4, 0, 1.4], r: 0.85 }, van: { reach: [-1.9, 0, 1.9], r: 0.95 }, scooter: { reach: [0], r: 0.35 }, bike: { reach: [-0.45, 0.45], r: 0.35 } };
+const sizeOf = (o: Thing): Size => o.made?.size ?? SIZE[o.kind];
 const CHUTE = 0.6, STAND = 8; // seconds until it opens, and on the ground before they are gone
 const GRAVITY = 9.8, FUSE = 1.25;
 /** The same for what a tram has hit: at the earliest, once it lies still, and at the latest. */
@@ -120,14 +124,16 @@ export class Drivers {
   readonly racks: (Rack & { y: number })[] = [];
   private looked = 0;
   private eye?: { x: number; z: number };
+  /** The cars that all others have to mind: those the player drives or has driven, and got from the menu. */
+  private vans: readonly VanView[] = [];
 
   constructor(private readonly env: Surroundings, private readonly random: () => number = Math.random) {}
 
   /** Forgets everything, for a new trip. */
   clear(): void { this.movers.length = this.parked.length = this.wrecks.length = this.riders.length = this.racks.length = this.looked = 0; this.out.clear(); this.filled = false; this.last = this.eye = undefined; }
 
-  /** `others` are trams that nobody here drives: cars mind them, but may meet them all the same. */
-  step(dt: number, eye: { x: number; z: number }, tram: TramView, van?: VanView, others: readonly TramView[] = []): void {
+  /** `others` are trams that nobody here drives: cars mind them, but may meet them all the same. `more` are cars the player drives, or has just left, besides the van. */
+  step(dt: number, eye: { x: number; z: number }, tram: TramView, van?: VanView, others: readonly TramView[] = [], more: readonly VanView[] = []): void {
     const front = van ?? tram.body[0];
     // It was moved, not driven. A tram that only changes ends still stands where it stood.
     const { last } = this, stands = last && (van ? [van] : tram.body).some((p) => Math.hypot(p.x - last.x, p.z - last.z) < 25);
@@ -136,11 +142,12 @@ export class Drivers {
     this.eye = { x: eye.x, z: eye.z };
     this.last = { x: front.x, z: front.z };
     this.others = others;
-    this.populate(eye, tram, van);
+    const go = van ? [van, ...more] : more; this.vans = this.parked.some((p) => p.made?.size) ? [...go, ...this.parked.filter((p) => p.made?.size).map(waits)] : go;
+    this.populate(eye, tram);
     if ((this.looked -= dt) <= 0) { this.looked = 0.5; this.setOut(eye); }
-    for (const m of this.movers) this.drive(m, dt, tram, van);
+    for (const m of this.movers) this.drive(m, dt, tram);
     for (const t of [tram, ...others]) this.collide(t, t === tram);
-    if (van) this.bump(van);
+    for (const v of go) this.bump(v);
     this.fall(dt);
     for (const w of this.wrecks) {
       if (w.rests) { if (w.blow) this.aside(w, dt, [tram, ...others]); this.roll(w, dt); continue; }
@@ -177,7 +184,7 @@ export class Drivers {
 
   // ---------- who is there ----------
 
-  private populate(eye: { x: number; z: number }, tram: TramView, van?: VanView): void {
+  private populate(eye: { x: number; z: number }, tram: TramView): void {
     const far = (o: { x: number; z: number }) => Math.hypot(o.x - eye.x, o.z - eye.z) > GONE || !!(o as Mover).gone;
     for (const list of [this.movers, this.parked] as Thing[][]) for (let i = list.length - 1; i >= 0; i--) if (!list[i].keep && far(list[i])) list.splice(i, 1);
     let rentals = 0; for (const p of this.parked) if (p.kind === 'scooter') rentals++;
@@ -189,14 +196,14 @@ export class Drivers {
       if (!streets.length) continue;
       seen = true;
       const cars = this.movers.reduce((n, m) => n + (small(m.kind) ? 0 : 1), 0);
-      if (cars < CARS) this.enter(this.random() < 0.18 ? 'van' : 'car', x, z, streets, tram, van);
-      if (this.movers.length - cars < ROLLING) this.enter(this.random() < 0.45 ? 'bike' : 'scooter', x, z, streets, tram, van);
+      if (cars < CARS) this.enter(this.random() < 0.18 ? 'van' : 'car', x, z, streets, tram);
+      if (this.movers.length - cars < ROLLING) this.enter(this.random() < 0.45 ? 'bike' : 'scooter', x, z, streets, tram);
       if (rentals < PARKED) rentals += this.park(x, z, streets);
     }
     if (seen) this.filled = true;
   }
 
-  private enter(kind: Kind, x: number, z: number, streets: readonly Street[], tram: TramView, van?: VanView): void {
+  private enter(kind: Kind, x: number, z: number, streets: readonly Street[], tram: TramView): void {
     const at = closest(streets, x, z, 70);
     if (!at) return;
     const { street, seg, t } = at, dir = street.o || this.random() < 0.5 ? 1 : -1;
@@ -213,7 +220,7 @@ export class Drivers {
       const [ax, az, dx, dz] = line(street, seg, dir), deck = this.env.bridge?.(ax + dx * t, az + dz * t, dx, dz, street.low);
       if (deck !== undefined && Math.abs((on = this.env.height(p.x, p.z, deck) ?? -Infinity) - deck) > 0.5) return;
     }
-    if (this.movers.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 14) || [tram, ...this.others].some((t) => [...t.body, ...t.ahead].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 9)) || (van && Math.hypot(van.x - p.x, van.z - p.z) < 18)) return;
+    if (this.movers.some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 14) || [tram, ...this.others].some((t) => [...t.body, ...t.ahead].some((o) => Math.hypot(o.x - p.x, o.z - p.z) < 9)) || this.vans.some((v) => Math.hypot(v.x - p.x, v.z - p.z) < 18)) return;
     m.y = this.env.bridge?.(p.x, p.z, p.dx, p.dz, street.low) ?? on ?? this.env.height(p.x, p.z)!;
     m.v = m.cruise; m.hx = p.dx; m.hz = p.dz; m.lx = p.x; m.lz = p.z; m.rx = p.x - p.dx * BASE; m.rz = p.z - p.dz * BASE;
     this.settle(m, p.x, p.z);
@@ -270,10 +277,10 @@ export class Drivers {
     return best;
   }
   take(what: Thing): void { const i = this.parked.indexOf(what as Parked); if (i >= 0) this.parked.splice(i, 1); }
-  /** Left standing, or lying, by the player. Only the last few are kept for good. */
+  /** Left standing, or lying, by the player. Only the last few are kept for good, and those from the menu until the garage says so. */
   leave(what: Thing): void {
     this.parked.push({ ...what, keep: true, group: 1, home: undefined });
-    const kept = this.parked.filter((p) => p.keep);
+    const kept = this.parked.filter((p) => p.keep && !p.made);
     if (kept.length > KEPT) this.take(kept[0]);
   }
   /** Off through the air, until it lies somewhere. */
@@ -311,8 +318,8 @@ export class Drivers {
     w.vx *= k; w.vz *= k; w.yaw += w.spin * dt; w.spin *= k;
     w.pitch = wrap(w.pitch) * (1 - soft); w.roll = over + ((over < 0 ? -LYING : LYING) - over) * soft;
   }
-  private lay({ kind, color, city, x, y, z, yaw, roll, keep }: Wreck): void {
-    const lies: Parked = { kind, color, city, x, y, z, yaw, pitch: 0, roll: roll < 0 ? -LYING : LYING, group: 1, keep };
+  private lay({ kind, color, city, x, y, z, yaw, roll, keep, made }: Wreck): void {
+    const lies: Parked = { kind, color, city, x, y, z, yaw, pitch: 0, roll: roll < 0 ? -LYING : LYING, group: 1, keep, made };
     if (keep) this.leave(lies); else this.parked.push(lies);
   }
   /** The first vehicle that somebody who rides is inside of, at `at` metres ahead of their middle, with `r` metres round each. */
@@ -320,7 +327,7 @@ export class Drivers {
     let best: Met | undefined;
     for (const list of [this.movers, this.parked] as Thing[][]) for (const o of list) {
       if (Math.abs(o.x - me.x) > 4 || Math.abs(o.z - me.z) > 4 || Math.abs(o.y - me.y) > 1.6) continue;
-      const size = SIZE[o.kind], hx = -Math.sin(o.yaw), hz = -Math.cos(o.yaw), room = r + size.r - (small(o.kind) ? 0.15 : 0), lies = Math.abs(o.roll) > 1;
+      const size = sizeOf(o), hx = -Math.sin(o.yaw), hz = -Math.cos(o.yaw), room = r + size.r - (small(o.kind) ? 0.15 : 0), lies = Math.abs(o.roll) > 1;
       if (lies) continue; // ridden over or round, as one likes
       for (const k of size.reach) for (const f of at) {
         const ox = me.x + me.dx * f - o.x - hx * k, oz = me.z + me.dz * f - o.z - hz * k, d = Math.hypot(ox, oz) || 1e-3, depth = room - d, m = o as Partial<Mover>;
@@ -343,9 +350,9 @@ export class Drivers {
     return { x: ax + dx * m.t - dz * m.side + m.ex, z: az + dz * m.t + dx * m.side + m.ez, dx, dz };
   }
 
-  private drive(m: Mover, dt: number, tram: TramView, van?: VanView): void {
+  private drive(m: Mover, dt: number, tram: TramView): void {
     if (m.shaken) { m.shaken = Math.max(0, m.shaken - dt); m.v = 0; m.stuck = 0; this.settle(m, ...this.point(m)); return; }
-    const want = this.speed(m, tram, van), step = m.v * dt;
+    const want = this.speed(m, tram), step = m.v * dt;
     m.v = Math.max(0, m.v + Math.max(-7 * dt, Math.min(2.2 * dt, want - m.v)));
     m.stuck = m.v < 0.3 ? m.stuck + dt : 0;
     if (m.past && (m.bold = (m.bold ?? 0) - dt) <= 0) m.past = undefined;
@@ -408,7 +415,7 @@ export class Drivers {
     }
   }
 
-  private speed(m: Mover, tram: TramView, van?: VanView): number {
+  private speed(m: Mover, tram: TramView): number {
     let want = m.cruise;
     const [, , dx, dz, length] = line(m.street, m.seg, m.dir), next = m.seg + m.dir;
     if (length - m.t < 12 && next >= 0 && next < m.street.p.length / 2 - 1) {
@@ -440,6 +447,7 @@ export class Drivers {
     }
     if (m.stuck > 7 && !barred && !m.past && m.by && ring(m)) { m.past = m.by; m.bold = BOLD; }
     m.aside = undefined;
+    let van: VanView | undefined, close = Infinity; for (const v of this.vans) { const d = Math.hypot(v.x - m.x, v.z - m.z); if (d < close && Math.abs(v.y - m.y) < 2.5) { close = d; van = v; } }
     if (van && Math.abs(van.y - m.y) < 2.5) {
       const ox = van.x - m.x, oz = van.z - m.z, f = ox * m.hx + oz * m.hz, across = Math.abs(ox * m.hz - oz * m.hx), same = van.dx * m.hx + van.dz * m.hz;
       const standing = Math.hypot(van.vx, van.vz) < 1;
@@ -447,7 +455,7 @@ export class Drivers {
       // It has waited long enough: round it, if nobody comes the other way.
       else if (m.stuck > 5 && !barred && f > 0 && f < 12 && across < 2.4 && !this.movers.some((o) => { const x = o.x - m.x, z = o.z - m.z, on = x * m.hx + z * m.hz; return on > 0 && on < 40 && Math.abs(x * m.hz - z * m.hx) < 6 && o.hx * m.hx + o.hz * m.hz < -0.5; })) m.round = true;
       if (m.round) m.aside = 'round';
-      for (const k of HULL.at) halt(gap(van.x + van.dx * k, van.z + van.dz * k, m.aside ? 1.5 : 2.1, 9 + m.v * 1.8), standing ? 5.6 : 4.6); // room to turn out, when it stands
+      for (const k of (van.hull ?? HULL).at) halt(gap(van.x + van.dx * k, van.z + van.dz * k, m.aside ? 1.5 : 2.1, 9 + m.v * 1.8), standing ? 5.6 : 4.6); // room to turn out, when it stands
       if (m.aside) want = Math.max(want, f < 4.5 && across < 1.9 ? 0 : 1.6);
       else if (van.beacon && f < 0 && f > -45 && same > 0.6 && across < 6) { m.aside = 'kerb'; want = Math.min(want, 2.5); } // let it by
     }
@@ -501,7 +509,7 @@ export class Drivers {
   /** A tram against everybody. It weighs so much more than any of them that it does not notice: all of the blow goes to the other one. */
   private collide(tram: TramView, own: boolean): void {
     const hit = (o: Thing): boolean => {
-      const { reach, r } = SIZE[o.kind], hx = -Math.sin(o.yaw), hz = -Math.cos(o.yaw), b = tram.body[0];
+      const { reach, r } = sizeOf(o), hx = -Math.sin(o.yaw), hz = -Math.cos(o.yaw), b = tram.body[0];
       if (Math.abs(o.x - b.x) > 130 || Math.abs(o.z - b.z) > 130) return false; // six cars are 109 m
       return tram.body.some((p) => Math.abs(p.y - o.y) < 3 && reach.some((k) => Math.hypot(o.x + hx * k - p.x, o.z + hz * k - p.z) < HALF_TRAM + r));
     };
@@ -529,13 +537,14 @@ export class Drivers {
 
   /** The van against everybody else. Cars are as heavy as it is, so it gets its share. */
   private bump(van: VanView): void {
+    const { at: along, r: wide } = van.hull ?? HULL;
     for (const list of [this.movers, this.parked] as Thing[][]) for (let i = list.length - 1; i >= 0; i--) {
       const o = list[i];
       if (Math.abs(o.x - van.x) > 6 || Math.abs(o.z - van.z) > 6 || Math.abs(o.y - van.y) > 2.5) continue;
-      const { reach, r } = SIZE[o.kind], hx = -Math.sin(o.yaw), hz = -Math.cos(o.yaw);
+      const { reach, r } = sizeOf(o), hx = -Math.sin(o.yaw), hz = -Math.cos(o.yaw);
       let deep = 0, nx = 0, nz = 0, at = 0;
-      for (const k of reach) for (const a of HULL.at) {
-        const ox = van.x + van.dx * a - o.x - hx * k, oz = van.z + van.dz * a - o.z - hz * k, d = Math.hypot(ox, oz) || 1e-3, depth = r + HULL.r - d;
+      for (const k of reach) for (const a of along) {
+        const ox = van.x + van.dx * a - o.x - hx * k, oz = van.z + van.dz * a - o.z - hz * k, d = Math.hypot(ox, oz) || 1e-3, depth = r + wide - d;
         if (depth > deep) { deep = depth; nx = ox / d; nz = oz / d; at = a; }
       }
       if (!deep) continue;
@@ -548,7 +557,7 @@ export class Drivers {
         continue;
       }
       // Only a dent: they are pushed apart, and the other one stops to think about it.
-      if (!m) { o.x -= nx * deep; o.z -= nz * deep; continue; }
+      if (!m) { const k = light ? 1 : 0.5; if (!light) van.shove({ nx, nz, depth: deep * 0.5 }, at, 0, 0, 0.55); o.x -= nx * deep * k; o.z -= nz * deep * k; continue; }
       van.shove({ nx, nz, depth: deep * 0.5 }, at, ox, oz, 0.55);
       if (into > 0.5) m.shaken = 3;
       m.ex -= nx * deep * 0.5; m.ez -= nz * deep * 0.5;
@@ -587,8 +596,8 @@ export class Drivers {
     let far = max, found: { list: Thing[]; i: number } | undefined;
     for (const list of [this.movers, this.parked] as Thing[][]) list.forEach((c, i) => {
       const light = small(c.kind); if (only && !light) return;
-      const r = light ? 0.65 : SIZE[c.kind].r + 0.1, up = light ? 0.6 : 0.75;
-      for (const k of SIZE[c.kind].reach) {
+      const { reach, r: half } = sizeOf(c), r = light ? 0.65 : half + 0.1, up = light ? 0.6 : 0.75;
+      for (const k of reach) {
         const x = c.x - Math.sin(c.yaw) * k - o.x, y = c.y + up - o.y, z = c.z - Math.cos(c.yaw) * k - o.z, t = x * d.x + y * d.y + z * d.z, off = Math.hypot(x - d.x * t, y - d.y * t, z - d.z * t);
         if (t < 0 || off >= r) continue;
         const at = Math.max(0, t - Math.sqrt(r * r - off * off));
@@ -606,9 +615,9 @@ export class Drivers {
 
   /** Off into the air with it, and down by parachute with whoever was on it. */
   private wreck(list: Thing[], i: number, vx: number, vy: number, vz: number, riderX: number, riderZ: number, turns = 1, before?: (w: Wreck) => void, shot = false): void {
-    const was = list[i], { kind, color, city, keep, x, y, z, yaw, pitch, roll } = was, upright = Math.abs(roll) < 1;
+    const was = list[i], { kind, color, city, keep, made, x, y, z, yaw, pitch, roll } = was, upright = Math.abs(roll) < 1;
     list.splice(i, 1);
-    const w: Wreck = { was, kind, color, city, keep, rests: kind === 'bike' || keep, x, y: y + 0.3, z, yaw, pitch, roll, age: 0, vx, vy, vz, spin: (this.random() - 0.5) * 9 * turns, tumble: (this.random() < 0.5 ? -1 : 1) * (3 + this.random() * 5) * turns };
+    const w: Wreck = { was, kind, color, city, keep, made, rests: kind === 'bike' || (keep && small(kind)), x, y: y + 0.3, z, yaw, pitch, roll, age: 0, vx, vy, vz, spin: (this.random() - 0.5) * 9 * turns, tumble: (this.random() < 0.5 ? -1 : 1) * (3 + this.random() * 5) * turns };
     before?.(w);
     this.wrecks.push(w);
     if (list === this.movers && small(kind) && upright) { const r = { x, y: y + 0.5, z, yaw, color, vx: riderX, vz: riderZ, vy: 7.5, age: 0, landed: false }; if (shot || !this.onThrown?.(r)) this.riders.push(r); }
@@ -621,6 +630,9 @@ const lane = (kind: Kind, { w, o, l }: Street, dir: 1 | -1, own = 0): number => 
   if (small(kind) && own <= 0.5) return w / 2 - 0.6;
   const mine = l?.[dir === 1 ? 0 : 1]; return mine?.length ? mine[Math.floor(own * 97) % mine.length] : o ? 0 : w / 4;
 };
+
+/** A car that stands there with nobody in it, as something to drive round. */
+const waits = (p: Thing): VanView => ({ x: p.x, y: p.y, z: p.z, dx: -Math.sin(p.yaw), dz: -Math.cos(p.yaw), vx: 0, vz: 0, beacon: false, shove: () => 0, hull: { r: p.made!.size!.r, at: p.made!.size!.reach } });
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 

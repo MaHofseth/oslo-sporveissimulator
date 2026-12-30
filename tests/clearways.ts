@@ -332,3 +332,28 @@ export function ledges(t: Town, keys: readonly string[], step: number, least = 0
   }
   return out;
 }
+
+/**
+ * Where the ground stands up in a road: its own triangles more than `by` metres over what wheels are on, every half metre, on a road's own level, not
+ * right beside a wall, and not where the ground is cut away (over a cutting or a tunnel's mouth). With `box` (x0, z0, x1, z1) only there.
+ */
+export function heaps(t: Town, keys: readonly string[], by = 0.2, box?: readonly number[]): { looked: number; off: { x: number; z: number; by: number }[] } {
+  const size = t.net.chunkSize, D = 0.5, S = 0.13, out: ReturnType<typeof heaps> = { looked: 0, off: [] };
+  for (const key of keys) {
+    const { pos, idx } = t.ground(key), [x0, z0] = key.split('_').map((n) => Number(n) * size); let cut: ((x: number, z: number) => boolean) | undefined;
+    for (let i = 0; i < idx!.length; i += 3) {
+      const [a, b, c] = [idx![i] * 3, idx![i + 1] * 3, idx![i + 2] * 3], ax = pos[a], az = pos[a + 2], bx = pos[b] - ax, bz = pos[b + 2] - az, cx = pos[c] - ax, cz = pos[c + 2] - az, d = bx * cz - cx * bz;
+      if (Math.abs(d) < 1e-9 || Math.abs(d) > 99.9) continue; // a square of the grid that no road moves is not cut
+      const lz = az + Math.min(0, bz, cz), hz = az + Math.max(0, bz, cz), lx = ax + Math.min(0, bx, cx), hx = ax + Math.max(0, bx, cx);
+      for (let x = Math.ceil((lx - S) / D) * D + S; x <= hx; x += D) for (let z = Math.ceil((lz - S) / D) * D + S; z <= hz; z += D) {
+        const u = ((x - ax) * cz - cx * (z - az)) / d, v = (bx * (z - az) - (x - ax) * bz) / d, px = x + x0, pz = z + z0; if (u < 0 || v < 0 || u + v >= 1) continue;
+        if (box && (px < box[0] || pz < box[1] || px > box[2] || pz > box[3])) continue;
+        const h = t.height(px, pz); if (!bedAt(px, pz)?.inside) continue;
+        out.looked++;
+        const up = pos[a + 1] + (pos[b + 1] - pos[a + 1]) * u + (pos[c + 1] - pos[a + 1]) * v - h;
+        if (up > by && [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]].every(([p, q]) => Math.abs(t.height(px + p, pz + q) - h) < 0.2) && !(cut ??= t.pile(key).cut)(px, pz)) out.off.push({ x: px, z: pz, by: up });
+      }
+    }
+  }
+  return out;
+}

@@ -118,6 +118,7 @@ export interface DepotData {
 }
 
 /** public/map/chunks/{i}_{j}.json covers x in [i, i+1) * chunkSize, z in [j, j+1) * chunkSize. */
+export type Pylon = [x: number, z: number, y: number, h: number, form: number, kv: number, of: number, way: number];
 export interface ChunkData {
   /** Heights in cm on a (n+1) x (n+1) grid covering the chunk edge to edge, row by row (z outer, x inner). In the file they are packed as text: see src/world/heights.ts. */
   terrain: { n: number; h: number[] };
@@ -188,6 +189,11 @@ export interface ChunkData {
    * `y` what else is painted on the land: asphalt (0) or the stones of a railway (1), then its outline, or a railway track (2), then its line.
    */
   plain?: { c: string[]; h: number[][]; o?: number[][]; r: number[][]; k?: number[][]; y?: number[][] };
+  /**
+   * High-voltage lines (tools/pylons.mjs, drawn by src/world/pylons.ts). `t` the towers here: x, z, height above the sea at the foot, how high, how built (FORMS there), thousands
+   * of volts, 0 steel, 1 concrete or 2 wood, and which way the wires go, degrees from east towards south. `s` the wires from one to the next: both towers, how many circuits, and how far down they hang.
+   */
+  power?: { t: Pylon[]; s: [Pylon, Pylon, number, number][] };
   /** Streams as wide as `w`, which are painted on the land. */
   streams?: { w: number; p: number[] }[];
   /** Hedges between a street and the gardens beside it, so many metres high; or (`k`) 1 a wall, 2 a picket fence, 3 a fence of boards, 4 wire mesh on posts, and what colour it has. With `w`, half as wide, a hedge was set by hand and is not moved. */

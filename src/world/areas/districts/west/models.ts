@@ -1,3 +1,6 @@
+import { villaSmedbraten } from './smedbraten';
+import { tryvannstua } from './tryvann';
+import { svendstuenSkole } from './svendstuen';
 import type { Models } from '../../district';
 import { holmenkollen, roa, voksen } from './churches';
 import { jar } from './jar';
@@ -17,4 +20,4 @@ export const MODELS: Models = { 'holmenkollen-kapell': holmenkollen, 'roa-kirke'
   'vaekero-gard': vaekerogard, lysebu, 'lysebu-north': lysebunorth, 'lysebu-east': lysebueast, 'skoyen-kirke': skoyen, 'skoyen-bells': skoyenbells, 'jar-kirke': jar,
   'bestum-skole': bestum,
   'hovseter-skole': hovseter, 'emanuel-vigeland': tomba,
-  'bestun-stasjon': bestun, 'studenters-roklub': rowers, 'lysaker-molle': mill, 'bestumkilen-roklubb': kilen };
+  'bestun-stasjon': bestun, 'studenters-roklub': rowers, 'lysaker-molle': mill, 'bestumkilen-roklubb': kilen, 'svendstuen-skole': svendstuenSkole, 'tryvannstua': tryvannstua, 'villa-smedbraten': villaSmedbraten };

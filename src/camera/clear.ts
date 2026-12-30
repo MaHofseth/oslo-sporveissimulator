@@ -32,15 +32,15 @@ const SOON = 1.5, LIFT = 4, FOLLOW = 10, SINK = 3;
 const HAND = 0.003;
 /** How stiff it is held to its place where something has not been seen ahead, as when the player turns it into a house. */
 const SPRING = 7;
-/** The camera's places along the way it looks at, at most, and how far apart, metres. */
-const MOST = 60, APART = 2.4;
+/** The camera's places along the way it looks at, at most, and how far apart, metres; and how much closer together than that they are just ahead, so that nothing narrow is missed there. */
+const MOST = 60, APART = 2.4, CLOSE = 0.35;
 /** What it follows has been put somewhere else if it has moved this far between two pictures, metres. */
 const LEAP = 12;
 
 export class Clear {
   /** How far in it is, as the logarithm of the share of the distance it gives up, so that it looks equally fast near and far; and how fast that changes; and the most it can be. */
   private in = 0; private v = 0; private deep = 0;
-  private pitch = 0; private up = 0; private dist = 0; private near = NEAR; private free = 0; private below = false;
+  private pitch = 0; private up = 0; private dist = 0; private near = NEAR; private free = 0; private below = false; /** How far in it still has to go for what it met unseen. */ private owed = 0;
   /** How much the ground lifts it now. */
   private rise = 0;
   /** Where it was in the last picture, and how far that is from its place on the arc: something is in the way there, or was a moment ago. */
@@ -61,12 +61,12 @@ export class Clear {
   private hit(c: Course, k: number, t: number): boolean { if (c.hall) return k < Math.log(this.dist / HALL) - 1e-3; const p = this.place(c, k, spot); p.y = Math.max(p.y, this.floor(p.x, p.y, p.z)); return this.ask(p.x, p.y, p.z, t) > p.y + 1e-3; }
   private step(k: number): number { return Math.max(0.05, Math.min(0.3, 1.2 / (this.dist * Math.exp(-k)))); }
   /** From `k` on inwards, the first place that is clear. */
-  private within(c: Course, k: number, t: number): number {
+  private within(c: Course, k: number, t: number, spare = SPARE): number {
     const { deep: end } = this; if (k >= end || !this.hit(c, k, t)) return Math.min(k, end);
     let was = k; do { was = k; k = Math.min(end, k + this.step(k)); } while (k < end && this.hit(c, k, t));
     for (let n = 0; n < 4; n++) { const m = (was + k) / 2; if (this.hit(c, m, t)) was = m; else k = m; }
-    if (c.hall) return k;
-    const free = Math.min(end, k + SPARE / (this.dist * Math.exp(-k))); return this.hit(c, free, t) ? k : free;
+    if (c.hall || !spare) return k;
+    const free = Math.min(end, k + spare / (this.dist * Math.exp(-k))); return this.hit(c, free, t) ? k : free;
   }
   /** How far out from `k` it can go and be clear all the way, but not beyond `low`. */
   private out(c: Course, k: number, low: number, t: number): number { while (k > low) { const next = Math.max(low, k - this.step(k)); if (this.hit(c, next, t)) return k; k = next; } return low; }
@@ -76,8 +76,8 @@ export class Clear {
     const now = { ...at(0) }, { eye, off, last } = this, fresh = !last || this.below !== !!now.under || Math.hypot(now.x - last.x, now.y - last.y, now.z - last.z) > LEAP;
     this.dist = fresh ? wish.dist : this.dist + (wish.dist - this.dist) * (1 - Math.exp(-dt * 12)); const hand = Math.abs(wish.pitch - this.pitch) > HAND; this.pitch = wish.pitch; this.up = wish.up ?? 0; this.near = wish.near ?? NEAR; this.deep = Math.max(0, Math.log(this.dist / this.near));
     this.last = now; this.below = !!now.under;
-    if (this.below) { this.in = this.v = this.rise = off.x = off.y = off.z = 0; return this.place(now, 0, eye); }
-    if (fresh) { this.look(now, at, wish); this.in = this.plan(0); this.v = this.free = this.turn = this.rise = off.x = off.y = off.z = 0; }
+    if (this.below) { this.in = this.v = this.owed = this.rise = off.x = off.y = off.z = 0; return this.place(now, 0, eye); }
+    if (fresh) { this.look(now, at, wish); this.in = this.plan(0); this.v = this.free = this.turn = this.owed = this.rise = off.x = off.y = off.z = 0; }
     this.in = Math.min(this.in, this.deep); if (dt > 0) this.steer(dt, now, at, wish);
 
     this.place(now, this.in, arc);
@@ -87,7 +87,9 @@ export class Clear {
       this.lift(0, at, wish); eye.x = arc.x + off.x; eye.y = arc.y + off.y; eye.z = arc.z + off.z; return eye;
     }
     const was = this.in, to = hand || this.hit(now, was, 0) ? Math.max(this.within(now, was, 0), this.plan(was)) : was;
-    if (to > was + 1e-6) { // not seen ahead, or looked at from elsewhere by hand: its place is on this side of it from now on
+    if (!hand && !now.hall && to > was + 1e-6 && this.dist * (Math.exp(-was) - Math.exp(-to)) < 1) { // something narrow that was missed: only just out of it, and the rest of the way by and by
+      this.in = this.within(now, was, 0, 0); this.owed = to; this.free = 0; this.v = Math.max(0, this.v); this.place(now, this.in, arc);
+    } else if (to > was + 1e-6) { // not seen ahead, or looked at from elsewhere by hand: its place is on this side of it from now on
       const { x, y, z } = arc; this.in = to; this.free = this.v = 0; this.place(now, to, arc);
       if (Math.hypot(x - arc.x, y - arc.y, z - arc.z) < Math.max(1, this.dist * 0.03)) { /* along a wall, with the hand */ }
       else if (now.hall || this.sees(eye, arc)) { off.x += x - arc.x; off.y += y - arc.y; off.z += z - arc.z; } // it goes there from where it is
@@ -146,7 +148,7 @@ export class Clear {
   /** What is known of the way. */
   private look(now: Course, at: (t: number) => Course, { far, v }: Wish): void {
     const n = Math.abs(v) < 0.05 ? 0 : Math.max(1, Math.min(MOST, Math.ceil((Math.abs(v) * far) / APART))), { way } = this; way.length = 0;
-    for (let i = 0; i <= n; i++) { const t = i ? (i / n) * far : 0, c = i ? { ...at(t) } : now; if (c.under) break; way.push({ c, t, need: 0 }); }
+    for (let i = 0; i <= n; i++) { const u = i / (n || 1), t = u * (CLOSE + (1 - CLOSE) * u) * far, c = i ? { ...at(t) } : now; if (c.under) break; way.push({ c, t, need: 0 }); }
   }
 
   /** Changes how far in it is, with a limited push, so that it is there in time for all that comes, and out again when nothing does. */
@@ -154,6 +156,7 @@ export class Clear {
     const still = Math.abs(wish.v) < 0.05, start = this.in, { way } = this; this.look(now, at, wish); this.plan(start);
     let push = 0, need = 0;
     for (const w of way) if (w.need > start + 1e-4) { const left = Math.max(0.35, w.t - EARLY); need = Math.max(need, w.need); push = Math.max(push, (6 * (w.need - start)) / left ** 2 - (4 * this.v) / left); }
+    if (this.owed > start + 1e-4) { need = Math.max(need, this.owed); push = Math.max(push, (6 * (this.owed - start)) / 0.35 ** 2 - (4 * this.v) / 0.35); } else this.owed = 0;
     if (need) { this.free = 0; if (push === 0) push = -this.v * 3; }
     else if (start > 1e-4) {
       this.v = Math.min(0, this.v); // it is as far in as it has to be

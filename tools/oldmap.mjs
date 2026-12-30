@@ -26,6 +26,8 @@ for (const f of files) {
   // The heights of today's streets out there go with the land.
   const streets = new Map(had.roads.map((r) => [r.p.join(), r])), apart = (p) => { let d = R; for (let q = 0; q < p.length; q += 2) d = Math.min(d, off(p[q], p[q + 1])); return d; };
   c.roads = c.roads.map((r) => { const was = streets.get(r.p.join()); return was?.h && r.h && apart(r.p) > 130 ? { ...r, h: was.h } : r; });
+  // Today's power lines stay, as the rest of today's town does: they run on from square to square.
+  if (had.power) c.power = had.power;
   const out = JSON.stringify(packed(c)); if (out !== now) made.set(f, out);
 }
 const changed = [...made.keys()];

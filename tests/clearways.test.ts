@@ -1,7 +1,7 @@
 /** Nothing is drawn over a road that does not belong there: the measure is in clearways.ts, which follows every road over its whole width.
  * The two longest measures have files of their own, so that they run beside this one: clearways.wheels.test.ts and clearways.small.test.ts. */
 import { describe, expect, it } from 'vitest';
-import { hanging, KERB, ledges, places, town, TUBE, splinters } from './clearways';
+import { hanging, heaps, KERB, ledges, places, town, TUBE, splinters } from './clearways';
 
 /**
  * Where a tube still comes up through a street, by the station closest to it: the place, how many metres round it, how many of the places looked at
@@ -37,6 +37,16 @@ describe('the roads', () => {
     const t = await the, { looked, off } = ledges(t, t.net.chunks.filter((_, i) => i % 3 === 0), 4, 0.12);
     expect(looked).toBeGreaterThan(2_000_000);
     expect(off.length / looked).toBeLessThan(1 / 9000); // those by decks and platforms, and where two roads are more than 0.6 m apart in height
+  }, 600_000);
+
+  it('have no heaps of earth in them, where the ground beside is drawn too coarsely', async () => {
+    const t = await the, { looked, off } = heaps(t, t.net.chunks.filter((_, i) => i % 10 === 7));
+    expect(looked).toBeGreaterThan(2_500_000);
+    expect(off.length / looked).toBeLessThan(1 / 4500); // those by decks and platforms, and where two roads overlap
+    // Between the legs of a hairpin bend, one two metres over the other.
+    const bend = heaps(t, ['4_7'], 0.4, [2380, 3842, 2400, 3860]);
+    expect(bend.looked).toBeGreaterThan(1000);
+    expect(bend.off).toEqual([]);
   }, 600_000);
 });
 

@@ -15,8 +15,8 @@ const STOP: Listed = [
 ];
 const RIDE = ['[E]', 'On foot: ride a bicycle or an e-scooter, wherever one stands. [W] [S] [A] [D] to ride, [Shift] for speed, [Space] to brake hard, [B] or [H] for the bell, [C] for the view from behind, [E] to get off',
   'Til fots: ta en sykkel eller elsparkesykkel der det står en. [W] [S] [A] [D] for å kjøre, [Shift] for fart, [Mellomrom] for å bråbremse, [B] eller [H] for bjella, [C] for å se bakfra, [E] for å gå av'] as const;
-const JUMP = ['[Space]', 'On foot: jump, a little further at a run. From high up a parachute opens',
-  'Til fots: hopp, litt lenger når du løper. Fra stor høyde åpner det seg en fallskjerm'] as const;
+const JUMP = ['[Space]', 'On foot: jump, a little further at a run. Hold it towards an edge to pull yourself up, and let go with [S]. From high up a parachute opens',
+  'Til fots: hopp, litt lenger når du løper. Hold den inne mot en kant for å dra deg opp, og slipp taket med [S]. Fra stor høyde åpner det seg en fallskjerm'] as const;
 const BOOST = ['[Shift]', 'Super boost while held. With the brake: super brake',
   'Superfart så lenge du holder den inne. Sammen med bremsen: superbrems'] as const;
 const FLY = ['[F]', 'Free camera: fly with [W] [A] [S] [D], [Space] for up and [Shift] for down. Tap [W] twice and hold it to go fast',
@@ -27,6 +27,8 @@ const PIXELS = ['[0]', 'Pixelated picture on or off',
   'Bilde i piksler av eller på'] as const;
 const TRAVEL = ['[G]', 'Fast travel: jump to any stop',
   'Hurtigreise: hopp til et hvilket som helst stopp'] as const;
+const FETCH = ['[P]', 'Get a vehicle: a bicycle, an e-scooter, the van or a car stands beside you a moment later, ready to use. Pick with the mouse, the arrow keys or the number keys. [E] or [V] gets in and out of a car',
+  'Hent et kjøretøy: en sykkel, en elsparkesykkel, varebilen eller en bil står ved siden av deg med en gang, klar til bruk. Velg med musa, piltastene eller talltastene. [E] eller [V] går inn i og ut av en bil'] as const;
 const HAND: Listed = [
   ['[Q]', 'The inventory, at the controls and on foot: a wave, the middle finger, a gun, a water gun, a cigarette, a beer or a bazooka. Pick with the mouse or the keys [1] to [7]',
     'Utstyret, både når du kjører og til fots: et vink, langfingeren, en pistol, en vannpistol, en sigarett, en øl eller en bazooka. Velg med musa eller tastene [1] til [7]'],
@@ -67,6 +69,7 @@ export const CONTROLS: Listed = [
     'Reis deg fra setet og gå gjennom trikken; [V] ved setet, i hvilken ende du vil, setter deg ned igjen. Er trikken i fart, bremser den av seg selv. Se på en dør og trykk [E] for å åpne eller lukke den, også døra til førerrommet, og også utenfra. Gå ut og inn gjennom en åpen dør; prøv platebutikken Big Dipper ved Stortorvet'],
   JUMP,
   RIDE,
+  FETCH,
   BOOST,
   ['[J]', 'Leave the tracks and drive the tram like a car: [W] [S] [A] [D], and [Space] for the handbrake. [J] again puts it back on the track it stands over, or else the nearest',
     'Forlat skinnene og kjør trikken som en bil: [W] [S] [A] [D], og [Mellomrom] for håndbrekket. [J] igjen setter den tilbake på sporet den står over, eller på det nærmeste'],
@@ -102,6 +105,7 @@ export const CAR_CONTROLS: Listed = [
     'Gå ut og gå, også i fart: bilen bremser da av seg selv. Prøv platebutikken Big Dipper ved Stortorvet'],
   JUMP,
   RIDE,
+  FETCH,
   BOOST,
   FLY,
   MUTE,

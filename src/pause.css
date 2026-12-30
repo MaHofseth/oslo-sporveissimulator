@@ -20,6 +20,7 @@
     nav > button { flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 0; border-top: 1px solid var(--rule); &:nth-child(odd) { border-right: 1px solid var(--rule); } &:hover { background: var(--hover); } &[aria-current] { background: var(--ink); color: var(--paper); font-weight: 800; }
       img { display: block; width: 100%; aspect-ratio: 12.13 / 6.4; object-fit: cover; object-position: right; background: var(--paper); } span { padding: 8px 14px 10px; } }
     > button { flex: none; border-top: 1px solid var(--rule); } }
+  &.lot { span:has(> kbd) { display: flex; align-items: center; justify-content: space-between; gap: 10px; } nav kbd { height: 24px; min-width: 24px; border-width: 1px; font-size: 12px; line-height: 21px; } nav > button img { aspect-ratio: 2.6; object-position: bottom; } > p { flex: none; padding: 12px 28px; border-top: 1px solid var(--rule); font-size: 15px; } @media (pointer: coarse) { kbd { display: none; } } }
 }
 /* The start menu's settings over the drive: nothing else of that page, and the picture stays clear, so that one sees what they do. */
 #depart.over { visibility: hidden; pointer-events: none; .prefs { visibility: visible; pointer-events: auto; &::backdrop { background: none; } } }

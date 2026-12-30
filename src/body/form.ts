@@ -91,6 +91,11 @@ export class Form extends Skin {
   }
   /** How much of the shoulders' turn each corner takes part in: all of it at the chest, and nothing from the hips down. */
   private turns(): Float32Array { return new Float32Array(this.n).map((_, i) => (i < this.legsFrom ? smooth((P.fromArray(this.pos, i * 3).sub(this.top).dot(this.rise) / this.long + TRUNK) / (TRUNK + TURNED)) : 0)); }
+  /** The legs and shoes alone, which go where these go. */
+  legsOnly(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry(), all = this.geometry.index!.array, kept: number[] = []; for (let i = 0; i < all.length; i += 3) if (all[i] >= this.legsFrom) kept.push(all[i], all[i + 1], all[i + 2]);
+    for (const name of ['position', 'normal', 'color']) g.setAttribute(name, this.geometry.attributes[name]); return g.setIndex(kept);
+  }
   /** The same trunk on other legs. */
   walk(legs: Stance['legs']): void {
     this.n = this.legsFrom; this.fresh = false; this.legs(legs);

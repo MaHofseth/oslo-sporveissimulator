@@ -30,6 +30,9 @@ export type Posed = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ax' 
 /** What the instruments show. */
 export interface Panel { kmh: number; gear: 'D' | 'R' | 'P'; near: string; tram: string }
 
+/** What the game asks of the looks of any car. */
+export type Looks = Pick<CarModel, 'group' | 'renderMirrors' | 'arm' | 'rests' | 'seat' | 'update'> & { /** Another colour, 0 to 1 as in the traffic. */ paint?(color: number): void; /** Bent in at a place, in its own frame, by a blow the way (dx, dz). */ dent?(x: number, z: number, dx: number, dz: number, deep: number): void; /** Like new. */ mend?(): void };
+
 /** The fagleder's van: outside, and the driver's place inside. Purely visual. */
 export class CarModel {
   readonly group = Object.assign(new THREE.Group(), { userData: { vehicle: true } });
@@ -38,12 +41,12 @@ export class CarModel {
   private readonly outside = new THREE.Group();
   private readonly inside = new THREE.Group();
   /** Tyres and alloys, in the same four places. */
-  private readonly wheels: readonly THREE.InstancedMesh[];
+  private readonly wheels: readonly THREE.InstancedMesh[] = [];
   private readonly stop = new THREE.MeshStandardMaterial({ color: '#560807', emissive: '#ff0a04', emissiveIntensity: 0, roughness: 0.15 });
   private readonly back = new THREE.MeshStandardMaterial({ color: '#b9bdbf', emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.15 });
   private readonly lenses = [0, 1].map(() => new THREE.MeshStandardMaterial({ color: '#d98412', emissive: '#ff9a10', emissiveIntensity: 0, roughness: 0.3 }));
-  private readonly flares: THREE.Sprite[];
-  private readonly pool: THREE.Mesh;
+  private readonly flares: THREE.Sprite[] = [];
+  private readonly pool?: THREE.Mesh;
   private readonly rim = new THREE.Group();
   /** The player, seated, with the hands on it. Made when they first look out from there. */
   private driver?: Driving;
@@ -57,8 +60,8 @@ export class CarModel {
   private lean = { pitch: 0, roll: 0, pitching: 0, rolling: 0 };
   private wipe = 0;
 
-  /** `screen` is drawn on the screen in the middle of the dashboard. */
-  constructor(screen: HTMLCanvasElement) {
+  /** `screen` is drawn on the screen in the middle of the dashboard. `lent`: only the driver's place and whoever sits in it, to be put in another car (coachmodel.ts). */
+  constructor(screen: HTMLCanvasElement, lent = false) {
     this.group.rotation.order = 'YXZ';
     // Both sides cast shadows: the body is an open shell, and with only its back faces the sun saw nothing but the walls, so its
     // shadow was a few thin streaks. Both are drawn too: its inside is seen through the glass in front.
@@ -67,6 +70,17 @@ export class CarModel {
     const glass = coated(new THREE.MeshStandardMaterial({ color: '#10171b', roughness: 0.06, metalness: 0.1 }), 'glass'), clear = coated(new THREE.MeshStandardMaterial({ color: '#0c1114', roughness: 0.05, transparent: true, opacity: 0.5, depthWrite: false }), 'glass');
     const cover = new THREE.MeshStandardMaterial({ color: '#aab4bc', roughness: 0.04, transparent: true, opacity: 0.16, depthWrite: false }), film = coated(new THREE.MeshStandardMaterial({ map: sheet(), transparent: true, alphaTest: 0.02, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -2 }), 'paint');
 
+    this.mirrors = new CarMirrors(this.body);
+    for (const x of [-1, 1] as const) mesh(lent ? this.inside : this.body, this.mirrors.pane(x), this.mirrors.material);
+    this.cluster.width = 384; this.cluster.height = 160;
+    this.dials = new THREE.CanvasTexture(this.cluster); this.map = new THREE.CanvasTexture(screen);
+    for (const t of [this.dials, this.map]) t.colorSpace = THREE.SRGBColorSpace;
+    this.map.repeat.y = 0.71; this.map.offset.y = 0.06; // a square picture on a wide screen
+    if (!lent) mesh(this.inside, new Shapes().add(bonnet(), BLACK, [0, 0, 0], true).add(mirrored(bonnet()), BLACK, [0, 0, 0], true).build(), paint);
+    this.cabin(dull);
+    this.body.add(this.outside, this.inside);
+    this.group.add(this.body);
+    if (lent) return;
     mesh(this.outside, paintwork(), paint, true).receiveShadow = true;
     mesh(this.outside, panes(darkGlass().toNonIndexed()), glass).receiveShadow = true;
     mesh(this.outside, dullParts(), dull, true);
@@ -88,28 +102,17 @@ export class CarModel {
     // Just above the road, pulled forward in depth rather than raised: at 9 cm it lit the bottom of the tyres amber too.
     this.pool.position.y = 0.015; this.pool.visible = false;
 
-    this.mirrors = new CarMirrors(this.body);
-    for (const x of [-1, 1] as const) mesh(this.body, this.mirrors.pane(x), this.mirrors.material);
-
     this.wheels = [new THREE.InstancedMesh(tyre(), dull, 4), new THREE.InstancedMesh(alloy(), metal, 4)];
     for (const w of this.wheels) { w.castShadow = true; w.frustumCulled = false; }
-
-    this.cluster.width = 384; this.cluster.height = 160;
-    this.dials = new THREE.CanvasTexture(this.cluster); this.map = new THREE.CanvasTexture(screen);
-    for (const t of [this.dials, this.map]) t.colorSpace = THREE.SRGBColorSpace;
-    this.map.repeat.y = 0.71; this.map.offset.y = 0.06; // a square picture on a wide screen
-    this.cabin(paint, dull);
-    this.body.add(this.outside, this.inside);
-    this.group.add(this.body, ...this.wheels, under(1.9, 5.1));
+    this.group.add(...this.wheels, under(1.9, 5.1));
   }
 
   /** What the driver sees: dashboard, wheel, pillars, doors, and the bonnet through the windscreen. */
-  private cabin(paint: THREE.Material, dull: THREE.Material): void {
+  private cabin(dull: THREE.Material): void {
     const g = this.inside, s = new Shapes(), bar = (a: [number, number, number], b: [number, number, number], w: number, d: number, color: string) => {
       const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), m = new THREE.Matrix4().lookAt(p, q, new THREE.Vector3(0, 1, 0)), l = p.distanceTo(q);
       s.add(new THREE.BoxGeometry(w, d, l).applyMatrix4(m.setPosition(p.add(q).multiplyScalar(0.5))), color);
     };
-    mesh(g, new Shapes().add(bonnet(), BLACK, [0, 0, 0], true).add(mirrored(bonnet()), BLACK, [0, 0, 0], true).build(), paint);
     // Dashboard: a top that slopes up to the windscreen, a face, and a lower half that leaves room for knees.
     s.add(new THREE.BoxGeometry(1.74, 0.05, 0.64).rotateX(0.06), DASH, [0, 1.035, -1.4]).add(new THREE.BoxGeometry(1.74, 0.2, 0.05).rotateX(-0.25), DASH, [0, 0.93, -1.09]);
     s.box(1.74, 0.14, 0.3, PLASTIC, [0, 0.8, -1.22]).box(1.74, 0.5, 0.06, '#101113', [0, 0.5, -1.36]).box(1.76, 0.03, 2, '#141517', [0, 0.3, -0.4]);
@@ -203,8 +206,7 @@ export class CarModel {
     const t = (this.clock * 2.1) % 2, f = t % 1, lit = o.beacon && (f < 0.14 || (f > 0.24 && f < 0.38)), half = t < 1 ? 0 : 1;
     this.lenses.forEach((m, n) => { m.emissiveIntensity = lit && n === half ? 3.2 : o.beacon ? 0.25 : 0; });
     this.flares.forEach((s, n) => { s.visible = lit && n >> 1 === half; });
-    this.pool.visible = lit;
-    this.pool.position.x = half ? 1.6 : -1.6;
+    if (this.pool) { this.pool.visible = lit; this.pool.position.x = half ? 1.6 : -1.6; }
 
     this.rim.rotation.z = -car.steer * 9;
     if (!o.inside) return this.show(!!o.manned, o.panel.kmh, dt);

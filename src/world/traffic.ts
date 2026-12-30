@@ -101,13 +101,14 @@ export class Traffic {
   /** Somebody on foot, for cars to stop for. */
   set walker(at: { x: number; y: number; z: number } | undefined) { this.drivers.walker = at; }
 
-  /** Call every frame with the time that has passed, 0 while paused. `van` is the fagleder's, when that is what is driven. */
-  update(camera: THREE.Vector3, tram: TramView, dt: number, van?: VanView, others?: readonly TramView[]): void {
+  /** Call every frame with the time that has passed, 0 while paused. `van` is the fagleder's, when that is what is driven, and `more` are cars from the menu that somebody drives. */
+  update(camera: THREE.Vector3, tram: TramView, dt: number, van?: VanView, others?: readonly TramView[], more?: readonly VanView[]): void {
     this.ear.copy(camera);
-    if (dt > 0) { this.drivers.step(dt, camera, tram, van, others); this.blow(dt); }
+    if (dt > 0) { this.drivers.step(dt, camera, tram, van, others, more); this.blow(dt); }
     const count = { car: 0, van: 0 }, { shown } = this, { movers, parked, wrecks } = this.drivers, { herds } = this;
     for (const h of Object.values(herds)) h.begin();
     const put = (o: Thing, lift: number) => {
+      if (o.made?.size) return; // the garage draws it
       if (o.wet) o.wet = Math.max(0, o.wet - dt / 25); // it dries
       if (o.kind === 'scooter' || o.kind === 'bike') return this.light(o, lift, (o as Partial<Mover>).rolled === undefined ? undefined : (o as Mover));
       const list = this.meshes[o.kind], i = count[o.kind];
@@ -178,8 +179,16 @@ export class Traffic {
 
   /** Whether a shot can go into it and leave a mark: cars, but not what flies about. */
   marked(o: THREE.Object3D): boolean { return [...this.meshes.car, ...this.meshes.van].includes(o as THREE.InstancedMesh); }
+  /** Whose a thing is that somebody else draws: cars from the menu. */
+  owner?: (o: THREE.Object3D) => Thing | undefined;
+  /** The car that a copy of one of those is, while it stands or drives. */
+  carOf(o: THREE.Object3D, copy: number): { car: Thing; lies(): Thing | undefined } | undefined {
+    const kind = (['car', 'van'] as const).find((k) => this.meshes[k].includes(o as THREE.InstancedMesh)), car = kind && this.shown[kind][copy], { drivers } = this;
+    return car && { car, lies: () => ([drivers.movers, drivers.parked].some((l) => (l as Thing[]).includes(car)) ? car : undefined) };
+  }
   /** The car that a shot has gone into, and where that is from now on. It keeps its marks when it is blown up, for as long as there is anything of it. */
-  car(hit: Struck): { car: Thing; holder: Holder } | undefined {
+  car(hit: Struck): { car: Thing; holder?: Holder } | undefined {
+    const theirs = this.owner?.(hit.on); if (theirs) return { car: theirs };
     const kind = (['car', 'van'] as const).find((k) => this.meshes[k].includes(hit.on as THREE.InstancedMesh)); if (!kind) return undefined;
     const { drivers } = this, [paint, trim] = this.meshes[kind], shown = this.shown[kind], car = shown[hit.copy]; if (!car) return undefined;
     if (hit.on === trim) hit.stuff = isPane(trim.geometry, hit.corners[0]) ? 'glass' : 'plain';
@@ -258,6 +267,8 @@ const PAINTED = [1, 1, 1], POSE = [0, 0, 0, 0], TINT = [1, 1, 1], WHITE = [1, 1,
 /** The player's jacket, as the sleeves before their own eyes. */
 export const UNIFORM: readonly number[] = new THREE.Color('#1f2531').toArray();
 const spread = (v: number) => (Math.random() - 0.5) * 2 * v;
+/** The paint of a car, by its number. */
+export const paintOf = (color: number): THREE.Color => pick(PAINTS, color);
 const pick = (list: THREE.Color[], v: number) => list[Math.min(list.length - 1, Math.floor(v * list.length))];
 const colorOf = (o: Thing) => (o.kind === 'scooter' ? pick(RENTAL, o.color) : o.kind === 'van' && o.color < 0.7 ? PAINTS[0] : pick(PAINTS, o.color));
 function blend(list: THREE.Color[], f: number): THREE.Color {

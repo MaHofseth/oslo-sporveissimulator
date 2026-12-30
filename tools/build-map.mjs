@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'; // B
 import { missing, removeOldChunks } from './files.mjs';
 import { packed } from './squares.mjs';
 import { deepWoods } from './woods.mjs';
+import { raise } from './raised.mjs';
 import { evenLand } from './even.mjs';
 import { AREAS, PLACES, rows } from './places.mjs';
 import { underBridges } from './underbridge.mjs';
@@ -19,6 +20,7 @@ import { roadHeights, streetHeights } from './roadheights.mjs';
 import { buildWorld, heightGrid, heightOf } from './world.mjs';
 import { WIDTH, roadways } from './widths.mjs';
 import { buildMarks } from './marks.mjs';
+import { power } from './pylons.mjs';
 import { LOW, STORO, hump, storo } from './storo.mjs';
 import { viaduct } from './saeter.mjs';
 import { BELOW, underpasses } from './underpasses.mjs';
@@ -447,6 +449,8 @@ for (const k of world.bare) { if (city.has(k)) continue; const c = world.chunks.
   for (const k of out) world.chunks.delete(k); network.chunks = [...world.chunks.keys()]; log(`left out ${out.size} squares deep in the woods`);
 }
 log((await evenLand(world.chunks, world.chunkSize, network)).note); // the small streets lie on the ground: no ridges across them, and no roofs
+if (!historical) log(raise(world.chunks, world.chunkSize)); // squares over car parks
+if (!historical) log(power(world.chunks, world.chunkSize)); // the high-voltage lines, on the land as it is now
 if (historical) {
   const p = platformWalls(stops, edges, world.chunks, world.chunkSize), g = signalRoom(signals, edges, world.chunks, world.chunkSize);
   log(`${p.moved} old stops moved to where there is room, ${p.n} old platforms made narrower for the houses beside them; ${g.moved} signals moved from between the rails, ${g.gone} taken away; ${shopRoom(edges, world.chunks)} shop fronts or awnings taken from over the rails`);

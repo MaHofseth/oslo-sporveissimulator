@@ -200,7 +200,7 @@ export class Sound {
     this.air(quiet, weather === 'rain' ? (car.inside ? { rainRoof: 0.3 } : { rain: 0.32 }) : {});
     if (quiet) return;
     this.van.update(car, weather);
-    if (car.v < -0.3 && t >= this.beepAt) { this.strike([1250], 0.05, 0.4); this.beepAt = t + 0.9; }
+    if (car.v < -0.3 && !car.quiet && t >= this.beepAt) { this.strike([1250], 0.05, 0.4); this.beepAt = t + 0.9; }
   }
 
   /** On foot, every frame instead of update(). `shop`: metres to the record shop's door, less than 0 inside. `own`: the tram left standing. */

@@ -6,32 +6,39 @@ import type { TramView, VanView } from '../world/traffic/drivers';
 import { HALF_TRAM, type Around, type City } from './around';
 import type { CityGround } from './ground';
 import type { Walker } from './walker';
-import { CarModel } from './model';
+import { CarModel, type Looks } from './model';
 import { besideTram } from './offstreet';
-import { Car, HULL, inside, type Controls } from './physics';
+import { Car, CAR, inside, type Build, type Controls, type Hull } from './physics';
 
 const WET = 0.25; // below this the fjord begins
+const DENTS = 3.5; // m/s
 const FAR = 40, GAIN = 10; // metres: from a kerb further off than this the van drives on over open ground, if that brings it so much nearer
-const OFF_RAILS = HALF_TRAM + HULL.r + 0.2; // metres from the middle of a track for a tram to get by
+const BY = HALF_TRAM + 0.2; // metres beside a car's own half from the middle of a track for a tram to get by
 
-/** The fagleder's van in the city: what it bumps into, how it gets back on the road, and how it looks. */
+/** The fagleder's van in the city, or another car of that kind (garage.ts): what it bumps into, how it gets back on the road, and how it looks. */
 export class Fagleder implements VanView {
   readonly car: Car;
-  readonly model: CarModel;
+  readonly model: Looks;
+  readonly hull: Hull; readonly mass: number;
   readonly ground: CityGround;
   beacon = false;
   horn = false;
   onNotice: (text: string, tone: 'bad' | 'info') => void = () => {};
   onBump: (speed: number) => void = () => {};
+  /** Its bodywork gives way where it was hit, if it is of the kind that does. */
+  private dent(speed: number, at: number, nx: number, nz: number): void {
+    const { dx, dz } = this.car, ahead = nx * dx + nz * dz, right = -nx * dz + nz * dx, { r } = this.hull;
+    this.model.dent?.(-right * r, -(at - ahead * (this.car.build.length / 2 - Math.abs(at) || r)), right, -ahead, Math.min(0.24, speed * 0.014));
+  }
   private quiet = 0;
   private told = 0;
   private swim = 0;
 
-  constructor(private readonly net: NetworkData, private readonly city: City, private readonly around: Around, screen: HTMLCanvasElement) {
+  constructor(private readonly net: NetworkData, private readonly city: City, private readonly around: Around, look: HTMLCanvasElement | Looks, build: Build = CAR) {
     this.ground = around.ground;
-    this.car = new Car(this.ground);
-    this.car.onBump = (speed) => { if (speed > 1.2 && this.quiet <= 0) { this.quiet = 0.25; this.onBump(speed); } };
-    this.model = new CarModel(screen);
+    this.car = new Car(this.ground, 'clear', build); this.hull = build.hull; this.mass = build.mass;
+    this.car.onBump = (speed, at, nx, nz) => { if (speed > 1.2 && this.quiet <= 0) { this.quiet = 0.25; this.onBump(speed); if (at !== undefined && speed > DENTS) this.dent(speed, at, nx!, nz!); } };
+    this.model = 'group' in look ? look : new CarModel(look);
     this.model.group.visible = false;
   }
 
@@ -49,9 +56,9 @@ export class Fagleder implements VanView {
   park(to: Spot, by: readonly { x: number; z: number; y?: number }[] = [to]): void {
     this.around.gather(to, 'now');
     const mouths = (x: number, z: number) => this.city.mouths?.(x, z) ?? [];
-    const rails = railsNear(this.net.edges, to), at = besideStreet(this.roads, to, ({ x, z, dx, dz }) => HULL.at.some((f) => {
+    const rails = railsNear(this.net.edges, to), at = besideStreet(this.roads, to, ({ x, z, dx, dz }) => this.hull.at.some((f) => {
       const px = x + dx * f, pz = z + dz * f, y = this.level(px, pz, { dx, dz });
-      return y === undefined || rails.some((r) => Math.hypot(r.x - px, r.z - pz) < OFF_RAILS) || !!this.ground.touch(px, pz, HULL.r + 0.15, y + 0.4, y + 2);
+      return y === undefined || rails.some((r) => Math.hypot(r.x - px, r.z - pz) < BY + this.hull.r) || !!this.ground.touch(px, pz, this.hull.r + 0.15, y + 0.4, y + 2);
     }), (at) => this.level(at.x, at.z, at), by, mouths);
     if (!at) return this.recover(to);
     this.stand(at.x, at.z, at);
@@ -67,7 +74,7 @@ export class Fagleder implements VanView {
     this.around.gather(to, 'now');
     const at = nearestStreet(this.roads, to, (at) => this.level(at.x, at.z, at)) ?? this.track(to);
     // Along the street until nothing is in the way.
-    const clear = (x: number, z: number, y: number) => HULL.at.every((f) => !this.ground.touch(x + at.dx * f, z + at.dz * f, HULL.r + 0.15, y + 0.4, y + 2));
+    const clear = (x: number, z: number, y: number) => this.hull.at.every((f) => !this.ground.touch(x + at.dx * f, z + at.dz * f, this.hull.r + 0.15, y + 0.4, y + 2));
     let { x, z } = at;
     for (const d of [0, 4, -4, 8, -8, 13, -13, 19, -19]) {
       const px = at.x + at.dx * d, pz = at.z + at.dz * d, y = this.level(px, pz, at);
@@ -107,8 +114,8 @@ export class Fagleder implements VanView {
   out = false;
   /** Beside the van, on the driver's side if there is room: somewhere to stand, looking the way the van does. While it moves nobody gets out in front of it or behind it, and they are thrown along. */
   alight(w: Walker): boolean {
-    const { x, y, z, dx, dz, yaw, vx, vz, airborne } = this.car, moving = this.car.speed > 1;
-    const ways = [[-1.5, -0.4], [1.5, -0.4], [-1.5, -2], [1.5, -2], [-1.5, 1.5], [1.5, 1.5], [0, -3.4], [0, 3.4]].filter(([side]) => side || !moving).map(([side, along]) => ({ from: { x, y, z }, to: { x: x - dz * side + dx * along, y, z: z + dx * side + dz * along } }));
+    const { x, y, z, dx, dz, yaw, vx, vz, airborne, build: { width, length } } = this.car, moving = this.car.speed > 1, out = width / 2 + 0.54, end = length / 2 + 0.83;
+    const ways = [[-out, -0.4], [out, -0.4], [-out, -2], [out, -2], [-out, 1.5], [out, 1.5], [0, -end], [0, end]].filter(([side]) => side || !moving).map(([side, along]) => ({ from: { x, y, z }, to: { x: x - dz * side + dx * along, y, z: z + dx * side + dz * along } }));
     if (!this.around.alight(w, ways, yaw)) return this.out = false;
     if (moving) w.thrown(vx, vz);
     if (airborne) w.y = Math.max(w.y, y); // and falls from there
@@ -119,8 +126,8 @@ export class Fagleder implements VanView {
   private dodge(tram: TramView): void {
     const { car } = this;
     let hard = 0;
-    for (const at of HULL.at) {
-      const hit = inside(car.x + car.dx * at, car.y, car.z + car.dz * at, tram.body, HALF_TRAM + HULL.r);
+    for (const at of this.hull.at) {
+      const hit = inside(car.x + car.dx * at, car.y, car.z + car.dz * at, tram.body, HALF_TRAM + this.hull.r);
       if (hit) hard = Math.max(hard, car.shove(hit, at, tram.dx * tram.v, tram.dz * tram.v));
     }
     if (hard < 2) return;

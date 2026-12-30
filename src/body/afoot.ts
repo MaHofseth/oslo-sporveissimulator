@@ -7,11 +7,12 @@ import type { Pieces } from '../breath';
 import { Holding, loosely } from '../hands/hand';
 import { facing } from '../hands/waves';
 import { bendLeg, Form, HIP, leg, overHeel, SHOULDER, type Leg, type Stance } from './form';
-import { type Arm, arm, placed } from './seated';
+import type { Posture } from '../car/climb';
+import { type Arm, arm, bendArm, placed } from './seated';
 import { handed, UNDER, veiled } from './veil';
 
 /** As much of whoever walks as their body follows. */
-export interface Walks { x: number; y: number; z: number; yaw: number; pitch: number; walked: number; speed: number; pace: { x: number; z: number }; /** Seconds in the air. */ air?: number; under(x: number, z: number): number | undefined }
+export interface Walks { x: number; y: number; z: number; yaw: number; pitch: number; walked: number; speed: number; pace: { x: number; z: number }; /** Seconds in the air. */ air?: number; /** On the way up over an edge. */ climbing?: { pose(): Posture }; under(x: number, z: number): number | undefined }
 /** Metres from one foot to the next: as often as a step is heard (main.ts). */
 export const STRIDE = 0.78;
 /** Metres over the ground: the eyes, the shoulders and the hips; how far these are behind the eyes, as whoever looks at their shoes leans over them; and how far each foot is from the middle. */
@@ -87,7 +88,20 @@ export class Steps {
   get still(): boolean { return !this.walking && this.swings < 0; }
 }
 
+/** Where an arm goes, as the body has it: the wrist, where the fingers point, which way the palm faces, where the elbow goes, and radians the fingers are bent. */
+export interface Reach { wrist: THREE.Vector3; way: THREE.Vector3; palm: THREE.Vector3; out: THREE.Vector3; bent: number }
+const reach = (): Reach => ({ wrist: new THREE.Vector3(), way: new THREE.Vector3(), palm: new THREE.Vector3(), out: new THREE.Vector3(), bent: 0 });
+/** From an edge to the wrist of whoever hangs from it, in and up, with the fingers over it; and of whoever pushes down on it. */
+const HANGS = [-0.04, -0.082] as const, PUSHES = [-0.015, 0.045] as const;
+/** Fingers over an edge: degrees at each joint. */
+const HOOK = [70, 22, 10, 0] as const;
+/** How far a leg reaches, metres. */
+const LEGS = 0.84;
+
 export class Afoot {
+  /** Both arms, the left one first. */
+  readonly reach = [reach(), reach()] as const;
+  private readonly holds: Holding[] = []; private climbed = false;
   readonly group = new THREE.Group();
   readonly steps = new Steps();
   private form?: Form; private readonly arms: THREE.Mesh[] = [];
@@ -110,29 +124,60 @@ export class Afoot {
     a.elbow.set(0.045, -0.3, 0.035); a.wrist.set(0.04, -0.565, -0.045); a.turn.copy(facing([-0.1, -1, -0.22], [-1, 0.1, 0.12]));
     for (const right of [false, true]) {
       yield;
-      const h = new Holding({ fingers: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, loosely('relaxed'), right), m = new THREE.Mesh(handed(h), material);
-      h.shape(1, a.turn, a.wrist, a.elbow, a.shoulder, new THREE.Vector3(-0.05, 0, 0));
+      const h = new Holding({ fingers: [HOOK, HOOK, HOOK, HOOK], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, loosely('relaxed'), right), m = new THREE.Mesh(handed(h), material);
+      this.holds.push(h); h.shape(1, a.turn, a.wrist, a.elbow, a.shoulder, ROOT);
       m.position.set(right ? SHOULDER : -SHOULDER, SHOULDERS, BEHIND); m.frustumCulled = false; this.arms.push(m); group.add(m);
     }
   }
   /** A leg to a foot at (x, z) from the middle, as the body has it, `y` over where one stands. */
-  private lay(l: Leg, i: number, x: number, y: number, z: number, yaw: number, pitch: number, drop: number): void {
+  private lay(l: Leg, i: number, x: number, y: number, z: number, yaw: number, pitch: number, drop: number, wide = 0.12, up = 0.1): void {
     const s = Math.sin(yaw), c = Math.cos(yaw), out = (i ? -1 : 1) * 0.12, ts = Math.sin(yaw + out), tc = Math.cos(yaw + out);
     l.hip.set(i ? HIP : -HIP, HIPS, BEHIND);
     l.along.set(-ts * Math.cos(pitch), Math.sin(pitch), -tc * Math.cos(pitch)); l.up.set(ts * Math.sin(pitch), Math.cos(pitch), tc * Math.sin(pitch));
     // It stands on the heel when the toes are up, and on the toes when they are down.
     const toe = 0.25; l.heel.set(x + ts * 0.09, y - drop, z + BEHIND * 0.6 + tc * 0.09);
     if (pitch < 0) l.heel.set(l.heel.x - ts * toe * (1 - Math.cos(pitch)), l.heel.y - Math.sin(pitch) * toe, l.heel.z - tc * toe * (1 - Math.cos(pitch)));
-    overHeel(l); bendLeg(l, AHEAD.set(-s + (i ? 0.12 : -0.12), 0.1, -c));
+    overHeel(l); bendLeg(l, AHEAD.set(-s + (i ? wide : -wide), up, -c));
+  }
+
+  legsOnly(): THREE.BufferGeometry { while (!this.ready) this.prepare(); return this.form!.legsOnly(); }
+  /** On the way up over an edge. */
+  private climb({ eye, yaw, lean, feet, hands }: Posture): void {
+    const { group, legs, arms, holds, rest } = this; this.climbed = true; this.drawn = ''; group.visible = true; group.rotation.set(-lean, yaw, 0); BACK_Q.copy(group.quaternion).invert();
+    group.position.set(eye.x, eye.y, eye.z).sub(P.set(0, EYE, 0).applyQuaternion(group.quaternion)); this.steps.yaw = yaw;
+    feet.forEach((f, i) => {
+      P.set(f.x, f.y, f.z).sub(group.position).applyQuaternion(BACK_Q); Q3.set(i ? HIP : -HIP, HIPS, 0); P.sub(Q3); if (P.length() > LEGS) P.setLength(LEGS); P.add(Q3);
+      this.lay(legs[i], i, P.x, P.y, P.z, 0, f.pitch + lean, 0, 0.45, 0.45);
+    });
+    this.form!.walk(legs);
+    hands.forEach((h, i) => {
+      const r = this.reach[i], side = i ? 1 : -1, k = smooth(h.holds), g = h.pushes, up = smooth(g); this.hangs(i, 0);
+      // From how the arm hangs to how it holds, the fingers over the edge and the palm to the wall, and on to the palm flat on top.
+      P.set(h.x, h.y, h.z).sub(group.position).applyQuaternion(BACK_Q); IN.set(0, 0, -1).applyAxisAngle(XX, lean); UP3.set(0, 1, 0).applyAxisAngle(XX, lean);
+      P.addScaledVector(IN, HANGS[0] + (PUSHES[0] - HANGS[0]) * up).addScaledVector(UP3, HANGS[1] + (PUSHES[1] - HANGS[1]) * up); r.wrist.lerp(P, k);
+      const a = (Math.PI / 2) * up, c = Math.cos(a), s = Math.sin(a); r.way.lerp(P.copy(UP3).multiplyScalar(c).addScaledVector(IN, s), k).normalize(); r.palm.lerp(P.copy(IN).multiplyScalar(c).addScaledVector(UP3, -s), k).normalize();
+      r.out.lerp(P.set(side * 0.75, -0.6 + 0.9 * up, 0.35 + 0.5 * up), k).normalize(); r.bent = 0.3 + k * (1 - up) * 0.9;
+      // The left one is worked out in a mirror.
+      const m = arms[i], flip = (v: THREE.Vector3): readonly [number, number, number] => [v.x * side, v.y, v.z]; m.rotation.x = 0;
+      WRIST.set(...flip(r.wrist)); WRIST.x -= SHOULDER; WRIST.y -= SHOULDERS; WRIST.z -= BEHIND; bendArm(rest.shoulder, WRIST, OUT.set(...flip(r.out)), ELBOW);
+      holds[i].shape(1 - k * (1 - 0.8 * up), facing(flip(r.way), flip(r.palm)), WRIST, ELBOW, rest.shoulder, ROOT);
+    });
+  }
+  /** An arm that hangs down and swings by so much. */
+  private hangs(i: number, swing: number): void {
+    const r = this.reach[i], side = i ? 1 : -1, { rest } = this; r.wrist.copy(rest.wrist).applyAxisAngle(XX, swing); r.wrist.set(side * (SHOULDER + r.wrist.x), SHOULDERS + r.wrist.y, BEHIND + r.wrist.z);
+    r.way.set(-0.1 * side, -1, -0.22).applyAxisAngle(XX, swing); r.palm.set(-side, 0.1, 0.12); r.out.set(side * 0.35, -0.2, 0.9); r.bent = 0.3;
   }
 
   /** Under the eyes of `w`, which are at `eyes` metres. Gives the right arm, in the world. */
-  update(dt: number, w: Walks, eyes: number): Arm {
+  update(dt: number, w: Walks, eyes: number, outside = false): Arm {
     const { steps, group, arms, legs } = this; while (!this.ready) this.prepare();
+    if (w.climbing) { this.climb(w.climbing.pose()); group.updateMatrixWorld(true); return placed(this.rest, arms[1].matrixWorld, this.to); }
+    if (this.climbed) { this.climbed = false; const { rest: a } = this; for (const h of this.holds) h.shape(1, a.turn, a.wrist, a.elbow, a.shoulder, ROOT); const { yaw } = steps; steps.stand(w); steps.yaw = yaw; }
     if (dt > 0) steps.go(dt, w);
-    group.position.set(w.x, eyes - EYE, w.z); group.rotation.y = steps.yaw; group.visible = w.pitch < SEEN;
+    group.position.set(w.x, eyes - EYE, w.z); group.rotation.set(0, steps.yaw, 0); group.visible = outside || w.pitch < SEEN;
     const c = Math.cos(steps.yaw), s = Math.sin(steps.yaw), ahead = steps.feet.map((f) => -f.x * s - f.z * c);
-    arms.forEach((m, right) => { m.rotation.x = Math.max(-0.7, Math.min(0.9, ahead[1 - right] * 1.15 * (1 + 0.35 * smooth((w.speed - 2.2) / 3)))); });
+    arms.forEach((m, right) => { m.rotation.x = Math.max(-0.7, Math.min(0.9, ahead[1 - right] * 1.15 * (1 + 0.35 * smooth((w.speed - 2.2) / 3)))); this.hangs(right, m.rotation.x); });
     if (group.visible) {
       // On stairs a heel rests on the step it reaches back over, and the toes stop at the step ahead. Down to a lower one takes a moment, but not after a leap.
       steps.feet.forEach((f, i) => {
@@ -153,4 +198,4 @@ export class Afoot {
   /** The right arm hangs there, unless it holds or presses something (src/hands). */
   rests(on: boolean): void { if (this.arms[1]) this.arms[1].visible = on; }
 }
-const AHEAD = new THREE.Vector3();
+const AHEAD = new THREE.Vector3(), P = new THREE.Vector3(), Q3 = new THREE.Vector3(), IN = new THREE.Vector3(), UP3 = new THREE.Vector3(), WRIST = new THREE.Vector3(), ELBOW = new THREE.Vector3(), OUT = new THREE.Vector3(), ROOT = new THREE.Vector3(-0.05, 0, 0), XX = new THREE.Vector3(1, 0, 0), BACK_Q = new THREE.Quaternion();

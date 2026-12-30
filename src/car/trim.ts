@@ -152,9 +152,10 @@ export function dullParts(): THREE.BufferGeometry {
   return s.build();
 }
 /** What is seen in the front through the glass, from outside: another one than the driver sees. */
-export function seats(): THREE.BufferGeometry {
+export function seats(wall = true): THREE.BufferGeometry {
   const s = new Shapes(), CLOTH = '#1c1f23';
-  s.add(new RoundedBoxGeometry(1.62, 0.22, 0.6, 1, 0.05).rotateX(0.05), '#1a1c1f', [0, 1.03, -1.3], true).box(1.5, 1.42, 0.03, '#0b0c0d', [0, 0.98, 0.34]).box(1.72, 0.03, 1.9, '#0c0d0e', [0, 0.4, -0.6]);
+  s.add(new RoundedBoxGeometry(1.62, 0.22, 0.6, 1, 0.05).rotateX(0.05), '#1a1c1f', [0, 1.03, -1.3], true).box(1.72, 0.03, 1.9, '#0c0d0e', [0, 0.4, -0.6]);
+  if (wall) s.box(1.5, 1.42, 0.03, '#0b0c0d', [0, 0.98, 0.34]); // to the load behind
   for (const x of [-0.41, 0.41]) s.add(new RoundedBoxGeometry(0.5, 0.16, 0.52, 1, 0.04), CLOTH, [x, 0.72, -0.3], true).add(new RoundedBoxGeometry(0.48, 0.7, 0.15, 1, 0.045).rotateX(0.2), CLOTH, [x, 1.08, 0.04], true).add(new RoundedBoxGeometry(0.27, 0.2, 0.11, 1, 0.04).rotateX(0.15), CLOTH, [x, 1.53, 0.12], true);
   s.add(new THREE.TorusGeometry(0.185, 0.015, 5, 20).rotateX(-0.42), '#101113', [-0.41, 1.05, -0.95], true).box(0.3, 0.03, 0.02, '#101113', [-0.41, 1.05, -0.95]).add(new THREE.CylinderGeometry(0.035, 0.045, 0.3, 10).rotateX(1.15), '#101113', [-0.41, 0.99, -1.08]);
   return s.build();

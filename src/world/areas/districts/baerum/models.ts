@@ -1,3 +1,9 @@
+import { storoyaGrendesenter } from './storoya';
+import { osterasSenter } from './osteras';
+import { henieOnstad } from './henieonstad';
+import { telenorSquare } from './telenor';
+import { telenorSouth } from './telenor';
+import { telenorNorth } from './telenor';
 import { clocktower, hospital } from './hospital';
 import type { Models } from '../../district';
 import { grinilund, haslum, helgerud, hovik, osteras } from './churches';
@@ -12,4 +18,4 @@ import { folkhigh } from './folk';
 /** What stands at each of SITES (plan.ts), by its id. */
 export const MODELS: Models = { 'haslum-kirke': haslum, 'hovik-kirke': hovik, 'helgerud-kirke': helgerud, 'osteras-kirke': osteras, 'grinilund-kirke': grinilund, stabekkslottet: castle, 'fornebu-hovedgard': fornebu,
   polhogda, diamanten: diamond, nadderudhallen: nadderud, 'ringstabekk-skole': ringstabekk, 'fornebu-arena': arena, equinor, 'stabekk-stasjon': stabekk, 'jar-isforum': jarhall,
-  'oslofjord-folkehogskole': folkhigh, 'baerum-sykehus': hospital, 'baerum-sykehus-gamle': clocktower };
+  'oslofjord-folkehogskole': folkhigh, 'baerum-sykehus': hospital, 'baerum-sykehus-gamle': clocktower, 'telenor-north': telenorNorth, 'telenor-south': telenorSouth, 'telenor-square': telenorSquare, 'henie-onstad': henieOnstad, 'osteras-senter': osterasSenter, 'storoya': storoyaGrendesenter };
