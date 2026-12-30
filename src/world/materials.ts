@@ -12,6 +12,7 @@ import { garages, LIT, pictures as streetfronts, STONED, STREET } from './houses
 import { PALETTES } from './palette';
 import { Paving } from './sidewalks/look';
 import { Street } from './street/look';
+import { pierceable } from './torn';
 
 /** Seconds that the waves on all water have run, set by whoever draws the harbour. */
 export const waves = { value: 0 };
@@ -248,7 +249,9 @@ const LEAVES = /* glsl */`
  * air comes through them, so no crown is black from below.
  */
 export function foliage<M extends THREE.MeshStandardMaterial>(m: M): M {
+  m.userData.leafy = true; // a shot goes through what is green of it (struck.ts)
   m.onBeforeCompile = (s) => {
+    pierceable(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vLeaf; varying vec3 vLeafSide;').replace('#include <begin_vertex>', `#include <begin_vertex>
       vLeaf = vec4(position * .55, 1.); vLeafSide = normal; // both in the tree's own axes, as each tree is turned another way
       #ifdef USE_INSTANCING

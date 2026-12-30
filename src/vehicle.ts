@@ -8,6 +8,7 @@ import { under } from './shade/under';
 import type { RailView } from './sim/types';
 import { festive, type Livery } from './livery';
 import type { Service } from './sim/service';
+import { type Arm, placed } from './body/seated';
 import type { Touch } from './hands/press';
 import type { Tram } from './sim/tram';
 import { CabControls, type CabControl, type Shown, type Trip } from './vehicle/cab';
@@ -255,6 +256,10 @@ export class Vehicle {
     const desk = this.desk, to = desk?.touch(action);
     return desk && to && { sort: to.sort, at: (m) => { desk.group.updateWorldMatrix(true, false); return to.at(m).premultiply(desk.group.matrixWorld); } };
   }
+  /** The right arm of whoever sits at the desk, at rest, in the world; nothing when nobody does. */
+  arm(to: Arm): Arm | undefined { const { body } = this.desk?.hand ?? {}; return body && placed(body.arm, body.right.matrixWorld, to); }
+  /** That arm is seen, or else the one that holds or presses something (src/hands). */
+  rests(on: boolean): void { const { body } = this.desk?.hand ?? {}; if (body) body.right.visible = on; }
   /** The hand sees to a control, and is there or still on its way; without an action, it sees to none. */
   finger(action?: string, there?: boolean): void { this.desk?.finger(action, there); }
   /** Headlights: 0 off, 1 low, 2 high. There are none at the back. */

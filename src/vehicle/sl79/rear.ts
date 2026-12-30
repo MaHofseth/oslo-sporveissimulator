@@ -13,6 +13,7 @@
  * window, and z back from there. The rear end has the same shape as the front, so the same nose serves for its window.
  */
 import * as THREE from 'three';
+import { SITS } from '../../body/seated';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Tram } from '../../sim/tram';
 import { at, type Mesher } from '../mesh';
@@ -38,7 +39,7 @@ const LID = { up: Math.PI / 2, in: 1.5, seconds: 1.1 } as const;
 const HINGE = at(0, TOP, z(BOX.hinge)), EDGE = at(0, TOP, z(BOX.front) - 0.006), DEEP = BOX.front - BOX.hinge, FLAP = 0.15;
 
 export const SHUNT_DESK: DeskPlan = {
-  nose: NOSE, eye: EYE, floor: FLOOR, ledge: 1.5, ceiling: CEILING, back: 2.2, right: 0, bare: true,
+  sits: SITS.shunt, nose: NOSE, eye: EYE, floor: FLOOR, ledge: 1.5, ceiling: CEILING, back: 2.2, right: 0, bare: true,
   // The rear window, and the small one beside the door.
   panes: [{ s: [-SCREEN.s, SCREEN.s], y: SCREEN.y }, { s: [-NOSE.round(0.66), -NOSE.round(0.35)], y: PANE }],
   // The rear window's wiper does not move in the game, though it has its button.

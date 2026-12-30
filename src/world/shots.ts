@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Marks, on } from './marks';
 import { aimed, Fallen } from './fallen';
 import { crowds } from './stops/manners';
-import { isWater, strike, type Struck } from './struck';
+import { isWater, strike, type Crown, type Struck } from './struck';
 import type { Traffic } from './traffic';
 import type { Thing } from './traffic/drivers';
 
@@ -22,10 +22,10 @@ export class Shots {
 
   /** A new drive: nothing is left of the last one. */
   clear(): void { this.marks.clear(); this.fallen.clear(); }
-  /** What is in that direction, without a shot. */
-  look(from: THREE.Vector3, dir: THREE.Vector3, most = REACHES): Struck[] {
-    const { scene, traffic, marks } = this, not = new Set<THREE.Object3D | undefined>([...this.not(), ...crowds, marks.mesh]);
-    return strike(scene, from, dir, most, (o) => not.has(o) || (o.parent === traffic.group && !traffic.marked(o)));
+  /** What is in that direction, without a shot. `but` is left out, too, and `leaves` hears of the leaves on the way. */
+  look(from: THREE.Vector3, dir: THREE.Vector3, most = REACHES, but: readonly THREE.Object3D[] = [], leaves?: (crown: Crown) => void): Struck[] {
+    const { scene, traffic, marks } = this, not = new Set<THREE.Object3D | undefined>([...this.not(), ...crowds, marks.mesh, ...but]);
+    return strike(scene, from, dir, most, (o) => not.has(o) || (o.parent === traffic.group && !traffic.marked(o)), leaves);
   }
   /** How far it gets, if it meets anything at all, and any car there. */
   fire(from: THREE.Vector3, dir: THREE.Vector3): { far?: number; car?: Thing; /** Somebody was hit. */ who?: true } {

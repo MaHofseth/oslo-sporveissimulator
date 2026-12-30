@@ -8,7 +8,7 @@ import { frame, isThere, placeOf, type Struck, type Stuff } from './struck';
 export const MOST = 200;
 const SIGHT = 130; // metres, further away nobody sees them
 /** Half the width of a mark, in metres, and its number in the shader. */
-const LOOKS: Record<Stuff, readonly [size: number, kind: number]> = { glass: [0.13, 0], metal: [0.05, 1], stone: [0.08, 2], plain: [0.036, 3] };
+const LOOKS: Record<Stuff, readonly [size: number, kind: number]> = { glass: [0.13, 0], metal: [0.05, 1], stone: [0.08, 2], plain: [0.036, 3], soot: [0.85, 4] };
 
 /** What a mark sits on: says where that is now, or that it is out of the picture, or gone for good. */
 export type Holder = (to: THREE.Matrix4) => 'seen' | 'hidden' | 'gone';
@@ -46,7 +46,7 @@ export class Marks {
   /** A new one where a shot went in. */
   add(hit: Struck, holder: Holder, seed = Math.random()): void {
     const at = new THREE.Matrix4(); if (holder(at) === 'gone') return;
-    const [size, kind] = LOOKS[hit.stuff], r = Math.min(size, hit.room), turn = kind === 0 || kind === 2 ? seed * 6.28 : 0;
+    const [size, kind] = LOOKS[hit.stuff], r = Math.min(size, hit.room), turn = kind === 0 || kind === 2 || kind === 4 ? seed * 6.28 : 0;
     const own = at.invert().multiply(frame({ at: P.copy(hit.at).addScaledVector(hit.out, 0.002), out: hit.out }, M)).multiply(M.makeRotationZ(turn)).multiply(M.makeScale(r, r, r));
     if (this.list.length >= MOST) this.list.shift();
     this.list.push({ on: hit.on, holder, own, kind, seed });
@@ -105,6 +105,8 @@ float ragged(float a, float n) { float f = a / 6.28318 * n, i = floor(f); return
   } else if (vMark.x < 2.5) { // stone and asphalt: a chip knocked out, paler than the face of it, and dust round it
     float edge = .5 + .28 * ragged(a, 8.), hole = 1. - smoothstep(.17 - px, .2 + px, r), chip = 1. - smoothstep(edge - .05 - px, edge + px, r), deep = smoothstep(edge, .18, r);
     tone = mix(vec3(.56, .54, .5), vec3(.2, .19, .18), deep) * (.8 + .35 * dice(floor(a * 3.) + floor(r * 9.))); cover = max(chip * .9, (1. - smoothstep(edge, 1., r)) * .22); tone = mix(tone, vec3(.015), hole); cover = max(cover, hole);
+  } else if (vMark.x > 3.5) { // soot: black in the middle, with streaks out from there
+    float dark = 1. - smoothstep(.1, .6 + .4 * ragged(a, 13.), r + .1 * sin(a * 5. + vMark.y * 40.)); cover = .86 * sqrt(dark) * (1. - smoothstep(.8, 1., r)); tone = vec3(.012 + .012 * ragged(a, 23.));
   } else { // plastic, wood and cloth: hardly more than a hole
     float hole = 1. - smoothstep(.42 - px, .46 + px, r), edge = .62 + .26 * ragged(a, 10.);
     cover = max(hole, (1. - smoothstep(edge - .1, edge + .1, r)) * .6); tone = mix(vec3(.34, .33, .32), vec3(.008), hole);

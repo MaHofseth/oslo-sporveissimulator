@@ -222,6 +222,8 @@ export class Traffic {
   }
   /** One more piece of it. */
   burst(p: { x: number; y: number; z: number; vx: number; vz: number }): void { this.onSound('boom', this.level(p)); this.blast({ ...p, y: p.y + 1.5 }, 2.8); }
+  /** Something goes off that is no vehicle: `k` is how large, 1 for as much as a car. */
+  bang(p: { x: number; y: number; z: number }, k: number): void { this.blast({ ...p, vx: 0, vz: 0 }, k, DUST); }
   private blast({ x, y, z, vx, vz }: { x: number; y: number; z: number; vx: number; vz: number }, k: number, color = TRAM_BLUE): void {
     this.puff({ x, y, z, vx: 0, vy: 0, vz: 0, age: 0, life: 0.13, size: 3.4 * k, kind: 'flash' });
     for (let i = 0; i < 18 * Math.max(1, k * 0.7); i++) this.puff({ x: x + spread(k), y: y + spread(k), z: z + spread(k), vx: vx * 0.3 + spread(7 * k), vy: 1 + Math.random() * 6 * k, vz: vz * 0.3 + spread(7 * k), age: -Math.random() * 0.08, life: 0.5 + Math.random() * 0.5, size: (0.8 + Math.random() * 1.1) * Math.min(k, 1 + k * 0.25), kind: 'fire' });

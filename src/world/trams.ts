@@ -50,6 +50,8 @@ export class Trams {
     car.runner = undefined; car.wreck = new TramWreck(at, hit);
     return at;
   }
+  /** The models of those that have a place within `r` metres of a spot, for what flies about. */
+  near(x: number, z: number, r: number): { group: THREE.Object3D; body: readonly { x: number; y: number; z: number }[] }[] { return this.cars.flatMap(({ runner, vehicle }) => { if (!runner) return []; const { body } = viewOf(runner.service); return body.some((p) => Math.hypot(p.x - x, p.z - z) < r) ? [{ group: vehicle.group, body }] : []; }); }
   /** Forgets what is still in the air, and all dents. */
   clear(): void { for (const c of this.cars) if (c.wreck) this.sweep(c); else c.vehicle.mend(); }
   private sweep(car: Car): void { car.wreck = undefined; car.vehicle.mend(); car.vehicle.group.userData.who = undefined; car.vehicle.strew(); car.vehicle.group.visible = false; }

@@ -13,6 +13,7 @@ import { legible } from '../pixels';
 import { CONTROLS, EYE_AT, FACES, LIVE, PAGE, SLOW, spot, uv, type CabControl, type Control } from './cab/layout';
 import { LEVER, ZONES, blindGeometry, blocked, cabDetail, cabGlass, FEET, sideOf } from './cab/model';
 import { PRINTED, capRect, paintPage } from './cab/print';
+import { SITS } from '../body/seated';
 import { LeverHand } from './cab/hand';
 import { danger, paintLive, paintSlow, shut, slowKey, type Extras, type Shown } from './cab/screens';
 
@@ -52,7 +53,7 @@ export class CabControls {
   private slowKey = '';
   readonly tells = true;
   /** The controller's black grip is all but a ball. */
-  readonly hand = new LeverHand({ hinge: LEVER, r: 0.0235, reach: 0.138 });
+  readonly hand = new LeverHand({ hinge: LEVER, r: 0.0235, reach: 0.138 }, SITS.sl18);
 
   constructor(mirror: THREE.Material) {
     paintPage(this.page.c);

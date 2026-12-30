@@ -60,6 +60,10 @@ export class Walker {
   get dx(): number { return -Math.sin(this.yaw); }
   get dz(): number { return -Math.cos(this.yaw); }
   get speed(): number { return Math.hypot(this.vx, this.vz); }
+  /** The way their legs take them, in the world; in a tram, over its floor. */
+  get pace(): { x: number; z: number } { return { x: this.vx, z: this.vz }; }
+  /** How high it is under a foot there, near themselves. */
+  under(x: number, z: number): number | undefined { const { tram } = this; return tram?.inside ? tram.under(x - this.x, z - this.z) : this.ground.height(x, z, this.y); }
 
   place(x: number, y: number, z: number, yaw: number): void {
     Object.assign(this, { x, y, z, yaw, pitch: 0, vx: 0, vz: 0, fall: 0 });

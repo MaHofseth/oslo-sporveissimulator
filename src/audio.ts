@@ -9,6 +9,7 @@ import { fading, RailSound, type Ear } from './sound/rail';
 import { Bed, Shelf, type Name } from './sound/shelf';
 import { HALL, room, TUBE } from './sound/space';
 import { CrashSound, type Impact } from './sound/crash';
+import { RocketSound } from './sound/rocket';
 import { Speakers, spoken, type Message } from './sound/speaker';
 import type { Ground } from './sound/wheels';
 import { MetroSound } from './vehicle/mx3000/sound';
@@ -59,6 +60,7 @@ export class Sound {
   private speakers?: Speakers;
   /** Cars and bicycles that are hit. */
   private crashes!: CrashSound;
+  private rockets!: RocketSound;
   private hooter!: GainNode;
   /** Its two tones, retuned for a train that has a horn of its own. */
   private hornTones: OscillatorNode[] = [];
@@ -132,6 +134,7 @@ export class Sound {
     this.speakers = new Speakers(ctx, this.out, this.echo, import.meta.env.BASE_URL);
     this.metro = new MetroSound(ctx, this.ridden.body, this.out, noise, import.meta.env.BASE_URL, this.shelf, this.ridden.knock, this.speakers.ceiling);
     this.crashes = new CrashSound(ctx, this.out, (level) => this.crash(level), import.meta.env.BASE_URL);
+    this.rockets = new RocketSound(ctx, this.out, noise);
     // Nothing is drawn in a hidden tab, so update() would never get to silence it.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.sleep(true); });
   }
@@ -363,6 +366,10 @@ export class Sound {
   /** A car or a bicycle is hit, lands or scrapes along. `inside`: heard from in the cab, the saloon or the van. */
   impact(what: Impact, inside = false): void { if (this.ctx && !this.asleep) this.crashes.play(what, inside); }
   shot(): void { this.burst(7000, 130, 0.75, 0.32); this.strike([96, 61], 0.4, 0.16); }
+  /** The bazooka is fired, its nearest rocket is so far off, and one goes off. */
+  launch(): void { if (this.ctx && !this.asleep) this.rockets.launch(); }
+  rocket(far: number): void { if (this.ctx && !this.asleep) this.rockets.fly(far); }
+  bang(far: number, hard: number, inside: boolean): void { if (this.ctx && !this.asleep) this.rockets.bang(far, hard, inside); }
   boom(level: number): void { this.burst(1400, 45, 1.3 * level, 1.5); this.strike([52, 41], 0.8 * level, 0.9); }
 
   // Bell overtones are deliberately not whole multiples; that is what makes metal sound like metal.

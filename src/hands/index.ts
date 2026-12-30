@@ -1,17 +1,19 @@
 /** Whatever the player has in the right hand, on foot or at the controls: how it is held, what a click does with it, and the wheel it is picked from. */
 import * as THREE from 'three';
+import { type Arm, arm as resting, bendArm } from '../body/seated';
 import type { Tool } from '../sound/tick';
 import type { Notice } from '../sim/service';
 import type { Passing } from '../world/areas/karljohansgate/crowd';
 import { about, close, kind, rude, step as mind, wet } from '../world/stops/manners';
-import { hand, Moving, pistolGrip, type Pose, type Still } from './hand';
+import { type Bent, hand, Moving, pistolGrip, type Pose, type Still } from './hand';
+import { Bazooka } from './bazooka';
 import { AGAIN, Kit, PUFF, SIP, thing, WAVE, type ThingId } from './kit';
 import { meeting, type Town } from './meet';
 import { Meeting, SHOULDER, type Lies } from './meet-button';
 import { Press, REACH, type Touch } from './press';
 import { Cigarette, Glass, Pistol, Soaker } from './props';
 import { Spray } from './spray';
-import { ARM, BENDS, facing, joints, LONG, Motion, SIZE, Waves } from './waves';
+import { ARM, BENDS, ELBOW, facing, joints, Motion, SIZE, Waves } from './waves';
 import { Wheel } from './wheel';
 
 export type Noise = 'squirt' | 'splash' | 'sip' | 'lighter' | 'puff' | 'pour';
@@ -20,6 +22,8 @@ export interface HandsHost {
   sound(what: Noise): void;
   /** The gun goes off. What it hits is up to the traffic. */
   fire(): void;
+  /** A rocket leaves the tube. Both ends of that are in the world. */
+  launch(muzzle: THREE.Vector3, vent: THREE.Vector3): void;
   /** Something is taken in the hand, or nothing. */
   changed(id?: ThingId): void;
   /** The player waves, or does something rude: for the drivers of other trams. */
@@ -46,15 +50,19 @@ const GLASS = facing([-0.42, 0.03, -0.9], [-0.9, 0, 0.42]);
 /** Where the cigarette sits between the fingers, and which way it points. */
 const STUB = { at: new THREE.Vector3(-0.0195, -0.0245, -0.1365), way: new THREE.Vector3(-0.1, 0.66, -0.75).normalize() };
 /** Where each of them is held before the eyes, in metres. A tall phone screen is narrower, so there it is further in. */
-const CARRY: Record<ThingId, [x: number, y: number, z: number]> = { wave: [0.2, -0.235, -0.46], finger: [0.13, -0.175, -0.44], gun: [0.13, -0.13, -0.42], water: [0.13, -0.13, -0.44], cigarette: [0.2, -0.22, -0.42], beer: [0.15, -0.23, -0.46] };
+const CARRY: Record<ThingId, [x: number, y: number, z: number]> = { wave: [0.2, -0.235, -0.46], finger: [0.13, -0.175, -0.44], gun: [0.13, -0.13, -0.42], water: [0.13, -0.13, -0.44], cigarette: [0.2, -0.22, -0.42], beer: [0.15, -0.23, -0.46], bazooka: [0.2, -0.19, -0.42] };
 /** The same in the driver's seat: further out and up, clear of the instruments, the signals and most of the mirror. */
-const SEAT: typeof CARRY = { wave: [0.395, -0.215, -0.47], finger: [0.37, -0.09, -0.46], gun: [0.34, -0.045, -0.44], water: [0.34, -0.045, -0.46], cigarette: [0.36, -0.1, -0.44], beer: [0.37, -0.115, -0.48] };
+const SEAT: typeof CARRY = { wave: [0.395, -0.215, -0.47], finger: [0.37, -0.09, -0.46], gun: [0.34, -0.045, -0.44], water: [0.34, -0.045, -0.46], cigarette: [0.36, -0.1, -0.44], beer: [0.37, -0.115, -0.48], bazooka: [0.35, -0.17, -0.4] };
 const SUNK = 0.11; // metres a hand with nothing to do lies lower there, so that the mirror can be seen
 const VIEW = Math.tan((31 * Math.PI) / 180); // the picture all this is arranged in, on foot
 const HOLD = 0.65, NEXT = 0.95; // seconds the button is held until it goes through the waves, and for each of them
 const JUMP = 90; // m/s: faster than anything drives, so it was put down somewhere else
 /** How the one who holds it moves about: the way walked, or in a seat; and whether they look with their own eyes. */
-export interface Holder { walked: number; seat: boolean; eyes: boolean }
+export interface Holder { walked: number; seat: boolean; eyes: boolean; /** Their right arm at rest, in the world (src/body), where their body is drawn: the hand comes from there and goes back there. */ arm?: Arm }
+/** Radians below straight ahead between which more and more of the real arm is seen, and not only a sleeve that leaves the picture where it looks best. */
+const LEVEL = 0.35, DOWN = 0.75;
+/** Metres: the upper arm where nobody says where the shoulder is. */
+const UPPER = 0.35;
 
 export class Hands {
   readonly group = new THREE.Group();
@@ -62,7 +70,7 @@ export class Hands {
   readonly wheel: Wheel;
   readonly spray: Spray;
   private readonly arms: Record<ThingId, THREE.Group & { hand: THREE.Mesh }>;
-  private readonly pistol = new Pistol(); private readonly soaker = new Soaker(); private readonly cigarette = new Cigarette(); private readonly glass = new Glass();
+  private readonly pistol = new Pistol(); private readonly soaker = new Soaker(); private readonly cigarette = new Cigarette(); private readonly glass = new Glass(); private readonly bazooka = new Bazooka();
   /** What is seen. It goes down before the next thing comes up. */
   private shown?: ThingId;
   private raised = 0;
@@ -72,7 +80,7 @@ export class Hands {
   private readonly crowd: number[] = [];
   private jet?: Passing;
   readonly waves = new Waves();
-  private readonly motion = new Motion(); private readonly moving = new Moving(this.motion);
+  private readonly motion = new Motion(); private readonly moving = new Moving(this.motion, true);
   /** A wave in between, with something else in the hand or nothing: that comes back afterwards. */
   private lent = false;
   /** Seconds that the button for waving has been down. */
@@ -86,7 +94,12 @@ export class Hands {
   private readonly still: Partial<Record<ThingId, Still>>;
   /** Seconds since a button was hit, and which way the knob in the hand pointed then. */
   private hit = Infinity; private readonly grasp = new THREE.Vector3(); private grasped = false;
-  private bent = false;
+  /** The arm at rest, the arm as it is, and how it was last drawn, as the hand sees it. */
+  private readonly rest = resting(); private readonly bent: Bent = { elbow: new THREE.Vector3(), shoulder: new THREE.Vector3() }; private readonly drawn: Record<string, Bent> = {};
+  /** An arm is seen here, so the body needs none on that side. */
+  out = false;
+  /** The bazooka stays on the shoulder while the bare hand is at a button. This is where it lies then. */
+  private aside = false; private readonly lies = new THREE.Matrix4();
 
   constructor(private readonly host: HandsHost) {
     this.wheel = new Wheel((id) => this.take(id));
@@ -96,11 +109,11 @@ export class Hands {
       if (n.x * n.x + n.z * n.z > 0.09) n.set(0, 1, 0); // over an edge
       n.normalize();
     });
-    const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), grip = pistolGrip(), lies: Partial<Record<ThingId, Lies>> = {}, still = this.still = { gun: grip, water: grip } as Partial<Record<ThingId, Still>>;
+    const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), grip = pistolGrip(true), lies: Partial<Record<ThingId, Lies>> = {}, still = this.still = { gun: grip, water: grip, bazooka: pistolGrip(true) } as Partial<Record<ThingId, Still>>;
     const arm = (geo: THREE.BufferGeometry, ...things: THREE.Object3D[]) => { const g = new THREE.Group(), m = new THREE.Mesh(geo, skin); m.frustumCulled = false; g.add(m, ...things); g.visible = false; g.matrixAutoUpdate = false; this.group.add(g); return Object.assign(g, { hand: m }); };
     /** The same with a pose that stays, and where its joints are. */
     const posed = (id: 'finger' | 'cigarette' | 'beer', pose: Pose, ...things: THREE.Object3D[]) => {
-      const s = still[id] = hand(pose), a = arm(s.geometry, ...things), row = new Float64Array(SIZE), bones = new Float64Array(63);
+      const s = still[id] = hand(pose, true), a = arm(s.geometry, ...things), row = new Float64Array(SIZE), bones = new Float64Array(63);
       pose.fingers.forEach(([k, m, e, aside = 0], i) => row.set([k, m, e, aside], BENDS + i * 4)); joints(row, bones); pose.thumb.forEach((p, i) => bones.set(p, 51 + i * 3));
       lies[id] = { bones, turn: a.hand.quaternion, move: a.hand.position };
       return a;
@@ -111,7 +124,7 @@ export class Hands {
     this.cigarette.group.position.copy(STUB.at).addScaledVector(STUB.way, -0.024); this.cigarette.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), STUB.way);
     const drinker = posed('beer', { fingers: [[34, 46, 36, 5], [35, 46, 36, 1], [36, 47, 37, -3], [38, 50, 38, -7]], thumb: [[-0.041, -0.024, -0.026], [-0.044, -0.053, -0.0225], [-0.038, -0.081, -0.034]], arm: inHand(GLASS, 0.62, -0.5, 0.62) }, this.glass.group);
     drinker.hand.quaternion.copy(GLASS); drinker.hand.position.set(0, 0.056, 0).sub(new THREE.Vector3(0.004, -0.049, -0.066).applyQuaternion(GLASS));
-    this.arms = { wave: arm(this.moving.geometry), finger, gun: arm(grip.geometry, this.pistol.group), water: arm(grip.geometry, this.soaker.group), cigarette: smoker, beer: drinker };
+    this.arms = { wave: arm(this.moving.geometry), finger, gun: arm(grip.geometry, this.pistol.group), water: arm(grip.geometry, this.soaker.group), cigarette: smoker, beer: drinker, bazooka: arm(still.bazooka!.geometry, this.bazooka.group) };
     this.meeting = new Meeting(lies as Record<'finger' | 'cigarette' | 'beer', Lies>);
     this.cigarette.update(1, 0, 0); this.glass.update(1, 0);
     this.group.add(this.spray.group);
@@ -139,7 +152,7 @@ export class Hands {
   /** Everything away at once, when leaving for somewhere else. */
   drop(): void { if (this.kit.held) { this.kit.take(); this.host.changed(); } this.settle(); this.waves.chosen = undefined; }
   /** The player is somewhere else at once, with the same thing in the hand. */
-  settle(): void { this.wheel.close(); this.raised = 0; this.shown = undefined; this.jet = undefined; this.lent = this.riding = false; this.down = 0; this.waves.t = Infinity; this.way.drop(); this.motion.rest(); this.carry.set(0, 0, 0); this.spray.clear(); for (const a of Object.values(this.arms)) a.visible = false; }
+  settle(): void { this.wheel.close(); this.raised = 0; this.shown = undefined; this.jet = undefined; this.lent = this.riding = this.aside = false; this.down = 0; this.waves.t = Infinity; this.way.drop(); this.motion.rest(); this.carry.set(0, 0, 0); this.spray.clear(); for (const a of Object.values(this.arms)) a.visible = false; }
 
   /** What is seen in the hand now, for how it sounds on a button. */
   get tool(): Tool { return this.shown === 'gun' ? 'metal' : this.shown === 'water' ? 'plastic' : this.shown === 'beer' ? 'glass' : 'finger'; }
@@ -148,6 +161,7 @@ export class Hands {
    * `leaves` when it goes again, or gives up. What the button does has nothing to do with this: that happens at the click.
    */
   press(touch: Touch, lands: () => void, leaves: () => void): void {
+    if (this.shown === 'bazooka') { this.shown = undefined; this.raised = 0; this.aside = true; this.way.drop(); }
     if (!this.way.busy && !this.shown) this.motion.rest();
     this.grasped = false;
     this.way.go(touch, () => { this.hit = 0; lands(); }, leaves);
@@ -165,6 +179,7 @@ export class Hands {
     if (this.lent && this.held !== 'wave') { this.waves.t = Infinity; return; } // first it has to come back
     const { host } = this, did = this.kit.use();
     if (did === 'shot') host.fire();
+    if (did === 'launched') { this.arms.bazooka.updateMatrixWorld(true); host.launch(this.bazooka.muzzle.getWorldPosition(new THREE.Vector3()), this.bazooka.vent.getWorldPosition(new THREE.Vector3())); }
     if (did === 'waved') this.greet();
     if (did === 'shown') { const { feet } = host.town(); rude(feet.x, feet.y, feet.z); host.greet('rude'); }
     if (did === 'puff') host.sound('puff');
@@ -221,7 +236,7 @@ export class Hands {
   }
 
   /** Every frame: holds it before the camera, and lets water and smoke go their way. */
-  update(dt: number, camera: THREE.PerspectiveCamera, { walked, seat, eyes }: Holder): void {
+  update(dt: number, camera: THREE.PerspectiveCamera, { walked, seat, eyes, arm: body }: Holder): void {
     const { kit, arms, waves, push } = this, t = kit.since;
     this.time += dt;
     this.ride(dt, camera, seat && eyes);
@@ -233,29 +248,35 @@ export class Hands {
     // The hand is put away only when it is back where it rests.
     if (this.lent && !waves.busy && !this.down) this.lent = false;
     const want = this.lent ? 'wave' : kit.held, quick = this.lent || (this.shown === 'wave' && want !== 'wave');
+    if (this.aside && (!pressing.busy || want !== 'bazooka')) { this.aside = false; if (want === 'bazooka') { this.shown = want; this.raised = 1; } } // back at the grip
     if (want !== this.shown && this.raised <= 0 && !pressing.busy) { this.shown = want; if (want === 'wave') { this.motion.rest(); this.sunk = 1; } }
-    this.raised = Math.max(0, Math.min(1, this.raised + (want && want === this.shown ? dt : -dt) * (this.shown === 'gun' ? 5 : quick ? 7 : 3.6)));
+    this.raised = Math.max(0, Math.min(1, this.raised + (want && want === this.shown ? dt : -dt) * (this.shown === 'gun' ? 5 : quick ? (body ? 3.9 : 7) : 3.6)));
     if (this.raised <= 0 && !pressing.busy) pressing.gone();
     const up = this.raised > 0 || pressing.busy, shown = this.shown ?? (pressing.busy ? 'wave' : undefined);
     for (const id in arms) arms[id as ThingId].visible = eyes && id === shown && up;
-    this.group.visible = true;
+    const tube = arms.bazooka; tube.hand.visible = !this.aside; if (this.aside && eyes) tube.visible = true;
+    this.group.visible = true; this.out = eyes && up;
     if (shown && up) {
       // Everything is stretched by as much as the view is wider than on foot, so that a hand looks the same in all of them.
       const { elements } = camera.projectionMatrix, wide = 1 / (elements[5] * VIEW), narrow = elements[0] * wide, tall = narrow > 2.4;
       const arm = arms[shown], [x0, low0, z0] = (seat ? SEAT : CARRY)[shown], x = x0 * Math.min(1, (seat ? 0.94 : 1.77) / narrow), y0 = low0 + (tall ? (seat ? 0.02 : shown !== 'gun' ? 0.06 : 0) : 0), // clear of the buttons there
-        low = shown === 'gun' ? 1 - this.raised : 1 - ease(this.raised);
+        down = shown === 'gun' ? 1 - this.raised : 1 - ease(this.raised), low = body && shown !== 'bazooka' ? 0 : down, risen = this.shown ? ease(this.raised) : 0;
       const bob = Math.sin(walked * 4.2) * 0.005, sway = Math.cos(walked * 2.1) * 0.004 + push.x, rest = Math.sin(this.time * 1.4) * 0.0012 + push.y + (seat ? Math.sin(this.time * 23) * Math.sin(this.time * 5.3) * Math.min(1, this.carry.length() / 14) * 0.0011 : 0);
       Q.set(0, 0, 0, 1);
       if (shown === 'wave') {
         const { motion } = this;
         motion.step(dt, waves, pressing.keen ? Meeting.pose(pressing.touch!.sort) : undefined);
         this.sunk += ((waves.busy && waves.left > 0.45 ? 0 : 1) - this.sunk) * (1 - Math.exp(-dt * 9));
-        if (this.shown) P.set(x + sway, y0 + bob + rest - low * 0.34 - (seat ? this.sunk * SUNK : 0), z0).add(motion.at); else P.set(...LOW);
+        if (this.shown || body) P.set(x + sway, y0 + bob + rest - low * 0.34 - (seat ? this.sunk * SUNK : 0), z0).add(motion.at); else P.set(...LOW);
         Q.copy(motion.turn);
       } else if (shown === 'gun') {
         const kick = Math.exp(-t * 14);
         P.set(x, y0 + bob - low * 0.25, z0 + kick * 0.05); E.set(kick * 0.28 - low * 0.8, 0.07, 0);
         this.pistol.flash.visible = t < FLASH; this.pistol.flash.rotation.z = walked * 50 + t * 90;
+      } else if (shown === 'bazooka') {
+        // It pushes back and up, comes to rest, and dips while the next rocket is put in.
+        const s = kit.launched, kick = s < 1 ? Math.exp(-s * 9) * Math.min(1, s * 60) : 0, dip = this.bazooka.update(s);
+        P.set(x + sway, y0 + bob + rest - low * 0.3 + kick * 0.02 - dip * 0.012, z0 + kick * 0.1); E.set(kick * 0.13 - low * 0.7 - dip * 0.1, 0.05 + dip * 0.12, -dip * 0.06);
       } else if (shown === 'water') {
         const on = kit.squirting ? 1 : 0, shake = on * Math.sin(this.time * 70) * 0.0007, fill = kit.filling ? Math.sin(this.time * 17) * 0.06 : 0;
         P.set(x + sway, y0 + bob + rest + shake - low * 0.25, z0 + on * 0.008); E.set(-low * 0.8, 0.07, fill);
@@ -280,7 +301,13 @@ export class Hands {
       const size = tall ? (seat ? 0.68 : shown === 'wave' ? 0.8 : 1) : 1;
       Q.premultiply(R.setFromAxisAngle(Z, -push.x * 2.2));
       M.compose(camera.position, camera.quaternion, W.set(wide, wide, 1));
-      this.toButton(dt, shown, size);
+      if (shown === 'bazooka') this.lies.compose(P, Q, V.set(size, size, size));
+      if (this.aside) { this.bazooka.update(kit.launched); tube.matrix.copy(this.lies).premultiply(M); tube.matrixWorldNeedsUpdate = true; }
+      // A hand on the thigh is as large as it is. The stretch comes as it goes up.
+      const real = body ? 1 + (wide - 1) * Math.max(risen, pressing.share) : wide;
+      M.compose(camera.position, camera.quaternion, W.set(real, real, 1)); BACK.copy(M).invert();
+      if (body) this.fromRest(body, camera, shown, risen, size);
+      this.toButton(dt, shown, size, risen, camera, !!body);
       if (shown === 'beer') { W.set(0, 1, 0).applyQuaternion(Q); this.glass.update(kit.beer, Math.atan2(W.z, W.y) + (this.hit < 1 ? Math.sin(this.hit * 21) * Math.exp(-this.hit * 5) * 0.13 : 0)); } // it slops about
       arm.matrix.compose(P, Q, V.set(size, size, size)).premultiply(M); arm.matrixWorldNeedsUpdate = true;
       if (dt > 0 && eyes) this.emit(dt, camera, shown);
@@ -290,12 +317,24 @@ export class Hands {
     this.spray.update(dt, camera, this.carry);
   }
 
-  /** Takes the hand from where it would be (P and Q) towards the button, if there is one, and lets the sleeve go along. */
-  private toButton(dt: number, shown: ThingId, size: number): void {
+  /** The hand comes from where the body has it, on the thigh or by the side, a part of the way to where it is held (P and Q): first up, and then ahead. */
+  private fromRest(body: Arm, camera: THREE.Camera, shown: ThingId, risen: number, size: number): void {
+    const { rest } = this, { hand: mesh } = this.arms[shown];
+    for (const k of ['shoulder', 'elbow', 'wrist'] as const) rest[k].copy(body[k]).applyMatrix4(BACK);
+    if (risen >= 1 || shown === 'bazooka') return; // the tube lies on the shoulder as the eyes have it
+    // What is held hangs down from the hand there, and is not in it the way a bare hand lies.
+    if (shown === 'wave') rest.turn.copy(camera.quaternion).invert().multiply(body.turn); else rest.turn.setFromAxisAngle(X, -0.8).premultiply(Q);
+    U.copy(this.still[shown]?.wrist ?? NONE).applyQuaternion(mesh.quaternion).add(mesh.position).applyQuaternion(rest.turn).multiplyScalar(size);
+    V.copy(rest.wrist).sub(U); const y = V.y + (P.y - V.y) * (1 - (1 - risen) ** 1.6);
+    P.lerpVectors(V, P, risen); P.y = y; Q.slerpQuaternions(rest.turn, FACE.copy(Q), risen);
+  }
+
+  /** Takes the hand from where it would be (P and Q) towards the button, if there is one, and lets the arm go along. */
+  private toButton(dt: number, shown: ThingId, size: number, risen: number, camera: THREE.Camera, body: boolean): void {
     const { way: p, motion } = this, still = this.still[shown];
     if (p.busy) {
       // The button as the hand sees it. Its face is not square there any more, so what is square to it is worked out by itself.
-      p.touch!.at(ON); N.setFromMatrixColumn(ON, 2); SPOT.setFromMatrixPosition(ON).applyMatrix4(BACK.copy(M).invert());
+      p.touch!.at(ON); N.setFromMatrixColumn(ON, 2); SPOT.setFromMatrixPosition(ON).applyMatrix4(BACK);
       const e = M.elements, { x, y, z } = N; N.set(e[0] * x + e[1] * y + e[2] * z, e[4] * x + e[5] * y + e[6] * z, e[8] * x + e[9] * y + e[10] * z).normalize();
       if (p.keen && (SPOT.z > -0.1 || SPOT.length() > FAR)) p.quit(); // the player is somewhere else by now
       INTO.copy(N).negate();
@@ -309,16 +348,27 @@ export class Hands {
       p.step(dt, P, Q, GOAL, FACE, INTO);
       if (p.busy) { P.copy(p.at); Q.copy(p.turn); }
     } else p.rests(dt, P, Q);
-    // The arm comes from the shoulder as long as the hand is out there; else it lies as it does with what is held.
-    const { share } = p, mesh = this.arms[shown].hand;
-    if (share <= 0) { if (shown === 'wave') this.moving.shape(motion); else if (this.bent) { still!.toward(still!.rest); this.bent = false; } return; }
-    R.copy(Q).multiply(mesh.quaternion).invert();
-    W.copy(still ? still.wrist : U.set(0, 0, 0)).applyQuaternion(mesh.quaternion).add(mesh.position).applyQuaternion(Q).multiplyScalar(size).add(P);
-    U.subVectors(SHOULDER, W); const long = U.length() / size; U.normalize();
-    if (still) N.copy(still.rest).applyQuaternion(FACE.copy(R).invert()); else N.set(motion.pose[ARM], motion.pose[ARM + 1], motion.pose[ARM + 2]);
-    N.normalize().lerp(U, share).normalize().applyQuaternion(R);
-    const reach = LONG + (Math.max(LONG, long) - LONG) * share;
-    if (still) { still.toward(N, reach); this.bent = true; } else this.moving.shape(motion, N, reach);
+    // The forearm lies as it does with what is held, and goes over to the arm as it would be, on its shoulder, when the hand is out there or one looks down.
+    const { share } = p, mesh = this.arms[shown].hand, { rest, bent: { elbow, shoulder } } = this;
+    R.copy(Q).multiply(mesh.quaternion);
+    W.copy(still ? still.wrist : NONE).applyQuaternion(mesh.quaternion).add(mesh.position).applyQuaternion(Q).multiplyScalar(size).add(P);
+    if (still) N.copy(still.rest).applyQuaternion(R); else N.set(motion.pose[ARM], motion.pose[ARM + 1], motion.pose[ARM + 2]);
+    N.normalize(); elbow.copy(W).addScaledVector(N, ELBOW * size);
+    // With the head turned far to the left, or up, the arm would pass the face, so there it comes from below the picture instead.
+    const turned = body ? Math.max(1 - ease((rest.shoulder.x - 0.05) / 0.11), ease((rest.shoulder.z - 0.08) / 0.06)) * Math.min(1, share * 5) : 0;
+    if (body) shoulder.copy(rest.shoulder).lerp(SHOULDER, turned); else shoulder.copy(elbow).addScaledVector(N, UPPER * size).lerp(SHOULDER, share);
+    U.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    const real = Math.max(share, body ? ease((-Math.asin(Math.max(-1, Math.min(1, U.y))) - LEVEL) / (DOWN - LEVEL)) : 0);
+    if (real > 0) { bendArm(shoulder, W, N.lerp(ASIDE, share), U); elbow.lerp(U, real); } // the elbow stays clear of a panel that is pressed on
+    if (body) elbow.lerpVectors(rest.elbow, U.copy(elbow), Math.max(risen, share, turned));
+    R.invert();
+    for (const v of [elbow, shoulder]) v.sub(P).divideScalar(size).applyQuaternion(U4.copy(Q).invert()).sub(mesh.position).applyQuaternion(U4.copy(mesh.quaternion).invert());
+    U.copy(elbow).sub(still ? still.wrist : NONE).normalize();
+    if (!still) { this.moving.shape(motion, U, undefined, this.bent); return; }
+    // One that keeps its pose is only made again when the arm has moved.
+    const was = this.drawn[shown] ??= { elbow: new THREE.Vector3(9, 9, 9), shoulder: new THREE.Vector3() };
+    if (was.elbow.distanceToSquared(elbow) + was.shoulder.distanceToSquared(shoulder) < 2e-6) return;
+    was.elbow.copy(elbow); was.shoulder.copy(shoulder); still.toward(U, undefined, this.bent);
   }
 
   private emit(dt: number, camera: THREE.Camera, shown: ThingId): void {
@@ -352,4 +402,7 @@ const around = (v: number) => (Math.random() - 0.5) * 2 * v;
 const P = new THREE.Vector3(), V = new THREE.Vector3(), W = new THREE.Vector3(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), E = new THREE.Euler(), M = new THREE.Matrix4(), Z = new THREE.Vector3(0, 0, 1);
 const MOST = 0.7; // radians a hand turns with a knob
 const FAR = REACH * 1.25; // metres, as the head moves about a little
+/** Where the elbow goes when the hand is on a button. */
+const ASIDE = new THREE.Vector3(0.8, 0.25, 0.35);
+const NONE = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), U4 = new THREE.Quaternion();
 const ON = new THREE.Matrix4(), BACK = new THREE.Matrix4(), N = new THREE.Vector3(), U = new THREE.Vector3(), SPOT = new THREE.Vector3(), INTO = new THREE.Vector3(), GOAL = new THREE.Vector3(), FACE = new THREE.Quaternion(), CAM = new THREE.Quaternion();

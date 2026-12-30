@@ -1,0 +1,139 @@
+/**
+ * The player's own body on foot, under their eyes. The feet stand where they are put down and the body goes on over them, step by step with the way that
+ * is really walked, on stairs and in a tram too; it stands still when the player does, and turns a little after the eyes.
+ */
+import * as THREE from 'three';
+import { Holding, loosely } from '../hands/hand';
+import { facing } from '../hands/waves';
+import { bendLeg, Form, HIP, leg, overHeel, SHOULDER, type Leg, type Stance } from './form';
+import { type Arm, arm, placed } from './seated';
+
+/** As much of whoever walks as their body follows. */
+export interface Walks { x: number; y: number; z: number; yaw: number; pitch: number; walked: number; speed: number; pace: { x: number; z: number }; under(x: number, z: number): number | undefined }
+/** Metres from one foot to the next: as often as a step is heard (main.ts). */
+export const STRIDE = 0.78;
+/** Metres over the ground: the eyes, the shoulders and the hips; how far these are behind the eyes, as whoever looks at their shoes leans over them; and how far each foot is from the middle. */
+const EYE = 1.65, SHOULDERS = 1.4, HIPS = 0.925, BEHIND = 0.17, APART = 0.1;
+/** Radians the body may be behind the eyes, a foot behind the body, and how far down one looks before anything of it can be seen. */
+const LAG = 0.55, TWIST = 0.4, SEEN = -0.3;
+/** Seconds for a step on the spot. */
+const SHUFFLE = 0.26;
+/** Metres: whoever has gone further since the last picture was put there. */
+const JUMP = 3, CLIMB = 0.62, BACK = 0.44;
+
+export interface Foot { /** From the middle, in the world. */ x: number; z: number; yaw: number; lift: number; /** Radians: toes down when less than 0. */ pitch: number; /** Where it was when it was lifted. */ from: { x: number; z: number; yaw: number } }
+const foot = (): Foot => ({ x: 0, z: 0, yaw: 0, lift: 0, pitch: 0, from: { x: 0, z: 0, yaw: 0 } });
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+
+/** Where the feet are. No graphics here. */
+export class Steps {
+  /** The left one first. */
+  readonly feet = [foot(), foot()] as const;
+  /** Which way the body faces. */
+  yaw = 0;
+  private walked = NaN; private at = { x: 0, z: 0 }; private step = 0; private swings = -1; private t = 0; private walking = false;
+
+  /** Both feet under the body at once. */
+  stand(w: Walks): void { this.yaw = w.yaw; this.walked = w.walked; this.at = { x: w.x, z: w.z }; this.swings = -1; this.walking = false; this.feet.forEach((f, i) => Object.assign(f, this.under(i), { lift: 0, pitch: 0 })); }
+  /** Where a foot belongs when one stands. */
+  private under(i: number): { x: number; z: number; yaw: number } { const s = i ? APART : -APART; return { x: Math.cos(this.yaw) * s, z: -Math.sin(this.yaw) * s, yaw: this.yaw }; }
+
+  go(dt: number, w: Walks): void {
+    const { feet, at } = this;
+    if (!(Math.abs(w.walked - this.walked) < JUMP) || (Math.hypot(w.x - at.x, w.z - at.z) > JUMP && w.walked === this.walked)) this.stand(w);
+    const gone = w.walked - this.walked, { pace } = w, fast = Math.hypot(pace.x, pace.z); this.walked = w.walked; at.x = w.x; at.z = w.z;
+    const off = wrap(w.yaw - this.yaw), follows = off * (1 - Math.exp(-dt * (gone > 0 ? 9 : 6)));
+    this.yaw += Math.abs(off - follows) > LAG ? off - Math.sign(off) * LAG : follows;
+    const dx = fast > 0.02 ? pace.x / fast : 0, dz = fast > 0.02 ? pace.z / fast : 0;
+    // They stay on the ground while the body goes on, but none is left so far behind that the leg would not reach: the first step may be a long one.
+    for (const f of feet) { f.x -= dx * gone; f.z -= dz * gone; f.from.x -= dx * gone; f.from.z -= dz * gone; const over = -(f.x * dx + f.z * dz) - BACK; if (over > 0) { f.x += dx * over; f.z += dz * over; } }
+    if (gone > 1e-5 && fast > 0.15) {
+      const n = w.walked / STRIDE, step = Math.floor(n), t = n - step, i = ((step % 2) + 2) % 2;
+      if (!this.walking || step !== this.step) {
+        if (this.walking || this.swings !== i) { const f = feet[i]; f.from = { x: f.x, z: f.z, yaw: f.yaw }; this.t = this.walking ? 0 : t; }
+        this.step = step; this.swings = i; this.walking = true;
+      }
+      // One foot is on its way to where the body will be half a step past when it comes down; the other one stands, and its heel comes up at the end.
+      const f = feet[i], o = feet[1 - i], to = this.under(i), part = this.t < 1 ? (t - this.t) / (1 - this.t) : 1, k = smooth(part), run = smooth((w.speed - 2.2) / 3), left = (1 - t) * STRIDE;
+      const x = to.x + dx * (STRIDE / 2 + left), z = to.z + dz * (STRIDE / 2 + left); // seen from the body now
+      f.x = f.from.x + (x - f.from.x) * k; f.z = f.from.z + (z - f.from.z) * k; f.yaw = f.from.yaw + wrap(to.yaw - f.from.yaw) * k;
+      f.lift = Math.sin(Math.PI * part) * (0.07 + 0.09 * run); f.pitch = -0.55 * (1 - smooth(part / 0.6)) + 0.28 * smooth((part - 0.45) / 0.4) * (1 - smooth((part - 0.9) / 0.1));
+      o.lift *= Math.exp(-dt * 25); o.pitch = -0.55 * smooth((t - 0.55) / 0.45);
+      return;
+    }
+    if (this.walking) { this.walking = false; this.swings = -1; }
+    // On the spot, one foot at a time goes back under the body when it is too far off.
+    if (this.swings < 0) {
+      const far = feet.map((f, i) => { const u = this.under(i); return Math.max(Math.hypot(f.x - u.x, f.z - u.z) / 0.05, Math.abs(wrap(f.yaw - u.yaw)) / TWIST, f.lift / 0.004, Math.abs(f.pitch) / 0.05); }), i = far[0] > far[1] ? 0 : 1;
+      if (far[i] > 1) { this.swings = i; this.t = 0; const f = feet[i]; f.from = { x: f.x, z: f.z, yaw: f.yaw }; }
+    }
+    if (this.swings >= 0) {
+      const f = feet[this.swings], to = this.under(this.swings); this.t = Math.min(1, this.t + dt / SHUFFLE); const k = smooth(this.t);
+      f.x = f.from.x + (to.x - f.from.x) * k; f.z = f.from.z + (to.z - f.from.z) * k; f.yaw = f.from.yaw + wrap(to.yaw - f.from.yaw) * k;
+      f.lift = Math.max(f.lift * Math.exp(-dt * 12), Math.sin(Math.PI * this.t) * 0.04); f.pitch *= Math.exp(-dt * 14);
+      if (this.t === 1) { f.lift = f.pitch = 0; this.swings = -1; }
+    }
+  }
+  /** Nothing moves: both feet are down and under the body. */
+  get still(): boolean { return !this.walking && this.swings < 0; }
+}
+
+export class Afoot {
+  readonly group = new THREE.Group();
+  readonly steps = new Steps();
+  private form?: Form; private readonly arms: THREE.Mesh[] = [];
+  private readonly rest = arm(); private readonly to = arm();
+  private readonly legs: Stance['legs'] = [leg(), leg()];
+  private drawn = '';
+  constructor(private readonly material: THREE.Material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })) { this.group.visible = false; this.group.rotation.order = 'YXZ'; }
+
+  /** Made when somebody first gets up. */
+  private make(): Form {
+    const { rest: a, legs, group, material } = this;
+    legs.forEach((l, i) => this.lay(l, i, 0, 0, 0, 0, 0, 0));
+    const form = new Form({ shoulder: new THREE.Vector3(0, SHOULDERS, BEHIND), hip: new THREE.Vector3(0, HIPS, BEHIND), legs }, 0.11);
+    group.add(new THREE.Mesh(form.geometry, material));
+    // The arms hang down, a little bent, and swing from the shoulders.
+    a.elbow.set(0.045, -0.3, 0.035); a.wrist.set(0.04, -0.565, -0.045); a.turn.copy(facing([-0.1, -1, -0.22], [-1, 0.1, 0.12]));
+    for (const right of [false, true]) {
+      const h = new Holding({ fingers: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, loosely('relaxed'), right), m = new THREE.Mesh(h.geometry, material);
+      h.shape(1, a.turn, a.wrist, a.elbow, a.shoulder, new THREE.Vector3(-0.05, 0, 0));
+      m.position.set(right ? SHOULDER : -SHOULDER, SHOULDERS, BEHIND); this.arms.push(m); group.add(m);
+    }
+    for (const m of group.children) m.frustumCulled = false;
+    return form;
+  }
+  /** A leg to a foot at (x, z) from the middle, as the body has it, `y` over where one stands. */
+  private lay(l: Leg, i: number, x: number, y: number, z: number, yaw: number, pitch: number, drop: number): void {
+    const s = Math.sin(yaw), c = Math.cos(yaw), out = (i ? -1 : 1) * 0.12, ts = Math.sin(yaw + out), tc = Math.cos(yaw + out);
+    l.hip.set(i ? HIP : -HIP, HIPS, BEHIND);
+    l.along.set(-ts * Math.cos(pitch), Math.sin(pitch), -tc * Math.cos(pitch)); l.up.set(ts * Math.sin(pitch), Math.cos(pitch), tc * Math.sin(pitch));
+    // It stands on the heel when the toes are up, and on the toes when they are down.
+    const toe = 0.25; l.heel.set(x + ts * 0.09, y - drop, z + BEHIND * 0.6 + tc * 0.09);
+    if (pitch < 0) l.heel.set(l.heel.x - ts * toe * (1 - Math.cos(pitch)), l.heel.y - Math.sin(pitch) * toe, l.heel.z - tc * toe * (1 - Math.cos(pitch)));
+    overHeel(l); bendLeg(l, AHEAD.set(-s + (i ? 0.12 : -0.12), 0.1, -c));
+  }
+
+  /** Under the eyes of `w`, which are at `eyes` metres. Gives the right arm, in the world. */
+  update(dt: number, w: Walks, eyes: number): Arm {
+    const { steps, group, arms, legs } = this; this.form ??= this.make();
+    if (dt > 0) steps.go(dt, w);
+    group.position.set(w.x, eyes - EYE, w.z); group.rotation.y = steps.yaw; group.visible = w.pitch < SEEN;
+    const c = Math.cos(steps.yaw), s = Math.sin(steps.yaw), ahead = steps.feet.map((f) => -f.x * s - f.z * c);
+    arms.forEach((m, right) => { m.rotation.x = Math.max(-0.7, Math.min(0.9, ahead[1 - right] * 1.15 * (1 + 0.35 * smooth((w.speed - 2.2) / 3)))); });
+    if (group.visible) {
+      const high = steps.feet.map((f) => { const h = w.under(w.x + f.x, w.z + f.z); return h !== undefined && Math.abs(h - w.y) < CLIMB ? h : w.y; });
+      const key = steps.feet.map((f, i) => [f.x, f.z, f.yaw - steps.yaw, f.lift, f.pitch, high[i] - group.position.y].map((n) => n.toFixed(4)).join()).join();
+      if (key !== this.drawn) {
+        this.drawn = key;
+        legs.forEach((l, i) => { const f = steps.feet[i]; this.lay(l, i, f.x * c - f.z * s, high[i] + f.lift - group.position.y, f.x * s + f.z * c, f.yaw - steps.yaw, f.pitch, 0); });
+        this.form.walk(legs);
+      }
+    }
+    group.updateMatrixWorld(true);
+    return placed(this.rest, arms[1].matrixWorld, this.to);
+  }
+  /** The right arm hangs there, unless it holds or presses something (src/hands). */
+  rests(on: boolean): void { if (this.arms[1]) this.arms[1].visible = on; }
+}
+const AHEAD = new THREE.Vector3();

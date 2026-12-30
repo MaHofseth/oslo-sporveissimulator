@@ -1,7 +1,7 @@
 /** What one can have in the right hand, on foot and at the controls: what each thing is for, and how it is used up. All of it can be had anywhere. No graphics here. */
-export type ThingId = 'wave' | 'finger' | 'gun' | 'water' | 'cigarette' | 'beer';
+export type ThingId = 'wave' | 'finger' | 'gun' | 'water' | 'cigarette' | 'beer' | 'bazooka';
 export interface Thing { id: ThingId; name: string; /** On the button that uses it. */ use: string; hint: string; /** Needs crosshairs. */ aims: boolean }
-/** In the order they lie round the wheel, from the top and clockwise, and on the keys 1 to 6. */
+/** In the order they lie round the wheel, from the top and clockwise, and on the keys 1 to 7. */
 export const THINGS: readonly Thing[] = [
   { id: 'wave', name: 'Wave', use: 'Wave', hint: 'Click or U to wave. Scroll to choose how', aims: false },
   { id: 'finger', name: 'Middle finger', use: 'Wave it', hint: 'Click or U to wave it about', aims: false },
@@ -9,17 +9,20 @@ export const THINGS: readonly Thing[] = [
   { id: 'water', name: 'Water gun', use: 'Squirt', hint: 'Hold the mouse button or U to squirt', aims: true },
   { id: 'cigarette', name: 'Cigarette', use: 'Take a puff', hint: 'Click or U to take a puff', aims: false },
   { id: 'beer', name: 'Beer', use: 'Take a sip', hint: 'Click or U to take a sip', aims: false },
+  { id: 'bazooka', name: 'Bazooka', use: 'Launch', hint: 'Click or U to launch a rocket', aims: true },
 ];
 export const thing = (id: ThingId): Thing => THINGS.find((t) => t.id === id)!;
 
 const SHOT = 0.22; // seconds between shots
+/** Seconds from one rocket until the next one is in the tube. */
+export const RELOAD = 1.5;
 /** Seconds of the finger, until another wave may take over from the last, of a puff and of a sip; during `at` of the last two there is smoke or beer going in. */
 export const WAVE = 0.7, AGAIN = 0.35, PUFF = { long: 2.7, at: [0.5, 1.15], out: [1.45, 2.45] }, SIP = { long: 1.9, at: [0.6, 1.2] };
 const TANK = 6, REFILL = 2.2, TOP_UP = 12; // seconds of water, to fill the empty tank, and to fill it bit by bit while it is not used
 const BURNS = 150, DRAW = 0.1; // a cigarette left alone, in seconds, and how much of it goes with a puff
 const SIPS = 6;
 
-export type Happens = 'waved' | 'shown' | 'shot' | 'puff' | 'sip' | 'empty' | 'finished' | 'dry';
+export type Happens = 'waved' | 'shown' | 'shot' | 'launched' | 'puff' | 'sip' | 'empty' | 'finished' | 'dry';
 
 export class Kit {
   held?: ThingId;
@@ -27,6 +30,8 @@ export class Kit {
   water = 1; cigarette = 1; beer = 1;
   /** Seconds since it was last used. */
   since = Infinity;
+  /** Seconds since the last rocket, also while something else is held: another one is not in the tube at once. */
+  launched = Infinity;
   /** Water is coming out. */
   squirting = false;
   /** The tank is being filled, and nothing comes out until it is full. */
@@ -42,6 +47,7 @@ export class Kit {
   use(): Happens | undefined {
     const { held, since } = this;
     if (held === 'gun' && since >= SHOT) { this.since = 0; return 'shot'; }
+    if (held === 'bazooka' && this.launched >= RELOAD) { this.since = this.launched = 0; return 'launched'; }
     if (held === 'wave' && since >= AGAIN) { this.since = 0; return 'waved'; }
     if (held === 'finger' && since >= WAVE) { this.since = 0; return 'shown'; }
     if (held === 'cigarette' && since >= PUFF.long) { this.since = 0; return 'puff'; }
@@ -52,7 +58,7 @@ export class Kit {
   /** `holding`: the mouse button or the key is down. */
   step(dt: number, holding: boolean): Happens | undefined {
     const was = this.since;
-    this.since += dt;
+    this.since += dt; this.launched += dt;
     /** The share of this step that lies between two moments of the movement. */
     const during = ([a, b]: readonly number[]) => Math.max(0, Math.min(this.since, b) - Math.max(was, a)) / (b - a);
     this.squirting = this.held === 'water' && holding && !this.filling && this.water > 0;

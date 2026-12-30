@@ -1,4 +1,4 @@
-/** The wheel from which one picks what to have in the hand: with the mouse, a finger, the keys 1 to 6, or the arrow keys and Enter. */
+/** The wheel from which one picks what to have in the hand: with the mouse, a finger, the keys 1 to 7, or the arrow keys and Enter. */
 import { THINGS, type ThingId } from './kit';
 
 export const PARTS = THINGS.length;
@@ -32,6 +32,7 @@ const ICONS: Record<ThingId | 'away', string> = {
   water: '<path d="M4 13h18v5H14l-1 1.500h-1.600L10 26H5.500L7 18H4z"/><rect x="7" y="6.5" width="11" height="5" rx="2.5"/><path d="M22 14.500h2.500v2H22M27 12.500l1.5-1M27.5 15.500h2M27 18.500l1.5 1"/>',
   cigarette: '<path d="M4 20h19v4H4zM10 20v4M26 20v4"/><path d="M25.8 16.500c0-2.3-3.3-2.2-3.3-4.7 0-2 2.2-2.2 2.2-4.6"/>',
   beer: '<path d="M8.5 8.5 10 27h10.500L22 8.500z"/><path d="M8.8 12.500h12.900M8 8.500a2.7 2.7 0 0 1 3-3.6 3.7 3.7 0 0 1 6.5-.2A2.8 2.8 0 0 1 22.3 8.5"/><path d="M13 16.500v6.500M17.5 16.500v6.5"/>',
+  bazooka: '<path d="M3 21 24.500 8.500l2.500 4.300L5.500 25.300z"/><path d="M24.500 8.500l3.800-.600.500 1.900-1.800 3M14.500 20.200l1.500 5.300 3-.900-1.300-6.200M12.500 15.500l-1-2.800 3.400-2 1.800 2.300"/>',
   away: '<path d="M9 9l14 14M23 9 9 23"/>',
 };
 const icon = (id: ThingId | 'away') => `<svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[id]}</svg>`;

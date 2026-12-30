@@ -73,14 +73,14 @@ function nearby(g: THREE.BufferGeometry, { min, max }: THREE.Box3): number[] {
   }
   return out;
 }
-/** The triangles in a box of the world that lie more or less level and face up, nine numbers each and no more than `most` of them, those nearest to the middle first: sills, awnings, steps and streets. */
-export function ledges(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4 }>, box: THREE.Box3, most: number): Float32Array {
+/** The triangles in a box of the world that lie more or less level and face up, or the way `up` says, nine numbers each and no more than `most` of them, those nearest to the middle first: sills, awnings, steps and streets. */
+export function ledges(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4 }>, box: THREE.Box3, most: number, up: Readonly<THREE.Vector3> = LEVEL): Float32Array {
   const found: { away: number; t: number[] }[] = [], inv = new THREE.Matrix4(), own = new THREE.Box3(), mid = box.getCenter(new THREE.Vector3());
   for (const { geometry: g, matrixWorld } of meshes) {
     const p = g.attributes.position, index = g.index?.array;
     for (const i of nearby(g, own.copy(box).applyMatrix4(inv.copy(matrixWorld).invert()))) {
       const t: number[] = []; for (let k = 0; k < 3; k++) { const v = index ? index[i + k] : i + k; P.set(p.getX(v), p.getY(v), p.getZ(v)).applyMatrix4(matrixWorld); t.push(P.x, P.y, P.z); }
-      N.set(t[3] - t[0], t[4] - t[1], t[5] - t[2]).cross(P.set(t[6] - t[0], t[7] - t[1], t[8] - t[2])).normalize(); if (N.y < 0.7) continue;
+      N.set(t[3] - t[0], t[4] - t[1], t[5] - t[2]).cross(P.set(t[6] - t[0], t[7] - t[1], t[8] - t[2])).normalize(); if (N.dot(up) < 0.7) continue;
       const near = (k: number) => Math.max(0, Math.min(t[k], t[k + 3], t[k + 6]) - mid.getComponent(k), mid.getComponent(k) - Math.max(t[k], t[k + 3], t[k + 6])); found.push({ away: Math.hypot(near(0), near(2)), t });
     }
   }
@@ -123,7 +123,7 @@ function remake(g: THREE.BufferGeometry, box: THREE.Box3, each: (a: number, b: n
   out.boundingBox = g.boundingBox?.clone() ?? null;
   return out;
 }
-const P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3(), N = new THREE.Vector3();
+const P = new THREE.Vector3(), Q = new THREE.Vector3(), R = new THREE.Vector3(), N = new THREE.Vector3(), LEVEL = new THREE.Vector3(0, 1, 0);
 /** Moves the new corners, and turns their normals the way the metal now lies. */
 function press(g: THREE.BufferGeometry, first: number, move: (at: THREE.Vector3) => void): void {
   const pos = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute | undefined, idx = g.index!.array;
@@ -204,9 +204,9 @@ export function measure(meshes: Iterable<{ geometry: THREE.BufferGeometry; matri
   return { front: front / all, back: back / all, near: front ? near / front : 0, far: back ? far / back : 0, top, tint: front ? tint.multiplyScalar(1 / front) : tint.setScalar(0.6) };
 }
 
-/** How far the wall round a place goes on without a break: to the left, to the right, down and up, no further than `far`. */
+/** How far the wall round a place goes on without a break: to the left, to the right, down and up, no further than `far`. `gone` says where there was wall until something broke it. */
 export interface Span { left: number; right: number; down: number; up: number }
-export function span(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4 }>, frame: THREE.Matrix4, out: number, inn: number, far: number): Span {
+export function span(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4 }>, frame: THREE.Matrix4, out: number, inn: number, far: number, gone: (x: number, y: number) => boolean = () => false): Span {
   const box: Hole = { frame, ring: [[-far, -far], [far, -far], [far, far], [-far, far]], out, inn }, inv = new THREE.Matrix4().copy(frame).invert(), M = new THREE.Matrix4(), wall: number[][] = [];
   for (const { geometry: g, matrixWorld } of meshes) {
     const e = M.multiplyMatrices(inv, matrixWorld).elements, p = g.attributes.position, index = g.index?.array;
@@ -215,7 +215,7 @@ export function span(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWo
       if (!apart(q, 2, -inn, out) && N.set(q[3] - q[0], q[4] - q[1], q[5] - q[2]).cross(P.set(q[6] - q[0], q[7] - q[1], q[8] - q[2])).normalize().z > 0.7) wall.push(q);
     }
   }
-  const on = (x: number, y: number): boolean => wall.some((q) => { const side = (i: number, j: number) => (q[j] - q[i]) * (y - q[i + 1]) - (q[j + 1] - q[i + 1]) * (x - q[i]); return side(0, 3) >= -1e-6 && side(3, 6) >= -1e-6 && side(6, 0) >= -1e-6; });
+  const on = (x: number, y: number): boolean => gone(x, y) || wall.some((q) => { const side = (i: number, j: number) => (q[j] - q[i]) * (y - q[i + 1]) - (q[j + 1] - q[i + 1]) * (x - q[i]); return side(0, 3) >= -1e-6 && side(3, 6) >= -1e-6 && side(6, 0) >= -1e-6; });
   const go = (dx: number, dy: number): number => Math.min(...[0, -0.12, 0.12].map((s) => { let d = 0.05; while (d < far && on(dx * d + dy * s, dy * d + dx * s)) d += 0.1; return Math.min(far, d - 0.05); }));
   return { left: go(-1, 0), right: go(1, 0), down: go(0, -1), up: go(0, 1) };
 }

@@ -3,6 +3,8 @@ import { coated } from '../shade/coat';
 import { under } from '../shade/under';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Driving } from '../body/driving';
+import type { Arm } from '../body/seated';
 import { panes } from '../vehicle/panes';
 import { Shapes } from '../world/traffic/models';
 import { AXLES, bonnet, mirrored, side, WHEEL } from './body';
@@ -14,6 +16,9 @@ import { alloy, backLamps, BARS, beacons, clearGlass, covers, darkGlass, dayLamp
 const DASH = '#25282c', CLOTH = '#2d3136', LINER = '#8d8f8c';
 /** Where the driver's eyes are. The wheel is on the left. */
 const SEAT = -0.41, EYE = new THREE.Vector3(SEAT, 1.5, -0.4);
+
+/** The steering wheel: its middle, how it leans, and how large it is. */
+const WHEEL_AT = { middle: new THREE.Vector3(SEAT, 0.985, -0.95), lean: -0.42, r: 0.185 };
 
 /** As much of the car as its looks depend on. */
 export type Posed = Pick<Car, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'ax' | 'ay' | 'rolled' | 'steer' | 'braking' | 'reversing'> & Partial<Pick<Car, 'heave'>>;
@@ -35,6 +40,8 @@ export class CarModel {
   private readonly flares: THREE.Sprite[];
   private readonly pool: THREE.Mesh;
   private readonly rim = new THREE.Group();
+  /** The player, seated, with the hands on it. Made when they first look out from there. */
+  private driver?: Driving;
   private readonly wipers: THREE.Object3D[] = [];
   private readonly mirrors: CarMirrors;
   private readonly cluster = document.createElement('canvas');
@@ -115,7 +122,8 @@ export class CarModel {
       s.box(0.05, 0.1, 1.5, DASH, [x * 0.885, 1.06, -0.78]).box(0.045, 0.7, 1.5, '#1d2023', [x * 0.9, 0.7, -0.78]).box(0.09, 0.05, 0.5, '#33373c', [x * 0.85, 0.92, -0.62]); // door and armrest
       s.add(x > 0 ? mirrorCase() : mirrored(mirrorCase()), PLASTIC, [0, 0, 0], true).add(new RoundedBoxGeometry(0.2, 0.045, 0.1, 2, 0.02).rotateZ(x * 0.2), PLASTIC, [x * 0.985, 1.115, -1.32]);
     }
-    s.box(0.5, 0.14, 0.5, CLOTH, [0.41, 0.62, -0.28]).add(new THREE.BoxGeometry(0.48, 0.68, 0.13).rotateX(0.16), CLOTH, [0.41, 1.0, 0.05]).box(0.26, 0.2, 0.1, CLOTH, [0.41, 1.44, 0.11]).add(new THREE.BoxGeometry(0.46, 0.1, 0.015).rotateX(0.16), AMBER, [0.41, 1.12, -0.025]);
+    for (const x of [SEAT, 0.41]) s.box(0.5, 0.14, 0.5, CLOTH, [x, 0.62, -0.28]).add(new THREE.BoxGeometry(0.48, 0.68, 0.13).rotateX(0.16), CLOTH, [x, 1.0, 0.05]);
+    s.box(0.26, 0.2, 0.1, CLOTH, [0.41, 1.44, 0.11]).add(new THREE.BoxGeometry(0.46, 0.1, 0.015).rotateX(0.16), AMBER, [0.41, 1.12, -0.025]);
     bar([-0.8, 1.8, -0.64], [0.8, 1.8, -0.64], 0.09, 0.09, LINER);
     s.box(1.66, 0.03, 0.85, LINER, [0, 1.85, -0.24]).box(1.8, 1.5, 0.04, '#3a3d40', [0, 1.1, 0.24]); // roof, and the wall to the load
     for (const x of [SEAT, 0.41]) s.add(new THREE.BoxGeometry(0.42, 0.015, 0.15).rotateX(0.25), '#9c9e9b', [x, 1.79, -0.55]); // sun visors
@@ -129,8 +137,8 @@ export class CarModel {
     face(0.33, 0.235, this.map, 0.057, 1.153, -1.15, -0.2, -0.2);
 
     const column = new THREE.Group();
-    column.position.set(SEAT, 0.985, -0.95); column.rotation.x = -0.42;
-    mesh(this.rim, new Shapes().add(new THREE.TorusGeometry(0.185, 0.016, 8, 36), '#16181a', [0, 0, 0], true).add(new THREE.CylinderGeometry(0.07, 0.075, 0.05, 20).rotateX(Math.PI / 2), '#1c1f22', [0, 0, -0.02])
+    column.position.copy(WHEEL_AT.middle); column.rotation.x = WHEEL_AT.lean;
+    mesh(this.rim, new Shapes().add(new THREE.TorusGeometry(WHEEL_AT.r, 0.016, 8, 36), '#16181a', [0, 0, 0], true).add(new THREE.CylinderGeometry(0.07, 0.075, 0.05, 20).rotateX(Math.PI / 2), '#1c1f22', [0, 0, -0.02])
       .box(0.28, 0.032, 0.02, '#24282c', [0, 0.005, -0.012]).box(0.034, 0.16, 0.02, '#24282c', [0, -0.09, -0.012]).box(0.03, 0.03, 0.008, '#8a9096', [0, 0, 0.008]).build(), dull);
     column.add(this.rim);
     g.add(column);
@@ -151,6 +159,10 @@ export class CarModel {
     this.mirrors.render(renderer, scene);
     this.outside.visible = false; this.inside.visible = true;
   }
+
+  /** The driver's right arm on the wheel, in the world, once somebody has looked out from there; and whether it is seen. */
+  arm(to: Arm): Arm | undefined { return this.driver?.place(to); }
+  rests(on: boolean): void { if (this.driver) this.driver.right.visible = on; }
 
   /** Puts a camera in the driver's seat, looking `yaw` and `pitch` away from straight ahead. */
   seat(camera: THREE.Camera, yaw: number, pitch: number): void {
@@ -191,6 +203,8 @@ export class CarModel {
 
     if (!o.inside) return;
     this.rim.rotation.z = -car.steer * 9;
+    if (!this.driver) this.inside.add((this.driver = new Driving(WHEEL_AT, SEAT)).group);
+    this.driver.steer(this.rim.rotation.z);
     // Once across and back in 1.3 s, with a rest in between.
     this.wipe = o.wet || this.wipe > 0 ? (this.wipe + dt) % 2.2 : 0;
     if (!o.wet && this.wipe > 1.3) this.wipe = 0;

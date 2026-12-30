@@ -61,7 +61,7 @@ export class Desk implements Controls {
     this.frames = plan.items.map((k) => spot(plan.faces[k.face], k.u, k.v).invert());
     const { stop, neutral, added, knob } = plan, red = spot(plan.faces[stop.face], stop.u, stop.v);
     this.lever = lever(plan);
-    this.hand = new LeverHand({ hinge: this.lever, ...ballOf(plan), stick: plan.grip });
+    this.hand = new LeverHand({ hinge: this.lever, ...ballOf(plan), stick: plan.grip }, plan.sits);
     this.zones = [
       { action: 'notch', label: 'Kjørehendel: drag forward for power, back to brake (W, S)', hold: true, m: this.lever.clone().multiply(at(0, knob ? knob.reach * 0.6 : 0.09, 0)), half: new THREE.Vector3(0.03, knob ? knob.reach * 0.6 : 0.085, 0.034) },
       { action: 'Space', label: 'Nødbrems (sopp): emergency brake (Space)', m: red.multiply(at(0, 0, 0.026)), half: new THREE.Vector3(stop.r + 0.004, stop.r + 0.004, 0.022) },

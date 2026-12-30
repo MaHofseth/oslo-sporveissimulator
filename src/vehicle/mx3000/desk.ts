@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import type { Colour } from '../cab/layout';
+import { SITS } from '../../body/seated';
 import { at } from '../mesh';
 import { WAYS, put, spot, turn, type DeskPlan, type Item } from '../old/desk';
 import { BESIDE, CENTRE, NOSE, SCREEN } from './nose';
@@ -25,7 +26,7 @@ const SCREEN_AT = { u: 0.3, v: 0.5, w: 0.26 };
 const SHELF = FACES.shelf, JOY = spot(SHELF, 0.5, 0.2);
 
 export const DESK: DeskPlan = {
-  nose: NOSE, eye: MX3000.eye, floor: FLOOR, ledge: 1.58, ceiling: CEILING - 0.06, back: CAB, right: 1.45,
+  sits: SITS.mx3000, nose: NOSE, eye: MX3000.eye, floor: FLOOR, ledge: 1.58, ceiling: CEILING - 0.06, back: CAB, right: 1.45,
   panes: [{ s: [-CENTRE.s, CENTRE.s], y: CENTRE.y }, { s: [-SCREEN.s[1], -SCREEN.s[0]], y: SCREEN.y }, { s: SCREEN.s, y: SCREEN.y }, { s: [-BESIDE.s[1], -BESIDE.s[0]], y: BESIDE.y }, { s: BESIDE.s, y: BESIDE.y }],
   // One big wiper on the middle pane, hinged at its foot to the right, sweeping up and to the left.
   wipers: [{ s: 0.24, y: 1.7, near: 0.25, far: 1.1 }], swing: [-1.25, 0.15], mirrors: [],

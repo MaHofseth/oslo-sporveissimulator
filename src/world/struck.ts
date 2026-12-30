@@ -7,7 +7,7 @@ import { isGlass } from '../shade/coat';
 import { isUnder } from '../shade/under';
 
 /** What it looks like where a shot has gone in. */
-export type Stuff = 'glass' | 'metal' | 'stone' | 'plain';
+export type Stuff = 'glass' | 'metal' | 'stone' | 'plain' | /** No hole, but black from an explosion. */ 'soot';
 /** One surface on the way: `copy` is which one of an instanced mesh, or the bone of a skinned one. */
 export interface Struck { on: THREE.Mesh; copy: number; far: number; at: THREE.Vector3; /** Towards whoever shot. */ out: THREE.Vector3; stuff: Stuff; /** It stops here. */ last?: boolean; /** The corners of the triangle. */ corners: readonly [number, number, number]; /** How large a mark there is room for, in metres. */ room: number }
 
@@ -31,8 +31,10 @@ export const isThere = (o: THREE.Object3D): boolean => o.visible || !!((o as THR
 
 const ray = new THREE.Ray(), back = new THREE.Matrix4(), own = new THREE.Matrix4(), ball = new THREE.Sphere(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3(), P = new THREE.Vector3();
 
-/** Everything in the way, by the distance: any glass first, then what it stops at, if anything. What is hidden, or in `skip`, is not there. */
-export function strike(scene: THREE.Object3D, from: THREE.Vector3, dir: THREE.Vector3, most: number, skip: (o: THREE.Object3D) => boolean = () => false): Struck[] {
+/** Leaves in the way: which tree, how far off they begin, and about where they end. */
+export interface Crown { on: THREE.Mesh; copy: number; far: number; end: number }
+/** Everything in the way, by the distance: any glass first, then what it stops at, if anything. What is hidden, or in `skip`, is not there. `leaves` hears of the leaves it goes through, also of those behind what it stops at. */
+export function strike(scene: THREE.Object3D, from: THREE.Vector3, dir: THREE.Vector3, most: number, skip: (o: THREE.Object3D) => boolean = () => false, leaves?: (crown: Crown) => void): Struck[] {
   let far = most, solid: Struck | undefined;
   const panes: Struck[] = [];
   const look = (o: THREE.Object3D): void => {
@@ -64,7 +66,9 @@ export function strike(scene: THREE.Object3D, from: THREE.Vector3, dir: THREE.Ve
           corner(g, a, A).applyMatrix4(own); corner(g, b, B).applyMatrix4(own); corner(g, c, C).applyMatrix4(own);
           const at = from.clone().addScaledVector(dir, d), out = N.crossVectors(B.sub(A), C.sub(A)).normalize().clone(); if (out.dot(dir) > 0) out.negate();
           if (by.alphaTest && Math.abs(out.y) < 0.7) return; // fences and letters, most of which is not there
-          if (tree && (Math.hypot(at.x - own.elements[12], at.z - own.elements[14]) > TRUNK.r || at.y - own.elements[13] > TRUNK.high)) return;
+          if (by.userData.leafy) { // bark is brown and leaves are green, in snow, too
+            const c = g.attributes.color; if (!c || c.getX(a) <= c.getY(a)) { if (!g.userData.grass) leaves?.({ on: m, copy: i, far: d, end: m.isInstancedMesh ? Math.max(d + 0.5, 2 * A.copy(ball.center).sub(from).dot(dir) - d) : d + 3 }); return; }
+          } else if (tree && (Math.hypot(at.x - own.elements[12], at.z - own.elements[14]) > TRUNK.r || at.y - own.elements[13] > TRUNK.high)) return;
           const hit: Struck = { on: m, copy: i, far: d, at, out, stuff: 'plain', corners: [a, b, c], room: 1 };
           if (how === 'glass') panes.push(hit); else { far = d; solid = hit; }
         });

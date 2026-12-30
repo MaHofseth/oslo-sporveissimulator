@@ -107,6 +107,8 @@ export class Aboard {
     to.yaw = a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * t;
     return to;
   }
+  /** How high the floor is in the world, so far from whoever is in here. */
+  under(ox: number, oz: number): number { const { yaw } = this.at(this.x, this.back), c = Math.cos(yaw), s = Math.sin(yaw); return this.at(this.x + ox * c - oz * s, this.back + ox * s + oz * c).y; }
   /** How much the tram climbs there. */
   climbs(back: number): number { const { sections } = this.plan; let i = 0; while (i < sections.length - 1 && back > sections[i + 1].from) i++; return this.lies[i].pitch; }
   /** The other way round: the place in the tram of somewhere in the world beside one of its sections, and how far above the floor, which is `h` high there. */

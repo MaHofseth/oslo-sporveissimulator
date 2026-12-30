@@ -26,6 +26,8 @@ export const HURT = {
   inner: 3.5, spares: 0.7, boosted: { keeps: 0.88, spares: 0.96, least: 9, drag: 0.15 },
   /** How deep it gets in at the most, metres, and how fast the rubble brakes it, per second. */
   deepest: 13, drag: 1.5,
+  /** How far a hole from an explosion goes to each side of its middle at the most, once several have joined, and what there must be of a wall for one, across and up, metres. */
+  blasted: 4.6, broad: 1.6, tall: 1.9,
 } as const;
 const SIGHT = 420, NEAR = 160; // metres: how far off holes are drawn, and how near a mesh is made ready for them
 const HALF = 1.33, HIGH = 4; // of a tram, with some air
@@ -110,10 +112,58 @@ export class Damage {
     this.broke(at, out, through ? 0.3 : 0.1 + 0.15 * k, pane);
   }
   private broke(at: THREE.Vector3, out: THREE.Vector3, hard: number, glass: boolean): void { this.dust.puff(at, out, hard < 0.4 ? hard * 0.6 : hard); this.onBreak(at, out, hard, glass); }
-  private fall(b: Burst, meshes: readonly THREE.Mesh[]): void {
+  /** What they fall on is there before they are down. */
+  private fall(b: Burst, meshes: readonly THREE.Mesh[]): void { this.jobs.unshift(this.falling(b, meshes)); }
+  private *falling(b: Burst, meshes: readonly THREE.Mesh[]): Generator<boolean, void> {
     const { at, out } = b, floor = (this.ground(at.x, at.z) ?? at.y - 6) - 0.5, far = 3, mid = { x: at.x + out.x * far * 0.8, z: at.z + out.z * far * 0.8 };
-    // What they fall on is there before they are down.
-    this.jobs.unshift((function* (this: Damage) { this.bits.burst(b, this.seen ? this.eye : undefined); yield b.many > 60; b.ledges = ledges(meshes, new THREE.Box3(new THREE.Vector3(mid.x - far, floor, mid.z - far), new THREE.Vector3(mid.x + far, at.y + 0.5, mid.z + far)), 90); }).call(this));
+    this.bits.burst(b, this.seen ? this.eye : undefined); yield b.many > 60; b.ledges = ledges(meshes, new THREE.Box3(new THREE.Vector3(mid.x - far, floor, mid.z - far), new THREE.Vector3(mid.x + far, at.y + 0.5, mid.z + far)), 90);
+  }
+
+  /**
+   * Something explodes on a wall or a roof, whose outside is `way`: a hole right through, some `r` metres to each side of its middle, which grows when the next one is
+   * beside it. Nobody can get in: the walls one bumps into stay. `done` says whether there was a wall to break, a picture or two later, as all of it is work for the queue.
+   */
+  blast(place: THREE.Vector3, way: THREE.Vector3, r = 2.1, done: (broken: boolean) => void = () => {}): void { this.jobs.push(this.blasting(place.clone(), way.clone(), r, done)); }
+  private *blasting(place: THREE.Vector3, way: THREE.Vector3, r: number, done: (broken: boolean) => void): Generator<boolean, void> {
+    const roof = way.y > 0.5, out = roof ? way.normalize() : way.setY(0).normalize(), level = new THREE.Vector3(out.x, 0, out.z); if (level.lengthSq() < 1e-6) level.set(0, 0, 1); level.normalize();
+    /** Where it hit, seen from the middle of a hole. */
+    const from = (o: Wound) => place.clone().applyMatrix4(new THREE.Matrix4().copy(o.hole.frame).invert()), beside = (o: Wound): boolean => !!o.big && o.out.dot(out) > 0.9 && Math.abs(from(o).z) < 0.7;
+    const meshes = this.near(place, HURT.blasted + 1), debris = (area: number, tint: THREE.Color): Burst => ({ at: place, out: level, many: 60 + Math.round(130 * Math.min(1, area / 9)), big: 0.42, go: 7, wide: r * 0.6, high: r * 0.6, tint, glass: 0.14, wood: 0.12 });
+    const bang = (): void => { this.dust.puff(place, level, 1); this.onBreak(place, level, 0.4, true); };
+    let w = this.wounds.find((o) => beside(o) && o.rays.length > 0 && Math.hypot(from(o).x, from(o).y) < Math.min(HURT.blasted, o.r + r * 0.6));
+    const at = w?.at ?? place.clone(), seed = w?.seed ?? Math.random(), floor = this.ground(at.x, at.z);
+    if (!w && this.wounds.some((o) => beside(o) && !o.rays.length && Math.abs(from(o).x) < o.r + 0.3 && from(o).y < 4)) { bang(); done(true); yield* this.falling(debris(1, LIME), meshes); return; } // where a tram has been already
+    let frame = w?.hole.frame ?? facing(at, out), free = w?.free, shot = false;
+    if (!free) {
+      const small = this.wounds.filter((o) => !o.big && o.out.dot(out) > 0.8 && o.at.distanceTo(at) < HURT.blasted + 1).map((o) => ({ at: o.at.clone().applyMatrix4(new THREE.Matrix4().copy(frame).invert()), r: o.r })).filter((o) => Math.abs(o.at.z) < 0.7);
+      free = span(meshes, frame, 0.35, 1.1, HURT.blasted + 1, (x, y) => small.some((o) => Math.hypot(x - o.at.x, y - o.at.y) < o.r + 0.05)); yield false; for (const k of ['left', 'right', 'up'] as const) free[k] = Math.max(0, free[k] - 0.3); // as bricks stick out of its edge
+      if (small.length) shot = true;
+      // One that is hit low down goes upwards, and none goes into the next one's room.
+      const lift = roof || floor === undefined ? 0 : Math.max(0, Math.min(floor + 1.5 - at.y, free.up - 0.6)); if (lift) { at.y += lift; free.up -= lift; free.down += lift; frame = facing(at, out); }
+      for (const o of this.wounds) if (beside(o)) { const p = from(o); if (Math.abs(p.y) > o.r + r + 1) continue; if (p.x < 0) free.right = Math.min(free.right, Math.max(0, -p.x - o.r - 0.1)); else free.left = Math.min(free.left, Math.max(0, p.x - o.r - 0.1)); }
+    }
+    const e = frame.elements, high = floor === undefined ? Infinity : at.y - floor, all = free; if (!w && (all.left + all.right < HURT.broad || all.up + Math.min(all.down, high) < HURT.tall)) return done(false);
+    /** Never as far as the ground, which may rise along the wall, outside and in. */
+    const most = (ux: number, uy: number): number => {
+      const far = Math.max(0.1, Math.min(HURT.blasted, (ux > 0 ? all.right : all.left) / Math.max(1e-6, Math.abs(ux)), (uy > 0 ? all.up : all.down) / Math.max(1e-6, Math.abs(uy)))); if (roof) return far; // never nothing at all, which cannot be cut
+      for (let d = 0.2; d < far; d += 0.2) for (const z of [0.35, -1.1]) { const h = this.ground(at.x + e[0] * ux * d + e[8] * z, at.z + e[2] * ux * d + e[10] * z); if (h !== undefined && at.y + uy * d < h + 0.22) return Math.max(0.1, d - 0.2); }
+      return far;
+    };
+    const p = place.clone().applyMatrix4(new THREE.Matrix4().copy(frame).invert()), before = w ? areaOf(w.rays, seed) : 0, rays = grown(w?.rays, seed, p.x, p.y, r, Math.random, most), ring = outline(rays, seed), wide = Math.max(...rays), ys = ring.map((c) => c[1]), low = Math.min(...ys), top = Math.max(...ys);
+    const m = measure(meshes, { frame, ring, out: 0.35, inn: 1.1 }); yield false; if (!w && !shot && m.front < 0.4) return done(false);
+    // A room as deep as there is room for, seldom more than one can see into. What is thin as a fence has none.
+    let room: Room | undefined; const x0 = -Math.min(all.left, wide + 0.9), x1 = Math.min(all.right, wide + 0.9), under = Math.max(low - 0.2, 0.04 - high), over = Math.min(all.up, top + 0.6);
+    if (!roof && m.back < 0.5) for (const deep of [5, 3.6, 2.4, 1.5]) { room = { x0, x1, floor: under, roof: over, deep }; const back = measure(meshes, { frame, ring: [[x0, under], [x1, under], [x1, over], [x0, over]], out: 0, inn: deep + 0.3 }).back; yield false; if (back < 0.02) break; }
+    const hole: Hole = { frame, ring, out: 0.35, inn: roof ? 0.5 : 1.1 };
+    if (!w || !this.wounds.includes(w)) this.add((w = { at, out, seed, points: 99, r: wide, rays, free: all, hole, turn: 0, big: true, make: () => EMPTY }));
+    Object.assign(w, { r: wide, rays, hole, turn: w.turn + 1 });
+    // What shots have made there is part of it now.
+    for (const o of this.wounds.filter((o) => !o.big && o.out.dot(out) > 0.8 && o.at.distanceTo(at) < wide * 0.8)) { this.wounds.splice(this.wounds.indexOf(o), 1); this.scrap(o); }
+    let face: Skin | undefined; if (!roof) { const wall = skin(meshes, hole, 2.5); face = (x, y) => (x < -all.left - 0.2 || x > all.right + 0.2 || y > all.up + 0.2 ? undefined : wall(x, y)); yield false; } // for the cracks and bare bricks round it
+    if (!this.wounds.includes(w)) return done(false);
+    this.grow(w, () => (roof ? crater(ring, 0.8, seed) : breach(ring, 0.32, room, seed, high + low < 0.6 ? 0.5 : 0, face)), meshes);
+    bang(); done(true); const more = Math.max(1, areaOf(rays, seed) - before), burst = debris(more, m.tint);
+    yield* this.falling({ ...burst, many: 14 + Math.round(1.5 * more), big: 0.85, go: 4.5 }, meshes); yield* this.falling(burst, meshes); // some whole lumps of it, and then the rest
   }
 
   /**
@@ -219,6 +269,8 @@ export class Damage {
     }
     if (!this.left.length) { this.known = this.found; this.found = []; }
   }
+  /** What there is of the town round a place that faces `way`, as triangles, nine numbers each: for what lies on it. */
+  facets(at: THREE.Vector3, way: THREE.Vector3, r: number, most: number): Float32Array { return ledges(this.near(at, r), new THREE.Box3().setFromCenterAndSize(at, new THREE.Vector3().setScalar(r * 2)), most, way); }
   private near(at: THREE.Vector3, r: number): THREE.Mesh[] {
     if (!this.known) this.look(Infinity);
     return this.known!.filter((k) => (k.x - at.x) ** 2 + (k.y - at.y) ** 2 + (k.z - at.z) ** 2 < (k.r + r) ** 2 && !!k.mesh.parent && this.ofTown(k.mesh)).map((k) => k.mesh);
@@ -281,5 +333,5 @@ export function tintOf(o: { geometry: THREE.BufferGeometry; material: THREE.Mate
   if (m.vertexColors && a) c.multiply(new THREE.Color(a.getX(corner), a.getY(corner), a.getZ(corner))); else if (m.map) c.multiply(LIME);
   return c;
 }
-/** A place on a wall that faces `out`, which lies level. */
-function facing(at: THREE.Vector3, out: THREE.Vector3): THREE.Matrix4 { const up = new THREE.Vector3(0, 1, 0); return new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, out).normalize(), up, out).setPosition(at); }
+/** A place on a wall that faces `out`, or on a roof. */
+function facing(at: THREE.Vector3, out: THREE.Vector3): THREE.Matrix4 { const side = new THREE.Vector3(0, 1, 0).cross(out); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize(); return new THREE.Matrix4().makeBasis(side, new THREE.Vector3().crossVectors(out, side), out).setPosition(at); }

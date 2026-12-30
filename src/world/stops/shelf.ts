@@ -14,6 +14,8 @@ const RAIL = 0.02, UNDER = 0.14;
 const SLOPE = 0.55, STEEP = 1.1, FOOT = 5, REACH = 9, LAST = 3;
 /** Metres past an end that the land is as low as the track's, for the way down from it. */
 const AWAY = 9;
+/** Metres past a tunnel's mouth that it still is, or the very end of a platform that stops right at the mouth would keep its earth. */
+const LIP = 0.5;
 const CELL = 10, WIDEST = 13;
 /** Tram stops in the side of a hill, or right against a street that lies a little higher, which would lie under it too. The others lie on a street or on level ground. */
 const BANKED: ReadonlySet<string> = new Set(['Sinsenkrysset', 'Sportsplassen', 'Ekebergparken', 'Øraker', 'Furulund', 'Skøyen', 'Kastellet', 'Sinsenterrassen']);
@@ -105,7 +107,7 @@ export class Shelves {
     for (const { a, b, l: long, first, last, before, after } of l) {
       const ox = x - a.x, oz = z - a.z, q = ox * a.tx + oz * a.tz;
       if ((q < 0 && !first) || (q > long && !last)) { if (q < -0.4 || q > long + 0.4) continue; } // the next bay's, but for the corner between them
-      if ((first && q < -before) || (last && q > long + after)) continue; // over the tunnel
+      if ((first && q < -before - LIP) || (last && q > long + after + LIP)) continue; // over the tunnel
       const f = unit(q / long), nx = a.nx + (b.nx - a.nx) * f, nz = a.nz + (b.nz - a.nz) * f, r = (x - a.x - (b.x - a.x) * f) * nx + (z - a.z - (b.z - a.z) * f) * nz;
       if (r < 0) continue;
       const e = a.e + (b.e - a.e) * f, w = a.w + (b.w - a.w) * f, past = q < 0 ? -q : Math.max(0, q - long), out = Math.max(0, r - w), y = a.y + (b.y - a.y) * f;

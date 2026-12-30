@@ -26,8 +26,8 @@ const PIXELS = ['[0]', 'Pixelated picture on or off',
 const TRAVEL = ['[G]', 'Fast travel: jump to any stop',
   'Hurtigreise: hopp til et hvilket som helst stopp'] as const;
 const HAND: Listed = [
-  ['[Q]', 'The inventory, at the controls and on foot: a wave, the middle finger, a gun, a water gun, a cigarette or a beer. Pick with the mouse or the keys [1] to [6]',
-    'Utstyret, både når du kjører og til fots: et vink, langfingeren, en pistol, en vannpistol, en sigarett eller en øl. Velg med musa eller tastene [1] til [6]'],
+  ['[Q]', 'The inventory, at the controls and on foot: a wave, the middle finger, a gun, a water gun, a cigarette, a beer or a bazooka. Pick with the mouse or the keys [1] to [7]',
+    'Utstyret, både når du kjører og til fots: et vink, langfingeren, en pistol, en vannpistol, en sigarett, en øl eller en bazooka. Velg med musa eller tastene [1] til [7]'],
   ['[U] [Click]', 'Use what is in your hand. On foot [Space] does it, too',
     'Bruk det du har i hånda. Til fots kan du også bruke [Mellomrom]'],
   ['[Y]', 'Wave at once, to a tram that passes for example. Each wave is another one; hold [Y], or scroll with the wave in your hand, to choose',

@@ -568,6 +568,14 @@ export class Drivers {
     else if (list === this.movers) (c as Mover).shaken = 2;
     return { far, hit: true };
   }
+  /** An explosion throws what stands or drives within `r` metres away from it, and whoever drives a little further off stops for a while. */
+  blast(at: Spot, r: number): void {
+    for (const list of [this.movers, this.parked] as Thing[][]) for (let i = list.length - 1; i >= 0; i--) {
+      const o = list[i], dx = o.x - at.x, dz = o.z - at.z, d = Math.hypot(dx, dz) || 1e-3; if (d > r * 2.6 || Math.abs(o.y + 0.7 - at.y) > r) continue;
+      const light = small(o.kind), k = 1 - d / (r * (light ? 1.4 : 1)); if (k <= 0) { if (list === this.movers) (o as Mover).shaken = 2.5; continue; }
+      const push = (light ? 7 : 5) + 6 * k, nx = dx / d, nz = dz / d; this.wreck(list, i, nx * push, (light ? 5 : 4) + 4.5 * k, nz * push, nx * 5, nz * 5, 0.5 + 0.6 * k, (w) => { w.blow = { hard: 6 + 8 * k, own: false, wide: 1 - 0.1 * k, long: 1 - 0.08 * k }; });
+    }
+  }
   private where(o: Thing): { list: Thing[]; i: number } | undefined {
     for (const list of [this.movers, this.parked] as Thing[][]) { const i = list.indexOf(o); if (i >= 0) return { list, i }; }
     return undefined;

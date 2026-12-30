@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { Flesh } from '../src/hands/flesh';
 import { Moving } from '../src/hands/hand';
-import { AGAIN, Kit, PUFF, SIP, THINGS, WAVE, type ThingId } from '../src/hands/kit';
+import { AGAIN, Kit, PUFF, RELOAD, SIP, THINGS, WAVE, type ThingId } from '../src/hands/kit';
 import { meeting, type Town } from '../src/hands/meet';
 import { FALL, land, SPEED, Spray, type Landing } from '../src/hands/spray';
 import { ARM, BENDS, FINGERS, joints, Motion, SIZE, Waves, WAVES } from '../src/hands/waves';
@@ -15,14 +15,14 @@ import { Traffic } from '../src/world/traffic';
 const pass = (kit: Kit, seconds: number, holding = false) => { for (let t = 0; t < seconds - 1e-9; t += 0.02) kit.step(0.02, holding); };
 
 describe('the wheel', () => {
-  it('has the six things the player asked for, the wave first, from the top and clockwise', () => {
-    expect(THINGS.map((t) => t.id)).toEqual(['wave', 'finger', 'gun', 'water', 'cigarette', 'beer']);
+  it('has the seven things the player asked for, the wave first, from the top and clockwise', () => {
+    expect(THINGS.map((t) => t.id)).toEqual(['wave', 'finger', 'gun', 'water', 'cigarette', 'beer', 'bazooka']);
     THINGS.forEach((_, i) => { const a = (i / PARTS) * Math.PI * 2; expect(placeAt(Math.sin(a) * 80, -Math.cos(a) * 80, 30)).toBe(i); });
   });
   it('changes halfway between two places, and has empty hands in the middle', () => {
     const at = (degrees: number, r = 80) => placeAt(Math.sin((degrees * Math.PI) / 180) * r, -Math.cos((degrees * Math.PI) / 180) * r, 30);
-    expect([at(-29), at(29), at(31), at(89), at(91), at(181), at(241), at(329), at(331)]).toEqual([0, 0, 1, 1, 2, 3, 4, 5, 0]);
-    expect(at(90, 29)).toBe('middle'); expect(placeAt(0, 0, 30)).toBe('middle'); expect(at(80, 5000)).toBe(1);
+    expect([at(-25), at(25), at(26), at(77), at(78), at(129), at(181), at(232), at(283), at(334), at(335)]).toEqual([0, 0, 1, 1, 2, 3, 4, 5, 6, 6, 0]);
+    expect(at(90, 29)).toBe('middle'); expect(placeAt(0, 0, 30)).toBe('middle'); expect(at(70, 5000)).toBe(1);
   });
 });
 
@@ -41,7 +41,7 @@ describe('at the controls', () => {
   it('leaves power, brakes, steering, points, bell and the rest to the vehicle while the wheel is open', () => {
     for (const code of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyX', 'KeyB', 'KeyH', 'KeyZ', 'KeyO', 'KeyL', 'KeyT', 'KeyM', 'ShiftLeft', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) expect(pressed(code, true), code).toBeUndefined();
     for (const code of ['KeyV', 'KeyG', 'KeyR']) expect(pressed(code, true)).toBe('leave');
-    expect([1, 6, 0, 7].map((n) => pressed(`Digit${n}`, true))).toEqual([0, 5, 'middle', 'none']); expect(pressed('Numpad2', true)).toBe(1);
+    expect([1, 7, 0, 8].map((n) => pressed(`Digit${n}`, true))).toEqual([0, 6, 'middle', 'none']); expect(pressed('Numpad2', true)).toBe(1);
     expect([pressed('Enter', true), pressed('KeyQ', true), pressed('Tab', true), pressed('Tab', true, true)]).toEqual(['choose', 'close', 'on', 'back']);
     expect([pressed('Space', false), pressed('ArrowRight', false), pressed('ArrowUp', false), pressed('KeyW', false)]).toEqual(['choose', 'on', 'back', undefined]);
   });
@@ -59,6 +59,10 @@ describe('using what is in the hand', () => {
     const kit = holding('gun');
     expect(kit.use()).toBe('shot'); expect(kit.use()).toBeUndefined();
     kit.step(0.21, false); expect(kit.use()).toBeUndefined(); kit.step(0.02, false); expect(kit.use()).toBe('shot');
+  });
+  it('launches one rocket at a time, and has none sooner by putting the bazooka away and taking it again', () => {
+    const kit = holding('bazooka'); expect(kit.use()).toBe('launched'); pass(kit, RELOAD - 0.1); expect(kit.use()).toBeUndefined(); pass(kit, 0.12); expect(kit.use()).toBe('launched');
+    kit.take(); kit.take('bazooka'); expect(kit.use()).toBeUndefined(); pass(kit, RELOAD + 0.02); expect(kit.use()).toBe('launched');
   });
   it('goes off with the gun, and with nothing else', () => {
     for (const { id } of THINGS) { const kit = holding(id); let shots = 0; for (let i = 0; i < 300; i++) { if (kit.use() === 'shot') shots++; kit.step(0.05, true); } if (id === 'gun') expect(shots).toBeGreaterThan(10); else expect(shots).toBe(0); }

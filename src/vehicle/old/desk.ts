@@ -5,6 +5,7 @@
  * the real desks was for: kinds, places and colours are from photographs, and most functions are guessed.
  */
 import * as THREE from 'three';
+import type { Sits } from '../../body/seated';
 import type { Tram } from '../../sim/tram';
 import type { CabControl, Colour, Rect } from '../cab/layout';
 import type { Shown } from '../cab/screens';
@@ -55,6 +56,7 @@ export interface DeskPlan {
   mirrors: readonly { x: number; y: number; d: number; w: number; h: number }[];
   /** The colour of their arms, where not that of the window frames. */
   arms?: string;
+  /** How the player sits there. */ sits?: Sits;
   floor: number; ledge: number; ceiling: number; /** The wall behind the driver, and how far the cab reaches to the right of the middle; beyond it people get on. */ back: number; right: number;
   faces: Record<string, Plate>; items: readonly Item[]; gauges: readonly Gauge[]; sticks: readonly Stick[];
   /** The controller's hinge, on the shelf to the left; where one presses to let go of it; and the red button for an emergency stop. */
