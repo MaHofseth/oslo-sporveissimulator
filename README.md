@@ -54,7 +54,7 @@ You can also click the buttons in the cab. **N** switches between steering the v
 - **Ride a bike or a scooter:** walk up to one and press **E**.
 - **Fast travel:** press **G** and pick a stop on the map.
 - **Super boost:** hold **Shift**. With **S** as well, it's a super brake.
-- **Leave the tracks:** press **J** and drive the tram like a car. Press **J** again over a track to put it back.
+- **Leave the tracks:** press **J** and drive the tram like a car. Press **J** again near a track and it drives back onto it by itself.
 - **Night and snow:** pick 23:00 and the snowflake at the top right of the start page. Windows and street lamps light up after dark.
 - **Big Dipper:** the record shop in Møllergata, by Stortorvet, can be visited on foot.
 

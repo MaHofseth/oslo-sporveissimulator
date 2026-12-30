@@ -156,6 +156,9 @@ export class Loose {
   /** In the air, on its way out of a corner it was wedged in. */
   get hopping(): boolean { return !!this.hop; }
 
+  /** It was off the rails already, so there is no hop off them. */
+  landed(): void { this.age = 9; }
+
   step(dt: number, c: Readonly<Controls>): void {
     this.age += dt;
     if (this.hop) { this.fly(dt); return this.springs.step(this.y, dt); }

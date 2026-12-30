@@ -305,6 +305,19 @@ export class Service {
     this.path.elsewhere = (s) => loose.pose(tram.s - s);
   }
 
+  /** Back on the rails after it has driven onto them by itself, at the speed it has. Stops it came past or could not stop at any more count as skipped. */
+  regain(v: number): void {
+    const { tram, path, route, results } = this;
+    this.loose = path.elsewhere = undefined;
+    tram.v = v; tram.a = tram.effort = 0; tram.boost = tram.superbrake = false;
+    tram.setNotch(v ? 0 : -5);
+    path.advance(tram.s);
+    if (this.mode.kind === 'line') while (this.next < route.length - 1 && route[this.next].s < tram.s - STOP_MARGIN + (v * v) / 3) results.push({ name: route[this.next++].site.name, error: null, late: 0, points: 0, skipped: true });
+    for (const { index, s } of path.signals) if (s > tram.s && s < tram.s + 2 + (v * v) / 3) this.called.set(index, { for: CALL_WAIT, aspect: 'go' }); // too close to stop for them
+    this.roughCooldown = 5; this.boosted = true; // it may be faster than allowed there
+    this.stands(tram.s, tram.s);
+  }
+
   /** A moment off the rails instead of `step`: the clock and the doors go on, and the instruments show how it is driven. */
   drift(dt: number, v: number, effort: number): void {
     const { tram } = this;

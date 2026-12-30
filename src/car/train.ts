@@ -96,6 +96,9 @@ export class Train {
   /** Car after car hops off the rails. */
   private high(i: number): number { const t = (this.age - this.joints[i] * 0.008) / HOP; return this.springs.y[i] + (t > 0 && t < 1 ? Math.sin(t * Math.PI) * 0.6 : 0); }
 
+  /** It was off the rails already, so there is no hop off them. */
+  landed(): void { this.age = 9; }
+
   step(dt: number, c: Readonly<Controls>): void {
     this.age += dt;
     const n = Math.max(1, Math.ceil(dt * 60), Math.ceil((Math.abs(this.v) * dt) / STEP)), was = this.lead;

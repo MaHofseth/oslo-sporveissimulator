@@ -101,6 +101,7 @@ export function toTrack(service: Service, pose: (back: number) => Spot): void {
   for (let back = 0; back <= length; back += 2) {
     const from = pose(back);
     const look = (l: Link, start: number, best: { cost: number; link: Link; at: number }, oneWay: boolean) => {
+      if (beyond(network, l.edge, from) > OVER) return;
       const hit = nearest(network, l.edge, from);
       if (hit.off > OVER) return;
       const p = network.pose(l.edge, hit.s, l.dir), along = p.dx * from.dx + p.dz * from.dz;
@@ -137,7 +138,7 @@ export function toTrack(service: Service, pose: (back: number) => Spot): void {
   if (any.cost === Infinity) {
     let best = Infinity;
     network.data.edges.forEach((e, edge) => {
-      if (e.depot || e.tunnel) return;
+      if (e.depot || e.tunnel || beyond(network, edge, to) >= best) return;
       const { off, s } = nearest(network, edge, to);
       if (off >= best) return;
       const p = network.pose(edge, s), dir = p.dx * to.dx + p.dz * to.dz >= 0 ? 1 : -1;
@@ -149,6 +150,18 @@ export function toTrack(service: Service, pose: (back: number) => Spot): void {
   if (service.path.end < any.at) service.relocate(any.link, service.path.end - 1); // its nose was past the buffers
 }
 
+/** The corners of the box round each edge, by network. */
+const boxes = new WeakMap<Network, Float64Array>();
+/** How far a place is outside the box round a track at least: so most tracks need no closer look. */
+function beyond(network: Network, edge: number, to: { x: number; z: number }): number {
+  let b = boxes.get(network);
+  if (!b) {
+    boxes.set(network, b = new Float64Array(network.data.edges.length * 4));
+    for (const [i, { p }] of network.data.edges.entries()) { let x = Infinity, z = Infinity, X = -Infinity, Z = -Infinity; for (let k = 0; k < p.length; k += 2) { x = Math.min(x, p[k]); X = Math.max(X, p[k]); z = Math.min(z, p[k + 1]); Z = Math.max(Z, p[k + 1]); } b.set([x, z, X, Z], i * 4); }
+  }
+  const i = edge * 4;
+  return Math.hypot(Math.max(0, b[i] - to.x, to.x - b[i + 2]), Math.max(0, b[i + 1] - to.z, to.z - b[i + 3]));
+}
 /** How far a place is from a track, and where along it that is, from node a. Looks only between `from` and `until`, if given: infinitely far if that is none of it. */
 function nearest(network: Network, edge: number, to: { x: number; z: number }, from = 0, until = Infinity): { off: number; s: number } {
   const { p, length } = network.data.edges[edge], n = p.length / 2 - 1;

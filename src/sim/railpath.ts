@@ -254,8 +254,9 @@ export class RailPath implements RailView {
   height(s: number): number { const at = this.locate(s); return this.network.height(at.edge, at.s); }
 
   /** Continues in a straight line past both ends, so a tram's tail always has somewhere to be. */
-  pose(s: number): Pose {
-    if (this.elsewhere) return this.elsewhere(s);
+  pose(s: number): Pose { return this.elsewhere ? this.elsewhere(s) : this.track(s); }
+  /** The same wherever the tram is: also while it is off the rails. */
+  track(s: number): Pose {
     const { segs } = this;
     const c = Math.max(segs[0].from, Math.min(this.end, s)), at = this.locate(c), i = this.cursor;
     const p = this.network.pose(at.edge, at.s, at.dir);
@@ -273,11 +274,12 @@ export class RailPath implements RailView {
   }
 
   /** The same as the body of a tram feels it, floating over the rails: without the centimetre the track's points are rounded to, which shook the cab. */
-  ride(s: number): Pose {
-    const p = this.pose(s);
-    if (this.elsewhere) return p;
+  ride(s: number): Pose { return this.elsewhere ? this.elsewhere(s) : this.float(s); }
+  /** And that wherever the tram is. */
+  float(s: number): Pose {
+    const p = this.track(s);
     let x = 0, y = 0, z = 0;
-    for (const [by, much] of FLOAT) { const q = by ? this.pose(s + by) : p; x += q.x * much; y += q.y * much; z += q.z * much; }
+    for (const [by, much] of FLOAT) { const q = by ? this.track(s + by) : p; x += q.x * much; y += q.y * much; z += q.z * much; }
     return { x, y, z, dx: p.dx, dz: p.dz };
   }
 
