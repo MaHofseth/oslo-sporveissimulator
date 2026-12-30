@@ -28,7 +28,7 @@ import type { Square } from './knock/things';
 import { known, plot } from './stops/layout';
 import platformRooms from 'virtual:platform-rooms';
 import { calmly, hurrying } from '../breath';
-import { pave, railsSoon } from './street/bed';
+import { bedAhead, pave, railsSoon } from './street/bed';
 
 import type { Aspect } from '../sim/service';
 type GroundMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
@@ -58,6 +58,8 @@ type Kind = 'chunk' | 'detail' | 'paint' | 'tile';
 
 /** Metres within which a chunk needs its sidewalks and what is painted on its streets, some way before they show (MARK_RANGE); while a place is waited for, just those that will. */
 const CLOSE = MARK_RANGE + 130, CLOSEST = MARK_RANGE + 30;
+/** Metres round a place within which the ground is sharp before anybody sees it. */
+const SHARP = 150;
 const SHARP_RANGE = 330, NEAR_BY = 130, SIGNAL_RANGE = 400, WALK_RANGE = 280, MAX_LAMPS = 96;
 const NONE: ChunkResult['streets'] = [];
 /** From how many metres the trees of a square are drawn all at once, and no longer by quarters. */
@@ -128,7 +130,7 @@ export class World {
   private readonly forgot = new THREE.Vector2(Infinity, 0);
   private focus: { x: number; z: number }[] = [];
   /** A place being prepared by ready(). Kept loaded until the camera has arrived, or has had ARRIVE seconds for it since all was there (`since`). */
-  private anchor: { x: number; z: number; since?: number } | undefined;
+  private anchor: { x: number; z: number; within: number; since?: number } | undefined;
   /** Why the worker can make nothing at all. */
   private broken: Error | undefined;
   private calls = 0;
@@ -288,7 +290,7 @@ export class World {
    * `told` hears how much of it is there, and `within` is how many metres round it have to be: the rest comes while one is there already. Works without update() being called, as behind the menu. Fails if the worker cannot make anything.
    */
   async ready(x: number, z: number, told: Told = unseen, within = READY - 150): Promise<void> {
-    const here: NonNullable<World['anchor']> = { x, z }, call = ++this.calls;
+    const here: NonNullable<World['anchor']> = { x, z, within }, call = ++this.calls;
     this.anchor = here; this.help();
     for (;;) {
       if (this.broken) throw this.broken;
@@ -386,11 +388,18 @@ export class World {
       o.frustumCulled = false;
       this.fresh.push(o);
     }
-    this.sweep();
+    this.sweep(); this.lay(hurry > 1 ? 12 : 1.5);
     if (this.tick % 4 === 0) this.prune();
     // Looking for what is missing goes through hundreds of squares, so not in every picture.
     const most = hurry > 1 ? (hurrying() ? AHEAD : IN_FLIGHT) * (1 + (this.helpers?.length ?? 0)) : IN_FLIGHT;
     if ((hurry > 1 || this.tick % 4 === 1) && this.asked.size < most && this.queue.length < 60) for (const [kind, key] of this.wanted(most - this.asked.size)) this.ask(kind, key, kind === 'tile' ? undefined : this.resOf(key), kind === 'chunk' && this.off(key) >= this.close);
+  }
+
+  /** Chunks whose roads have no bed yet. The first question about a height there would lay it all in one picture. */
+  private readonly bare: Chunk[] = [];
+  private lay(ms: number): void {
+    const until = performance.now() + ms, time = (): boolean => performance.now() < until;
+    while (this.bare.length && time()) { const c = this.bare[0]; if (this.chunks.get(c.key) === c && !bedAhead(c.streets, time)) return; this.bare.shift(); }
   }
 
   /** The most urgent things missing. */
@@ -412,12 +421,13 @@ export class World {
       else if (c.res > res && d > FINE + 300) add('paint', key, d + 400); // gone far off, when there is nothing else to do
       if (c?.far && d < this.close) add('detail', key, d);
     }
+    const first = this.anchor && this.anchor.since === undefined ? Math.min(this.far.load - 150, this.anchor.within) : undefined;
     for (const p of this.points()) {
       this.near(p, TILE, SHARP_RANGE - 60, (key, d) => {
         if (!(this.nearTrack.has(key) || (d < NEAR_BY && this.elsewhere.has(key))) || !this.known.has(this.chunkOf(key))) return;
         const t = this.tiles.get(key);
-        // A chunk must be there first; tiles outrank distant chunks.
-        if (t ? t.weather !== this.weather : this.chunks.has(this.chunkOf(key))) add('tile', key, d + 1);
+        // A chunk must be there first; tiles outrank distant chunks, but not those a place waits for, unless it waits for them too.
+        if (t ? t.weather !== this.weather : this.chunks.has(this.chunkOf(key))) add('tile', key, first !== undefined && d > SHARP ? first + d / 1000 : d + 1);
       });
     }
     return out.sort((a, b) => a.d - b.d).slice(0, count).map((o) => [o.kind, o.key]);
@@ -460,7 +470,7 @@ export class World {
       if (!c) count(3, this.deferred('chunk' + key, now));
       else count(3, !c.waiting && (!c.far || d >= MARK_RANGE || this.deferred('detail' + key, now)) && (c.weather === this.weather || this.deferred('paint' + key, now)));
     });
-    this.near(p, TILE, 150, (key) => {
+    this.near(p, TILE, SHARP, (key) => {
       if (!this.nearTrack.has(key) || this.deferred('tile' + key, now)) return;
       const parent = this.chunkOf(key);
       if (!this.known.has(parent) || (!this.chunks.has(parent) && this.deferred('chunk' + parent, now))) return;
@@ -531,7 +541,7 @@ export class World {
       old.old = undefined; c.old = old;
       for (const [k, t] of this.tiles) if (this.chunkOf(k) === r.key) t.weather = LOST;
     }
-    this.chunks.set(r.key, c);
+    this.chunks.set(r.key, c); this.bare.push(c);
     walks.add(r.key, r.walks); lamps.set(r.key, r.lamps); this.homes.set(r.key, r.homes);
     if (r.nooks) nookMap.set(r.key, i * this.size, j * this.size, r.nooks, (u, v) => bilinear(r.heights, r.n, this.size, u, v));
     this.group.add(group);

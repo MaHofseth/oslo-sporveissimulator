@@ -27,5 +27,6 @@ const ALL: Known[] = [
   // The laser saw no roof on the chapel's hall, only the ground: its new tiles are too black. So all these spots are on the wing.
   { site: at('ostmarkskapellet'), tall: 8.8, laser: [[-8, -4, 6], [0, -4, 6], [4, -4, 6], [-6, -2, 5], [-6, -6, 5], [8, -4, 5], [14, -4, 4], [20, -4, 4], [-1, 2, 4]] },
   { site: at('betlehem'), tall: 12.3, laser: [[-4, 0, 12], [2, 0, 11], [14, 0, 9], [-2, 8, 10], [4, -14, 9], [6, 12, 8], [0, -18, 6], [-8, 14, 6], [-10, 0, 8], [-16, -12, 6]] },
+  { site: at('eterfabrikken'), tall: 11.8, laser: [[14, 0, 9], [12, 4, 8], [16, -4, 8], [14, -10.6, 10], [14, -16, 7], [8, -16, 4], [0, 14, 4], [-14, 14, 4.2], [-6, 11, 6]] },
 ];
 checkPlaces('ostensjo', SITES, MODELS, OWN, ALL);

@@ -6,7 +6,7 @@ import type { Area } from '../areas';
 import { brick } from '../landmarks/textures';
 import type { NetworkData } from '../../map';
 import { Terrain } from '../terrain';
-import { share } from '../turns';
+import { share, underWay } from '../turns';
 import { granite, slate, type Church } from './churches/kit';
 import { turnOf, type Site } from './churches/plan';
 import { decals, windows } from './lmeast/textures';
@@ -87,7 +87,7 @@ export class District implements Area {
       if (!p.done && away < afar(SIGHT.clear) + 150) {
         if (this.net && !p.ready) { if (!p.asked) void this.settle(p, this.net); }
         else if (this.models) { p.work ??= this.make(p, this.models); if (share(1) && p.work.next().done) p.work = undefined; }
-        else if (!this.asked) { this.asked = true; this.fetch().then((m) => { this.models = m.MODELS; }, () => { setTimeout(() => { this.asked = false; }, 20_000); }); } // asked for again after a while
+        else if (!this.asked) { this.asked = true; underWay(this.fetch()).then((m) => { this.models = m.MODELS; }, () => { setTimeout(() => { this.asked = false; }, 20_000); }); } // asked for again after a while
       }
       p.group.visible = away < afar(SIGHT[this.weather]);
     }

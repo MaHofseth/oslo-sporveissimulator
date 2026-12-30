@@ -1,6 +1,7 @@
-/** Nothing is drawn over a road that does not belong there: the measure is in clearways.ts, which follows every road over its whole width. */
+/** Nothing is drawn over a road that does not belong there: the measure is in clearways.ts, which follows every road over its whole width.
+ * The two longest measures have files of their own, so that they run beside this one: clearways.wheels.test.ts and clearways.small.test.ts. */
 import { describe, expect, it } from 'vitest';
-import { hanging, KERB, ledges, lesser, places, strays, town, TUBE, splinters } from './clearways';
+import { hanging, KERB, ledges, places, town, TUBE, splinters } from './clearways';
 
 /**
  * Where a tube still comes up through a street, by the station closest to it: the place, how many metres round it, how many of the places looked at
@@ -24,19 +25,6 @@ describe('the roads', () => {
     const at = (l: (typeof LEFT)[number]) => (f: { x: number; z: number }): boolean => Math.hypot(f.x - l.x, f.z - l.z) < l.r;
     expect(places(wrong.filter((f) => !LEFT.some((l) => at(l)(f)))).map((p) => `${Math.round(p.x)}, ${Math.round(p.z)}: ${p.what}`)).toEqual([]);
     expect(LEFT.filter((l) => net.chunks.includes(`${Math.floor(l.x / net.chunkSize)}_${Math.floor(l.z / net.chunkSize)}`)).filter((l) => { const n = wrong.filter(at(l)).length; return n > l.most || !n; }).map((l) => `${l.name}: ${wrong.filter(at(l)).length} instead of ${l.most}`)).toEqual([]);
-  }, 600_000);
-
-  it('are drawn as high as wheels drive on them, over the whole map', async () => {
-    const { looked, off } = strays(await the, 3);
-    expect(looked).toBeGreaterThan(400_000);
-    expect(off.filter((q) => Math.abs(q.by) > 0.6).map((q) => `${Math.round(q.x)}, ${Math.round(q.z)}: ${q.by.toFixed(2)} m off`)).toEqual([]);
-    expect(off.length / looked).toBeLessThan(1 / 8000); // those more than 0.2 m off
-  }, 600_000);
-
-  it('are drawn as high as wheels are on the smallest of them too', async () => {
-    const { looked, off } = lesser(await the, 6);
-    expect(looked).toBeGreaterThan(1_000_000);
-    expect(off.length / looked).toBeLessThan(1 / 1500); // those more than 0.2 m off: by walls of earth that the land has across a lane
   }, 600_000);
 
   it('are lit as they lie, without splinters in the asphalt', async () => {

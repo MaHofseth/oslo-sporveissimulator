@@ -4,7 +4,7 @@
  * Ullernveien. The land is Kartverket's (survey.ts), laid level with the rails beside the track. No graphics: the worker that makes the ground uses it too.
  */
 import { Cut } from '../../cuts/cut';
-import { FINE_STEP, Site } from '../../cuts/site';
+import { FINE_STEP, Site, surveyed } from '../../cuts/site';
 import { Deck, out } from '../../decks';
 import { BED, BRANCH, CUTTING, DEEP, HOFF_CYCLES, HOFF_FOOT, HOFF_PATH, JAR_BRU, JAR_COVERED, JAR_ROAD, JAR_TRACKS, LANE, SINSEN_COVERED, SINSEN_PATH, STREAM, ULLERN_CYCLES, ULLERN_TRACKS, ULLERNVEIEN } from './plan';
 import { SURVEYS, type Survey } from './survey';
@@ -28,13 +28,13 @@ export const JAR_CUT = new Cut({ name: 'The track to Jar under the square', kind
 /** The land of a survey: Kartverket's, with the changes `shape` makes to each of its points. */
 class Surveyed extends Site {
   constructor(s: Survey, cuts: readonly Cut[], shape: (x: number, z: number, h: number, near: Rail | undefined, at: (x: number, z: number) => number) => number) {
-    const h = s.ground.trim().split(/\s+/).map((v) => 100 + Number(v) / 100), nx = s.nx, nz = h.length / nx;
+    const h = surveyed(s.ground).map((v) => 100 + v / 100), nx = s.nx, nz = h.length / nx;
     const at = (x: number, z: number): number => { // Kartverket's between its points
       const fx = Math.max(0, Math.min(nx - 1.001, (x - s.x0) / FINE_STEP)), fz = Math.max(0, Math.min(nz - 1.001, (z - s.z0) / FINE_STEP)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i;
       return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + nx] * (1 - u) + h[k + nx + 1] * u) * v;
     };
     const shaped = h.map((y, k) => { const x = s.x0 + (k % nx) * FINE_STEP, z = s.z0 + Math.floor(k / nx) * FINE_STEP; return shape(x, z, y, nearest(s.rails, x, z), at); });
-    super(s.x0, s.z0, nx, shaped.map((y) => Math.round((y - 100) * 100)).join(' '), cuts);
+    super(s.x0, s.z0, nx, shaped.map((y) => Math.round((y - 100) * 100)), cuts);
   }
 }
 interface Rail { d: number; y: number; bridge: boolean }
@@ -53,7 +53,7 @@ const byRails = (h: number, r: Rail | undefined): number => { if (!r) return h; 
 class Plain extends Site {
   constructor(box: readonly [number, number, number, number], cuts: readonly Cut[], private readonly lift: (x: number, z: number, coarse: number) => number) {
     const nx = (box[2] - box[0]) / FINE_STEP + 1, nz = (box[3] - box[1]) / FINE_STEP + 1;
-    super(box[0], box[1], nx, Array(nx * nz).fill('0').join(' '), cuts);
+    super(box[0], box[1], nx, Array<number>(nx * nz).fill(0), cuts);
   }
   override surface(x: number, z: number, coarse: number): number { return this.lift(x, z, coarse); }
 }

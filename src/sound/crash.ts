@@ -93,7 +93,8 @@ export class Crashes {
 
 /** Plays them. Until the file is there, or where it cannot be had, `plain` is called instead. */
 export class CrashSound {
-  private readonly open: GainNode;
+  /** All goes in here, and is rounded off if much comes at once. */
+  readonly open: GainNode;
   /** Behind the glass of the cab: duller, and with more of the blow through the floor. */
   private readonly shut: BiquadFilterNode;
   private pieces?: AudioBuffer;

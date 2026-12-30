@@ -31,6 +31,7 @@ export const SITES: readonly Site[] = [
   { id: 'bestun-stasjon', x: -3576.04, z: -207.44, ux: 0.7488, uz: -0.6628, ground: 8.9, in: [-3576, -207.4] }, // way 221386746
   { id: 'studenters-roklub', x: -1840.36, z: 1286.48, ux: 0.8281, uz: -0.5606, ground: 4.4, in: [-1840.4, 1286.5] }, // way 154001960
   { id: 'lysaker-molle', x: -5124.19, z: 449.04, ux: 0.9225, uz: 0.386, ground: 5, in: [-5124.2, 449] }, // way 151379087
+  { id: 'bestumkilen-roklubb', x: -3633.9, z: 98.21, ux: 0.0805, uz: 0.9968, ground: 1.7, in: [-3633.9, 98.2] }, // way 132005669
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-1986.5, -3185.7]];

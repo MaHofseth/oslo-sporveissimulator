@@ -29,6 +29,7 @@ export const SITES: readonly Site[] = [
   { id: 'hellige-nikolai', x: 4865.52, z: 631.32, ux: 0.1939, uz: -0.981, ground: 93.4, in: [4865.5, 631.3] }, // way 158017118
   { id: 'ostmarkskapellet', x: 8540.11, z: 7525.52, ux: 0.1104, uz: -0.9939, ground: 268, in: [8540.1, 7525.5] }, // way 150774519
   { id: 'betlehem', x: 5544.37, z: 4324.27, ux: 0.3237, uz: 0.9462, ground: 126, in: [5544.4, 4324.3] }, // way 140689749
+  { id: 'eterfabrikken', x: 6146.78, z: 4164.85, ux: 0.9976, uz: 0.0698, ground: 135.9, in: [6165.5, 4157.7] }, // way 285185070
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [6162.4, 4150.8], [6148.2, 4158.8]];

@@ -72,6 +72,8 @@ export class Fall {
   get v(): number { if (this.rests) return 0; const b = this.bodies[0]; return b.v.dot(A.set(0, 0, -1).applyQuaternion(b.q)); }
   /** How fast any of it moves. */
   get fast(): number { return this.rests ? 0 : Math.max(...this.bodies.map((b) => b.v.length())); }
+  /** Any of it touches the ground. */
+  get touching(): boolean { return this.touches.length > 0; }
   /** How deep under the water its first section is, 0 to 1. */
   get under(): number { return this.bodies[0].under; }
 

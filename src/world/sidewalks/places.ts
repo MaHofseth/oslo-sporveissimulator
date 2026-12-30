@@ -19,6 +19,7 @@ export const BARE: Ring[] = [
   [[734.5, 303.6], [744.2, 303.6], [752.2, 339], [741.5, 338.5]], // beside Tinghuset
   [[1724, 60], [1762, 60], [1762, 98], [1724, 98]], // Nybrua has pavements of its own
   [[2990, -2430], [3290, -2430], [3290, -2062], [3215, -2050], [3140, -2050], [3062, -1980], [2990, -1980]], // Sinsenkrysset
+  [[3013, -2513], [3018.9, -2490], [3030.3, -2446.4], [3034.9, -2430], [3038, -2430], [3033.3, -2446.4], [3022, -2490], [3016, -2513]], // the hedge between Kjelsåsveien and the rails (street/muselunden.ts)
   ...majorstuen,
   [[-644, -3000], [-612, -3002], [-592, -3008], [-560, -3020], [-530, -3036], [-530, -3074], [-566, -3070], [-600, -3062], [-644, -3052]], // the bridge over Gaustadalléen
   NO_WALK, // along the wall at Forskningsparken
@@ -26,7 +27,7 @@ export const BARE: Ring[] = [
   ...NO_WALKS, // Storo: along Ring 3 and its ramps, and on Storo bru, which has pavements of its own
 ];
 /** Rings where the streets are painted like all others, and only the sidewalks are laid by hand. What lies on a bridge or in a cutting there is left out elsewhere. */
-const PAINTED = new Set<Ring>([NO_WALK, SKOYEN, ...NO_WALKS]);
+const PAINTED = new Set<Ring>([NO_WALK, SKOYEN, ...NO_WALKS, BARE[6]]);
 const BOXES = BARE.map((p) => [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))]);
 const within = (x: number, z: number, p: Ring): boolean => { let hit = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) hit = !hit; return hit; };
 

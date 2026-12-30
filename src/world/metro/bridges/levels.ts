@@ -8,7 +8,7 @@
  * worker that makes the ground uses it too.
  */
 import { Cut } from '../../cuts/cut';
-import { FINE_STEP, Site } from '../../cuts/site';
+import { FINE_STEP, Site, surveyed } from '../../cuts/site';
 import { out, type Deck, type Spot3 } from '../../decks';
 import { inside } from '../../index2d';
 import { ground as stovner } from '../../areas/undergrounds/stovner/plan';
@@ -120,7 +120,7 @@ function cutOf(name: string, run: P[], others: readonly P[][], platforms: readon
 /** Kartverket's land round the tracks, with the ends of the roads' decks that lie on it (crossings.ts) where the road comes down to them. */
 class Levelled extends Site {
   constructor(l: Level, heights: readonly number[], cuts: readonly Cut[], private readonly decks: readonly Deck[], private readonly tracks: readonly P[][], /** A flyover: the land in its cuttings is what lies beside their walls. */ private readonly over: boolean) {
-    super(l.x0, l.z0, l.nx, heights.map((y) => Math.round((y - 100) * 100)).join(' '), cuts); this.uncover(tracks);
+    super(l.x0, l.z0, l.nx, heights.map((y) => Math.round((y - 100) * 100)), cuts); this.uncover(tracks);
   }
   /** The land as if nothing were dug, but in a cutting its floor, and so for a metre beside it where it has no wall. Not at a flyover, where the track beside the wall has no floor of its own that the land could reach. */
   override surface(x: number, z: number, coarse: number): number {
@@ -155,8 +155,8 @@ function dive(run: P[], others: readonly P[][], at: (x: number, z: number) => nu
 }
 
 function levelled(all: Level | Flyover): LevelPlace {
-  const drop = WEST[all.name] ?? 0, l: Level = { ...all, x0: all.x0 + drop * FINE_STEP, nx: all.nx - drop, ground: all.ground.trim().split(/\s+/).filter((_, k) => k % all.nx >= drop).join(' ') };
-  const h = l.ground.trim().split(/\s+/).map((v) => 100 + Number(v) / 100), nx = l.nx, nz = h.length / nx;
+  const drop = WEST[all.name] ?? 0, l: Level = { ...all, x0: all.x0 + drop * FINE_STEP, nx: all.nx - drop, ground: drop ? surveyed(all.ground).filter((_, k) => k % all.nx >= drop).join(' ') : all.ground };
+  const h = surveyed(l.ground).map((v) => 100 + v / 100), nx = l.nx, nz = h.length / nx;
   const box = [l.x0, l.z0, l.x0 + (nx - 1) * FINE_STEP, l.z0 + (nz - 1) * FINE_STEP] as const;
   const open = l.tracks.filter((t) => !t.bridge).map((t) => points(t.rails)), decks = l.tracks.filter((t) => t.bridge).map((t) => points(t.rails));
   const platforms = l.platforms.map((p) => [...p]);

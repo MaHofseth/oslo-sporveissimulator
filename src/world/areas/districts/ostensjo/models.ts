@@ -1,4 +1,5 @@
 import type { Models } from '../../district';
+import { ether } from './ether';
 import { bekkelaget } from './churches';
 import { nordreskoyen, ostmarksetra } from './farms';
 import { ekeberghallen, haukasen, manglerudhallen } from './halls';
@@ -17,4 +18,4 @@ export const MODELS: Models = { 'bekkelaget-kirke': bekkelaget, ekeberghallen, m
   'boler-samfunnshus': community, 'boler-bibliotek': library, 'boler-bad': bath,
   'boler-kirke': church, 'boler-senter': senter,
   'sondre-skoyen-kapell': skoyenChapel, 'golia-velhus': golia, 'hellige-nikolai': nikolai,
-  ostmarkskapellet: forestchapel, betlehem };
+  ostmarkskapellet: forestchapel, betlehem, eterfabrikken: ether };

@@ -9,6 +9,7 @@ import { fading, RailSound, type Ear } from './sound/rail';
 import { Bed, Shelf, type Name } from './sound/shelf';
 import { HALL, room, TUBE } from './sound/space';
 import { CrashSound, type Impact } from './sound/crash';
+import { OffSound, type Floor, type Landing, type Leaving } from './sound/offrails';
 import { shout } from './sound/shout';
 import { RocketSound } from './sound/rocket';
 import { Speakers, spoken, type Message } from './sound/speaker';
@@ -21,7 +22,7 @@ import { audioContext } from './sound/context';
 /** Where the train is and where one listens, as far as main.ts knows: all of it may be left out. */
 export interface Place {
   ear?: Ear; ground?: Ground; /** Gaps in the rails: Switches in sound/wheels.ts. */ gaps?: readonly number[]; snow?: boolean;
-  /** How much of a station hall underground, and how much of a town, there is around the ear, 0 to 1. */ hall?: number; town?: number; /** The ground is overhead: neither street nor rain is heard. */ under?: boolean;
+  /** How much of a station hall underground, and how much of a town, there is around the ear, 0 to 1. */ hall?: number; town?: number; /** The ground is overhead: neither street nor rain is heard. */ under?: boolean; /** What it slides along off its rails; nothing in the air. */ floor?: Floor;
 }
 
 /**
@@ -61,6 +62,8 @@ export class Sound {
   private speakers?: Speakers;
   /** Cars and bicycles that are hit. */
   private crashes!: CrashSound;
+  /** Our own that leaves its rails, comes down, and grinds along. */
+  private off!: OffSound;
   private rockets!: RocketSound;
   private hooter!: GainNode;
   /** Its two tones, retuned for a train that has a horn of its own. */
@@ -135,6 +138,7 @@ export class Sound {
     this.speakers = new Speakers(ctx, this.out, this.echo, import.meta.env.BASE_URL);
     this.metro = new MetroSound(ctx, this.ridden.body, this.out, noise, import.meta.env.BASE_URL, this.shelf, this.ridden.knock, this.speakers.ceiling);
     this.crashes = new CrashSound(ctx, this.out, (level) => this.crash(level), import.meta.env.BASE_URL);
+    this.off = new OffSound(ctx, this.crashes.open, this.ridden.body, (level) => this.crash(level), import.meta.env.BASE_URL);
     this.rockets = new RocketSound(ctx, this.out, noise);
     // Nothing is drawn in a hidden tab, so update() would never get to silence it.
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.sleep(true); });
@@ -174,6 +178,7 @@ export class Sound {
     glide(this.van.bus.gain, to === 'car' && !quiet ? 1 : 0, t, 0.03);
     glide(this.talk.gain, quiet ? 0 : 1, t, 0.03);
     if (to !== 'train') { this.blast = undefined; glide(this.echo.gain, 0, t, 0.03); glide(this.hooter.gain, 0, t, 0.03); } // nobody is left to let go of the horn
+    if (to !== 'train' || quiet) this.off.slide(0);
     if (to !== 'foot') { this.music.update(0, 0); glide(this.bike.bus.gain, 0, t, 0.03); }
     if (to !== 'train' || quiet) this.hooting = false; // a key let go of elsewhere is never heard of here
     if (!quiet) this.quietSince = undefined;
@@ -267,7 +272,8 @@ export class Sound {
     if (metro) this.metro.update(this.heard(tram, third, within, raining, loose), quiet);
     this.speakers!.update({ place: ear.place, airy: ear.airy, near, open: tram.doors }, quiet, metro && this.metro.saying, voiceOf(tram.type).speaker, spoken(tram.v, within));
     this.driven = tram.type;
-    this.ridden.update({ ...this.moving(tram), curvature, wet: raining, snow: !!at.snow, loose, within, ground: at.ground ?? (within > 0.5 ? 'tunnel' : 'street'), gaps: at.gaps ?? [], ear }, quiet);
+    this.ridden.update({ ...this.moving(tram), curvature, wet: raining, snow: !!at.snow, loose, grinds: this.off.ready, within, ground: at.ground ?? (within > 0.5 ? 'tunnel' : 'street'), gaps: at.gaps ?? [], ear }, quiet);
+    if (!quiet) this.off.slide(loose && at.floor ? tram.v : 0, at.floor);
     // Standing: the last jolt, and on the older ones the air of the brakes letting go.
     const { stop } = voiceOf(tram.type);
     if (this.was > 0.15 && this.braked && tram.v <= 0.02 && !quiet && !loose && !metro) { this.burst(320, 60, 0.12 * near, 0.25); if (stop.hiss && !this.ridden.air(stop.hiss * 1.6, 0.35)) this.burst(9000, 2600, stop.hiss * near, 0.7, 0.35); }
@@ -370,6 +376,9 @@ export class Sound {
   /** Somebody who has been surprised. */
   shout(level: number): void { if (this.ctx && !this.asleep) shout(this.ctx, this.out, level); }
   impact(what: Impact, inside = false): void { if (this.ctx && !this.asleep) this.crashes.play(what, inside); }
+  /** Our own leaves its rails, and comes down on its wheels or its side after a jump or a fall. */
+  derail(what: Leaving, inside = false): void { if (this.ctx && !this.asleep) this.off.leave(what, inside); }
+  land(what: Landing, inside = false): void { if (this.ctx && !this.asleep) this.off.land(what, inside); }
   shot(): void { this.burst(7000, 130, 0.75, 0.32); this.strike([96, 61], 0.4, 0.16); }
   /** The bazooka is fired, its nearest rocket is so far off, and one goes off. */
   launch(): void { if (this.ctx && !this.asleep) this.rockets.launch(); }

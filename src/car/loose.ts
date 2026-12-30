@@ -176,6 +176,8 @@ export class Loose {
   /** In the air, on its way out of a corner it was wedged in. */
   get hopping(): boolean { return !!this.hop; }
 
+  /** When each of its bogies comes down after the hop off the rails, seconds after that. */
+  get drops(): number[] { return this.axles.map((d) => airtime(HOP) + d * 0.012); }
   /** It was off the rails already, so there is no hop off them. */
   landed(): void { this.age = 9; }
 

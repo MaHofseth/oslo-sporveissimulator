@@ -190,7 +190,7 @@ describe('the streamed city', () => {
     const sent: { type: string; x?: number; id?: number; key?: string }[] = [];
     const w = Object.assign(Object.create(World.prototype), {
       size, weather: 'clear', fog: 900, focus: [{ x: 50, z: 50 }], asked: new Map(), failed: new Map(), known: new Set(['0_0', '1_0']), nearTrack: new Set(), elsewhere: new Set(), chunks: new Map(), tiles: new Map(),
-      queue: [], fresh: [], drawn: [], litter: [], solids: [], group: new THREE.Group(), chosen: new Map(), posts: [], opts: { anisotropy: 1, baseUrl: '' }, materials: {}, last: new THREE.Vector3(), speed: new THREE.Vector2(), forgot: new THREE.Vector2(Infinity, 0),
+      queue: [], bare: [], fresh: [], drawn: [], litter: [], solids: [], group: new THREE.Group(), chosen: new Map(), posts: [], opts: { anisotropy: 1, baseUrl: '' }, materials: {}, last: new THREE.Vector3(), speed: new THREE.Vector2(), forgot: new THREE.Vector2(Infinity, 0),
       homes: new Outlines(), tick: 0, calls: 0, id: 0, pictures: 0, received: 0, send: (m: (typeof sent)[number]) => { sent.push(m); }, ...more,
     }) as Inside;
     return { w, sent };
@@ -273,6 +273,17 @@ describe('the streamed city', () => {
     expect(c.far).toBe(false); expect(c.mark!.parent).toBe(c.group); expect(details()).toEqual([]);
     const many = c.group.children.length; w.receive({ kind: 'detail', id: 1, key, parts: [{ mat: 'mark', part: mark }] }); w.stream(Infinity); expect(c.group.children).toHaveLength(many); // twice is once
     w.dropChunk(key); w.receive({ kind: 'detail', id: 1, key, parts: [{ mat: 'mark', part: mark }] }); expect(w.chunks.has(key)).toBe(false); // too late
+  });
+
+  it('gets the squares a start waits for before the sharp ground further off than it waits for', () => {
+    const { w } = city({ limits: distances('medium', 'clear') }); let n = 0; const all = (): string[] => w.wanted(5000).map(([kind, key]) => kind + key);
+    for (const key of ['0_0', '1_0', '0_1', '1_1']) w.receive(chunk(key, { id: ++n }));
+    const off = (id: string): number => { const [i, j] = id.slice(4).split('_').map(Number); return Math.hypot(Math.max(0, i * 100 - 50, 50 - (i + 1) * 100), Math.max(0, j * 100 - 50, 50 - (j + 1) * 100)); };
+    const order = (): { near: number; far: number } => { const l = all(), t = l.map((id, i) => ({ id, i })).filter((e) => e.id.startsWith('tile')); return { near: Math.max(...t.filter((e) => off(e.id) < 150).map((e) => e.i)), far: Math.min(...t.filter((e) => off(e.id) > 150).map((e) => e.i)) }; };
+    const sharp = new Set<string>(); for (let i = -4; i < 8; i++) for (let j = -4; j < 8; j++) sharp.add(`${i}_${j}`);
+    Object.assign(w, { nearTrack: sharp, known: new Set(['0_0', '1_0', '0_1', '1_1', '-1_0', '2_0']), anchor: { x: 50, z: 50, within: 750 } });
+    const waiting = order(), l = all(); expect(waiting.far).toBeLessThan(Infinity); expect(l.indexOf('chunk2_0')).toBeGreaterThan(-1); expect(l.indexOf('chunk2_0')).toBeLessThan(waiting.far); expect(waiting.near).toBeLessThan(waiting.far);
+    Object.assign(w, { anchor: { x: 50, z: 50, within: 750, since: 0 } }); expect(all().indexOf('chunk2_0')).toBeGreaterThan(order().far); // nearest first again
   });
 
   it('lets go of a place it got ready a few seconds after, wherever the camera is, but not while it is still loading', async () => {

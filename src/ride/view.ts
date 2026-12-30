@@ -17,6 +17,8 @@ export interface Seen { /** With their own eyes, not from behind. */ eyes: boole
 
 /** The cameras behind the van and what is ridden have always been this much nearer than their distance says. */
 export const NEARER = 0.91;
+/** From behind: the rider's pitch that is a level view, and the one it begins with; how high up the ride the camera looks, and how much higher than on its arc it is. */
+const LEVEL = 0.24, OUTSIDE = -0.04, AIM = 1.25, UP = 0.15;
 export class RideView {
   readonly group = new THREE.Group();
   private readonly herds = { bike: new Herd('bike', 1), scooter: new Herd('scooter', 1), rider: new Herd('rider', 1) };
@@ -24,12 +26,15 @@ export class RideView {
   private readonly seat = seat();
   private off = 0; private still = 1; private up = 0; private time = 0;
   /** From behind: how far the camera is late round a bend, radians, where the rider looked last, and how high the ride is taken to be. */
-  private late = 0; private gaze = 0; private high = 0;
+  private late = 0; private gaze = 0; private high = 0; private own = false;
   /** How far the camera stays behind, and when the player last turned it by hand. */
   dist = 4.4; turned = -Infinity;
   /** Where the eyes were before getting on. */
   private readonly from = new THREE.Vector3(); private started = -1;
   constructor() { this.group.add(this.grip.group, ...Object.values(this.herds).map((h) => h.mesh)); this.group.visible = false; }
+  /** The rider's pitch with the camera behind them as low as it goes, half a metre over the ground at any distance, and as high as it goes. */
+  get steepest(): number { return LEVEL + Math.asin(Math.min(0.9, (AIM + UP - 0.5) / (this.dist * NEARER))); }
+  readonly flattest = LEVEL - 1.4;
   /** How high the ride is for a camera behind it: a little late. */
   get height(): number { return this.high; }
   hide(): void { this.group.visible = false; this.started = -1; }
@@ -59,11 +64,12 @@ export class RideView {
     const first = this.started >= 0 && this.started < 0.8, gone = performance.now() - this.turned;
     if (!first && (gone < 2200 || ride.speed < 1)) return;
     const k = 1 - Math.exp(-dt * (first ? 9 : 2.2)), way = ride.v < -0.5 && !eyes ? 0 : wrap(ride.gaze - w.yaw);
-    w.yaw += way * k; w.pitch += ((eyes ? GAZE : -0.04) - w.pitch) * k;
+    w.yaw += way * k; if (eyes || first) w.pitch += ((eyes ? GAZE : OUTSIDE) - w.pitch) * k; // from outside, how high it looks from stays as the player has it
   }
 
-  camera(dt: number, camera: THREE.PerspectiveCamera, w: Walker, ride: Ride, eyes: boolean, place: (at: THREE.Vector3, yaw: number, wish: { pitch: number; dist: number; up: number }) => void): void {
+  camera(dt: number, camera: THREE.PerspectiveCamera, w: Walker, ride: Ride, eyes: boolean, place: (at: THREE.Vector3, yaw: number, wish: { pitch: number; dist: number; up: number; near: number }) => void): void {
     const fresh = this.started < 0;
+    if (eyes !== this.own) { if (!eyes && !fresh) w.pitch = OUTSIDE; this.own = eyes; }
     if (fresh) { this.started = 0; this.from.copy(camera.position); if (this.from.distanceTo(V.set(ride.x, ride.y + WALK.eye, ride.z)) > 4) this.started = STEP_ON; }
     this.started += dt;
     this.look(dt, w, ride, eyes);
@@ -78,8 +84,8 @@ export class RideView {
       camera.rotation.set(w.pitch + ride.pitch * 0.6, w.yaw, -ride.lean * 0.34 * t * Math.cos(w.yaw - ride.yaw), 'YXZ');
     } else {
       // Where the camera is there, clear of houses and trees, is worked out for all that are outside: src/camera/round.ts.
-      V.set(ride.x, this.high + 1.25, ride.z);
-      place(V, w.yaw + this.late, { pitch: 0.24 - w.pitch, dist: this.dist * NEARER, up: 0.15 });
+      V.set(ride.x, this.high + AIM, ride.z);
+      place(V, w.yaw + this.late, { pitch: LEVEL - Math.min(w.pitch, this.steepest), dist: this.dist * NEARER, up: UP, near: 1.2 });
       camera.lookAt(V);
     }
   }

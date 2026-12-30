@@ -27,7 +27,7 @@ const mine = houses.filter((b) => b.f && (b.y ?? 0) >= 10);
 /** The first stretches: from Solli and Majorstuen to Nybrua. */
 const TOWN = [-1330, -1230, -560, -1230, -230, -760, 60, -640, -60, -100, 420, 230, 1000, 160, 1560, 300, 1460, 1080, 900, 1060, 380, 900, -260, 760, -480, 460, -1000, 420, -1330, -150];
 /** Those after them, each as a box: Bislett to Adamstuen, Gaustad, Lakkegata to Sinsen, Jomfrubråten to Ljabru, Skarpsno to Bekkestua, and Birkelunden to Kjelsås. */
-const MORE: Record<string, number[]> = { Bislett: [60, -1660, 460, -620], Gaustad: [-720, -3200, -360, -2800], Sinsen: [2000, -1950, 3080, -130], Ekeberg: [2200, 3000, 4200, 7400], Grefsen: [1780, -5250, 3500, -1100], Ullern: [-7600, -1600, -1700, 1000] };
+const MORE: Record<string, number[]> = { Bislett: [60, -1660, 460, -620], Gaustad: [-720, -3200, -300, -2800], Sinsen: [2000, -1950, 3080, -130], Ekeberg: [2200, 3000, 4200, 7400], Grefsen: [1780, -5250, 3500, -1100], Ullern: [-7600, -1600, -1700, 1000] };
 
 describe('houses beside the tracks', () => {
   it('have a kind of front, a colour and a roof of their own', () => {

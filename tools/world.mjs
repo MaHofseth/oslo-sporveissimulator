@@ -188,10 +188,16 @@ function clipLine(pts, x0, z0, x1, z1) {
   return out;
 }
 
-/** Buildings by the tracks whose real height OSM only gives for their parts, and the two that lie under the bridge of Nylandsveien, by way id, in metres. */
-const HEIGHTS = { 621094377: 29, 621094376: 29, 1255962939: 5, 1030903481: 4.4, 646643338: 2.4 };
+/** Buildings by the tracks whose real height OSM does not give, or only for their parts, and the two that lie under the bridge of Nylandsveien, by way id, in metres. */
+const HEIGHTS = { 621094377: 29, 621094376: 29, 1255962939: 5, 1030903481: 4.4, 646643338: 2.4,
+  // Houses with a front of their own, which else keep a height worked out from their storeys: the one that fits the laser best over the whole roof.
+  13694440: 25.4, 89541289: 21.3, 222827326: 6.4, 110198924: 22.9, 112148471: 23.1, 1040016661: 3.4, 8595045: 21.4, 8999780: 4.9, 88639598: 11.4, 111556683: 15.7, 111866962: 11.8, 9313002: 21.4, 134563648: 14.7, 134563641: 13.5, 134563628: 13.1, 1039892242: 2, 134563630: 14.3, 110563141: 28.5, 110560344: 24.3, 1475212412: 11.4, 145326007: 11.4, 272562113: 11.4, 1475212413: 11.7, 272562167: 10.5, 132846423: 10.8, 1030903542: 9.1, 111283069: 6.4 };
+/** The station house at Grønland: it is as high here as its lower floors, and the rest is a model (STATION in src/world/areas/enerhaugen/plan.ts). */
+const UNDER = 83200157;
 /** Height of a building over the ground: as mapped, else from its storeys, else guessed from its size. */
-export const heightOf = ({ id, tags: t }, size) => { const levels = parseFloat(t['building:levels']); return HEIGHTS[id] ?? (parseFloat(t.height) || (levels ? levels * 3.3 + 1.2 : size < 60 ? 3 : size < 180 ? 7 : 15)); };
+/** Metres for houses of a known kind that nothing else is known of; others are taken for blocks of flats. */
+const USUAL = [[/^(house|detached|semidetached_house|terrace|cabin|farm|barn|stable|farm_auxiliary|bungalow)$/, 6], [/^(garages?|carport|shed|hut|greenhouse|service|container|kiosk|parking)$/, 3], [/^(kindergarten|toilets|changing_rooms)$/, 4.5], [/^(sports_centre|sports_hall|school|warehouse|industrial|retail|supermarket|hangar|riding_hall)$/, 8]];
+export const heightOf = ({ id, tags: t }, size) => { const levels = parseFloat(t['building:levels']); return HEIGHTS[id] ?? (parseFloat(t.height) || (levels ? levels * 3.3 + 1.2 : size < 60 ? 3 : size < 180 ? 7 : USUAL.find(([k]) => k.test(t.building))?.[1] ?? 15)); };
 
 /** What a list of houses (storo.mjs and its like) says of a front, see `buildings` in src/map.ts: tags f, g, gc, r, rs, rc, y, b, t and s with `x:` before them. */
 const fine = (t) => Object.fromEntries(['f', 'g', 'r', 'rs', 'gc', 'rc', 'y', 'b', 't', 's'].filter((k) => t[`x:${k}`]).map((k) => { const v = t[`x:${k}`]; return [k, k === 't' || k === 's' ? JSON.parse(v) : k === 'b' ? v.split(',').map((q) => (q[0] === '#' ? q : +q)) : /c$/.test(k) ? v : +v]; }));
@@ -507,10 +513,10 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
       const pts = outer.slice(0, -1), first = pts.findIndex((p) => chunks.has(`${Math.floor(r1(p[0]) / SIZE)}_${Math.floor(r1(p[1]) / SIZE)}`));
       if (first < 0) continue;
       const p = [...pts.slice(first), ...pts.slice(0, first)]; // start in a chunk that exists
-      const own = fine(t), seen = Object.keys(own).length || HEIGHTS[e.id] ? undefined : dressed.of(e, size, p, h, !office && t.building === 'apartments' && !t['building:colour'] ? wallColour(outer, h) : undefined, holes.length > 0); if (seen === null) continue; // the laser saw nothing there
+      const own = fine(t), dress = Object.keys(own).length > 0, seen = HEIGHTS[e.id] || e.id === UNDER ? undefined : dress ? dressed.steps(e, size, p, h, own) : dressed.of(e, size, p, h, !office && t.building === 'apartments' && !t['building:colour'] ? wallColour(outer, h) : undefined); if (seen === null) continue; // the laser saw nothing there
       const chunkOf = ([x, z]) => chunks.get(`${Math.floor(r1(x) / SIZE)}_${Math.floor(r1(z) / SIZE)}`), draw = seen?.every((d) => d.ring.some(chunkOf)) ? seen : [{ ...seen?.[0], ring: p }]; // a house in steps is drawn as one for each
       for (const { ring, ...d } of draw) { const i = ring.findIndex(chunkOf), q = i > 0 ? [...ring.slice(i), ...ring.slice(0, i)] : ring; chunkOf(q[0]).buildings.push({
-        p: flat(q), o: holes.map((r) => flat(r.slice(0, -1))), h: r1(h), k: size < 60 ? 2 : office ? 1 : 0, ...own, c: /^#[0-9a-f]{6}$/i.test(t['building:colour'] ?? '') ? t['building:colour'] : !office && t.building === 'apartments' ? wallColour(outer, h) : undefined, ...d,
+        p: flat(q), o: draw.length > 1 ? [] : holes.map((r) => flat(r.slice(0, -1))), h: r1(h), k: size < 60 ? 2 : office ? 1 : 0, ...own, c: /^#[0-9a-f]{6}$/i.test(t['building:colour'] ?? '') ? t['building:colour'] : !office && t.building === 'apartments' ? wallColour(outer, h) : undefined, ...d,
       }); }
       total++;
     }

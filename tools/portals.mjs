@@ -10,7 +10,7 @@ import { readSquare } from './squares.mjs';
 import { aside, roadways } from './widths.mjs';
 
 /** Metres: from the road to the top of a mouth, how much of that the ground behind has to rise and within how far, and what is too short to be more than a way through under a house or another road. */
-const TOP = 5.4, RISE = 4.5, REACH = 30, SHORT = 40, SIZE = 500, G = 10;
+const TOP = 5.4, RISE = 4.4, REACH = 30, SHORT = 40, SIZE = 500, G = 10;
 const tunnel = (t) => !!t.tunnel && t.tunnel !== 'no', road = (t) => /^(motorway|trunk|primary|secondary)(_link)?$/.test(t.highway ?? ''), r1 = (v) => Math.round(v * 10) / 10, r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
 const lengthOf = (p) => p.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0);
 

@@ -217,11 +217,13 @@ export class Bed {
   private readonly lanes: Lane[] = [];
   private readonly cells = new Map<number, number[]>(); // lane, segment
   /** The pieces of all roads after each other: a corner, the way to the next, its square, metres along the road and of its own, and 1 and 2 for the first and the last. Where each road's begin; and those met by roads(). */
-  private readonly segs: Float64Array; private readonly first: Int32Array; private readonly used: Int32Array;
-  private readonly seen: Float64Array; private readonly at: Float64Array; /** Metres a place lies past the end of a road, 0 beside it. */ private readonly past: Float64Array;
+  private segs = new Float64Array(0); private first = new Int32Array(0); private used = new Int32Array(0);
+  private seen = new Float64Array(0); private at = new Float64Array(0); /** Metres a place lies past the end of a road, 0 beside it. */ private past = new Float64Array(0);
 
   /** `rails` are those of street track. */
-  constructor(roads: readonly Road[], private readonly rails?: Rails, /** STOPS: the land kept low round the metro's platforms. */ private readonly shelves?: Shelves) {
+  constructor(roads: readonly Road[], private readonly rails?: Rails, /** STOPS: the land kept low round the metro's platforms. */ private readonly shelves?: Shelves, now = true) { if (now) atOnce(this.lay(roads)); }
+  /** Lays the roads, with a pause after each: some squares take the page as long as several pictures. */
+  *lay(roads: readonly Road[]): Pieces<void> {
     for (const r of roads) {
       if (!r.h || r.h.length < 4 || r.p.length < 4 || (r.t && !driven(r as ChunkData['roads'][number]))) continue; // the roads cars drive on, as the game has them (a chunk's streets are those already)
       const n = r.p.length / 2, s = new Float64Array(n);
@@ -262,8 +264,9 @@ export class Bed {
             const l = this.cells.get(key(a, b)); if (l) l.push(lane, i); else this.cells.set(key(a, b), [lane, i]);
           }
       }
+      yield;
     }
-    this.meet(); for (const r of this.lanes) r.turn = turns(r);
+    this.meet(); for (const r of this.lanes) { r.turn = turns(r); if (r.turn) yield; }
     this.used = new Int32Array(this.lanes.length); this.first = new Int32Array(this.lanes.length);
     let many = 0; this.lanes.forEach((r, k) => { this.first[k] = (many - 1) * SEG; many += r.s.length - 1; });
     const segs = this.segs = new Float64Array(many * SEG); let o = 0;
@@ -632,6 +635,18 @@ export const bedAt = (x: number, z: number): Bed | undefined => current?.(x, z);
 
 /** The beds of the chunks, made when first asked for. */
 const beds = new WeakMap<readonly Road[], Bed>();
+/** Those begun ahead (bedAhead), and what is left to do of them. */
+const begun = new WeakMap<readonly Road[], { bed: Bed; rest: Pieces<void> }>();
+let begin: ((list: readonly Road[]) => Bed) | undefined;
+/** Works on the bed of a chunk before anybody asks for a height there, as long as `time` says there is some. Whether it is done. */
+export function bedAhead(list: readonly Road[], time: () => boolean): boolean {
+  if (beds.has(list)) return true; if (!begin) return false;
+  let b = begun.get(list); if (!b) { const bed = begin(list); begun.set(list, b = { bed, rest: bed.lay(list) }); }
+  while (time()) if (b.rest.next().done) { beds.set(list, b.bed); begun.delete(list); return true; }
+  return false;
+}
+/** The rest of one begun, at once. */
+function finished(list: readonly Road[]): Bed | undefined { const b = begun.get(list); if (!b) return undefined; atOnce(b.rest); begun.delete(list); return b.bed; }
 let rails: Rails | undefined;
 /** The roads of chunks further off than the world has any, for the walls that are built there before it comes (metro/structures.ts): their tops lie on the land with the roads in it. */
 const further: ((key: string) => readonly Road[] | undefined)[] = [];
@@ -649,10 +664,11 @@ export function pave(net: Pick<NetworkData, 'edges' | 'chunkSize'>, roads: (key:
     const i = Math.floor(x / size), j = Math.floor(z / size); if (i === li && j === lj && lb) return lb;
     const k = `${i}_${j}`; let list = roads(k); for (let n = 0; !list && n < further.length; n++) list = further[n](k);
     if (!list) return undefined;
-    let b = beds.get(list); if (!b) beds.set(list, b = new Bed(list, rails, shelves));
+    let b = beds.get(list); if (!b) beds.set(list, b = finished(list) ?? new Bed(list, rails, shelves));
     li = i; lj = j; lb = b;
     return b;
   };
+  begin = (list) => new Bed(list, rails, shelves, false);
   paving((x, z, h) => of(x, z)?.height(x, z, h) ?? h);
   current = of;
   return of;

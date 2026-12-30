@@ -13,7 +13,7 @@ export const PORTALS: readonly Portal[] = [
   { name: 'Teleplanlokket at -5594, 1102', x: -5594.3, z: 1101.8, dx: 0.51, dz: 0.86, half: 3.4, y: 20.45, deep: 17 },
   { name: 'Teleplanlokket at -5590, 1100', x: -5590.1, z: 1100.1, dx: 0.396, dz: 0.918, half: 3.4, y: 21.69, deep: 20 },
   { name: 'Teleplanlokket at -5586, 1099', x: -5585.8, z: 1098.8, dx: 0.324, dz: 0.946, half: 3.4, y: 21.12, deep: 18 },
-  { name: 'Strandveitunnelen at -5188, 775', x: -5187.5, z: 775.4, dx: 0.437, dz: 0.899, half: 3, y: 23.69, deep: 25 },
+  { name: 'Strandveitunnelen at -5188, 775', x: -5187.5, z: 775.4, dx: 0.437, dz: 0.899, half: 3, y: 23.69, deep: 29 },
   { name: 'Strandveitunnelen at -5179, 773', x: -5179, z: 773.1, dx: 0.036, dz: 0.999, half: 4.5, y: 23.53, deep: 24 },
   { name: 'Lysakerlokket at -5070, 635', x: -5069.8, z: 634.9, dx: -0.965, dz: 0.262, half: 6.7, y: 11.69, deep: 30 },
   { name: 'Lysakerlokket at -5064, 647', x: -5064.5, z: 647.1, dx: -0.966, dz: 0.259, half: 6.4, y: 12.08, deep: 30 },

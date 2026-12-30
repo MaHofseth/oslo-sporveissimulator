@@ -112,6 +112,8 @@ export class Train {
   /** Car after car hops off the rails. */
   private high(i: number): number { const t = (this.age - this.joints[i] * 0.008) / airtime(HOP); return this.ride.y[i] + (t > 0 && t < 1 ? arc(t) * HOP : 0); }
 
+  /** When each of its bogies comes down after that hop, seconds. */
+  get drops(): number[] { return this.plan.axles.map(([, d]) => airtime(HOP) + d * 0.008); }
   /** It was off the rails already, so there is no hop off them. */
   landed(): void { this.age = 9; }
 

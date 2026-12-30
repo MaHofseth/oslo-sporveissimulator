@@ -33,7 +33,7 @@ export const DUG = EIKSMARKA.flatMap((_, k) => {
 class Dug extends Site {
   constructor() {
     const [x0, z0, x1, z1] = BRIDGE.box, nx = (x1 - x0) / FINE_STEP + 1, nz = (z1 - z0) / FINE_STEP + 1;
-    super(x0, z0, nx, Array(nx * nz).fill('0').join(' '), [...DUG, ...BRIDGE.cuts]);
+    super(x0, z0, nx, Array<number>(nx * nz).fill(0), [...DUG, ...BRIDGE.cuts]);
   }
   override surface(x: number, z: number, coarse: number): number { return BRIDGE.surface(x, z, coarse); }
 }

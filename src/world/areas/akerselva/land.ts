@@ -47,7 +47,7 @@ class Riverside extends Site {
   private readonly over: readonly Deck[];
   constructor(box: readonly [number, number, number, number], cuts: readonly Cut[]) {
     const nx = (box[2] - box[0]) / FINE_STEP + 1, nz = (box[3] - box[1]) / FINE_STEP + 1;
-    super(box[0], box[1], nx, Array(nx * nz).fill('0').join(' '), cuts);
+    super(box[0], box[1], nx, Array<number>(nx * nz).fill(0), cuts);
     this.over = decks.filter((d) => d.box[0] < box[2] && d.box[2] > box[0] && d.box[1] < box[3] && d.box[3] > box[1]);
   }
   override surface(x: number, z: number, coarse: number): number {

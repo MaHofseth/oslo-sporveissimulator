@@ -210,7 +210,7 @@ export class CabControls {
 
     // Screens, only when something on them has changed.
     const extras: Extras = { stopView: s.stopView, high: this.beam === 2, indicator: s.hazard ? 2 : s.turn, blink: !!this.blink, pantograph: tram.powered, talking: held.has('radio') };
-    const { points } = shown, key = [Math.round(tram.kmh), Math.round(tram.s / 10), Math.round(tram.effort * 8), tram.notch, tram.emergency, tram.farebrems, tram.slipping, tram.sanding, tram.doorsOpen, Math.round((tram.doors ?? 0) * 8), tram.passengers,
+    const { points } = shown, key = [Math.round(tram.kmh), Math.round(tram.s / 10), Math.round(tram.effort * 8), tram.notch, tram.boost, tram.superbrake, tram.emergency, tram.farebrems, tram.slipping, tram.sanding, tram.doorsOpen, Math.round((tram.doors ?? 0) * 8), tram.passengers,
       shown.limit, shown.doorSide, shown.line, shown.text, points?.right, points?.locked, shown.trip?.stops[0]?.name ?? shown.ahead?.name, tram.armUp, s.stopView, extras.high, extras.indicator, extras.indicator && extras.blink, extras.pantograph, Math.floor(Date.now() / 60000)].join('|');
     if (key !== this.liveKey) { this.liveKey = key; paintLive(this.live.c, tram, shown, extras); this.live.texture.needsUpdate = true; }
     const slow = slowKey(tram, shown, extras);

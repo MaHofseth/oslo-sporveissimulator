@@ -72,6 +72,15 @@ describe('marks on the streets', () => {
     expect(bad).toEqual([]);
   });
 
+  it('have no stones along the edge that climb like a wall, as between the two legs of a hairpin bend', () => {
+    const bad: string[] = []; let long = 0;
+    for (const m of of(Kind.edge)) {
+      const r = m.ring, a = [(r[0] + r[6]) / 2, (r[1] + r[7]) / 2], b = [(r[2] + r[4]) / 2, (r[3] + r[5]) / 2], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l)); long += l;
+      for (let k = 1, y = ground(a[0], a[1]); k <= n; k++) { const to = ground(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n); if (Math.abs(to - y) > 0.55 * Math.max(0.5, l / n)) { bad.push(name(m)); break; } y = to; }
+    }
+    expect(long).toBeGreaterThan(1_000_000); expect(bad).toEqual([]);
+  });
+
   it('never lie beside the street', () => {
     const bad: string[] = [];
     for (const [key, list] of all) {

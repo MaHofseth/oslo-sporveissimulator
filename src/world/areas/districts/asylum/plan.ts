@@ -19,4 +19,4 @@ export const SITES: readonly Site[] = [
   { id: 'gaustad-walk-8', x: -469.73, z: -3522.78, ux: 0.1307, uz: 0.9914, ground: 123.9, in: [-469.7, -3522.8] }, // way 637948496
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-511, -3565.4], [-482.8, -3435.2]]; // and the chimney, and the tower
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-511, -3565.4], [-482.8, -3435.2], [-508.8, -3495.0], [-472.7, -3499.2], [-502.3, -3581.1]]; // and the chimney, and the tower

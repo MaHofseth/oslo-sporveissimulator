@@ -14,6 +14,7 @@ import { Homing } from './car/homing';
 import { FALL, type Blow as FallBlow, type Fall } from './car/fall';
 import { RAILS } from './car/ground';
 import { Loose } from './car/loose';
+import { underfoot } from './car/underfoot';
 import { isTrain, offRails, Train, type OffRails } from './car/train';
 import { HULL, IDLE, type Controls } from './car/physics';
 import { Footing, HARD, WALK, Walker } from './car/walker';
@@ -60,6 +61,7 @@ import { Arrival } from './sim/arrival';
 import { DOOR_MODES, DoorHandles, SL95_DOORS, type DoorMode } from './sim/doors';
 import { SHUNTING, type Weather } from './sim/tram';
 import { Halls, nearest, townAt } from './sound/ear';
+import type { Floor } from './sound/offrails';
 import { REACH, type Passer } from './sound/passing';
 import { groundOf, Switches } from './sound/wheels';
 import { carsBy, change, leave, platforms, stays, TAKEOVER } from './sim/change';
@@ -118,6 +120,7 @@ import { BANG, Rockets } from './world/rockets';
 import { wardrobe } from './world/stops/people';
 import { about as peopleNear, scare, watch as onlookers } from './world/stops/manners';
 import { stairFloor } from './world/decks';
+import { finished } from './world/turns';
 import { World } from './world/world';
 import { distances, reachNow, setReach, type Reach } from './reach';
 import { Ahead } from './ahead';
@@ -531,7 +534,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** Compile the shaders already in the scene, and put up the special places, while the workers build the streets. reveal() also waits for what arrives later. */
   async function loadStart({ x, y = 0, z }: Spot, told: Told): Promise<void> {
     const at = new THREE.Vector3(x, y, z); let there = false;
-    const near = async (): Promise<void> => { while (!there) await built(unseen, 1000, at); };
+    const near = async (): Promise<void> => { while (!there) { await built(unseen, 1000, at); if (!there) await new Promise((done) => setTimeout(done, 30)); } };
     await Promise.all([world.ready(x, z, part(told, 0, 0.6), world.enough).finally(() => { there = true; }), ahead.ready(), near(), others()]);
   }
   /** Out from behind the menu, once the first picture is there and nothing is missing from it. `comes`: with the tram on its way in to the stop. */
@@ -696,8 +699,16 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (CAMERAS[cam] === 'lineside') view(1);
     stops.overshoot = 0;
     if (home) return hud.notice({ text: why, tone: 'info' });
-    sound.crash(0.5);
+    sound.derail({ fast: l.v, drops: l.drops, floor: floorOf(l, true) }, shutIn());
     hud.notice({ text: l instanceof Train ? 'Off the tracks! You drive the first car and the rest follow. W and S to drive, A and D to steer, Space for the handbrake, J to get back on' : 'Off the tracks! W and S to drive, A and D to steer, Space for the handbrake, J to get back on', tone: 'info' });
+  }
+  /** What our tram slides over off its rails, as it sounds. */
+  const floorOf = (l: OffRails | Homing, rails = false): Floor => { const { x, z } = l.pose(service.tram.type.length / 2); return underfoot(x, z, world.roads(x, z), townAt(x, z), rails); };
+  let sliding: Floor = 'stone', slidAt = 0;
+  /** The same, asked anew a few times a second. Nothing while it is in the air or in the water. */
+  function slides(): Floor | undefined {
+    const l = loose(), h = homing(), now = performance.now(); if (h ? h.hops : !l || l.hopping || l.flying || (l.fall && (!l.fall.touching || l.fall.under > 0.3))) return undefined;
+    if (now > slidAt) { slidAt = now + 300; sliding = floorOf(h ?? l!); } return sliding;
   }
   /** The railing of a bridge gives way to it. */
   function railing(l: OffRails, at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number): void {
@@ -715,7 +726,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       const drops = { at: at.setY(y + 0.2), out: up, wide: 2.6, high: 0.5, tint: FOAM[0], mix: FOAM }; damage.bits.burst({ ...drops, many: 60 + 90 * k, big: 0.13, go: 4 + 8 * k }, camera.position); damage.bits.burst({ ...drops, many: 30 + 40 * k, big: 0.3, go: 2 + 5 * k }, camera.position);
       { const p = l.pose(back); damage.splash(at, p.dx, p.dz, 4, 0.25 + 0.75 * k); } sound.plunge((0.4 + 0.6 * k) * level); jolt = Math.max(jolt, 0.5 * k); if (shutIn()) blow.hit(0.5 * k); return;
     }
-    sound.crash(Math.min(0.9, hard / 13) * level); sound.impact({ what: 'car', how: 'land', hard, level, big: true, glass: k > 0.4 }, shutIn()); jolt = Math.max(jolt, 0.9 * k * level); if (shutIn()) { blow.hit(k); if (k > 0.3) sound.shout(0.8); }
+    sound.land({ hard, level, floor: floorOf(l) }, shutIn()); sound.impact({ what: 'car', how: 'land', hard, level, big: true, glass: k > 0.4 }, shutIn()); jolt = Math.max(jolt, 0.9 * k * level); if (shutIn()) { blow.hit(k); if (k > 0.3) sound.shout(0.8); }
     if (now - hurtAt < 110 && k < 0.7) return; hurtAt = now;
     const { length, half } = vehicle.kind.plan, wet = around?.ground.water(x, z); if (wet === undefined || y > wet) damage.dust.puff(at, up, 0.25 + 0.6 * k);
     if (hard < 2.5) return; const p = l.pose(back), nose = back < 1.6 ? 1 : back > length - 1.6 ? -1 : 0, side = Math.sign((x - p.x) * -p.dz + (z - p.z) * p.dx) || 1;
@@ -729,7 +740,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   function touchesDown({ x, y, z, hard }: { x: number; y: number; z: number; hard: number }): void {
     if (hard < 1.5) return; const now = performance.now(), at = new THREE.Vector3(x, y, z), k = Math.min(1, hard / 12), level = 1 / (1 + at.distanceTo(camera.position) / 45); damage.dust.puff(at, new THREE.Vector3(0, 1, 0), 0.12 + 0.45 * k);
     if (now - thud.at < 160 && hard < thud.hard + 1.5) return; thud = { at: now, hard };
-    sound.impact({ what: 'car', how: 'land', hard, level: level * (0.5 + 0.5 * k), big: true }, shutIn()); jolt = Math.max(jolt, 0.6 * k * level); if (shutIn()) blow.hit(0.8 * k);
+    sound.land({ hard, level, floor: floorOf(loose()!) }, shutIn()); jolt = Math.max(jolt, 0.6 * k * level); if (shutIn()) blow.hit(0.8 * k);
   }
   /** Our own tram gets a dent where it touches a wall, or at the end that goes `through` one, and the harder the blow the more of it. The glass at that end cracks. */
   function crunch(l: Loose | Train, speed: number, through?: number): void {
@@ -815,16 +826,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     for (let i = 0; i < 2; i++) nookMap.update(camera.position.x, camera.position.z, Infinity); // twice, as it may have been in the middle of another place's
   }
   /** The special places round the camera are finished, while nobody can see the picture anyway. Not for ever: some have parts of their own to fetch. */
-  async function built(told: Told, most = 4000, at = camera.position): Promise<void> {
-    for (const from = performance.now(); performance.now() - from < most;) {
-      told((performance.now() - from) / most);
-      areas.update(at, 0, [], 40);
-      await new Promise((done) => setTimeout(done, areas.busy ? 0 : 120)); // one that has only just begun to fetch its parts asks for its turn a little later
-      if (areas.busy) continue;
-      areas.update(at, 0, [], 40);
-      if (!areas.busy) return;
-    }
-  }
+  function built(told: Told, most = 4000, at = camera.position): Promise<void> { return finished(areas, at, most, told); }
 
   /** Out of the van, or up from the driver's seat, to go on foot, also at speed. What they leave brakes by itself, and the tram takes them along. */
   function alight(): void {
@@ -1602,7 +1604,13 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       turn(to, dx * eyes, dy * eyes, -1.5, 1.5);
       fly.y = to.yaw; fly.x = to.pitch;
     } else if (passage || arrival) return; // the eyes go where they have to
-    else if (walker) { rideView.turned = performance.now(); if (running) turn(walker, dx * eyes, dy * eyes, -1.35, 1.35); }
+    else if (walker) {
+      rideView.turned = performance.now(); if (!running) return;
+      // Seen from outside, their pitch is that of the camera behind the ride: no lower than it goes, so that the way up begins at once.
+      const outside = ridden() && !ownEyes(), most = outside ? rideView.steepest : 1.35;
+      if (outside && dy * eyes < 0) walker.pitch = Math.min(walker.pitch, most);
+      turn(walker, dx * eyes, dy * eyes, outside ? rideView.flattest : -1.35, Math.max(most, Math.min(1.35, walker.pitch)));
+    }
     else {
       trail.turned = performance.now();
       // With only the middle to point with, one has to look further down for the pedal and the lowest buttons.
@@ -1818,6 +1826,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   let rush = 0, course = 0, /** How far the outside camera has gone over to how it follows a tram off its rails, 0 to 1. */ strayed = 0, /** And from the middle to the front bogie of one that is led by it. */ lead = 1;
   /** The metro's tubes and the trams', for the outside cameras underground: see camera/tunnel.ts. */
   const tubes = new Tubes(net);
+  /** How far over the land the one round a tram stays, metres. */
+  const LAND = 0.6;
   /** Keeps the outside cameras clear of what is where they are: see camera/clear.ts. */
   const round = new Round({ height: (x, z) => world.height(x, z), solids, drawn: [depots.group, landmarks.group, square.group, areas.group] }, tubes);
   /** The height for the camera where it is now, out of the ground, tunnel roofs and bridges: see world/land.ts. In a tube with what it looks `at`, under that tube's roof. */
@@ -1855,7 +1865,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     }
     const { car, ground, model } = van!, inside = CAMERAS[cam] === 'cab';
     // Looking round by hand lasts a moment; then the road ahead comes back.
-    if (car.speed > 3 && performance.now() - trail.turned > 2500) { look.yaw -= Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)) * Math.min(1, dt * 3); look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)); look.pitch *= 1 - Math.min(1, dt * 3); }
+    if (car.speed > 3 && performance.now() - trail.turned > 2500) { look.yaw -= Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)) * Math.min(1, dt * 3); look.yaw = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw)); if (inside) look.pitch *= 1 - Math.min(1, dt * 3); } // from outside, how high it looks from stays as the player has it
     if (inside) return model.seat(camera, look.yaw, look.pitch);
     // In a slide it looks half the way the van goes, so that one sees where it will end up.
     const askew = Math.atan2(-car.vx, -car.vz) - car.yaw, off = Math.atan2(Math.sin(askew), Math.cos(askew)), behind = car.yaw + (car.along > 4 ? off * 0.45 * Math.min(1, (car.along - 4) / 4) : 0) - trail.yaw;
@@ -1864,7 +1874,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     trail.y = Math.abs(car.y - trail.y) > 3 ? car.y : trail.y + (car.y - trail.y) * Math.min(1, dt * 11); // kerbs and landings shake the van, not the view
     target.set(car.x, trail.y + 1.5, car.z);
     const under = round.under(car.x, car.y, car.z);
-    trailing(dt, target, a, { pitch: up, dist: (under ? Math.min(far, 9) : far) * NEARER, up: 0.4, far: 1.6, v: car.speed }, { vx: car.vx, vz: car.vz, y: car.y }, { trams: [ours(), ...othersNear(car)], walls: ground.walls, land: 0.7 });
+    trailing(dt, target, a, { pitch: up, dist: (under ? Math.min(far, 9) : far) * NEARER, up: 0.4, near: 1, far: 1.6, v: car.speed }, { vx: car.vx, vz: car.vz, y: car.y }, { own: { body: [-1.5, 0, 1.5].map((s) => ({ x: car.x + Math.sin(car.yaw) * s, y: car.y, z: car.z + Math.cos(car.yaw) * s })), half: 1.15, high: 2.4 }, trams: [ours(), ...othersNear(car)], walls: ground.walls, land: 0.7 });
     camera.position.y = clearOf(0.7, under ? target.y : undefined, target);
     camera.lookAt(target);
   }
@@ -1908,15 +1918,15 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       const near = track.pose(tram.s - front + 5), rear = track.pose(tram.s - front - 5), climb = (near.y - rear.y) / 10;
       orbit.low = lowest(climb * (Math.sin(a) * mid.dx + Math.cos(a) * mid.dz));
       const level = Math.max(orbit.pitch, orbit.low), pitch = level + (lifted(level, orbit.low) - level) * away;
-      // What lies between does not matter, only what is where the camera is: over the houses in its way it looks from higher up, and is there in time.
-      const s = tram.s - front, v = paused || travel.open ? 0 : tram.v, low = Math.sin(pitch) * dist < 4;
+      // What lies between does not matter, only what is where the camera is: before a house in its way it comes closer, and is there in time. The angle is always the player's.
+      const s = tram.s - front, v = paused || travel.open ? 0 : tram.v;
       round.place(camera.position, dt, (t) => {
         if (off) return { x: target.x + mid.dx * v * t, y: target.y, z: target.z + mid.dz * v * t, yaw: a };
         const q = Math.max(0, Math.min(track.end, s + v * t)), p = t ? track.pose(q) : mid;
         return { x: p.x, y: p.y + 1.8, z: p.z, yaw: a + Math.atan2(-p.dx, -p.dz) - to, under: !!net.edges[track.locate(q).edge]?.tunnel };
-      }, { pitch, dist, far: 3.5, v }, { trams: low ? [ours(), ...othersNear(mid)] : undefined, land: 1 });
+      }, { pitch, dist, far: off ? 1.6 : 12, v }, { own: ours(), trams: othersNear(mid), land: LAND });
       if (arrival) { const p = track.ride(tram.s - tram.type.length - COMES.back); camera.position.set(p.x - p.dz * COMES.side, p.y + COMES.up, p.z + p.dx * COMES.side); }
-      camera.position.y = clearOf(1);
+      camera.position.y = clearOf(LAND);
       if (loose()?.fall) { const w = around?.ground.water(camera.position.x, camera.position.z), t = around?.ground.water(target.x, target.z); if (w !== undefined) camera.position.y = Math.max(camera.position.y, w + 1.4); if (t !== undefined) target.y = Math.max(target.y, t + 0.3); } // not under water
       // Underground, and on the way to a portal, it follows the train along the tube instead.
       const under = service.loose ? undefined : tubes.view(track, tram.s - tram.type.length, tram.type.length, Math.min(20, Math.max(5, orbit.dist * 0.25 + 2)), { eye: camera.position, look: target }, dt, (x, z) => world.height(x, z));
@@ -2096,7 +2106,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     }
     return {
       others, ear: inTram() ? { place: 'saloon' as const } : out ? { place: 'out' as const, ...nearest(body(service), eye, right) } : { place: 'cab' as const, airy: !vehicle.kind.plan.gate || vehicle.gateOpen, windy: vehicle.drafty },
-      ground: groundOf(edge), gaps: loose ? [] : switches.passed(path, tram.s, tram.type.length), snow: weather === 'snow', under, hall: under ? halls.at(eye) : 0, town: townAt(eye.x, eye.z),
+      ground: groundOf(edge), gaps: loose ? [] : switches.passed(path, tram.s, tram.type.length), snow: weather === 'snow', under, hall: under ? halls.at(eye) : 0, town: townAt(eye.x, eye.z), floor: loose ? slides() : undefined,
     };
   }
   function roofed(): number {

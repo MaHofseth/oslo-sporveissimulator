@@ -33,6 +33,10 @@ export const RAIL = 0.7175, BED = 1.25, OUTER = 0.12, INNER = 0.14;
 export const GUTTER = 1.1;
 /** Half as wide as the stones along a street without sidewalks. */
 export const STONE = 0.15;
+/** Steeper than any street: stones do not climb so, but the land does, where a street ends over a bank, or between the two legs of a hairpin bend. */
+const CLIMB = 0.5;
+/** What is left between two such places is left out too if it is no longer than this, metres. */
+const STUB = 2;
 /** Stripes of a zebra crossing, half of their width and length. */
 export const STRIPE = 0.25, DEEP = 1.5;
 /** So much wider than the paint itself are the shapes that carry it. */
@@ -121,9 +125,24 @@ export function marks(key: string, t: Place): Mark[] {
   /** Between the walls of a cutting there are none: they would lie across the wall, from its foot to its top. */
   const dug = (x: number, z: number): boolean => { const s = placeAt(x, z); return !!s && [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([a, b]) => s.floor(x + a, z + b)); };
   const filled = (x: number, z: number): boolean => laid.seams.some(([a, b]) => Math.abs(a - x) < 1.7 && Math.abs(b - z) < 1.7); // asphalt goes on to the street beside
+  /** The parts of a line of stones that climb no steeper than CLIMB, looked at metre by metre. */
+  const level = (p: number[]): number[][] => {
+    const all: number[][] = []; let run = [p[0], p[1]], y = t.height(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) {
+      const ax = p[i - 2], az = p[i - 1], dx = p[i] - ax, dz = p[i + 1] - az, l = Math.hypot(dx, dz), n = Math.max(1, Math.round(l)); let from = 0;
+      for (let k = 1; k <= n; k++) {
+        const to = t.height(ax + (dx * k) / n, az + (dz * k) / n), steep = Math.abs(to - y) > CLIMB * Math.max(0.5, l / n); y = to; if (!steep) continue;
+        if (k - 1 > from) run.push(ax + (dx * (k - 1)) / n, az + (dz * (k - 1)) / n);
+        all.push(run); run = [ax + (dx * k) / n, az + (dz * k) / n]; from = k;
+      }
+      if (from < n) run.push(p[i], p[i + 1]);
+    }
+    if (!all.length) return [run];
+    return [...all, run].filter((q) => { let l = 0; for (let i = 2; i < q.length; i += 2) l += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]); return l > STUB; });
+  };
   for (const r of data.roads) if (r.t === 'r') for (const side of [-1, 1]) {
     const p = beside(r.p, side * (r.w / 2 + STONE - 0.05));
-    for (const q of pieces(p, (x, z) => mine(x, z) && !walked(x, z) && !on(x, z, 0.05) && on(x, z, -0.25) && !others(x, z) && !filled(x, z) && !dug(x, z))) band(out, Kind.edge, straight(q, 0.02), -STONE - SOFT, STONE + SOFT, 0, STONE, side < 0);
+    for (const q of pieces(p, (x, z) => mine(x, z) && !walked(x, z) && !on(x, z, 0.05) && on(x, z, -0.25) && !others(x, z) && !filled(x, z) && !dug(x, z))) for (const e of level(straight(q, 0.02))) band(out, Kind.edge, e, -STONE - SOFT, STONE + SOFT, 0, STONE, side < 0);
   }
 
   // ---------- setts ----------

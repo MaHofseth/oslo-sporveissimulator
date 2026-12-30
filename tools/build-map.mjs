@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'; // B
 import { missing, removeOldChunks } from './files.mjs';
 import { packed } from './squares.mjs';
 import { deepWoods } from './woods.mjs';
+import { evenLand } from './even.mjs';
 import { AREAS, PLACES, rows } from './places.mjs';
 import { underBridges } from './underbridge.mjs';
 import { roadHeights, streetHeights } from './roadheights.mjs';
@@ -445,6 +446,7 @@ for (const k of world.bare) { if (city.has(k)) continue; const c = world.chunks.
   const tracks = new Set(edges.flatMap((e) => e.xz.map(([x, z]) => `${Math.floor(x / world.chunkSize)}_${Math.floor(z / world.chunkSize)}`))), out = deepWoods(world.chunks, world.chunkSize, tracks, new Set([...cityChunks(CITY.filter((r) => !r.wide && !r.later)), ...townDecks().flatMap((d) => (d.line ?? d.plan.line).flatMap(([x, z]) => [-20, 20].flatMap((a) => [-20, 20].map((b) => `${Math.floor((x + a) / world.chunkSize)}_${Math.floor((z + b) / world.chunkSize)}`))))])); // nor those that a bridge of the game stands on
   for (const k of out) world.chunks.delete(k); network.chunks = [...world.chunks.keys()]; log(`left out ${out.size} squares deep in the woods`);
 }
+log((await evenLand(world.chunks, world.chunkSize, network)).note); // the small streets lie on the ground: no ridges across them, and no roofs
 if (historical) {
   const p = platformWalls(stops, edges, world.chunks, world.chunkSize), g = signalRoom(signals, edges, world.chunks, world.chunkSize);
   log(`${p.moved} old stops moved to where there is room, ${p.n} old platforms made narrower for the houses beside them; ${g.moved} signals moved from between the rails, ${g.gone} taken away; ${shopRoom(edges, world.chunks)} shop fronts or awnings taken from over the rails`);

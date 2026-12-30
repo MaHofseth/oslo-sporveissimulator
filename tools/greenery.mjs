@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { TILE, project, tileOf, unproject } from './geo.mjs';
 import { AREAS } from './places.mjs';
 import { save } from './files.mjs';
+import { NOT_TREES } from './nottrees.mjs';
 
 /** Oslo inside Ring 2, where the town is on the map from side to side. */
 export const TOWN = AREAS[0].p, inside = (x, z, p) => { let hit = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) hit = !hit; return hit; };
@@ -213,12 +214,14 @@ export function thin(p, by) {
 export function greenery(chunks, size, edges) {
   const notes = [], n = size / CELL, rails = nearby(edges.filter((e) => !e.tunnel).flatMap((e) => e.xz)), by = new Map(), lines = new Map(), of = (x, z) => `${Math.floor(x / size)}_${Math.floor(z / size)}`;
   const own = (k) => { if (!by.has(k)) by.set(k, { mask: new Uint8Array(n * n), trees: [] }); return by.get(k); };
+  // Containers, lorries and wires that look like trees from above (tools/nottrees.mjs).
+  const none = new Set(existsSync(NOT_TREES) ? JSON.parse(readFileSync(NOT_TREES, 'utf8')) : (notes.push(`no ${NOT_TREES}: node tools/nottrees.mjs`), []));
   // Where parts overlap they have the same trees and lines, as they are read from the same pictures: each is planted once.
   for (const name of Object.keys(PARTS)) {
     if (!existsSync(file(name))) { notes.push(`no ${file(name)}: node tools/greenery.mjs ${name}`); continue; }
     const part = JSON.parse(readFileSync(file(name), 'utf8'));
     for (const c of part.cover) { const [i, j] = c.split('_').map(Number), k = `${Math.floor(i / n)}_${Math.floor(j / n)}`; if (chunks.has(k)) own(k).mask[(j - Math.floor(j / n) * n) * n + i - Math.floor(i / n) * n] = 1; }
-    for (const t of part.trees) if (!THINGS.some(([x, z, r]) => Math.hypot(x - t[0], z - t[1]) < r)) by.get(of(t[0], t[1]))?.trees.push(t);
+    for (const t of part.trees) if (!none.has(`${t[0]},${t[1]}`) && !THINGS.some(([x, z, r]) => Math.hypot(x - t[0], z - t[1]) < r)) by.get(of(t[0], t[1]))?.trees.push(t);
     for (const l of part.lines) lines.set(`${l.type}/${l.id}`, l);
   }
   // The hedges of the gardens (tools/hedges.mjs), where neither OpenStreetMap nor another list has something along there already.

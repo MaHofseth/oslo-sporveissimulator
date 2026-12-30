@@ -29,6 +29,12 @@ export const SITES: readonly Site[] = [
   { id: 'villa-paus', x: -1872.91, z: 1433.22, ux: 0.7066, uz: -0.7077, ground: 10.7, in: [-1872.9,1433.2] }, // way 1031550762
   { id: 'sjoskolen', x: 559.26, z: 2471.13, ux: 0.8360, uz: -0.5487, ground: 1.8, in: [559.3,2471.1] }, // way 119053770
   { id: 'wessels-gate-15', x: -2393.93, z: 1406.15, ux: 0.8686, uz: -0.4955, ground: 15.1, in: [-2391, 1401.1] }, // way 161661201
+  { id: 'stromsborg', x: -3008.3, z: 1394.85, ux: 0.6686, uz: -0.7436, ground: 27.7, in: [-3008.3, 1394.9] }, // way 143415737
+  { id: 'sjursoya-silo', x: 1468, z: 3296, ux: 0.8747, uz: -0.4847, ground: 3, in: [1466.5, 3303.3] }, // way/139668684
+  { id: 'sjursoya-sement', x: 1575, z: 3262, ux: 0.8747, uz: -0.4847, ground: 3, in: [1562.7, 3248.6] }, // way/139668765
+  { id: 'sjursoya-tanker', x: 1715, z: 3340, ux: 1, uz: 0, ground: 3, in: [1731, 3269.7] }, // the tanks, from the laser
+  { id: 'sjursoya-vest', x: 1240, z: 3545, ux: 0.989, uz: -0.1479, ground: 3, in: [1240, 3545] }, // cranes and stacks, from the laser
+  { id: 'sjursoya-ost', x: 1540, z: 3470, ux: 0.989, uz: -0.1479, ground: 3, in: [1540, 3470] }, // the same
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-2004, 921]];
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-2004, 921], [1571.9, 3254.6]];

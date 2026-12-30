@@ -7,6 +7,7 @@ import { settle } from './areas/vestbanen/plan';
 import { opened } from './heights';
 import { planted } from './street/muselunden';
 import { grefsen } from './street/grefsen';
+import { underWay } from './turns';
 
 /** One cell of the world grid. Cells the map does not cover are filled in from their neighbours' edges. */
 export interface Cell { key: string; i: number; j: number; n: number; h: Float32Array; data?: ChunkData; /** What failed to load of the chunks it was filled in from. */ lacks?: string[] }
@@ -44,7 +45,7 @@ export class Terrain {
     if (cell?.lacks?.every((k) => !this.refused(k))) { cell.lacks = undefined; p = undefined; } // filled in without them: once more
     if (!p) {
       if (this.refused(key)) return Promise.reject(new Error(`chunk ${key}: failed a moment ago`));
-      p = this.known.has(key) ? this.fetch(key) : this.fill(key);
+      p = this.known.has(key) ? underWay(this.fetch(key)) : this.fill(key);
       this.files.set(key, p);
       p.then((c) => {
         if (this.files.get(key) !== p) return;

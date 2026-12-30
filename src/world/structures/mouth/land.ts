@@ -94,7 +94,7 @@ export const UP_HOLES: readonly number[][] = UP.map((u) => {
 class Mouth extends Site {
   constructor(box: readonly [number, number, number, number], cuts: readonly Cut[]) {
     const nx = (box[2] - box[0]) / FINE_STEP + 1, nz = (box[3] - box[1]) / FINE_STEP + 1;
-    super(box[0], box[1], nx, Array(nx * nz).fill('0').join(' '), cuts);
+    super(box[0], box[1], nx, Array<number>(nx * nz).fill(0), cuts);
   }
   override surface(x: number, z: number, coarse: number): number { return bank(x, z, coarse); }
 }

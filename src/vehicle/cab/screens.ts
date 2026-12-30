@@ -32,6 +32,8 @@ let began = 0;
 
 export const danger = (t: Tram) => t.emergency || !!t.farebrems;
 export const shut = (t: Tram) => !t.doorsOpen && !t.doors;
+/** The super boost shoves it on: not with the doors open, nor against the super brake. */
+export const boosting = (t: Tram) => t.boost && !t.superbrake && (shut(t) || t.wild);
 
 function page(c: C, [x, y, w, h]: Rect, colour: string, draw: (w: number, h: number) => void): void {
   c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y); c.fillStyle = colour; c.fillRect(0, 0, w, h); c.lineCap = 'butt'; c.lineJoin = 'miter'; draw(w, h); c.restore();
@@ -119,9 +121,10 @@ function drivingView(c: C, w: number, tram: Tram): void {
   // Pull of the motors, in kilowatts as felt by the rails.
   const pull = Math.round(Math.min(900, Math.max(0, tram.effort) * tram.mass * tram.v / 1000) / 10) * 10, cx = 520, cy = 196, r = 78, a = (v: number) => Math.PI * 0.75 + (v / 900) * Math.PI * 1.5;
   word(c, 'TREKKRAFT', cx, 98, 22, '#e8ecef'); c.lineWidth = 20; c.strokeStyle = '#5a6168'; c.beginPath(); c.arc(cx, cy, r, a(0), a(900)); c.stroke();
-  if (pull) { c.strokeStyle = '#19b53c'; c.beginPath(); c.arc(cx, cy, r, a(0), a(pull)); c.stroke(); }
+  const over = boosting(tram); // no scale has room for that
+  if (pull || over) { c.strokeStyle = over ? '#ff2a1c' : '#19b53c'; c.beginPath(); c.arc(cx, cy, r, a(0), a(over ? 900 : pull)); c.stroke(); }
   for (let v = 0; v <= 900; v += 150) { c.strokeStyle = '#e8ecef'; c.lineWidth = 3; line(c, cx + Math.cos(a(v)) * 92, cy + Math.sin(a(v)) * 92, cx + Math.cos(a(v)) * 100, cy + Math.sin(a(v)) * 100); }
-  word(c, String(pull), cx, cy - 6, 44, '#fff', 'center', 700); word(c, 'kW', cx, cy + 28, 22, '#c9d0d6');
+  word(c, over ? '9000+' : String(pull), cx, cy - 6, 44, over ? '#ff4a35' : '#fff', 'center', 700, 124); word(c, 'kW', cx, cy + 28, 22, over ? '#ff4a35' : '#c9d0d6');
 
   // Side view, driver's end to the left and blue.
   const x0 = 60, long = w - 120, y0 = 312, tall = 46, cuts = [0, 0.222, 0.431, 0.569, 0.778, 1].map((v) => x0 + v * long);

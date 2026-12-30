@@ -6,7 +6,7 @@
  * uses it too.
  */
 import { Cut } from '../../cuts/cut';
-import { FINE_STEP, Site, type Rails } from '../../cuts/site';
+import { FINE_STEP, Site, type Rails, surveyed } from '../../cuts/site';
 import { Deck, type DeckPlan, type Spot3, type Station } from '../../decks';
 import { inside } from '../../index2d';
 import { ROADS, type Road } from './roads';
@@ -41,14 +41,14 @@ class Shaped extends Site {
   private keep?: (x: number, z: number) => number | undefined;
   private tracks: readonly Rails[] = [];
   /** Its heights as `shape` made them, for another with the same land and other cuttings. */
-  readonly made: string;
-  constructor(s: { x0: number; z0: number; nx: number; ground: string }, cuts: readonly Cut[], shape: string | ((x: number, z: number, h: number, at: (x: number, z: number) => number) => number), keep?: (x: number, z: number, at: (x: number, z: number) => number) => number | undefined, tracks: readonly (readonly P[])[] = []) {
-    const h = s.ground.trim().split(/\s+/).map((v) => 100 + Number(v) / 100), nx = s.nx, nz = h.length / nx;
+  readonly made: readonly number[];
+  constructor(s: { x0: number; z0: number; nx: number; ground: string }, cuts: readonly Cut[], shape: readonly number[] | ((x: number, z: number, h: number, at: (x: number, z: number) => number) => number), keep?: (x: number, z: number, at: (x: number, z: number) => number) => number | undefined, tracks: readonly (readonly P[])[] = []) {
+    const h = surveyed(s.ground).map((v) => 100 + v / 100), nx = s.nx, nz = h.length / nx;
     const at = (x: number, z: number): number => {
       const fx = Math.max(0, Math.min(nx - 1.001, (x - s.x0) / FINE_STEP)), fz = Math.max(0, Math.min(nz - 1.001, (z - s.z0) / FINE_STEP)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i;
       return (h[k] * (1 - u) + h[k + 1] * u) * (1 - v) + (h[k + nx] * (1 - u) + h[k + nx + 1] * u) * v;
     };
-    const made = typeof shape === 'string' ? shape : h.map((y, k) => Math.round((shape(s.x0 + (k % nx) * FINE_STEP, s.z0 + Math.floor(k / nx) * FINE_STEP, y, at) - 100) * 100)).join(' ');
+    const made = typeof shape !== 'function' ? shape : h.map((y, k) => Math.round((shape(s.x0 + (k % nx) * FINE_STEP, s.z0 + Math.floor(k / nx) * FINE_STEP, y, at) - 100) * 100));
     super(s.x0, s.z0, nx, made, cuts);
     this.made = made; this.tracks = tracks; this.keep = keep && ((x, z) => keep(x, z, at)); this.uncover(tracks);
   }
@@ -180,7 +180,7 @@ const ALL_DECKS = ROADS.map((r) => new Deck(r.deck));
 function own(r: Road, i: number): Over {
   const o = r.over; if (!r.island) return o;
   const mid = (d: Deck): number => { const s = d.stations.filter((q) => d.open(q.s)).map((q) => q.x); return (Math.min(...s) + Math.max(...s)) / 2; }, x = mid(ALL_DECKS[i]);
-  const h = o.ground.trim().split(/\s+/); let a = 0, b = o.nx - 1;
+  const h = surveyed(o.ground); let a = 0, b = o.nx - 1;
   ROADS.forEach((q, j) => {
     const at = mid(ALL_DECKS[j]); if (j === i || !q.island || Math.abs(at - x) > 120) return;
     const k = (Math.round((at + x) / 20) * 10 - o.x0) / FINE_STEP; if (at < x) a = Math.max(a, k); else b = Math.min(b, k);
@@ -189,7 +189,7 @@ function own(r: Road, i: number): Over {
 }
 function over(r: Road, i: number): OverPlace {
   const deck = ALL_DECKS[i], o = own(r, i);
-  const box = [o.x0, o.z0, o.x0 + (o.nx - 1) * FINE_STEP, o.z0 + (o.ground.trim().split(/\s+/).length / o.nx - 1) * FINE_STEP];
+  const box = [o.x0, o.z0, o.x0 + (o.nx - 1) * FINE_STEP, o.z0 + (surveyed(o.ground).length / o.nx - 1) * FINE_STEP];
   const others = ALL_DECKS.filter((d, j) => j !== i && ROADS[j].over.top && d.stations.some((q) => q.x > box[0] && q.x < box[2] && q.z > box[1] && q.z < box[3]));
   if (!o.top) { // high over the track on columns: the map's land, at the road at either end
     const xs = r.deck.line.map((q) => q[0]), zs = r.deck.line.map((q) => q[1]), box = [Math.floor(Math.min(...xs) / 10) * 10 - 20, Math.floor(Math.min(...zs) / 10) * 10 - 20, Math.ceil(Math.max(...xs) / 10) * 10 + 20, Math.ceil(Math.max(...zs) / 10) * 10 + 20] as const;
@@ -260,7 +260,7 @@ function over(r: Road, i: number): OverPlace {
 class Lifted extends Site {
   constructor(box: readonly [number, number, number, number], private readonly deck: Deck) {
     const nx = (box[2] - box[0]) / FINE_STEP + 1, nz = (box[3] - box[1]) / FINE_STEP + 1;
-    super(box[0], box[1], nx, Array(nx * nz).fill('0').join(' '), []);
+    super(box[0], box[1], nx, Array<number>(nx * nz).fill(0), []);
   }
   override surface(x: number, z: number, coarse: number): number { return meet(this.deck, x, z, coarse); }
 }

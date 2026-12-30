@@ -57,6 +57,12 @@ export const SITES: readonly Site[] = [
   { id: 'kurbadet', x: 945.50, z: 61.73, ux: 0.1538, uz: 0.9881, ground: 26.8, in: [944.4, 61.4] }, // ways 112290738 and 112290729
   { id: 'mollergata-40', x: 1268.12, z: 73.18, ux: 0.9302, uz: 0.3670, ground: 12.4, in: [1257.9, 69.2] }, // relation 13923942
   { id: 'studenterhjemmet', x: -58.73, z: -699.47, ux: 0.4946, uz: 0.8691, ground: 51.4, in: [-58.7, -699.5] }, // way 128846254
+  { id: 'centralkirken', x: 464.19, z: 94.21, ux: 0.9951, uz: -0.0984, ground: 13.8, in: [483.6, 85.1] }, // way 112146269, the offices round the church
+  { id: 'parkveien-27', x: -30.70, z: -233.11, ux: 0.7941, uz: 0.6078, ground: 36.2, in: [-38.7, -239.2] }, // way 116975755
+  { id: 'parkveien-29', x: -39.25, z: -213.99, ux: 0.6119, uz: -0.7909, ground: 35.1, in: [-39.3, -214] }, // way 116975773
+  { id: 'parkveien-31', x: -55.22, z: -193.49, ux: 0.6129, uz: -0.7902, ground: 34.1, in: [-55.2, -193.5] }, // way 116975776
+  { id: 'edvard-munch-skole', x: 840.69, z: -14.45, ux: 0.0618, uz: 0.9981, ground: 28.5, in: [840.7, -14.5] }, // relation 9349652
+  { id: 'r5', x: 875.69, z: 311.21, ux: 0.9744, uz: -0.2250, ground: 17.9, in: [875.7, 311.2] }, // relation 9313167
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [902, 23], [126, 603], [97, 580], [69, 584], [-347.1, 329.1], [849.8, 1031.1], [833.5, 1037.0], [929.4, 1079.6], [916.4, 1074.6], [887.7, 1097.7], [873.6, 1067.4], [873.1, 1075.2], [866.5, 1088.8], [859.5, 1103.0], [864.6, 1129.8], [854.8, 1112.8], [849.4, 1123.9], [834.1, 1114.8], [852.4, 1066.5], [810.9, 1094.0], [812.2, 1111.3], [818.5, 1106.6], [823.1, 1097.3], [952, 67.1]]; // and the tower of St. Olavs domkirke, the other parts of Konserthuset and the low wing of Nobelinstituttet, and the other parts of Norges Bank, and the wing of Kurbadet, houses of their own on the map
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [902, 23], [126, 603], [97, 580], [69, 584], [-347.1, 329.1], [849.8, 1031.1], [833.5, 1037.0], [929.4, 1079.6], [916.4, 1074.6], [887.7, 1097.7], [873.6, 1067.4], [873.1, 1075.2], [866.5, 1088.8], [859.5, 1103.0], [864.6, 1129.8], [854.8, 1112.8], [849.4, 1123.9], [834.1, 1114.8], [852.4, 1066.5], [810.9, 1094.0], [812.2, 1111.3], [818.5, 1106.6], [823.1, 1097.3], [952, 67.1], [-56.5, -708.8]]; // and the tower of St. Olavs domkirke, the other parts of Konserthuset and the low wing of Nobelinstituttet, and the other parts of Norges Bank, and the wing of Kurbadet, houses of their own on the map

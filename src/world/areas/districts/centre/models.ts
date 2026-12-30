@@ -1,5 +1,8 @@
+import { bend } from './bend';
+import { museum } from './museum';
 import type { Models } from '../../district';
 import { sollandet } from './sollandet';
+import { central } from './central';
 import { advent, assembly, kurbadet } from './advent';
 import { literature, spektrum } from './arena';
 import { observatory, police, warschool } from './public';
@@ -23,6 +26,7 @@ import { edmund } from './edmund';
 import { survey } from './survey';
 import { ministry } from './ministry';
 import { bank } from './bank';
+import { parkveien27, parkveien29, parkveien31 } from './villas';
 import { grotten, gymnastics, professor } from './university';
 
 /** What stands at each of SITES (plan.ts), by its id. */
@@ -38,4 +42,5 @@ export const MODELS: Models = { spektrum, litteraturhuset: literature, militaerh
   kavalerikasernen: cavalry, skolebygningen: schoolhouse, 'tekniske-skole': technical, 'fritt-ord': fritt, skanskahuset: skanska,
   'parkveien-35': parkveien, 'st-olavs-domkirke': olav, konserthuset: konserthus, nobelinstituttet: nobel,
   professorboligen: professor, gymnastikkbygningen: gymnastics, grotten, 'st-edmund': edmund, oppmalingen: survey, finansdepartementet: ministry, 'norges-bank': bank,
-  adventkirken: advent, kurbadet, 'mollergata-40': assembly, studenterhjemmet: sollandet };
+  adventkirken: advent, kurbadet, 'mollergata-40': assembly, studenterhjemmet: sollandet, centralkirken: central,
+  'parkveien-27': parkveien27, 'parkveien-29': parkveien29, 'parkveien-31': parkveien31, 'edvard-munch-skole': museum, r5: bend };

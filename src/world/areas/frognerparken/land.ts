@@ -56,7 +56,7 @@ class Park extends Site {
   private readonly known = new Map<number, number>();
   constructor(box: readonly [number, number, number, number]) {
     const nx = (box[2] - box[0]) / FINE_STEP + 1, nz = (box[3] - box[1]) / FINE_STEP + 1;
-    super(box[0], box[1], nx, Array(nx * nz).fill('0').join(' '), []);
+    super(box[0], box[1], nx, Array<number>(nx * nz).fill(0), []);
   }
   override surface(x: number, z: number, coarse: number): number {
     const fx = (x - this.box[0]) / FINE_STEP, fz = (z - this.box[1]) / FINE_STEP, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;

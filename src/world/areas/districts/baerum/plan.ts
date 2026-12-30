@@ -16,6 +16,15 @@ export const SITES: readonly Site[] = [
   { id: 'fornebu-hovedgard', x: -5388.52, z: 1782.45, ux: 0.833, uz: 0.5532, ground: 16.6, in: [-5388.5, 1782.5] }, // way 53159095
   { id: 'polhogda', x: -5204.47, z: 1432.04, ux: 0.1561, uz: -0.9877, ground: 32.9, in: [-5204.5,1432.0] }, // way 290558018
   { id: 'diamanten', x: -5590.06, z: 1345.69, ux: 0.9992, uz: -0.0396, ground: 15.6, in: [-5590.1,1345.7] }, // way 150976400
+  { id: 'nadderudhallen', x: -8038.43, z: -338.79, ux: 0.8331, uz: 0.5532, ground: 64.8, in: [-8038.4, -338.8] }, // way 37228735
+  { id: 'ringstabekk-skole', x: -7115.85, z: 15.11, ux: 0.6416, uz: -0.7671, ground: 61.5, in: [-7115.9, 15.1] }, // way 108114141
+  { id: 'fornebu-arena', x: -5829.99, z: 1721.55, ux: 0.7855, uz: 0.6189, ground: 18.3, in: [-5830, 1721.6] }, // relation 6043043
+  { id: 'equinor', x: -5477.33, z: 2518.95, ux: 0.6862, uz: 0.7274, ground: 7.6, in: [-5477.3, 2519] }, // relation 6043335
+  { id: 'stabekk-stasjon', x: -6733.04, z: 1117.9, ux: 0.8541, uz: -0.5201, ground: 21.8, in: [-6733, 1117.9] }, // way 181344677
+  { id: 'jar-isforum', x: -6137.33, z: 127.99, ux: 0.8663, uz: -0.4995, ground: 47.8, in: [-6137.3, 128] }, // way 40843133
+  { id: 'oslofjord-folkehogskole', x: -6898.81, z: 1651.87, ux: 0.9587, uz: 0.2844, ground: 10.3, in: [-6890.2, 1653.9] }, // way 97684977
+  { id: 'baerum-sykehus', x: -12161.47, z: 2232.14, ux: 0.9941, uz: -0.1081, ground: 82.8, in: [-12161.5, 2232.1] }, // relation 13828627
+  { id: 'baerum-sykehus-gamle', x: -12070.12, z: 2240.05, ux: 0.0726, uz: 0.9974, ground: 76.5, in: [-12070.1, 2240] }, // way/1033416721
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [-6162.7, 144.4], [-6885.2, 1679.8], [-6897.4, 1641.0], [-12105.2, 2194.5]];

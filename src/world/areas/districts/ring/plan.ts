@@ -45,6 +45,16 @@ export const SITES: readonly Site[] = [
   { id: 'diakonissekapellet', x: 1122.01, z: -1670.57, ux: 0.8732, uz: 0.4873, ground: 64.1, in: [1122, -1670.6] }, // way 673225194
   { id: 'nordre-sinsen', x: 3365.24, z: -2068.96, ux: 0.8579, uz: 0.5138, ground: 124.4, in: [3365.2, -2069] }, // way 96260011
   { id: 'lilleborg-kirke', x: 2144.34, z: -1424.40, ux: 0.3712, uz: -0.9286, ground: 55.2, in: [2144.3, -1424.4] }, // relation 13807548
+  { id: 'nobels-gate-45', x: -1428.75, z: -490.59, ux: 0.9684, uz: 0.2495, ground: 34.5, in: [-1428.7, -490.6] }, // way 669155285
+  { id: 'laboratoriebygget', x: 780.43, z: -2212.58, ux: 0.7280, uz: -0.6856, ground: 77.7, in: [780.4, -2212.6] }, // way 115660140
+  { id: 'ulleval-museum', x: 711.62, z: -2247.09, ux: 0.7273, uz: -0.6864, ground: 76.6, in: [711.6, -2247.1] }, // way 115660150
+  { id: 'diakon-library', x: -1331.50, z: -2037.30, ux: 0.9630, uz: 0.2697, ground: 69.4, in: [-1331.5, -2037.3] }, // way 369996340
+  { id: 'intility-arena', x: 4400.76, z: 72.79, ux: 0.4288, uz: -0.9034, ground: 94.9, in: [4397.7, 68.2] }, // relation 20594400
+  { id: 'helsfyr-atrium', x: 4511.26, z: 129.8, ux: 0.0557, uz: -0.9984, ground: 98.9, in: [4511.3, 129.8] }, // way 88286519
+  { id: 'okern-portal', x: 4047.51, z: -1372.22, ux: 0.6837, uz: 0.7297, ground: 106.1, in: [4053.6, -1318.4] }, // way/882962733
+  { id: 'okern-hotell', x: 3986.75, z: -1327.75, ux: 0.0679, uz: 0.9977, ground: 108, in: [3986.7, -1327.7] }, // way/955049810
+  { id: 'vid', x: -1264.35, z: -2067.33, ux: 0.1872, uz: -0.9823, ground: 68.1, in: [-1264.3, -2067.3] }, // way/43222801
+  { id: 'diakonhjemmet', x: -1344, z: -1961, ux: 0.9628, uz: 0.2703, ground: 67, in: [-1340.1, -1961] }, // relation/1619751
 ];
 /** Spots inside the houses of the map that these take the place of. */
-export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [2153, -1403]]; // and the bell tower of Lilleborg kirke
+export const OWN: readonly (readonly [number, number])[] = [...SITES.map((s) => s.in), [2153, -1403], [835.4, -2243.1], [791.2, -2201.1], [746.9, -2158.9]]; // and the bell tower of Lilleborg kirke

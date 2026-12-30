@@ -14,6 +14,10 @@ const HILL = 2.5;
 /** How finely the land is known and drawn there, in metres. */
 export const FINE_STEP = STEP;
 
+let last = '', numbers: readonly number[] = [];
+/** The heights of a survey, in centimetres above 100 m. The last one is kept: whoever makes a site asks for it a few times in a row. */
+export function surveyed(ground: string): readonly number[] { if (ground !== last) { numbers = ground.trim().split(/\s+/).map(Number); last = ground; } return numbers; }
+
 /**
  * A place with land finer than the map's 10 m grid, and cuttings in it: heights every 5 m from a survey, and the ground as triangles that end
  * exactly at the walls of the cuttings, with the floors between them. No graphics: the worker that makes the ground uses it too.
@@ -27,8 +31,8 @@ export class Site {
   private readonly quads: readonly { ring: [number, number][]; box: number[]; y: (x: number, z: number) => number }[];
 
   /** `survey` has one row per line of z, `nx` heights in each, in centimetres above 100 m. It starts at (x0, z0), multiples of 10. */
-  constructor(x0: number, z0: number, nx: number, survey: string, readonly cuts: readonly Cut[], /** More to be painted on the ground: ballast for tracks beside each other, or asphalt round them. */ yards: Site['beds'] = []) {
-    this.grid = Float32Array.from(survey.trim().split(/\s+/), (v) => 100 + Number(v) / 100); this.nx = nx; this.nz = this.grid.length / nx;
+  constructor(x0: number, z0: number, nx: number, survey: string | readonly number[], readonly cuts: readonly Cut[], /** More to be painted on the ground: ballast for tracks beside each other, or asphalt round them. */ yards: Site['beds'] = []) {
+    this.grid = Float32Array.from(typeof survey === 'string' ? surveyed(survey) : survey, (v) => 100 + v / 100); this.nx = nx; this.nz = this.grid.length / nx;
     this.box = [x0, z0, x0 + (nx - 1) * STEP, z0 + (this.nz - 1) * STEP];
     // At an open end the land goes on from the floor. What was surveyed just inside, the bank before it was dug away say, would bend the triangles that reach out of it.
     for (const cut of cuts) { const { plan, deck, parts } = cut; if (plan.meets) for (let k = 0; k < this.grid.length; k++) {

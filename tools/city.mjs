@@ -36,8 +36,12 @@ export const CITY = [
   { name: 'Eastern Bærum', yards: true, p: [[-12990, -500], [-10500, -2500], [-6400, -3000], [-5700, 700], [-5000, 900], [-5500, 2700], [-9000, 3400], [-12990, 2400]] },
   // Along Sørkedalsveien from Røa past Bogstad golfbane, Bogstad gård and Jegersborgdammen, and round Bogstadvannet, whose land is in tools/bogstad.mjs.
   { name: 'Bogstad', p: [[-7350, -4500], [-6000, -4500], [-6000, -4000], [-5000, -4000], [-5000, -7000], [-7350, -7000]] },
+  // The south of Fornebu, with the oil company's offices, and Snarøya next to it.
+  { name: 'Fornebu', yards: true, p: [[-6000, 2500], [-5000, 2500], [-5000, 3000], [-5500, 3000], [-5500, 3500], [-6000, 3500]] },
   { name: 'Bygdøy', p: [[-3300, 200], [-2500, 100], [-2000, 500], [-1700, 900], [-1500, 1900], [-1300, 2600], [-2300, 2900], [-3300, 2500], [-4000, 1500], [-3900, 1000]] },
   // Hauketo, Prinsdal, Holmlia, Bjørndal and Klemetsrud, to Oslo's southern border.
+  // The container harbour, which lies in the row of the islands: for the asphalt.
+  { name: 'Sjursøya', yards: true, p: [[1010, 3010], [1990, 3010], [1990, 3990], [1010, 3990]] },
   { name: 'Søndre Nordstrand', yards: true, p: [[1900, 5400], [4000, 7600], [8100, 7900], [9100, 9000], [8600, 12000], [4400, 11200], [2300, 10400], [1900, 9400], [2300, 8500]] },
   // Hovedøya, Bleikøya, Gressholmen, Lindøya, Nakkholmen, Langøyene, Ormøya, Malmøya and Ulvøya.
   { name: 'The islands', p: [[-1500, 1700], [500, 1500], [2300, 2900], [2700, 5600], [2100, 6500], [900, 6500], [600, 4900], [-900, 4500], [-2500, 3600], [-2500, 2900]] },
@@ -173,13 +177,27 @@ const from = (p, ok) => { const i = p.findIndex(ok); return i < 0 ? undefined : 
 /** Colours of roofs beside the lines: of homes and public houses, and of the others. As in src/world/houses/roofplan.ts. */
 const ROOFS = [['#80503f', '#75493b', '#8c5b49', '#684639', '#3b3b3d', '#4b4c50', '#424345', '#38393b', '#5d4a43'], ['#46484b', '#3d3f42', '#505256', '#54504b', '#54575a']];
 const ringArea = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+/** Large ones that the laser does not see lie under a lawn or a yard. */
+const SUNK = /^(garages?|parking|carport)$/;
+/** Of the shops, doors and gates along a house those that are on the walls of one of its parts, with both ends; `undefined` for none. */
+export function onWalls(s, ring) {
+  const wall = (x, z) => ring.flatMap((a, i) => { const b = ring[(i + 1) % ring.length], u = b[0] - a[0], v = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * u + (z - a[1]) * v) / (u * u + v * v || 1))); return Math.hypot(a[0] + u * t - x, a[1] + v * t - z) < 0.12 ? [i] : []; });
+  const out = (s ?? []).filter(([, x0, z0, x1, z1]) => { const a = wall(x0, z0), b = wall(x1, z1); return a.some((i) => b.includes(i)); }); return out.length ? out : undefined;
+}
 /** Houses beside the lines without anything of their own, as the laser saw them: what world.mjs puts into the map for one, or `null` if nothing stands there any more. */
 export function beside(made = () => false) {
   const measured = read(`${RAW}/houses.json`, {}), steps = partsOf(), count = { houses: 0, measured: 0, steps: 0 };
   const entry = (e, d, wall) => { const r = Math.round(d.rise * 10) / 10; return { h: Math.round(d.eaves * 10) / 10, k: d.use === 4 ? 2 : d.use >= 5 ? 1 : 0, f: d.front, c: wall ?? d.wall, y: d.y, ...(r && { r, rc: ROOFS[d.use >= 5 && d.use !== 7 ? 1 : 0][Math.floor(luck(e.id, 9) * ROOFS[d.use >= 5 && d.use !== 7 ? 1 : 0].length)] }), ...(r && Math.floor(d.y / 10) === 2 && { rs: d.form === 4 ? 2 : 1 }), ...((d.use !== 3 && d.use !== 5) || d.front > 15 ? { g: 1 } : {}), ...(d.doors && { d: 1 }) }; };
-  /** What the laser saw of the house: `null` if nothing, else the houses to draw, each with its `ring`. More than one if it stands in steps and has no yard. */
-  return { count, of: (e, area, ring, guess, wall, whole = false) => {
-    if (made(ring)) return undefined; const seen = seenOf(measured, ring[0].map((v) => Math.round(v * 10) / 10), area); if (seen?.[0] < 12 && area < 60) return null; const m = seen?.[0] < 12 ? undefined : seen, l = whole || !m ? undefined : inSteps(steps, e.id, e.tags, area, ring, guess, m); count.houses++; if (m) count.measured++; if (l) count.steps++;
+  /** What the laser saw of the house: `null` if nothing, else the houses to draw, each with its `ring`. More than one if it stands in steps; its yards then lie between them. */
+  return { count,
+    /** The parts of a house that has a front and a colour of its own (`own`: what others found out about it), if it stands in steps: each with its own height and roof. */
+    steps: (e, area, ring, guess, own) => {
+      if (made(ring)) return undefined; const m = seenOf(measured, ring[0].map((v) => Math.round(v * 10) / 10), area), l = m && m[0] >= 12 ? inSteps(steps, e.id, e.tags, area, ring, guess, m) : undefined; if (!l) return undefined;
+      count.steps++; const { h, r, rs, b, t, s, y, ...rest } = own, css = e.tags['building:colour']; // the height, the roof and what stands on it were for the house as a whole
+      return l.map((d) => { const { c, f, g, k, d: doors, ...n } = entry(e, d); return { ring: d.ring, f, ...rest, ...(!/^#[0-9a-f]{6}$/i.test(css ?? '') && { c }), b: undefined, t: undefined, s: onWalls(s, d.ring), rs: undefined, ...n, r: n.r, rc: n.r && (own.rc ?? n.rc), y: Math.floor(n.y / 10) * 10 + (y === undefined ? n.y : y) % 10 }; });
+    },
+    of: (e, area, ring, guess, wall) => {
+    if (made(ring)) return undefined; const seen = seenOf(measured, ring[0].map((v) => Math.round(v * 10) / 10), area); if (seen?.[0] < 12 && (area < 60 || (area > 180 && SUNK.test(e.tags.building)))) return null; const m = seen?.[0] < 12 ? undefined : seen, l = !m ? undefined : inSteps(steps, e.id, e.tags, area, ring, guess, m); count.houses++; if (m) count.measured++; if (l) count.steps++;
     return (l ?? [{ ...dress(e.id, e.tags, area, ring, guess, m), ring }]).map((d) => ({ ring: d.ring, ...entry(e, d, wall) }));
   } };
 }
@@ -199,9 +217,9 @@ export function fill(chunks, size, made = () => false) {
       if (over.some(([q, p, a]) => q !== house && a > area && Math.abs(p[0][0] - mx) < 150 && Math.abs(p[0][1] - mz) < 150 && outer.every(([x, z]) => inside([mx + (x - mx) * 0.9, mz + (z - mz) * 0.9], p)))) continue;
       // A row of garages may begin at the very corner of one along the line: then its outline begins at the next, as a house is known by its first corner.
       const same = c.buildings.some(({ p }) => Math.abs(p[0] - outer[0][0]) < 0.11 && Math.abs(p[1] - outer[0][1]) < 0.11), bare = same ? [...outer.slice(1, -1), outer[0]] : outer.slice(0, -1);
-      const seen = seenOf(measured, bare[0], area) ?? seenOf(measured, outer[0], area); if (seen?.[0] < 12 && area < 60) continue; // nothing stands there any more, or it is a lid in the ground
+      const seen = seenOf(measured, bare[0], area) ?? seenOf(measured, outer[0], area); if (seen?.[0] < 12 && (area < 60 || (area > 180 && SUNK.test(e.tags.building)))) continue; // nothing stands there any more, or it is a lid in the ground
       const m = seen?.[0] < 12 ? undefined : seen, { front, wall, eaves, rise, form, doors, y: kind } = dress(e.id, e.tags, area, outer.slice(0, -1), guess, m), y = kind + (doors ? 100 : 0); // a larger one is younger than the laser's picture
-      const here = ([x, z]) => Math.floor(Math.round(x * 10) / 10 / size) * size === x0 && Math.floor(Math.round(z * 10) / 10 / size) * size === z0, l = !holes.length && m && !made(bare) ? inSteps(steps, e.id, e.tags, area, bare, guess, m)?.map((d) => ({ ...d, ring: from(d.ring, here) })) : undefined;
+      const here = ([x, z]) => Math.floor(Math.round(x * 10) / 10 / size) * size === x0 && Math.floor(Math.round(z * 10) / 10 / size) * size === z0, l = m && !made(bare) ? inSteps(steps, e.id, e.tags, area, bare, guess, m)?.map((d) => ({ ...d, ring: from(d.ring, here) })) : undefined;
       if (l?.every((d) => d.ring)) { for (const d of l) h.push([d.front, colour(d.wall), Math.round(d.eaves * 10), Math.round(d.rise * 10) * (d.form === 4 ? -1 : 1), d.y, ...packed(ringOf(d.ring, 0.12), x0, z0)]); count.houses++; count.measured++; count.steps++; continue; }
       if (holes.length) for (const q of holes) o.push([h.length, ...packed(ringOf(q.slice(0, -1), 0.2), x0, z0)]);
       h.push([front, colour(wall), Math.round(eaves * 10), Math.round(rise * 10) * (form === 4 ? -1 : 1), y, ...packed(ringOf(bare, 0.12), x0, z0)]); count.houses++; if (m) count.measured++;
@@ -261,6 +279,12 @@ const rings = (c, x0, z0) => [...c.plain.h.map((h) => h.slice(5)), ...(c.plain.k
 const ringed = (b) => b.p.reduce((l, v, i) => (i % 2 ? (l.at(-1).push(v), l) : [...l, [v]]), []);
 /** All houses in a chunk of the map as rings: those of `plain` and those beside the lines. */
 export const plainRings = (c, x0, z0) => [...(c.plain ? rings(c, x0, z0) : []), ...c.buildings.map(ringed)];
+/** The yards of those houses, by where they stand in that list. */
+export const plainYards = (c, x0, z0) => {
+  const out = new Map(), put = (i, r) => out.set(i, [...(out.get(i) ?? []), r]), n = c.plain ? c.plain.h.length + (c.plain.k?.length ?? 0) : 0;
+  for (const [i, ...h] of c.plain?.o ?? []) { let x = x0, z = z0; const p = []; for (let k = 0; k < h.length; k += 2) p.push([(x += h[k] / 10), (z += h[k + 1] / 10)]); put(i, p); }
+  c.buildings.forEach((b, i) => { for (const o of b.o ?? []) put(n + i, ringed({ p: o })); }); return out;
+};
 const quant = (l, f) => { const s = [...l].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * f))]; };
 /**
  * Eaves and rise in decimetres, and the form of the roof (0 flat, 1 hips, 2 gables, 3 bent, 4 gables with the ridge across the house), from the surface

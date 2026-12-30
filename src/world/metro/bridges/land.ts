@@ -5,7 +5,7 @@
  * bank, whose walls are the abutments. No graphics: the worker that makes the ground uses it too.
  */
 import { Cut } from '../../cuts/cut';
-import { FINE_STEP, Site } from '../../cuts/site';
+import { FINE_STEP, Site, surveyed } from '../../cuts/site';
 import type { Spot3 } from '../../decks';
 import { OVER_PLACES, UNDER_PLACES, type UnderPlace } from './crossings';
 import { LEVEL_PLACES } from './levels';
@@ -82,9 +82,9 @@ class Bank extends Site {
   /** Kartverket's heights, before the track's bank. */
   private readonly bare: Float32Array;
   constructor(s: Survey, heights: readonly number[], cuts: readonly Cut[], private readonly span: readonly P[], /** Of this bridge only. */ private readonly own: readonly P[], private readonly rails: readonly P[]) {
-    super(s.x0, s.z0, s.nx, heights.map((y) => Math.round((y - 100) * 100)).join(' '), cuts);
+    super(s.x0, s.z0, s.nx, heights.map((y) => Math.round((y - 100) * 100)), cuts);
     this.heights = Float32Array.from(heights); this.cols = s.nx; this.also = ALSO.find((o) => Math.hypot(o.at[0] - s.at[0], o.at[1] - s.at[1]) < 1);
-    this.bare = this.also ? Float32Array.from(s.ground.trim().split(/\s+/), (v) => 100 + Number(v) / 100) : this.heights;
+    this.bare = this.also ? Float32Array.from(surveyed(s.ground), (v) => 100 + v / 100) : this.heights;
   }
   private readonly cols: number;
   /** By the track on its bank the land keeps to the rails, wherever it goes over into the map's, whose points are too far apart for two tracks at heights of their own (Tvetenveien). */
@@ -152,7 +152,7 @@ function waysOf(s: Survey): { way: Way; cut: Cut }[] {
  * first site that has a point, but they are drawn with their own bridge.
  */
 function place(s: Survey, ways: readonly { way: Way; cut: Cut }[], beside: readonly Cut[]): Place {
-  const deck = points(s.deck), rails = points(s.rails), nx = s.nx, h = s.ground.trim().split(/\s+/).map((v) => 100 + Number(v) / 100);
+  const deck = points(s.deck), rails = points(s.rails), nx = s.nx, h = surveyed(s.ground).map((v) => 100 + v / 100);
   // The middle of the deck: its points that are not where it meets the ground.
   const span = deck.filter((q) => reach(rails, q.x, q.z) > 3), ends = deck.filter((q) => !span.includes(q));
   const own = span.filter((q) => SURVEYS.every((o) => o === s || Math.hypot(o.at[0] - q.x, o.at[1] - q.z) >= Math.hypot(s.at[0] - q.x, s.at[1] - q.z) - 1));
@@ -189,7 +189,7 @@ const WAYS = KEPT.map(waysOf);
  * below the deck: the longest run of its line 8 m clear of that.
  */
 const into = (c: Cut, s: Survey): Cut | undefined => {
-  const x1 = s.x0 + (s.nx - 1) * FINE_STEP, z1 = s.z0 + (s.ground.trim().split(/\s+/).length / s.nx - 1) * FINE_STEP, line = c.plan.line;
+  const x1 = s.x0 + (s.nx - 1) * FINE_STEP, z1 = s.z0 + (surveyed(s.ground).length / s.nx - 1) * FINE_STEP, line = c.plan.line;
   if (!line.some(([x, z]) => x > s.x0 && x < x1 && z > s.z0 && z < z1)) return undefined;
   // This bridge's own deck: the points of the deck nearer its middle than another bridge's (the land of one may hold the next one's too).
   const mine = (q: P): boolean => KEPT.every((o) => o === s || Math.hypot(o.at[0] - q.x, o.at[1] - q.z) >= Math.hypot(s.at[0] - q.x, s.at[1] - q.z) - 1);

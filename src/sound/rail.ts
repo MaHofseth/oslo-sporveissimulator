@@ -16,7 +16,7 @@ export interface Heard {
   type: Drive; v: number; s: number;
   /** -1 for full brake to 1 for full power. */ work: number;
   curvature: number; wet: boolean; snow: boolean;
-  /** Off its rails: the wheels grind along the street. */ loose: boolean;
+  /** Off its rails: the wheels grind along the street. */ loose: boolean; /** That is heard from elsewhere (offrails.ts). */ grinds?: boolean;
   /** How much of it is in a tunnel, 0 to 1. */ within: number;
   ground: Ground; ear: Ear;
   /** Places on the odometer where the rails have a gap: Switches in wheels.ts. */ gaps: readonly number[];
@@ -134,7 +134,7 @@ export class RailSound {
     if ((this.fitTo -= dt) <= 0) { this.fit = Math.random() < 0.3 ? 0.12 : 0.45 + Math.random() * 0.55; this.fitTo = 0.25 + Math.random() * 0.9; }
     const cry = h.loose || h.snow ? 0 : crying(h.curvature, v, h.wet);
     this.cry.play('squeal', some((out ? 1 : 0.7) * cry * this.fit), (0.94 + Math.min(0.1, v / 120)) * bend, 0.16);
-    glide(this.scrape.filter.frequency, 320 + v * 105, t, 0.1); set(this.scrape.gain.gain, h.loose ? Math.min(0.42, v / 30) : 0);
+    glide(this.scrape.filter.frequency, 320 + v * 105, t, 0.1); set(this.scrape.gain.gain, h.loose && !h.grinds ? Math.min(0.42, v / 30) : 0);
     // Below about 15 km/h the motors can no longer brake much, and the discs take over: they groan, lower as it slows. The metro's blocks are its own.
     const discs = h.work < 0 && v > 0.05 && !h.loose && !isMX(h.type) ? Math.min(1, -h.work) * Math.max(0, 1 - v / 4) : 0;
     glide(this.grind.filter.frequency, voice.stop.groan * (0.7 + v * 0.15), t, 0.05); set(this.grind.gain.gain, 0.05 * discs);

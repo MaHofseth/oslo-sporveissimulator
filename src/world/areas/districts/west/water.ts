@@ -1,4 +1,4 @@
-/** Three houses by the water in the west: Bestun station of 1911 with its tower beside the railway, the boathouse of Norske Studenters Roklub at Bygdøy, and Lysaker mølle by its fall. Backs and yards are guessed. */
+/** Houses by the water in the west: Bestun station of 1911 with its tower beside the railway, the boathouse of Norske Studenters Roklub at Bygdøy, Lysaker mølle by its fall, and Bestumkilen Roklubb. Backs and yards are guessed. */
 import type { Face } from '../../../landmarks/builder';
 import type { Plan } from '../../../jernbanetorget/kit';
 import type { Site } from '../../churches/plan';
@@ -63,4 +63,15 @@ export function mill(site: Site): House {
   // Windows in the roof, and pipes.
   for (const u of [-6.5, -4.6, 5, 6.9]) for (const [v0, v1] of [[-5, -3.6], [7, 5.6]]) { const y = (v: number): number => 12.1 - (Math.abs(v - 1) * 4.9) / 8.9 + 0.24, e: [number, number, number][] = v0 < 0 ? [[u - 0.5, v0, y(v0)], [u + 0.5, v0, y(v0)], [u + 0.5, v1, y(v1)], [u - 0.5, v1, y(v1)]] : [[u + 0.5, v0, y(v0)], [u - 0.5, v0, y(v0)], [u - 0.5, v1, y(v1)], [u + 0.5, v1, y(v1)]]; m.tilt(e, '#4d5a63'); }
   m.chimney(-1, -8.6, 9, 13.4, '#7f6152', 0.28); m.chimney(-0.9, -7.2, 9.5, 12.9, '#7f6152', 0.28); return m;
+}
+
+/** Bestumkilen Roklubb: black boathouse with white edges, the lower half towards the road. */
+export function kilen(site: Site): House {
+  const m = new House(site), H = (y: number): number => m.h(y), BLACK = '#3f4346', LINE = '#2c2f31', WHITE = '#e6e6e1', C: Coat = { wall: BLACK, roof: '#8f8f8b', edge: WHITE, over: 0.45 };
+  const a = m.pitched([-13.7, -8.3, -2.6, 8.3], 3.7, 5.8, 'u', C), b = m.pitched([-2.6, -8.3, 13.7, 8.3], 6.6, 8.6, 'u', C), f = a[3], g = b[3]; for (const [e, y0, y1] of [[a[0], -1, 3.6], [a[2], -1, 3.6], [f, -1, 3.6], [b[0], -1, 6.5], [b[2], -1, 6.5], [b[1], -1, 6.5], [g, 3.8, 6.5]] as const) m.boards(e, y0, y1, LINE, { lying: true, step: 0.28, wide: 0.05 });
+  m.slab('stone', f, 1.7, 5.2, H(-0.5), H(2.9), 0, 0.08, '#d9dad6'); for (const x of [3.45]) m.panel('stone', f, x - 0.02, x + 0.02, H(-0.5), H(2.9), 0.09, '#a3a5a1'); m.sign(f, 7.6, 3.75, 0.3, 'Bestumkilen Roklubb', '#f0f0ec', { middle: true, out: 0.05, bold: 0.9 });
+  m.shape('stone', f, Array.from({ length: 14 }, (_, i): Pt => [7.8 + 0.36 * Math.cos((i / 7) * Math.PI), H(4.7) + 0.36 * Math.sin((i / 7) * Math.PI)]), 0.05, '#dfe6ea'); m.shape('stone', f, Array.from({ length: 14 }, (_, i): Pt => [7.8 + 0.28 * Math.cos((i / 7) * Math.PI), H(4.7) + 0.28 * Math.sin((i / 7) * Math.PI)]), 0.07, '#4f7ea6');
+  for (const x of [11.6, 12.8, 14]) m.lights(g, x - 0.1, x + 0.1, 1, 0.75, 5.4, 6.05, PANE.one, WHITE, 0.05); m.lights(a[0], 0.6, a[0].len - 0.6, 7, 0.9, 2.6, 3.3, PANE.one, WHITE, 0.05); m.lights(a[2], 0.6, a[2].len - 0.6, 7, 0.9, 2.6, 3.3, PANE.one, WHITE, 0.05);
+  for (const e of [b[0], b[2]]) { m.lights(e, 1, e.len - 1, 6, 1.2, 4.6, 5.8, PANE.two, WHITE, 0.05); m.lights(e, 1, e.len - 1, 6, 0.9, 2.2, 2.9, PANE.one, WHITE, 0.05); } { const e = b[1], x = e.len / 2; for (const s of [-5, 0, 5]) { m.slab('stone', e, x + s - 1.6, x + s + 1.6, H(-0.5), H(2.9), 0, 0.08, '#cfd1cd'); m.panel('stone', e, x + s - 0.02, x + s + 0.02, H(-0.5), H(2.9), 0.09, '#a3a5a1'); } m.lights(e, 2, e.len - 2, 5, 1.8, 4.2, 6, PANE.three, WHITE, 0.05); m.slab('stone', e, 1, e.len - 1, H(3.4), H(3.55), 0, 1.4, '#8a857a'); m.slab('stone', e, 1, e.len - 1, H(4.45), H(4.53), 1.3, 1.38, WHITE); for (let k = 1; k <= e.len - 1; k += 1.2) m.slab('stone', e, k - 0.03, k + 0.03, H(3.55), H(4.45), 1.31, 1.37, WHITE); }
+  return m;
 }

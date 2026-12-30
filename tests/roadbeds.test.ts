@@ -5,7 +5,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import type { NetworkData } from '../src/map';
 import { land, paving, roadbed } from '../src/world/land';
-import { Bed, Rails, SHOULDER, pave, lend } from '../src/world/street/bed';
+import { Bed, Rails, SHOULDER, bedAhead, bedAt, pave, lend } from '../src/world/street/bed';
 import { finer } from '../src/world/street/laid';
 
 /** 200 m of road along x at z = 1250, in the middle of a chunk away from anything in the map, climbing 5 % from 40 m, 7 m wide. */
@@ -128,5 +128,24 @@ describe('the ground drawn where the roads move it', () => {
         if (t > 1e-6 && t < 1 - 1e-6) expect(Math.abs((v[0] - q[0]) * dz - (v[1] - q[1]) * dx) / Math.hypot(dx, dz), `at ${v[0]}, ${v[1]}`).toBeGreaterThan(1e-4);
       }
     }
+  });
+});
+
+describe('a bed laid ahead, a road at a time', () => {
+  const size = 500, key = (off: number): string => `${(X0 + off) / size}_${Math.floor(Z / size)}`, squares = new Map<string, (typeof road)[]>();
+  const roads = (off: number): (typeof road)[] => [0, 40, 80].map((z, i) => ({ ...road, p: road.p.map((v, k) => (k % 2 ? v + z : v + off)), h: road.h.map((v, k) => (k % 2 ? v + i * 50 : v)) }));
+  const steps = (n: number) => (): boolean => n-- > 0, places = [0, 5, 20, 40, 47, 80, 90];
+  it('gives the heights of one laid at once, also when somebody asks half-way, and is not laid twice', () => {
+    for (const off of [5000, 5500, 6000]) squares.set(key(off), roads(off));
+    pave({ edges: [], chunkSize: size }, (k) => squares.get(k));
+    const [whole, half, never] = [5000, 5500, 6000].map((off) => ({ off, list: squares.get(key(off))! }));
+    expect(bedAhead(whole.list, steps(1))).toBe(false); expect(bedAhead(whole.list, steps(100))).toBe(true); expect(bedAhead(whole.list, steps(0))).toBe(true);
+    expect(bedAhead(half.list, steps(2))).toBe(false);
+    for (const { off, list } of [whole, half, never]) {
+      const at = bedAt(X0 + off + 100, Z)!, once = new Bed(list, new Rails(none)); expect(bedAt(X0 + off + 50, Z)).toBe(at);
+      for (const z of places) expect(at.height(X0 + off + 100, Z + z, 44)).toBe(once.height(X0 + off + 100, Z + z, 44));
+      expect(bedAhead(list, steps(0))).toBe(true); expect(bedAt(X0 + off + 100, Z)).toBe(at);
+    }
+    paving((_x, _z, h) => h);
   });
 });

@@ -1,5 +1,6 @@
 /** The sidewalks of sidewalks.ts as something to draw, and as something to walk on. */
 import { sphereOf, type Part } from '../mesh';
+import { underWay } from '../turns';
 
 /** A strip of sidewalk, STRIDE numbers for each place along it: kerb x and z, the way to the back, how wide, height of kerb and of back, whether a wall stands there, metres along. `from` and `to` say whether it ends there. */
 export interface Strip { p: number[]; from: boolean; to: boolean }
@@ -84,7 +85,7 @@ export class Walks {
   add(key: string, f?: Footing): void { if (f) this.laid.set(key, f); for (const go of this.waiting.get(key) ?? []) go(); this.waiting.delete(key); }
   /** Settles when the sidewalks of these chunks are known; at once if there is no city, as on the dev pages and in tests. */
   async ready(keys: Iterable<string>): Promise<void> {
-    if (this.size) await Promise.all([...keys].filter((k) => !this.laid.has(k)).map((k) => new Promise<void>((go) => { const l = this.waiting.get(k); if (l) l.push(go); else { this.waiting.set(k, [go]); this.ask(k); } })));
+    if (this.size) await underWay(Promise.all([...keys].filter((k) => !this.laid.has(k)).map((k) => new Promise<void>((go) => { const l = this.waiting.get(k); if (l) l.push(go); else { this.waiting.set(k, [go]); this.ask(k); } }))));
   }
 
   /** How far the walked surface lies above the terrain. With `soft`, as feet and wheels feel it: rising for a while before the kerb. */
