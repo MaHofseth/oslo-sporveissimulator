@@ -15,11 +15,14 @@ export const WEATHER: [Weather, string][] = [['clear', 'Dry'], ['rain', 'Rain'],
 /** How dark it is, as Sky.setTime wants it. */
 export const DARK = { day: 0, evening: 0.5, night: 1 } as const;
 export type Time = keyof typeof DARK;
+/** Dark mode on the start menu: as the computer has it, or always one of them. index.html reads what was saved by itself, so that the page never comes up in the wrong one. */
+export type Theme = 'auto' | 'dark' | 'light';
+export const THEMES: [Theme, string][] = [['auto', 'Automatic'], ['dark', 'On'], ['light', 'Off']];
 /** The hours of the sky's three lights: where its sun stands is about 15:00 and 19:00 in Oslo in May or August, and by 23:00 it is dark. */
 export const TIMES: [Time, string][] = [['day', '15:00'], ['evening', '19:00'], ['night', '23:00']];
 
 /** What is picked now. The vehicle is the tram, unless `what` is the car. `last` is what the tram was to do, for coming back to it from the car. */
-export interface Choice extends Start { weather: Weather; time: Time; tram: Livery; last: string; graphics: Graphics; pixels: Pixelated; fov: number; reach: Reach; /** The MX3000 as one unit or two: what the player would like, where six fit. */ cars: Cars; /** Which time, where a line calls at the same station twice (atCall in departure.ts). */ call?: number }
+export interface Choice extends Start { weather: Weather; time: Time; tram: Livery; last: string; graphics: Graphics; pixels: Pixelated; fov: number; reach: Reach; theme: Theme; /** The MX3000 as one unit or two: what the player would like, where six fit. */ cars: Cars; /** Which time, where a line calls at the same station twice (atCall in departure.ts). */ call?: number }
 /** The cars last chosen, from what was saved with the rest of the choice: six unless it was three, as most of the metro's lines run six. */
 export const savedCars = (saved: { cars?: unknown }): Cars => (saved.cars === 3 ? 3 : 6);
 /** The field of view the player may choose, in degrees from top to bottom of the cab view; the other views widen or narrow with it. */
@@ -40,6 +43,7 @@ export function recall(net: NetworkData, bases: Base[]): Choice {
     pixels: saved.pixels === 'off' ? 'off' : 'on',
     fov: typeof saved.fov === 'number' && saved.fov >= VIEW.min && saved.fov <= VIEW.max ? Math.round(saved.fov) : VIEW.normal,
     reach: reachOf(saved.reach),
+    theme: THEMES.find(([t]) => t === saved.theme)?.[0] ?? 'auto',
     tram: VEHICLES.flatMap((v) => v.skins.map((s) => s.id)).find((id): id is Livery => id !== 'car' && id === saved.tram) ?? 'standard',
     cars: savedCars(saved),
     call: Number.isInteger(saved.call) ? saved.call as number : undefined,

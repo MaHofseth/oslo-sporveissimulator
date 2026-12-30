@@ -37,9 +37,10 @@ export const SKY = /* glsl */`
   #define airClouds air[7].z
   // 0 by day, 1 at night: for any material with fog that lights up in the dark.
   #define airNight air[7].w
-  // The headlights of whatever the player drives: where they are, seen from the eye, how strong, and which way they point.
+  // The headlights of whatever the player drives: where they are, seen from the eye, how strong, which way they point, and how far each is from the middle.
   #define airLamp air[8]
   #define airAhead air[9].xyz
+  #define airApart air[9].w
   // Where the eye is on the picture of all lamplight, how far below its middle, and how strong that light is: 0 by day.
   #define airPoolAt air[10]
   // The same for the picture of all roofs over the streets, then the height of the eye, and what falls: 1 for rain, 2 for snow, 0 for neither or where there is no roof.
@@ -165,10 +166,14 @@ const PARS = /* glsl */`
     }
     ${COAT}
     // What the headlights throw on a surface. They reach low along the street, so that even what they only graze is lit a little.
+    float airRay(vec3 to, vec3 normal) {
+      float off = length(to), along = dot(to, airAhead) / off, facing = max(-dot(normal, (viewMatrix * vec4(to / off, 0.)).xyz), 0.);
+      return smoothstep(.82, .985, along) * smoothstep(1., 7., off) * (.3 + .7 * facing) / (1. + off * off * .0022);
+    }
+    // Half from each of the two lamps.
     vec3 airBeam(vec3 normal) {
-      vec3 to = vAir - airLamp.xyz; float off = length(to), along = dot(to, airAhead) / off;
-      float facing = max(-dot(normal, (viewMatrix * vec4(to / off, 0.)).xyz), 0.);
-      return vec3(1., .87, .66) * (airLamp.w * smoothstep(.82, .985, along) * smoothstep(1., 7., off) * (.3 + .7 * facing) / (1. + off * off * .0022));
+      vec3 to = vAir - airLamp.xyz, side = vec3(-airAhead.z, 0., airAhead.x) * airApart;
+      return vec3(1., .87, .66) * (airLamp.w * .5 * (airRay(to - side, normal) + airRay(to + side, normal)));
     }
     // How dry it is here under a bridge or in a tunnel, 0 to 1.
     float airDry() {

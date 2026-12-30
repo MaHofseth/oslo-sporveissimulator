@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { bases } from '../src/car/bases';
 import { CAR_CONTROLS, CONTROLS, keyRows } from '../src/controls';
 import { atCall, Departure, inkOn, contrast, lit, nearBy, PLAIN, plain, SHAPE, VIA, wordsOn } from '../src/departure';
-import { recall, remember, TIMES, WEATHER } from '../src/choice';
+import { recall, remember, THEMES, TIMES, WEATHER } from '../src/choice';
 import type { NetworkData } from '../src/map';
 import { color } from '../src/menumap';
 import { board, lineOf, metroLines, modeOf, onMetro, restore, startIndex, take, tramLines } from '../src/pick';
@@ -24,6 +24,20 @@ it('the words can be read: those on a chosen tile, and the white ones on the gro
 });
 it('the words on the stage are white on every line, at every hour', () => { // as on the number of the line
   expect(readFileSync('src/departure.css', 'utf8')).toMatch(/\n  \.top \{[^}]* color: #fff;/); expect(readFileSync('src/departure.ts', 'utf8')).not.toMatch(/\.top'\)!\.style/);
+});
+it.each([['by day', 0], ['in dark mode', 1]] as const)('the words on the page can be read, %s', (_, which) => {
+  const css = readFileSync('src/departure.css', 'utf8'), of = Object.fromEntries([...css.matchAll(/(--[\w-]+): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)/g)].map((m) => [m[1].slice(2), m[2 + which]]));
+  for (const ground of ['paper', 'sheet', 'hover']) for (const words of ['ink', 'dim', 'soft', 'faint']) expect(contrast(of[words], of[ground]), `${words} on ${ground}`).toBeGreaterThanOrEqual(words === 'faint' && ground === 'hover' ? 4 : 4.5); // the faint ones are never on it
+  for (const ground of ['rack', 'rack-hover']) expect(contrast(of.ink, of[ground]), ground).toBeGreaterThanOrEqual(4.5);
+  expect(contrast('#ffffff', of.bar)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast('#000000', of.rack), 'the black van').toBeGreaterThan(2);
+});
+it('dark mode is as the computer has it until something else is chosen, and the page knows before it is drawn', () => {
+  const page = readFileSync('index.html', 'utf8'), at = page.indexOf("dataset.theme = JSON.parse(localStorage.getItem('oslo-tram-sim.choice')).theme");
+  expect(at).toBeGreaterThan(0); expect(at).toBeLessThan(page.indexOf('rel="stylesheet"'));
+  const saved = (theme?: unknown) => { vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ theme }) }); try { return recall(net, from).theme; } finally { vi.unstubAllGlobals(); } };
+  expect([undefined, 'blue', 'auto', 'dark', 'light'].map(saved)).toEqual(['auto', 'auto', 'auto', 'dark', 'light']);
+  for (const words of ['Dark mode', ...THEMES.map(([, text]) => text)]) expect(known(words), words).toBe(true);
 });
 it('every vehicle has its picture on the stage in every light and weather, in the shape that the page is laid out by', () => {
   const poses = VEHICLES.flatMap((v) => v.skins.map((s) => s.id as string));

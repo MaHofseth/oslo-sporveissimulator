@@ -85,6 +85,11 @@ function glow(to: Rows, x: number, y: number, z: number, size: number, c: readon
   const i = to.next(), d = to.data; d[i] = x; d[i + 1] = y; d[i + 2] = z; d[i + 3] = size; d[i + 4] = c[0] * k; d[i + 5] = c[1] * k; d[i + 6] = c[2] * k; d[i + 7] = dx; d[i + 8] = dz; d[i + 9] = on;
 }
 
+/** Where the two lamps of a front or rear are: how far to each side, how high over the street, and how far behind the foremost point. */
+export type LampsAt = readonly [side: number, up: number, back?: number];
+/** The SL18's, in the round corners of its nose, at both ends. */
+export const SL18_AT: LampsAt = [0.766, 0.9, 0.219];
+
 /**
  * Lights that move: whoever has some says so in every picture, and then they are forgotten. (x, z) is the middle of the vehicle,
  * y the street under it, and (dx, dz) the way it faces. By day nothing is kept.
@@ -115,14 +120,14 @@ export class Moving {
   windows(x: number, y: number, z: number, dx: number, dz: number, long: number): void {
     if (this.dark) oblong(this.pools, x, y + 1.7, z, dx * (long / 2 + 1.6), dz * (long / 2 + 1.6), 5.6, 0.42, 0, 0);
   }
-  /** The front of a tram, with its headlights on or not, and then also the light they throw. The lamps are so far to each side, and so high. */
-  front(x: number, y: number, z: number, dx: number, dz: number, beam: boolean, [side, up]: readonly [number, number] = [0.8, 0.9]): void {
+  /** The front of a tram, with its headlights on or not, and then also the light they throw. */
+  front(x: number, y: number, z: number, dx: number, dz: number, beam: boolean, [side, up, back = 0]: LampsAt = SL18_AT): void {
     if (!this.dark) return;
-    for (const s of [-side, side]) glow(this.glows, x - dz * s, y + up, z + dx * s, 0.26, WHITE, 1, dx, dz, 0);
+    for (const s of [-side, side]) glow(this.glows, x - dx * back - dz * s, y + up, z - dz * back + dx * s, 0.26, WHITE, 1, dx, dz, 0);
     if (beam) oblong(this.pools, x + dx * 11, y + 1, z + dz * 11, dx * 12, dz * 12, 3.6, 0.95, 0.9, 0);
   }
   /** Its rear, facing (dx, dz). */
-  rear(x: number, y: number, z: number, dx: number, dz: number, [side, up]: readonly [number, number] = [0.8, 0.9]): void { if (this.dark) for (const s of [-side, side]) glow(this.glows, x - dz * s, y + up, z + dx * s, 0.2, RED, 0.9, dx, dz, 0); }
+  rear(x: number, y: number, z: number, dx: number, dz: number, [side, up, back = 0]: LampsAt = SL18_AT): void { if (this.dark) for (const s of [-side, side]) glow(this.glows, x - dx * back - dz * s, y + up, z - dz * back + dx * s, 0.2, RED, 0.9, dx, dz, 0); }
 }
 
 /** The ones everybody uses. */

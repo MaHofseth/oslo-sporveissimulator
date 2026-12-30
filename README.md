@@ -63,6 +63,7 @@ You can also click the buttons in the cab. **N** switches between steering the v
 ## Good to know
 
 - **If your computer runs hot or the game stutters:** choose **Light** under **Graphics** in **Settings**, on the start page.
+- **Dark mode:** the start page follows your computer. **Dark mode** in **Settings** turns it on or off.
 - **For every key:** press **Controls** in the top-right corner of the start page.
 - **Real and invented:** the map, timetable and stops are real. The cars, the scooters and some of the fun, like super boost and explosions, are not.
 

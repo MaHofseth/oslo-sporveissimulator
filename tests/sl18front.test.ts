@@ -3,8 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { skin } from '../src/vehicle/cab/shape';
 import { K, SECTIONS } from '../src/vehicle/plan';
 import { KINDS } from '../src/vehicle/kinds';
+import { nose } from '../src/vehicle/lights';
+import { GLOW, Moving, SL18_AT } from '../src/shade/lamps';
 
 describe('the front of the SL18', () => {
+  it('shines in the dark from its lamps, and not from the air before them', () => {
+    const m = new Moving(), at = new THREE.Vector3(), v = new THREE.Vector3(); m.dark = 1; m.front(0, 0, 0, 0, -1, false); m.rear(0, 0, 0, 0, -1);
+    expect(m.glows.count).toBe(4);
+    for (let i = 0; i < 4; i++) { v.fromArray(m.glows.data, i * GLOW); at.setFromMatrixPosition(nose(Math.sign(v.x) * 0.8, 0)); expect(v.distanceTo(at), `lamp ${i}`).toBeLessThan(0.01); }
+    expect(SL18_AT[2]).toBeGreaterThan(0.2); // well behind the foremost point, as the nose is round
+  });
+
   it('has no hole round the headlights, seen from in front', () => {
     const { parts } = KINDS.sl18.model(), ray = new THREE.Raycaster(), side = THREE.FrontSide;
     for (const [n, part] of [parts[0], parts.at(-1)!].entries()) {

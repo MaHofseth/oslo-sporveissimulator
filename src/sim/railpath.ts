@@ -19,6 +19,18 @@ function before(list: { s: number }[], s: number): number {
   return a;
 }
 
+/** How far the body of a tram looks each way for the line it floats along, metres. */
+const REACH = 8;
+/**
+ * How much each metre there counts. Those furthest off count a little less than nothing, so that a curve or a hollow keeps its place:
+ * with a plain mean the tram would cut every corner.
+ */
+export const FLOAT: readonly (readonly [by: number, much: number])[] = (() => {
+  const at = Array.from({ length: REACH * 2 + 1 }, (_, i) => i - REACH), bell = at.map((d) => 1 - (d / (REACH + 1)) ** 2);
+  const sum = (power: number) => at.reduce((a, d, i) => a + bell[i] * d ** power, 0), m0 = sum(0), m2 = sum(2), m4 = sum(4), all = m0 * m4 - m2 * m2;
+  return at.map((d, i) => [d, (bell[i] * (m4 - m2 * d * d)) / all] as const);
+})();
+
 /**
  * The strip of track a tram is on: the trail behind it and the route the points now give ahead,
  * unrolled along the odometer. With a `route` it is laid out once, and changes only if points on it are moved.
@@ -258,6 +270,15 @@ export class RailPath implements RailView {
     p.x += p.dx * (s - c);
     p.z += p.dz * (s - c);
     return p;
+  }
+
+  /** The same as the body of a tram feels it, floating over the rails: without the centimetre the track's points are rounded to, which shook the cab. */
+  ride(s: number): Pose {
+    const p = this.pose(s);
+    if (this.elsewhere) return p;
+    let x = 0, y = 0, z = 0;
+    for (const [by, much] of FLOAT) { const q = by ? this.pose(s + by) : p; x += q.x * much; y += q.y * much; z += q.z * much; }
+    return { x, y, z, dx: p.dx, dz: p.dz };
   }
 
   grade(s: number): number { return (this.height(s + 4) - this.height(s - 4)) / 8; }

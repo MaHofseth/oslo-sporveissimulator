@@ -8,7 +8,7 @@ import { calmly } from '../breath';
 import { SIZE, weather as clouds } from './noise';
 import { Glows } from './glows';
 import { nookMap, WIDE } from './nooks';
-import { GLOW, LAMP, lamps, moving, POOL, Rows } from './lamps';
+import { GLOW, LAMP, lamps, type LampsAt, moving, POOL, Rows } from './lamps';
 import { ACROSS, Pools } from './pools';
 import { Posts } from './posts';
 import { Roofs, SPAN } from './roofs';
@@ -144,11 +144,11 @@ export class Sky {
   /** The time of day, from 0 by day over 0.5 in the evening to 1 at night. May change all the time. */
   setTime(to: number): void { darken(moving.dark = Math.min(1, Math.max(0, to))); this.light(); }
 
-  /** Headlights: the middle of the front at street level, which way it faces, and how strong, 0 for off. They only show in the dark. */
-  beam(at: { x: number; y: number; z: number; dx: number; dz: number }, strength: number): void {
-    this.lamp.set(at.x, at.y + 1.1, at.z); this.power = strength * 7 * dark.value;
+  /** Headlights: the middle of the front at street level, which way it faces, how strong, 0 for off, and where the lamps are on it. They only show in the dark. */
+  beam(at: { x: number; y: number; z: number; dx: number; dz: number }, strength: number, [side, up, back = 0]: LampsAt = [0, 1.1]): void {
+    this.lamp.set(at.x - at.dx * back, at.y + up, at.z - at.dz * back); this.power = strength * 7 * dark.value;
     const dip = -0.045, l = Math.hypot(at.dx, dip, at.dz) || 1;
-    air[36] = at.dx / l; air[37] = dip / l; air[38] = at.dz / l;
+    air[36] = at.dx / l; air[37] = dip / l; air[38] = at.dz / l; air[39] = side;
   }
 
   /** All light comes from here. */

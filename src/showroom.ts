@@ -379,13 +379,13 @@ function shaded(group: THREE.Object3D): void {
 /** What the signs say: a line each has run on. The 9 went to Jar when the SL79 was new. */
 const SIGNS: Record<Livery, [string, string]> = { standard: ['12', 'Majorstuen'], sl95: ['13', 'Bekkestua'], sl79: ['19', 'Majorstuen'], original79: ['9', 'Jar'], christmas: ['', 'God jul'], christmas79: ['', 'God jul'], mx3000: ['5', 'Vestli'] };
 function tram(of: TramKind): Exhibit {
-  const vehicle = new Vehicle(RAILS, of), { sections } = of.plan, long = sections.at(-1)!.to, t = new Tram(RAILS, 'clear', of.drive);
+  const vehicle = new Vehicle(RAILS, of), { sections } = of.plan, long = sections.at(-1)!.to, t = new Tram(RAILS, 'clear', of.drive), lamp = of.glow?.front;
   t.s = long / 2;
   vehicle.update(t, 30, false, 0);
   vehicle.group.position.y = -RAIL;
   let livery: Choosable | undefined, said = '';
   return {
-    group: vehicle.group, size: { long, wide: 2.65, high: 4 }, lamps: of.glow?.front ?? [skin(0.8, 0.9).x, skin(0.8, 0.9).y], roof: 2.8, headlights: (on) => vehicle.headlights(on),
+    group: vehicle.group, size: { long, wide: 2.65, high: 4 }, lamps: lamp ? [lamp[0], lamp[1]] : [skin(0.8, 0.9).x, skin(0.8, 0.9).y], roof: 2.8, headlights: (on) => vehicle.headlights(on),
     tick(dt, shown, sign) {
       if (shown !== livery && shown !== 'car') { livery = shown; vehicle.setLivery(shown); said = ''; }
       const [line, to] = sign ?? SIGNS[livery === undefined || livery === 'car' ? 'standard' : livery];

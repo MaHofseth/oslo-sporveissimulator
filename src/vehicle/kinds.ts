@@ -2,6 +2,7 @@
  * The types of tram there are to choose from. Everything that differs between them hangs on one of these records, so that
  * nobody else has to ask which one is being driven: its plan, how it drives, its model, its cab, its lamps and its voice.
  */
+import type { LampsAt } from '../shade/lamps';
 import type * as THREE from 'three';
 import { atOnce, breathe, until, type Pieces } from '../breath';
 import { typeOf, type Livery } from '../livery';
@@ -73,8 +74,8 @@ export interface TramKind {
   model(): Model; /** The same in pieces, after which model() has it at once. */ soon(): Pieces<Model>; lamps: Lamps; view: MirrorView; ink: Ink;
   /** The pantograph on its roof. The metro train has none. */
   arm?: ArmPlace;
-  /** How far to each side, and how high, its lamps shine in the dark, if not where the SL18's do. */
-  glow?: { front: readonly [number, number]; rear: readonly [number, number] };
+  /** Where its lamps shine in the dark, if not where the SL18's do. */
+  glow?: { front: LampsAt; rear: LampsAt };
   /** Where its headlights are, in metres back from the nose, for a driver who flashes them. The SL18's are known to driver.ts. */
   flash?: () => THREE.Matrix4[];
   /** Doors that swing inwards, each leaf in one piece from its own edge of the opening, instead of sliding along the side. */

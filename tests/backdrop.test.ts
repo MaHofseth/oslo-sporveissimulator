@@ -84,11 +84,11 @@ describe('the map of Oslo behind the tram network', () => {
     for (const word of words) expect(rest, word).not.toMatch(new RegExp(`\\.${word}\\b`));
   });
 
-  it('leaves everything in front of it its contrast', () => {
-    const css = readFileSync('src/departure.css', 'utf8'), vars = Object.fromEntries([...css.matchAll(/(--[\w-]+): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]])), own = css.slice(css.indexOf('\n  .map {'));
+  it.each([['by day', 0], ['in dark mode', 1]] as const)('leaves everything in front of it its contrast, %s', (_, which) => {
+    const css = readFileSync('src/departure.css', 'utf8'), vars = Object.fromEntries([...css.matchAll(/(--[\w-]+): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)/g)].map((m) => [m[1], m[2 + which]])), own = css.slice(css.indexOf('\n  .map {'));
     const light = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
     const contrast = (a: string, b: string) => { const [x, y] = [light(a), light(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-    const value = (rule: RegExp) => { const v = own.match(rule)![1]; return v.startsWith('#') ? v : vars[v.slice(4, -1)]; };
+    const value = (rule: RegExp) => { const v = own.match(rule)![1]; return vars[v.slice(4, -1)]; };
     const page = value(/\.map \{[^}]*?background: ([^;]+)/), grounds = [page, ...['forest', 'park', 'water'].map((c) => value(new RegExp(`\\.backdrop \\{[^\\n]*?\\.${c} \\{ fill: ([^;]+)`)))];
     // Every name is as the first of these says, but for those of the other lines, of what is to come, and of the land and the sea.
     const names = [value(/\n {4}text \{[^}]*?fill: ([^;]+)/), ...['\\.other', 'text\\.coming', ':is\\(\\.sea, \\.land\\)', '\\} \\.sea'].map((c) => value(new RegExp(`${c} \\{[^}]*?fill: ([^;]+)`)))];

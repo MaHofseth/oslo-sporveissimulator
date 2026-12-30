@@ -80,6 +80,7 @@ import { stairFloor } from './world/decks';
 import { World } from './world/world';
 import { distances, reachNow, setReach } from './reach';
 import { Ahead } from './ahead';
+import { SL18_AT } from './shade/lamps';
 import { nookMap } from './shade/nooks';
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
@@ -148,7 +149,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   await breathe();
   const fleet = new Fleet(network, timetable, undefined, undefined, await calmly(narrowsSoon(network))), trams = new Trams();
   trams.onBell = (away) => sound.bell(false, 0.8 / (1 + away / 12)); // a driver says hello
-  const drawn = (kind: TramKind) => new Vehicle({ pose: (s) => service.path.pose(s) }, kind);
+  const drawn = (kind: TramKind) => new Vehicle({ pose: (s) => service.path.ride(s) }, kind);
   await breathe();
   await modelSoon(KINDS.sl18); let vehicle = drawn(KINDS.sl18);
   await breathe();
@@ -490,7 +491,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       auto = tram.boost = false;
       tram.setNotch(-5);
       w.tram = saloon;
-      saloon.stand((back) => path.pose(tram.s - vehicle.behind(back)), vehicle.side, tram.doorsOpen ? Math.max(0.01, tram.doors) : tram.doors);
+      saloon.stand((back) => path.ride(tram.s - vehicle.behind(back)), vehicle.side, tram.doorsOpen ? Math.max(0.01, tram.doors) : tram.doors);
       saloon.rise(w, vehicle.rear);
       if (CAMERAS[cam] === 'cab' && watched()) passage = { t: 0, rear: vehicle.rear, course: vehicle.rear ? atRear(saloon.plan, { x: saloon.x, d: saloon.back, turn: Math.PI + look.yaw, pitch: look.pitch - SEAT.rear }, true) : getUp(saloon.plan, { turn: look.yaw, pitch: look.pitch - SEAT.down }, vehicle.gate) };
       else if (!vehicle.rear && !saloon.inCab) vehicle.openGate(1, true);
@@ -1237,7 +1238,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (walker) {
       const { tram, path } = service;
       saloon.leaf = vehicle.gate;
-      saloon.ride(walker, (back) => path.pose(tram.s - vehicle.behind(back)), vehicle.side, tram.doorsOpen, dt);
+      saloon.ride(walker, (back) => path.ride(tram.s - vehicle.behind(back)), vehicle.side, tram.doorsOpen, dt);
       const about = [{ ...ours(), body: saloon.spine }, ...othersNear(walker)];
       for (let left = dt; left > 1e-6; left -= 0.05) stroll(Math.min(0.05, left), about);
     }
@@ -1457,7 +1458,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     fallout.update(camera.position, dt, inTram() ? saloon : undefined, shelter.around(camera.position.x, camera.position.z));
     const c = walker ? walker : driving ? { x: van!.x + van!.dx * 25, y: van!.y, z: van!.z + van!.dz * 25 } : service.path.pose(tram.s + 25);
     if (driving) sky.beam({ x: van!.x + van!.dx * 2, y: van!.y, z: van!.z + van!.dz * 2, dx: van!.dx, dz: van!.dz }, 1);
-    else sky.beam((service.loose ?? service.path).pose(service.loose ? 0 : tram.s), [0, 1, 1.8][vehicle.beam]);
+    else sky.beam(vehicle.front, [0, 1, 1.8][vehicle.beam], vehicle.kind.glow?.front ?? SL18_AT);
     sky.update(camera.position, c, still ? 0 : dt, roofed(), running ? dt * Math.min(1, (limit.fps || 60) / 60) : 0); // a picture held back on purpose is not a slow one
     if (walker) {
       const { u, v } = toPlace(camera.position.x, camera.position.z);

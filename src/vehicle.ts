@@ -344,6 +344,11 @@ export class Vehicle {
     if (!this.shown) this.group.add((this.shown = new Lights(this.skeleton, this.kind.lamps)).group);
     this.shown.set(on ? 1 : 0, false, 0, false);
   }
+  /** The middle of its front at street level, and which way that faces. In a bend it is not over the track. */
+  get front(): { x: number; y: number; z: number; dx: number; dz: number } {
+    const { x, y, z, yaw } = this.lies[0], { centre, from } = this.kind.plan.sections[0], dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+    return { x: x + dx * (centre - from), y, z: z + dz * (centre - from), dx, dz };
+  }
   /** In the dark light falls out of its windows, and its lamps are seen. What the player's own headlights throw is in Sky.beam. */
   private shine(): void {
     const { sections } = this.kind.plan;

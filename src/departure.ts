@@ -5,7 +5,7 @@
  */
 import { hurry } from './breath';
 import { bases, type Base } from './car/bases';
-import { DARK, recall, remember, TIMES, VIEW, WEATHER, type Choice, type Fresh, type Time } from './choice';
+import { DARK, recall, remember, THEMES, TIMES, VIEW, WEATHER, type Choice, type Fresh, type Theme, type Time } from './choice';
 import { keyRows } from './controls';
 import { GRAPHICS, PIXELATED, type Graphics, type Pixelated } from './frames';
 import { nameOf, VEHICLES, vehicleOf, type Choosable, type Livery } from './livery';
@@ -295,6 +295,7 @@ export class Departure {
     else if (name === 'pixels') this.onPixels(c.pixels = value as Pixelated);
     else if (name === 'reach') this.onReach(c.reach = value as Reach);
     else if (name === 'fov') this.onView(c.fov = Number(value));
+    else if (name === 'theme') c.theme = value as Theme;
     else return;
     this.save(); this.settings();
   }
@@ -395,11 +396,11 @@ export class Departure {
       <div class="plan"><div class="rail" role="radiogroup" aria-label="Lines or free roam">${RAILS.filter(([v]) => v !== 'metro' || this.stations.length).map(([v, text]) => radio('rail', v, `<span>${text}</span>`)).join('')}</div>
       <section class="lines" role="radiogroup" aria-label="Line" style="--n:${Math.max(tramLines(net).length, metroLines(net).length)}">${tramLines(net).map((l) => line(l, 'tram')).join('')}${metroLines(net).map((l) => line(l, 'metro')).join('')}</section>
       <section class="where"><div class="how"><button type="button" class="big">Bigger map</button></div>
-        <div class="slide"><div class="strip"></div></div><div class="map" style="--line:${INK}"></div></section></div></div></div>
+        <div class="slide"><div class="strip"></div></div><div class="map" style="--line:var(--ink)"></div></section></div></div></div>
       <button class="go"></button>
     </form><p class="told" role="status"></p>
     <dialog class="sheet prefs" aria-label="Settings"><header><h2>Settings</h2><button type="button" class="shut">Done</button></header>
-      ${group('Time', hours)}${group('Weather', skies)}${setting('Graphics', 'graphics', GRAPHICS)}${setting('Pixels', 'pixels', PIXELATED)}${setting('Distance', 'reach', REACHES)}
+      ${group('Time', hours)}${group('Weather', skies)}${setting('Graphics', 'graphics', GRAPHICS)}${setting('Pixels', 'pixels', PIXELATED)}${setting('Distance', 'reach', REACHES)}${setting('Dark mode', 'theme', THEMES)}
       <div class="setting"><span>View</span><div class="slider"><input type="range" name="fov" min="${VIEW.min}" max="${VIEW.max}" step="1" aria-label="Field of view"><output></output></div></div></dialog>
     <dialog class="sheet key-list" aria-label="Controls"><header><h2>Controls</h2><button type="button" class="shut">Close</button></header><dl></dl></dialog>
     <dialog class="sheet about" aria-label="About"><header><h2>About</h2><button type="button" class="shut">Close</button></header></dialog>
@@ -523,10 +524,11 @@ export class Departure {
 
   private settings(): void {
     const c = this.choice;
+    document.documentElement.dataset.theme = c.theme; // for departure.css
     if (!this.root.hidden) document.body.style.background = this.ground;
     this.fresh.onGround(this.ground); this.fresh.onMood(c.time, c.weather); this.airs();
     if (!this.stage.classList.contains('live')) this.front();
-    for (const name of ['time', 'weather', 'graphics', 'pixels', 'reach'] as const) for (const el of this.root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`)) if (el instanceof HTMLInputElement) el.checked = el.value === c[name]; else el.value = c[name];
+    for (const name of ['time', 'weather', 'graphics', 'pixels', 'reach', 'theme'] as const) for (const el of this.root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`)) if (el instanceof HTMLInputElement) el.checked = el.value === c[name]; else el.value = c[name];
     const fov = this.prefs.querySelector<HTMLInputElement>('[name="fov"]')!;
     if (fov.value !== String(c.fov)) fov.value = String(c.fov);
     fov.nextElementSibling!.textContent = `${c.fov}°`;
