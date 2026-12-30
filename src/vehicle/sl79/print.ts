@@ -104,11 +104,20 @@ export const print: DeskPlan['print'] = (on, c, say, p) => {
     for (const [t, dx, dy] of [['0', 0, -21], ['1', 19, -12], ['2', 19, 13], ['1–2', 0, 21.5]] as const) word(c, t, x + dx * m, y + dy * m, 8 * m, '#e4e7e6', 'center', 700);
   }
   { // the sign to the passengers
-    const [x, y, w, h] = p.faces.sign.art; c.fillStyle = '#23272a'; c.fillRect(x, y, w, h); for (let i = 0; i < 26; i++) { c.fillStyle = i % 2 ? '#d8d8cf' : '#a9242c'; path(c, x + i * 22, y, x + i * 22 + 22, y, x + i * 22 + 10, y + 16, x + i * 22 - 12, y + 16); c.closePath(); c.save(); c.beginPath(); c.rect(x, y, w, 16); c.clip(); path(c, x + i * 22, y, x + i * 22 + 22, y, x + i * 22 + 10, y + 16, x + i * 22 - 12, y + 16); c.fill(); c.restore(); }
-    word(c, 'Vennligst ikke forstyrr føreren under kjøring', x + w / 2, y + 58, 23, '#f1f1ea', 'center', 600, w - 30); word(c, 'Please do not disturb the driver while driving', x + w / 2, y + 98, 20, '#c9cac3', 'center', 500, w - 40);
+    const [x, y, w, h] = p.faces.sign.art, k = h / 158, px = (v: number) => x + v * (w / 373); c.fillStyle = '#1b2130'; c.fillRect(x, y, w, h);
+    c.save(); c.beginPath(); c.rect(x, y, w, 9 * k); c.clip(); c.fillStyle = '#e9e9e3'; for (let v = -10; v < 373; v += 22.4) { path(c, px(v + 9), y, px(v + 19), y, px(v + 10), y + 9 * k, px(v), y + 9 * k); c.fill(); } c.restore();
+    for (const [t, v, size, bold] of [['Vennligst ikke forstyrr', 37, 25, 1], ['føreren under kjøring', 67, 25, 1], ['Please do not disturb the', 94, 21, 0], ['driver while driving', 117, 21, 0]] as const) word(c, t, x + w / 2, y + v * k, size * k, bold ? '#f1f1ea' : '#c3c5c4', 'center', bold ? 600 : 400, w * 0.8);
   }
+  number(c, '', p);
   void say;
 };
+
+/** The car's number above the windscreen, on its strip of tape: each tram has its own. */
+export function number(c: C, fleet: string, p: DeskPlan): void {
+  const [x, y, w, h] = p.faces.number.art; c.fillStyle = '#d0d0c8'; c.fillRect(x, y, w, h); // the light front, at the round corners
+  c.fillStyle = '#a5a092'; c.beginPath(); c.roundRect(x, y, w, h, h * 0.08); c.fill();
+  word(c, `VOGN NR. ${fleet}`.trim(), x + w * 0.055, y + h * 0.53, h * 0.71, '#17181a', 'left', 700, w * 0.89);
+}
 
 /** 7: black, with yellow figures for tens of km/h. The limit is marked on the rim, as no screen here shows it. */
 export function speed(c: C, [x, y, w]: Rect, tram: Tram, limit: number): void {

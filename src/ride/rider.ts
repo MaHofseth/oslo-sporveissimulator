@@ -120,7 +120,7 @@ export class Rider {
     if (c.go > 0 || c.boost) this.stopping = false;
     const { gaze } = ride;
     ride.rough = Math.max(town.rails.away(ride.x, ride.z) < 1.5 ? 0.7 : 0, town.rough?.(ride.x, ride.z) ?? 0);
-    this.mind(ride, dt);
+    if (!c.boost) this.mind(ride, dt);
     ride.step(dt, this.stopping ? { go: 0, turn: c.turn, brake: true, boost: false } : c);
     w.yaw += wrap(ride.gaze - gaze); // the eyes go along round bends, and only half as far as the nose in a slide
     if (this.since > 1) for (let i = 0; i < 3; i++) { const met = town.drivers.meet(ride, at(ride.make), BODY.r); if (!met || this.touched(met, w)) break; }
@@ -130,7 +130,7 @@ export class Rider {
     if (this.stopping && ride.speed < SLOW) this.off(w);
   }
 
-  /** People are never hit: it slows down behind them and goes round. */
+  /** It slows down behind people and goes round them. Whoever is in a hurry does not, and then they may be hit. */
   private mind(ride: Ride, dt: number): void {
     const way = Math.sign(ride.v) || 1, dx = ride.dx * way, dz = ride.dz * way, list = this.town.people(ride.x, ride.z, 4 + ride.speed * 1.6, this.crowd);
     for (let i = 0; i < list.length; i += 3) {

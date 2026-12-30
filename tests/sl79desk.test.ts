@@ -102,6 +102,14 @@ describe('the controls of the SL79', () => {
     expect(sand.some((k) => on(k.id))).toBe(false);
     for (const id of ['extraHeat1', 'extraHeat2']) { expect(at(id).z).toBeGreaterThan(at('lowSand6').z); expect(on(id)).toBe(false); click(d, item(id).action); expect(on(id)).toBe(true); click(d, item(id).action); expect(on(id)).toBe(false); }
   });
+  it('has the tram\'s own number over the windscreen, above the sign to the passengers, both on the front between the glass and the ceiling', () => {
+    const said: string[] = [], pen: object = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'fillText' ? (t: string) => said.push(t) : () => pen), set: () => true });
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen, width: 1, height: 1 }) });
+    const d = new Sl79Desk(DESK, new THREE.MeshBasicMaterial()), t = new Tram(flat, undefined, SL79), show = (fleet: string) => { said.length = 0; d.update(t, { limit: 50, doorSide: 1, line: '12', text: '', fleet }, false, 0.05); return said.filter((q) => q.startsWith('VOGN')); };
+    expect(said).toContain('VOGN NR.'); expect(show('103')).toEqual(['VOGN NR. 103']); expect(show('103')).toEqual([]); expect(show('117')).toEqual(['VOGN NR. 117']);
+    const ends = (f: 'number' | 'sign') => { const { m, w, h } = DESK.faces[f]; return [-1, 1].flatMap((y) => [-1, 1].map((x) => new THREE.Vector3((x * w) / 2, (y * h) / 2, 0).applyMatrix4(m))); }, high = (f: 'number' | 'sign') => ends(f).map((p) => p.y);
+    expect(Math.min(...high('number'))).toBeGreaterThan(Math.max(...high('sign'))); expect(Math.min(...high('sign'))).toBeGreaterThan(DESK.panes[0].y[1]); expect(Math.max(...high('number'))).toBeLessThan(DESK.ceiling);
+  });
   it('have no dead man, and nothing on the button for door 5', () => {
     for (const k of [...DESK.items, ...(DESK.zones ?? [])].filter((k) => /d[øo]dmann|dead man/i.test(k.label))) expect(k.action, k.label).toMatch(/^cab:/);
     expect(item('door5').action).toMatch(/^cab:/); expect(item('door1').action).toBe('doors:1'); expect(item('ready').action).toBe('creep');

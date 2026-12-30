@@ -9,6 +9,7 @@ import { fading, RailSound, type Ear } from './sound/rail';
 import { Bed, Shelf, type Name } from './sound/shelf';
 import { HALL, room, TUBE } from './sound/space';
 import { CrashSound, type Impact } from './sound/crash';
+import { shout } from './sound/shout';
 import { RocketSound } from './sound/rocket';
 import { Speakers, spoken, type Message } from './sound/speaker';
 import type { Ground } from './sound/wheels';
@@ -364,6 +365,8 @@ export class Sound {
   /** Sheet metal, and then what comes of it. `level` falls with distance. */
   crash(level: number): void { this.burst(5000, 400, 0.7 * level, 0.35); this.strike([310, 742, 1270], 0.25 * level, 0.4); }
   /** A car or a bicycle is hit, lands or scrapes along. `inside`: heard from in the cab, the saloon or the van. */
+  /** Somebody who has been surprised. */
+  shout(level: number): void { if (this.ctx && !this.asleep) shout(this.ctx, this.out, level); }
   impact(what: Impact, inside = false): void { if (this.ctx && !this.asleep) this.crashes.play(what, inside); }
   shot(): void { this.burst(7000, 130, 0.75, 0.32); this.strike([96, 61], 0.4, 0.16); }
   /** The bazooka is fired, its nearest rocket is so far off, and one goes off. */

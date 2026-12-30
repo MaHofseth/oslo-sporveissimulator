@@ -28,7 +28,7 @@ export const SHAPES: Record<Kind, Shape> = {
 /** The way out from a tram: `nx, nz` away from it, `vx, vz` how fast its side goes there, `gap` metres from its middle line. */
 export interface Side { nx: number; nz: number; vx: number; vz: number; gap: number; x: number; z: number }
 /** The nearest part of a tram. At an end the way out points past the rails, as on a plough: what is hit head on is carried along a little and then slides off. */
-export function sideOf({ body, v, dx: fx, dz: fz }: TramView, x: number, y: number, z: number): Side | undefined {
+export function sideOf({ body, v, dx: fx, dz: fz }: Pick<TramView, 'body' | 'v' | 'dx' | 'dz'>, x: number, y: number, z: number): Side | undefined {
   let best: Side | undefined;
   for (let i = 0, last = Math.max(1, body.length - 1); i < last; i++) {
     const a = body[i], b = body[i + 1] ?? { x: a.x - fx, y: a.y, z: a.z - fz };

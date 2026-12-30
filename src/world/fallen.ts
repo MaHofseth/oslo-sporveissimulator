@@ -5,6 +5,8 @@ import { tipped } from '../vehicle/riders';
 import { crowds, scare, sitting, soothe } from './stops/manners';
 import { Crowd, wardrobe } from './stops/people';
 import type { Struck } from './struck';
+import { Flung, SLOWEST, throwBy, type Hull, type Town } from './flung';
+import { sideOf } from './traffic/tumble';
 
 /** Shorter than this is a child, whom a shot goes past (see `dress` in stops/people.ts). */
 export const CHILD = 0.85;
@@ -33,11 +35,19 @@ export function aimed(from: THREE.Vector3, dir: THREE.Vector3, far: number): { m
 }
 function shown(m: THREE.Object3D | null): boolean { for (; m; m = m.parent) if (!m.visible) return false; return true; }
 
-const ROOM = 40, LONG = 1.7, SLIDES = 0.35, THICK = 0.14; // how many there is room for; metres: lying down, pushed along by the shot, and from the ground to the middle of the body
+const ROOM = 70, LONG = 1.7, SLIDES = 0.35, THICK = 0.14; // how many there is room for; metres: lying down, pushed along by the shot, and from the ground to the middle of the body
 interface Lying extends Person { dx: number; dz: number; /** How much lower the ground is where the head comes. */ drop: number; age: number; own: number }
 
 export class Fallen {
   readonly list: Lying[] = [];
+  /** Those whom a vehicle or a bang has sent flying. */
+  readonly flung = new Flung();
+  /** What they fall on. Without it nobody is thrown. */
+  town?: () => Town;
+  /** The vehicles close by, in this picture. */
+  hulls: readonly Hull[] = [];
+  /** Somebody has been hit: how fast it went, and whether they are thrown, or a child that jumps aside. */
+  onHit: (at: Readonly<{ x: number; y: number; z: number }>, speed: number, child: boolean) => void = () => {};
   private readonly crowd = new Crowd(wardrobe(), ROOM, new THREE.Vector3());
   /** `look` finds what is in a direction (Shots.look), so that nobody falls through a wall or lies in the air. */
   constructor(private readonly look: (from: THREE.Vector3, dir: THREE.Vector3, most: number) => Struck[]) { crowds.delete(this.crowd.mesh); this.crowd.mesh.name = 'fallen'; }
@@ -60,6 +70,38 @@ export class Fallen {
     return spare ?? { dx: Math.cos(along), dz: Math.sin(along), drop: 0 };
   }
 
+  /** Whoever is in the way of something that drives. */
+  private run(): void {
+    for (const h of this.hulls) {
+      const speed = Math.abs(h.v); if (speed < SLOWEST) continue; const [b] = h.body, long = Math.hypot(b.x - h.body.at(-1)!.x, b.z - h.body.at(-1)!.z) + 4 + speed;
+      each((mesh, copy, x, y, z, tall) => {
+        if (Math.abs(x - b.x) > long || Math.abs(z - b.z) > long || Math.abs(y - b.y) > 6) return;
+        const child = tall < CHILD, vx = h.dx * h.v, vz = h.dz * h.v;
+        for (const soon of child ? [0, 0.25, 0.5] : [0]) { // children look out, and are gone in time
+          const s = sideOf(h, x - vx * soon, y, z - vz * soon); if (!s) continue; const into = (s.nx * s.vx + s.nz * s.vz) / speed; if (s.gap > h.half + (child ? 0.35 : into > 0.35 ? 0.25 : 0.08) || into < -0.35 || (into < 0.35 && speed < 3)) continue;
+          this.send(mesh, copy, x, y, z, child, child ? aside(s, h, C) : throwBy(s, Math.random, C), s); this.onHit({ x, y, z }, speed, child); return;
+        }
+      });
+    }
+  }
+  /** A bang: everybody on foot within `reach` metres is thrown away from it, `speed` m/s close by and less further off. Nobody inside a vehicle. Says how many. */
+  blast(x: number, y: number, z: number, reach: number, speed: number): number {
+    let n = 0; const walls = this.town?.().walls; scare(x, y, z, Math.max(reach, 12));
+    each((mesh, copy, px, py, pz, tall) => {
+      const dx = px - x, dz = pz - z, d = Math.hypot(dx, py + 0.9 - y, dz); if (d > reach) return;
+      const flat = Math.hypot(dx, dz) || 1; if (walls?.meet(x, z, px, pz, py + 1).some((w) => w.t * flat > 0.4)) return; // behind a house
+      const k = speed * (1 - 0.75 * (d / reach)), child = tall < CHILD; n++;
+      this.send(mesh, copy, px, py, pz, child, child ? C.set((dx / flat) * 3, 2.4, (dz / flat) * 3) : C.set((dx / flat) * k, 1.5 + k * 0.45, (dz / flat) * k), { x, z });
+    });
+    return n;
+  }
+  /** Somebody who is drawn elsewhere, such as on a bicycle, comes off with this speed. */
+  fling(who: Person, v: THREE.Vector3, from: { x: number; z: number }): void { if (this.town) this.flung.add(who, v, from); }
+  private send(mesh: THREE.InstancedMesh, copy: number, x: number, y: number, z: number, child: boolean, v: THREE.Vector3, from: { x: number; z: number }): void {
+    if (!this.town) return; const who = (mesh.userData.fell as Fell)(copy, v); mesh.instanceMatrix.array.fill(0, copy * 16, copy * 16 + 16); mesh.instanceMatrix.needsUpdate = true; // once only
+    if (who) this.flung.add({ ...who, x, y, z }, v, from, child); if (!child) scare(x, y, z, 8);
+  }
+
   /** Every frame. `sees` says whether the player would notice if somebody at a place were gone. */
   update(dt: number, sees: (x: number, y: number, z: number) => boolean): void {
     const { crowd, list } = this; soothe(dt);
@@ -71,8 +113,20 @@ export class Fallen {
       Q.setFromAxisAngle(A.set(p.dz, 0, -p.dx), k * (Math.PI / 2 + Math.asin(p.drop / (LONG * p.tall)))).multiply(R.setFromAxisAngle(UP, p.yaw + (p.own - 0.5) * 0.7 * s));
       M.premultiply(N.makeRotationFromQuaternion(Q)).setPosition(p.x + p.dx * far, p.y + THICK * k - (p.drop * far) / (LONG + SLIDES), p.z + p.dz * far); crowd.mesh.setMatrixAt(n, M);
     }
+    if (this.town) { this.run(); if (this.flung.list.length) this.flung.step(dt, this.town(), this.hulls, sees); }
+    for (const f of this.flung.list) { const n = crowd.mesh.count; ONE.looks = f.looks; ONE.tall[0] = f.tall; crowd.add(ONE, 0, 0, 0, 0, 0, this.flung.pose(f) || 0.0001); if (crowd.mesh.count > n) crowd.mesh.setMatrixAt(n, this.flung.matrix(f, M)); }
     crowd.end();
   }
-  clear(): void { this.list.length = 0; }
+  clear(): void { this.list.length = 0; this.flung.clear(); }
 }
-const A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), N = new THREE.Matrix4(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), ONE: { looks: Float32Array; tall: Float32Array } = { looks: new Float32Array(0), tall: new Float32Array(1) };
+/** Everybody on foot or at a table, but nobody on board. */
+function each(tell: (mesh: THREE.InstancedMesh, copy: number, x: number, y: number, z: number, tall: number) => void): void {
+  for (const mesh of [...crowds, ...sitting]) {
+    if (!mesh.count || !mesh.userData.fell || (mesh.material === wardrobe().aboard && !sitting.has(mesh)) || !shown(mesh)) continue;
+    const a = mesh.instanceMatrix.array, e = mesh.matrixWorld.elements;
+    for (let copy = 0; copy < mesh.count; copy++) { const i = copy * 16, tall = Math.hypot(a[i + 4], a[i + 5], a[i + 6]); if (tall > 0.3) tell(mesh, copy, a[i + 12] + e[12], a[i + 13] + e[13], a[i + 14] + e[14], tall); }
+  }
+}
+/** A child's jump, clear of the vehicle on the side it is on. */
+const aside = (s: { nx: number; nz: number; x: number; z: number; gap: number }, h: Hull, to: THREE.Vector3): THREE.Vector3 => { const side = s.nx * -h.dz + s.nz * h.dx < 0 ? -1 : 1, k = side * (4.2 + Math.min(2.5, Math.abs(h.v) * 0.12)); return to.set(-h.dz * k, 2.3, h.dx * k); };
+const C = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), N = new THREE.Matrix4(), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), ONE: { looks: Float32Array; tall: Float32Array } = { looks: new Float32Array(0), tall: new Float32Array(1) };

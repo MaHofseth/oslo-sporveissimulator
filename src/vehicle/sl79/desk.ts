@@ -13,13 +13,13 @@ import type { CabControl, Colour } from '../cab/layout';
 import { SITS } from '../../body/seated';
 import { at } from '../mesh';
 import { plate, put, spot, type DeskPlan, type Item, type Partition, type Plate, type Stick } from '../old/desk';
-import { BAR, body, BRAKE, BULB, FOOT, furnish, REAR, SELECTOR, shapes, STANDS, TOP } from './cab';
+import { BAR, body, BRAKE, BULB, FOOT, FRONT, furnish, REAR, SELECTOR, shapes, STANDS, TOP } from './cab';
 import { BESIDE, MIRROR, NOSE, SCREEN } from './nose';
 import { SIS } from './sis';
 import { CEILING, DOORS, FLOOR, SL79 } from './plan';
 import { SHADE, cabSide } from './screen';
 import { seat } from './seat';
-import { air, cap, print, speed, volts } from './print';
+import { air, cap, number, print, speed, volts } from './print';
 
 const door = DOORS[0];
 /** Behind the driver a wall from floor to ceiling, without a window or a door. The saloon is seen past it, by the steps, where one gets out (screen.ts). */
@@ -29,6 +29,8 @@ export const PARTITION: Partition = { sill: 1.9, top: 2.82, panes: [], hex: SHAD
 const FROM = [-443, -35] as const, SIZE = [644, 172] as const;
 /** The panels over the driver: three rows of buttons, this many across and this far apart. */
 const PITCH = [0.0345, 0.049] as const, OVER = 8;
+/** A plate on the front above the windscreen, so far from its middle to the right and up. */
+const over = (x: number, y: number, w: number, h: number) => ({ m: FRONT.clone().multiply(at(x, y, 0)), w, h });
 const faces = {
   main: plate(0.0185, 1.601, -0.667, 0.7, 0, SIZE[0] / 1000, SIZE[1] / 1000, [0, 0, 1288, 344]),
   /** The block with the controller, and the console behind it. */
@@ -40,8 +42,9 @@ const faces = {
   faults: plate(-0.33, 2.925, -0.42, -0.95, 0.42, 0.25, 0.156, [562, 668, 500, 312]),
   /** The motor selector, on the console ahead of the controller, as the manual says. The photograph does not show it, so it was probably further ahead, behind the corner of the desk; here it is as far ahead as an arm reaches. */
   motor: { ...plate(-0.478, TOP + 0.02, -0.613, Math.PI / 2, 0, 0.052, 0.052, [1120, 986, 140, 140]), framed: false },
-  /** On the front above the windscreen. */
-  sign: { ...plate(0.12, 2.915, -0.72, -0.295, 0, 0.27, 0.07, [562, 986, 540, 140]), framed: false },
+  /** On the front above the windscreen, after a film of number 112: the car's number on a strip of pale tape, and under it the sign to the passengers. That front is lower here than the real one, so both are smaller, in the same proportion. */
+  number: { ...over(-0.004, 0.0355, 0.23, 0.043), art: [4, 830, 322, 60], framed: false },
+  sign: { ...over(0, -0.025, 0.149, 0.063), art: [562, 986, 332, 140], framed: false },
   extra: plate(0.52, 1.468, -0.5, 1.0, -0.95, 0.176, 0.092, [1070, 668, 264, 138]),
 } satisfies Record<string, Plate>;
 
@@ -178,7 +181,7 @@ export const DESK: DeskPlan = {
     ...FOOT.map(({ action, label, hold, x, z, w }) => zone(action, label, at(x, FLOOR + 0.06, z), [w / 2, 0.035, 0.06], hold)),
   ],
   stands: STANDS, seat, body, furnish, print, cap, shapes,
-  page: { size: [1344, 1760], caps: { y: 1140, size: 64 } },
+  page: { size: [1344, 1760], caps: { y: 1140, size: 64 } }, number,
   colours: { panel: '#20262b', plastic: '#17191b', lining: '#4a5156', low: '#7c878d', ceiling: '#dcdcd4', frame: '#6f777c', seat: '#9d1f2c', cushion: '#6e6763', stripe: '#b3202f', knob: '#0e0f10', floor: '#5b5850', ink: '#d9dcda' },
   bright: 2.2, arms: '#dfe3e4', button: [LONG, SHORT], rocks: false, scale: 80,
 };

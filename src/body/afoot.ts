@@ -7,6 +7,7 @@ import { Holding, loosely } from '../hands/hand';
 import { facing } from '../hands/waves';
 import { bendLeg, Form, HIP, leg, overHeel, SHOULDER, type Leg, type Stance } from './form';
 import { type Arm, arm, placed } from './seated';
+import { handed, veiled } from './veil';
 
 /** As much of whoever walks as their body follows. */
 export interface Walks { x: number; y: number; z: number; yaw: number; pitch: number; walked: number; speed: number; pace: { x: number; z: number }; under(x: number, z: number): number | undefined }
@@ -85,7 +86,7 @@ export class Afoot {
   private readonly rest = arm(); private readonly to = arm();
   private readonly legs: Stance['legs'] = [leg(), leg()];
   private drawn = '';
-  constructor(private readonly material: THREE.Material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 })) { this.group.visible = false; this.group.rotation.order = 'YXZ'; }
+  constructor(private readonly material: THREE.Material = veiled(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }))) { this.group.visible = false; this.group.rotation.order = 'YXZ'; }
 
   /** Made when somebody first gets up. */
   private make(): Form {
@@ -96,7 +97,7 @@ export class Afoot {
     // The arms hang down, a little bent, and swing from the shoulders.
     a.elbow.set(0.045, -0.3, 0.035); a.wrist.set(0.04, -0.565, -0.045); a.turn.copy(facing([-0.1, -1, -0.22], [-1, 0.1, 0.12]));
     for (const right of [false, true]) {
-      const h = new Holding({ fingers: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, loosely('relaxed'), right), m = new THREE.Mesh(h.geometry, material);
+      const h = new Holding({ fingers: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, loosely('relaxed'), right), m = new THREE.Mesh(handed(h.geometry), material);
       h.shape(1, a.turn, a.wrist, a.elbow, a.shoulder, new THREE.Vector3(-0.05, 0, 0));
       m.position.set(right ? SHOULDER : -SHOULDER, SHOULDERS, BEHIND); this.arms.push(m); group.add(m);
     }

@@ -18,8 +18,8 @@ import type { Traffic } from './traffic';
 /** So many fly at once. */
 export const MOST = 4;
 export const BANG = {
-  /** Metres: half as wide as the hole, how far cars are thrown and trams lose their windows, how near is right in front of one's own eyes, and how far off people run. Then how wide the hole is that it leaves in the leaves of a tree, and how far round the trunk it blows them away. */
-  hole: 2.1, cars: 5.5, panes: 3.2, face: 2.4, fright: 40, leaves: 0.6, crown: 2,
+  /** Metres: half as wide as the hole, how far cars are thrown and trams lose their windows, how near is right in front of one's own eyes, how far off people run, and within how many metres they are thrown. Then how wide the hole is that it leaves in the leaves of a tree, and how far round the trunk it blows them away. */
+  hole: 2.1, cars: 5.5, panes: 3.2, face: 2.4, fright: 40, throws: 7, leaves: 0.6, crown: 2,
 } as const;
 /** A tram or a train near by, or the player's van. */
 export interface Hull { group: THREE.Object3D; /** Points along the middle of it. */ body: readonly { x: number; y: number; z: number }[] }

@@ -103,6 +103,8 @@ export class Drivers {
   readonly wrecks: Wreck[] = [];
   readonly riders: Rider[] = [];
   onCrash: (what: Wreck) => void = () => {};
+  /** Somebody comes off their bicycle or scooter as it is hit by a vehicle. Whoever sees to them says yes; otherwise they come down by parachute, as after a shot. */
+  onThrown?: (r: Readonly<Rider>) => boolean;
   onExplode: (what: Wreck) => void = () => {};
   /** It lands on the road again, this hard, m/s. */
   onLand: (what: Wreck, hard: number) => void = () => {};
@@ -564,7 +566,7 @@ export class Drivers {
     if (!found) return { far, hit: false };
     const { list, i } = found, c = list[i];
     c.shot = (c.shot ?? 0) + 1;
-    if (small(c.kind) || c.shot >= TOUGH) this.wreck(list, i, d.x * 6, 7 + this.random() * 2, d.z * 6, -d.z * 4, d.x * 4);
+    if (small(c.kind) || c.shot >= TOUGH) this.wreck(list, i, d.x * 6, 7 + this.random() * 2, d.z * 6, -d.z * 4, d.x * 4, 1, undefined, true);
     else if (list === this.movers) (c as Mover).shaken = 2;
     return { far, hit: true };
   }
@@ -603,13 +605,13 @@ export class Drivers {
   }
 
   /** Off into the air with it, and down by parachute with whoever was on it. */
-  private wreck(list: Thing[], i: number, vx: number, vy: number, vz: number, riderX: number, riderZ: number, turns = 1, before?: (w: Wreck) => void): void {
+  private wreck(list: Thing[], i: number, vx: number, vy: number, vz: number, riderX: number, riderZ: number, turns = 1, before?: (w: Wreck) => void, shot = false): void {
     const was = list[i], { kind, color, city, keep, x, y, z, yaw, pitch, roll } = was, upright = Math.abs(roll) < 1;
     list.splice(i, 1);
     const w: Wreck = { was, kind, color, city, keep, rests: kind === 'bike' || keep, x, y: y + 0.3, z, yaw, pitch, roll, age: 0, vx, vy, vz, spin: (this.random() - 0.5) * 9 * turns, tumble: (this.random() < 0.5 ? -1 : 1) * (3 + this.random() * 5) * turns };
     before?.(w);
     this.wrecks.push(w);
-    if (list === this.movers && small(kind) && upright) this.riders.push({ x, y: y + 0.5, z, yaw, color, vx: riderX, vz: riderZ, vy: 7.5, age: 0, landed: false });
+    if (list === this.movers && small(kind) && upright) { const r = { x, y: y + 0.5, z, yaw, color, vx: riderX, vz: riderZ, vy: 7.5, age: 0, landed: false }; if (shot || !this.onThrown?.(r)) this.riders.push(r); }
     this.onCrash(w);
   }
 }

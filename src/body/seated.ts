@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Holding, loosely } from '../hands/hand';
 import { facing } from '../hands/waves';
 import { Form, HIP, LAP, leg, overHeel, SHOULDER, type Stance } from './form';
+import { handed } from './veil';
 
 type V3 = Readonly<THREE.Vector3>;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -82,6 +83,6 @@ export class Seated {
     const hold = new Holding({ fingers: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, LAID, true), { turn, wrist, elbow, shoulder } = this.arm;
     hold.shape(1, turn, wrist, elbow, shoulder, V(shoulder.x - 0.05, shoulder.y, shoulder.z));
     const mesh = (g: THREE.BufferGeometry) => { const m = new THREE.Mesh(g, material); m.userData.flesh = true; return m; };
-    this.body = mesh(new Form(stance(sits), undefined, sits.neck).geometry); this.right = mesh(hold.geometry);
+    this.body = mesh(new Form(stance(sits), undefined, sits.neck).geometry); this.right = mesh(handed(hold.geometry));
   }
 }

@@ -55,6 +55,9 @@ export function body(to: Mesher, p: DeskPlan): void {
   to.sheet([ss.map((s) => within(p, s, p.ceiling + 0.04, 0.09)), ss.map((s) => within(p, s, top + 0.004, 0.05))], LIGHT);
 }
 
+/** The front above the windscreen, in a frame of its own: its middle, and how it leans. */
+export const FRONT = at(0.12, 2.915, -0.72, 0.295);
+
 export const shapes: NonNullable<DeskPlan['shapes']> = {
   /** Steel, thin, with the ball on top. */
   lever: { build: (to, m) => { to.add(new THREE.CylinderGeometry(0.0065, 0.0065, 0.09, 12), STEEL, m.clone().multiply(at(0, 0.05, 0))).add(new THREE.SphereGeometry(0.0245, 20, 14), '#0b0c0d', m.clone().multiply(at(0, 0.105, 0))); } },
@@ -152,6 +155,6 @@ export function furnish(to: Mesher, p: DeskPlan): void {
 
   mirror(to);
   // The front above the windscreen: the round fan, three screws and the metal strip along its foot.
-  { const m = p.faces.sign.m; to.add(new THREE.TorusGeometry(0.062, 0.006, 6, 28), BLACK, m.clone().multiply(at(-0.235, 0, 0.022))); cyl(0.06, 0.03, SATIN, m.clone().multiply(at(-0.235, 0, 0.005, Math.PI / 2)), 24); for (let i = 1; i < 5; i++) to.add(new THREE.TorusGeometry(0.012 * i, 0.0013, 4, 20), '#3a3f42', m.clone().multiply(at(-0.235, 0, 0.022))); cyl(0.014, 0.008, BLACK, m.clone().multiply(at(-0.235, 0, 0.022, Math.PI / 2)), 14);
-    for (const x of [-0.11, 0, 0.11]) cyl(0.004, 0.003, STEEL, m.clone().multiply(at(x, 0.045, 0.002, Math.PI / 2)), 8); }
+  { const m = FRONT; to.add(new THREE.TorusGeometry(0.062, 0.006, 6, 28), BLACK, m.clone().multiply(at(-0.235, 0, 0.022))); cyl(0.06, 0.03, SATIN, m.clone().multiply(at(-0.235, 0, 0.005, Math.PI / 2)), 24); for (let i = 1; i < 5; i++) to.add(new THREE.TorusGeometry(0.012 * i, 0.0013, 4, 20), '#3a3f42', m.clone().multiply(at(-0.235, 0, 0.022))); cyl(0.014, 0.008, BLACK, m.clone().multiply(at(-0.235, 0, 0.022, Math.PI / 2)), 14);
+    for (const x of [-0.065, 0.06, 0.188]) cyl(0.004, 0.003, STEEL, m.clone().multiply(at(x, -0.062, 0.002, Math.PI / 2)), 8); }
 }

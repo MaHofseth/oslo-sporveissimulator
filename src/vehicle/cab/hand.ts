@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { SHOULDER as ASIDE } from '../../body/form';
 import { CAB_SHOULDER, FORE, LAID, Seated, type Sits, UPPER } from '../../body/seated';
+import { handed, veiled } from '../../body/veil';
 import { Holding } from '../../hands/hand';
 import { facing } from '../../hands/waves';
 import type { Tram } from '../../sim/tram';
@@ -49,7 +50,7 @@ export class LeverHand {
 
   constructor(private readonly lever: Lever, private readonly sits?: Sits) { this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.userData.flesh = true; }
   /** What to draw it with, lit as all else in that cab. Gives what is to be hung in the cab. */
-  wear(m: THREE.MeshStandardMaterial): THREE.Object3D { this.mesh.material = this.material = m; return this.mesh; }
+  wear(m: THREE.MeshStandardMaterial): THREE.Object3D { this.mesh.material = this.material = this.sits ? veiled(m) : m; return this.mesh; }
 
   /** Every frame with the player at the desk. Says whether the controller may move: not until the hand that is on its way has got there. */
   step(dt: number, tram: Pick<Tram, 'notch' | 'farebrems' | 'v'>, auto: boolean): boolean {
@@ -75,7 +76,7 @@ export class LeverHand {
     if (sits && !this.seated) { this.seated = new Seated(sits, this.material!); this.mesh.add(this.seated.body, this.seated.right); }
     const key = there ? `${there.toFixed(3)} ${angle.toFixed(4)}` : 'rests'; if (key === this.drawn) return; this.drawn = key;
     this.place(angle);
-    if (!this.holding) { this.holding = new Holding(this.lever.stick ? FIST : this.lever.reach < SHORT ? OVER : BALL, sits && LAID); this.mesh.geometry = this.holding.geometry; }
+    if (!this.holding) { this.holding = new Holding(this.lever.stick ? FIST : this.lever.reach < SHORT ? OVER : BALL, sits && LAID); this.mesh.geometry = handed(this.holding.geometry); }
     this.holding.shape(1 - smooth((there - 0.65) / 0.35), this.turn, this.wrist, this.elbow, this.shoulder, ROOT);
   }
 

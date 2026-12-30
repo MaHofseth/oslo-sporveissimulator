@@ -8,21 +8,25 @@ interface Hand { sent: { type: string; id?: number; key?: string }[]; ended: boo
 type Inside = { ready(x: number, z: number): Promise<void>; update(c: THREE.Vector3, dt: number): void; stream(hurry?: number): void; chunks: Map<string, object>; asked: Map<number, { key: string }>; helpers?: object[]; share(): number };
 
 describe('the workers that make the town', () => {
-  let hands: Hand[], w: Inside;
+  let hands: Hand[], w: Inside, make: (helpers?: number) => Inside;
   /** A canvas that takes whatever is drawn on it. */
   const blank = (): object => { const c: object = new Proxy({}, { get: (_, k) => (k === 'canvas' ? { width: 8, height: 8 } : k === 'createImageData' || k === 'getImageData' ? (...a: number[]) => { const [x, y] = a.slice(-2); return { width: x, height: y, data: new Uint8ClampedArray(x * y * 4) }; } : () => c), set: () => true }); return { width: 8, height: 8, getContext: () => c }; };
   beforeEach(async () => {
     hands = []; vi.resetModules();
-    vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
     vi.stubGlobal('Worker', class implements Hand { sent: Hand['sent'] = []; ended = false; constructor() { hands.push(this); } postMessage(m: Hand['sent'][number]) { this.sent.push(m); } terminate() { this.ended = true; } });
     const chunks = Array.from({ length: 81 }, (_, i) => `${(i % 9) - 4}_${Math.floor(i / 9) - 4}`), { World } = await import('../src/world/world');
     vi.stubGlobal('document', { baseURI: 'http://localhost/', createElement: blank });
-    w = new World({ chunkSize: 500, chunks, edges: [], nodes: [], stops: [], lines: [], depots: [] } as unknown as NetworkData, { anisotropy: 1, baseUrl: '/' }) as unknown as Inside;
+    make = (helpers) => new World({ chunkSize: 500, chunks, edges: [], nodes: [], stops: [], lines: [], depots: [] } as unknown as NetworkData, { anisotropy: 1, baseUrl: '/', helpers }) as unknown as Inside;
+    w = make(2);
   });
   afterEach(() => { vi.unstubAllGlobals(); });
   const chunks = (h: Hand): string[] => h.sent.flatMap((m) => (m.type === 'chunk' ? [m.key!] : []));
   const begin = async (): Promise<void> => { void w.ready(0, 0).catch(() => {}); await vi.waitFor(() => expect(w.asked.size).toBeGreaterThan(0)); };
 
+  it('are one and no more in the game, on any computer or phone, as each takes some hundred megabytes', async () => {
+    hands = []; w = make(); await begin(); w.stream(Infinity); expect(hands).toHaveLength(1); expect(chunks(hands[0]).length).toBeGreaterThan(0);
+    const main = readFileSync('src/main.ts', 'utf8'), at = main.indexOf('await World.soon('); expect(main.slice(at, main.indexOf(';', at))).not.toContain('helpers');
+  });
   it('is one until somebody waits for a place, and then they share the squares, each made once', async () => {
     expect(hands).toHaveLength(1);
     await begin(); expect(hands).toHaveLength(3);

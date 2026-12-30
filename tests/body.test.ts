@@ -7,6 +7,8 @@ import { type Arm, CAB_SHOULDER, lapped, Seated, SITS, stance } from '../src/bod
 import { Hands, type HandsHost } from '../src/hands';
 import { LeverHand } from '../src/vehicle/cab/hand';
 import { LEVER } from '../src/vehicle/cab/model';
+import { Part, shows } from '../src/body/veil';
+import { DESK as SL79_DESK } from '../src/vehicle/sl79/desk';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), EYES = V(0, 2.2, 0), CABS = Object.keys(SITS) as (keyof typeof SITS)[];
 const corners = (g: THREE.BufferGeometry) => { const p = g.attributes.position; return Array.from({ length: p.count }, (_, i) => V().fromBufferAttribute(p, i)); };
@@ -74,6 +76,45 @@ describe('the body in a seat', () => {
         let near = Infinity; for (const p of corners(m.geometry)) { p.add(m.position).applyMatrix4(back); near = Math.min(near, Math.hypot(Math.hypot(p.x, p.y) - 0.185, p.z)); }
         expect(near, `at ${turned}`).toBeGreaterThan(0.007); expect(near, `at ${turned}`).toBeLessThan(0.02);
       });
+    }
+  });
+});
+
+describe('what is seen of it', () => {
+  /** Every corner in the world of what somebody has on, with the part it belongs to. */
+  const all = (meshes: readonly THREE.Object3D[]) => meshes.flatMap((o) => { const m = o as THREE.Mesh, part = m.geometry.attributes.part; m.updateWorldMatrix(true, false); return corners(m.geometry).map((p, i) => ({ p: p.applyMatrix4(m.matrixWorld), part: part?.getX(i) ?? Part.Arm })); });
+  const wheel = { middle: V(-0.41, 0.985, -0.95), lean: -0.42, r: 0.185 };
+  const lever = (k: keyof typeof SITS) => { const hand = new LeverHand({ hinge: LEVER, r: 0.0235, reach: 0.138 }, SITS[k]), mesh = hand.wear(new THREE.MeshStandardMaterial()); for (let i = 0; i < 40; i++) hand.step(0.05, tram(1), false); hand.follow(0); return [mesh, ...mesh.children]; };
+  const places: [string, THREE.Vector3, number, () => THREE.Object3D[]][] = [
+    ...CABS.map((k) => [k, EYES, SITS[k].shoulder[0], () => (k === 'shunt' ? (({ body, right }) => [body, right])(new Seated(SITS[k], new THREE.MeshBasicMaterial())) : lever(k))] as [string, THREE.Vector3, number, () => THREE.Object3D[]]),
+    ['van', V(-0.41, 1.5, -0.4), 1.25, () => { const d = new Driving(wheel, -0.41); d.steer(0.6); return [...d.group.children]; }],
+    ['foot', V(0, 1.65, 0), 1.4, () => { const b = new Afoot(); b.update(0.016, walks(), 1.65); return [...b.group.children]; }],
+  ];
+  const lean = (eyes: THREE.Vector3, y: number) => { const s = eyes === EYES ? CABS.map((k) => stance(SITS[k])).find((c) => c.shoulder.y === y)! : undefined; return s ?? (y === 1.4 ? { shoulder: V(0, 1.4, 0.17), hip: V(0, 0.925, 0.17) } : { shoulder: V(-0.41, 1.25, -0.345), hip: V(-0.41, 0.785, -0.12) }); };
+  it.each(places)('from the eyes in the %s has neither neck, collar nor the top of a shoulder in it, wherever the head turns', (_, eyes, shoulder, on) => {
+    // The chest straight below the chin may be there while one looks ahead, but nothing of the collar or the neck:
+    // the collar began 45 mm over the shoulders, along the way the body leans.
+    const { shoulder: from, hip } = lean(eyes, shoulder), rise = from.clone().sub(hip).normalize();
+    for (const { p, part } of all(on())) if (part >= Part.Chest && part < 1.5) expect(p.sub(from).dot(rise)).toBeLessThan(0.045);
+    const camera = new THREE.PerspectiveCamera(100, 2.4, 0.05, 10), high = all(on()).filter(({ p, part }) => p.z > eyes.z - 0.3 && p.y > shoulder - (part < 0.5 ? 0.02 : 0.05) && (part < 0.5 || part > 1.3)), q = V(); let met = 0;
+    expect(high.length).toBeGreaterThan(100);
+    for (let yaw = -3.1; yaw < 3.2; yaw += 0.2) for (let pitch = -1.55; pitch < 0.7; pitch += 0.15) {
+      camera.position.copy(eyes); camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld();
+      for (const { p, part } of high) { q.copy(p).project(camera); if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1 || Math.abs(q.z) > 1) continue; met++; if (shows(part, p.distanceTo(eyes), yaw)) throw new Error(`${yaw.toFixed(1)} ${pitch.toFixed(2)}: ${p.toArray().map((v) => v.toFixed(2))} at ${p.distanceTo(eyes).toFixed(3)}`); }
+    }
+    expect(met).toBeGreaterThan(0);
+  });
+  it('is the lap, the shins and the hands, and the chest while one looks ahead', () => {
+    const parts = all(lever('sl79')), is = (yaw: number, part: Part) => parts.filter((c) => Math.floor(c.part) === part && shows(c.part, c.p.distanceTo(EYES), yaw) === 1);
+    expect(is(0, Part.Chest).some(({ p }) => p.y > 1.85 && p.z < 0)).toBe(true); expect(is(1.2, Part.Chest)).toEqual([]);
+    for (const yaw of [0, 1.9]) { expect(is(yaw, Part.Lap).length).toBe(parts.filter((c) => c.part === Part.Lap).length); expect(is(yaw, Part.Arm).length).toBeGreaterThan(100); }
+  });
+  it('leaves the lamps for low sand and the air gauge in the SL79 in sight', () => {
+    const { m, w, h } = SL79_DESK.faces.rear, ray = new THREE.Raycaster(), to = V(), on = lever('sl79') as THREE.Mesh[]; for (const o of on) { o.updateMatrixWorld(true); (o.material as THREE.Material).side = THREE.DoubleSide; }
+    for (const u of [0.05, 0.25, 0.5, 0.75, 0.95]) for (const v of [0.2, 0.5, 0.8]) {
+      to.set((u - 0.5) * w, (0.5 - v) * h, 0).applyMatrix4(m).sub(EYES); const far = to.length(), yaw = Math.atan2(-to.x, -to.z); ray.set(EYES, to.normalize());
+      const met = ray.intersectObjects(on, false).filter((k) => k.distance < far && shows((k.object as THREE.Mesh).geometry.attributes.part?.getX(k.face!.a) ?? Part.Arm, k.distance, yaw));
+      expect(met.map((k) => `${u} ${v} ${k.point.toArray().map((x) => x.toFixed(2))} ${yaw.toFixed(2)}`)).toEqual([]);
     }
   });
 });

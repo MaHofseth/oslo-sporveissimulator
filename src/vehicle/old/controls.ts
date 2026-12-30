@@ -51,6 +51,7 @@ export class Desk implements Controls {
   private rested?: number;
   private liveKey = '';
   private slowKey = '';
+  private fleet = '';
 
   get tells(): boolean { return !!this.plan.added && !this.plan.screen; }
 
@@ -229,6 +230,7 @@ export class Desk implements Controls {
     if (key !== this.liveKey) { this.liveKey = key; paintGauges(this.live.c, this.plan, tram, shown.limit); this.live.texture.needsUpdate = true; }
     const own = this.plan.screen, slow = own ? own.key(tram, shown) : radioKey(shown);
     if (slow !== this.slowKey) { this.slowKey = slow; if (own) own.paint(this.slow.c, tram, shown, this.plan); else paintRadio(this.slow.c, shown, this.plan.added?.picture); this.slow.texture.needsUpdate = true; }
+    if (this.plan.number && shown.fleet && shown.fleet !== this.fleet) { this.fleet = shown.fleet; this.plan.number(this.page.c, shown.fleet, this.plan); this.page.texture.needsUpdate = true; }
   }
 
   protected ease(id: string, goal: number, by: number): boolean {

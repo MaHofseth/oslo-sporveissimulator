@@ -203,6 +203,19 @@ describe('a tram with the boost on', () => {
       expect(seen, `${i} ${x}`).toBeGreaterThan(50);
     }
   });
+  it('goes into a house whose front is drawn before or behind the wall one bumps into', () => {
+    for (const off of [2.2, -2.6]) {
+      const s = street(); s.house.position.z += off; s.house.updateMatrixWorld(true); const whole = area(s.house.geometry);
+      expect(s.damage.ram({ x: 0, y: 0, z: 0, nx: 0, nz: 1 }, 20, 0, -1, s.walls, 20), `${off}`).toBeGreaterThan(0); s.damage.settle();
+      expect(whole - area(s.house.geometry), `${off}`).toBeGreaterThan(8); expect(s.walls.clear(0, 3, 0, -3, 2), `${off}`).toBe(1); expect(strike(s.scene, V(0, 1.5, 12), V(0, 0, -1), 60).at(-1)!.far, `${off}`).toBeGreaterThan(14);
+    }
+  });
+  it('walls in a house that no one sees give way, but not one out in the open', () => {
+    const s = street(), whole = area(s.house.geometry), add = (z: number) => { const b = box(18, 12, 6, 0, 6, z - 3), g = b.geometry; s.walls.addShape(b, g.attributes.position.array, g.index!.array, b.matrixWorld.elements); return { x: 0, y: 0, z, nx: 0, nz: 1 }; };
+    const inside = add(-8), outside = add(40); expect(s.walls.clear(0, -6, 0, -11, 2)).toBeLessThan(1);
+    expect(s.damage.ram(inside, 20, 0, -1, s.walls, 20)).toBeGreaterThan(0); s.damage.settle(); expect(s.walls.clear(0, -6, 0, -11, 2)).toBe(1); expect(area(s.house.geometry)).toBeCloseTo(whole, 3); expect(s.damage.inside(0, -10)).toBe(true);
+    expect(s.damage.ram(outside, 20, 0, -1, s.walls, 20)).toBe(0); expect(s.walls.clear(0, 42, 0, 38, 2)).toBeLessThan(1);
+  });
   it('a wall round a yard has no room behind it', () => {
     const s = built([[-20, 0], [20, 0], [20, -0.3], [-20, -0.3]], [[-20, -14], [20, -14], [20, -30], [-20, -30]]); expect(s.damage.ram({ x: 0, y: 0, z: 0, nx: 0, nz: 1 }, 20, 0, -1, s.walls, 20)).toBeGreaterThan(0); expect(s.damage.inside(0, -4)).toBe(false); expect(s.walls.clear(0, 3, 0, -13, 2)).toBe(1); expect(s.walls.clear(0, 3, 0, -20, 2)).toBeLessThan(0.8);
   });

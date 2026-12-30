@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Sound } from './audio';
 import { Afoot } from './body/afoot';
+import { look as turnedTo } from './body/veil';
 import { arm } from './body/seated';
 import { bases, meeting } from './car/bases';
 import { Company } from './car/company';
@@ -11,7 +12,7 @@ import { Fagleder } from './car/fagleder';
 import { Homing } from './car/homing';
 import { Loose } from './car/loose';
 import { isTrain, offRails, Train, type OffRails } from './car/train';
-import { IDLE, type Controls } from './car/physics';
+import { HULL, IDLE, type Controls } from './car/physics';
 import { Footing, WALK, Walker } from './car/walker';
 import type { Touch } from './hands/press';
 import { Hands } from './hands';
@@ -89,9 +90,15 @@ import { PointSignals, pointSignalsSoon } from './world/pointsignals';
 import type { Stage } from './stage';
 import { Shelter } from './world/shelter';
 import { REACHES, Shots } from './world/shots';
+import { CHILD } from './world/fallen';
+import type { Hull } from './world/flung';
+import { dress, LOOK } from './world/stops/people';
 import { REACH as ARM, withinReach } from './hands/press';
 import { Damage, HURT } from './world/damage';
 import { Beneath } from './world/damage/beneath';
+import { Caption } from './replay/caption';
+import { atShop, Show } from './replay/show';
+import { approach, CORNER } from './replay/storgata';
 import { Knock, What } from './world/knock';
 import { fallen } from './shade/posts';
 import { strike } from './world/struck';
@@ -99,6 +106,7 @@ import { compiled } from './dress';
 import { samples } from './vehicle/glazing';
 import { Stops } from './world/stops';
 import { BANG, Rockets } from './world/rockets';
+import { wardrobe } from './world/stops/people';
 import { about as peopleNear, scare, watch as onlookers } from './world/stops/manners';
 import { stairFloor } from './world/decks';
 import { World } from './world/world';
@@ -288,6 +296,31 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     damage.bits.burst({ ...cubes, out }, camera.position); damage.bits.burst({ ...cubes, out: out.clone().negate(), many: many * 0.6, go: 1, gone: inside }, camera.position);
     sound.impact({ what: 'glass', how: 'hit', hard: 5 + 5 * Math.min(1, wide * high * 2), level }, shutIn());
   };
+  /** The replay in Storgata, made the first time a tram goes into that shop, and shown once in a drive. `due` counts down to it, and `undo` puts everything back while it is on. */
+  let show: Show | undefined, due = Infinity, filmedOnce = false, undo: (() => void) | undefined;
+  const caption = new Caption(() => filmed());
+  /** Our own tram has gone through a wall there. */
+  function shopHit(at: { x: number; z: number }): void { if (!filmedOnce && atShop(at.x, at.z)) { filmedOnce = true; due = 1.6; } }
+  /** Before every picture: the replay begins once the first pieces have fallen. It is made only then, at the cut. */
+  function awaited(dt: number): void {
+    if (due === Infinity || undo || (due -= dt) > 0) return; due = Infinity; const { x, z } = service.path.pose(service.tram.s), l = loose()?.pose(0), rails = approach(net); if (!rails || arrival || passage || Math.hypot((l?.x ?? x) - CORNER.x, (l?.z ?? z) - CORNER.z) > 150) return;
+    if (!show) { show = new Show(rails, (track) => new Vehicle(track, KINDS.sl18), [world.group, areas.group, landmarks.group, square.group, depots.group], (x, z) => world.height(x, z)); show.damage.onBreak = damage.onBreak; scene.add(show.group); }
+    // Nobody is about, and what the player has done to the town and to the tram is out of sight.
+    const people = wardrobe().material, gone: THREE.Object3D[] = [], mine = [traffic.group, trams.group, vehicle.group, rockets.group, knock.group, shots.marks.mesh, visit.hands, hands.group, rideView.group, myself.group, ...(van ? [van.model.group] : [])];
+    for (const o of mine) if (o.visible) gone.push(o); for (const o of [stops.group, areas.group]) o.traverse((m) => { if ((m as THREE.Mesh).material === people && m.visible) gone.push(m); });
+    for (const o of gone) o.visible = false; const whole = damage.aside();
+    undo = () => { show!.end(); whole(); for (const o of gone) o.visible = true; };
+    sound.hush(); jolt = 0; blow.stop(); show.begin(!watched()); caption.show(true);
+  }
+  /** One picture of it. */
+  function film(dt: number): void {
+    const s = show!; if (!s.step(dt)) { filmed(); return draw(dt); } s.film(camera); s.damage.light = damage.light; s.damage.update(camera.position, dt * s.pace);
+    const at = s.pose(8), away = Math.hypot(at.x - camera.position.x, at.z - camera.position.z);
+    sound.passes([], true); sound.rocket(Infinity); sound.update(s.tram, 0, weather === 'rain', false, !s.railed, 0, false, { ear: { place: 'out', away, side: 0 }, town: 1, snow: weather === 'snow' });
+    world.update(camera.position, dt); if (s.cut) areas.update(camera.position); fallout.update(camera.position, dt); sky.update(camera.position, at, dt, 0, 0); renderer.render(scene, camera);
+  }
+  /** It is over, or has been skipped: the game goes on where it was. */
+  function filmed(): void { if (!undo) return; undo(); undo = undefined; caption.show(false); jolt = 0; }
   const floor = (damage.under = new Beneath((x, z, y) => (around ? around.ground.height(x, z, y) : street(world, x, z)))), walking = { walker: { r: 0.4 }, front: { r: 1.1 }, back: { r: 1.1 } };
   /** Trees, poles, fences and what stands at stops, which a fast tram knocks over. */
   const knock = new Knock({ squares: function* (x, z, r) { yield* world.squares(x, z, r); yield* stops.squares(x, z, r); }, square: (key) => world.square(key) ?? stops.square(key), dim: (t, off) => lights.dim(t.x, t.z, 1.2 + Math.hypot(t.ex, t.ez), off), signal: (x, z, off) => world.douse(x, z, off), posts: { near: function* (x, z, r) { for (const p of lights.posts(x, z, r)) yield { ...p, shape: fallen(p.high), turn: Math.atan2(-p.dz, p.dx) }; }, out: (x, z, off) => lights.out(x, z, off), material: world.stuff } }, (x, z, y) => floor.ground(x, z, y), damage.bits);
@@ -321,11 +354,36 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     },
     bang: (at, hard) => {
       const far = at.distanceTo(camera.position); sound.bang(far, hard, shutIn()); jolt = Math.max(jolt, (1.1 * hard) / (1 + (far / 14) ** 2)); if (far < 12) blow.hit(0.7 * hard * (1 - far / 12));
-      scare(at.x, at.y, at.z, BANG.fright);
+      if (!driving && !loose() && !walker) surroundings().gather(at, 1 / 60);
+      if (!indoors() && folk.blast(at.x, at.y, at.z, BANG.throws, 13)) sound.shout(1 / (1 + far / 12)); scare(at.x, at.y, at.z, BANG.fright);
     },
     fell: (at, r) => { knock.blast(at, r, 10); },
   }, traffic, damage, shots.marks);
   scene.add(rockets.group);
+  /** People whom something drives into, or who come off their bicycles, fly: world/flung.ts. */
+  const folk = shots.fallen, DOWN = new THREE.Vector3(0, -1, 0), top = new THREE.Vector3(), looks = new Float32Array(LOOK);
+  folk.town = () => ({
+    ground: (x, z, y) => surroundings().ground.height(x, z, y), walls: surroundings().ground.walls,
+    below: (x, y, z, most) => { const hit = shots.look(top.set(x, y, z), DOWN, most).at(-1); return hit?.last ? hit.at.y : undefined; },
+    car: (x, y, z) => { const { far, found } = traffic.drivers.meets(top.set(x, y, z), DOWN, 6); return found && y - far; },
+  });
+  folk.onHit = (at, speed, child) => {
+    const far = Math.hypot(at.x - camera.position.x, at.y - camera.position.y, at.z - camera.position.z); if (!driving && !loose() && !walker) surroundings().gather(at, 1 / 60); // nobody else needs the walls while the tram is on its rails
+    sound.shout(1 / (1 + far / 12)); if (!child && far < 14) { blow.hit(Math.min(0.3, speed * 0.018)); jolt = Math.max(jolt, Math.min(0.25, speed * 0.015)); }
+  };
+  folk.flung.onThud = (at, hard, first) => { const level = 1 / (1 + at.distanceTo(camera.position) / 12); if (level > 0.08) sound.impact({ what: 'person', how: first ? 'hit' : 'land', hard, level }, shutIn()); };
+  traffic.drivers.onThrown = (r) => {
+    const tall = dress(false, 1 + Math.floor(Math.random() * 1e6), weather, looks, 0), flat = Math.hypot(r.vx, r.vz) || 1, k = Math.min(1, 24 / flat) * 0.7; if (tall < CHILD) return false;
+    folk.fling({ looks: looks.slice(), tall, x: r.x, y: r.y - 0.4, z: r.z, yaw: r.yaw, stride: 0 }, top.set(r.vx * k, Math.min(7, 2 + flat * 0.16), r.vz * k), { x: r.x - r.vx, z: r.z - r.vz });
+    sound.shout(1 / (1 + Math.hypot(r.x - camera.position.x, r.z - camera.position.z) / 12)); return true;
+  };
+  /** Every picture: all that drives close by, and what becomes of those it meets. */
+  const run = (dt: number): void => {
+    const ride = ridden(), trams = (t: TramView): Hull => ({ body: t.body, dx: t.dx, dz: t.dz, v: t.v, half: 1.33, high: 3.4 }), short = (o: { x: number; y: number; z: number; dx: number; dz: number }, v: number, long: number, half: number, high: number): Hull => ({ body: [long, -long].map((k) => ({ x: o.x + o.dx * k, y: o.y, z: o.z + o.dz * k })), dx: o.dx, dz: o.dz, v, half, high });
+    folk.hulls = [ours(), ...othersNear(camera.position)].map(trams); if (van) folk.hulls = [...folk.hulls, short(van, driving ? van.vx * van.dx + van.vz * van.dz : 0, HULL.at[2], HULL.r, 1.9)]; if (ride) folk.hulls = [...folk.hulls, short(ride, ride.v, 0.6, 0.25, 1.7)];
+    if (folk.flung.moving && !driving && !loose() && !walker) surroundings().gather(folk.flung.list.at(-1)!.p, dt);
+    folk.update(dt, onlookers.sees);
+  };
   stops.onLost = (site, counted) => service.lose(site, counted);
   const frustum = new THREE.Frustum(), onto = new THREE.Matrix4(), body = new THREE.Sphere(undefined, 1.8);
   onlookers.sees = (x, y, z) => { if (camera.position.distanceToSquared(body.center.set(x, y + 0.8, z)) > 120 * 120) return false; return frustum.setFromProjectionMatrix(onto.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsSphere(body); };
@@ -489,7 +547,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     await loadStart(where(mode), told);
     trip = mode;
     service = new Service(network, mode, weather, undefined, vehicle.kind.drive);
-    trams.clear(); shots.clear(); damage.clear(); knock.clear(); rockets.clear(); vehicle.mend();
+    trams.clear(); shots.clear(); damage.clear(); knock.clear(); rockets.clear(); vehicle.mend(); due = Infinity; filmedOnce = false;
     stops.overshoot = jolt = 0; blow.stop();
     attend();
     const line = mode.kind === 'line' ? net.lines.find((l) => l.id === mode.line)!.dirs[mode.dir] : undefined;
@@ -511,7 +569,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     vanSoon();
     sound.start();
     await loadStart(to, told);
-    trams.clear(); shots.clear(); damage.clear(); knock.clear(); rockets.clear(); vehicle.mend();
+    trams.clear(); shots.clear(); damage.clear(); knock.clear(); rockets.clear(); vehicle.mend(); due = Infinity; filmedOnce = false;
     // Over a tunnel it is the street that counts, however deep the train stands.
     intoVan(stop && net.edges[stop.edge].tunnel ? { ...to, y: undefined } : to, stop);
     autoUsed = paused = false;
@@ -578,7 +636,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (home) l.landed();
     tram.rear = false;
     l.onBump = (speed) => { sound.crash(Math.min(0.9, speed / 14)); crunch(l, speed); };
-    l.breaks = (wall, speed) => { const way = l.v < 0 ? -1 : 1, p = l.pose(way > 0 ? 0 : tram.type.length), hard = tram.boost && way > 0 ? Math.abs(l.v) : undefined, left = damage.ram(wall, speed, p.dx * way, p.dz * way, about.ground.walls, hard); if (!left) return undefined; crunch(l, speed * 1.4, way > 0 ? 0 : tram.type.length); return Math.max(Math.abs(l.v) * left, hard === undefined ? 0 : HURT.boosted.least); };
+    l.breaks = (wall, speed) => { const way = l.v < 0 ? -1 : 1, p = l.pose(way > 0 ? 0 : tram.type.length), hard = tram.boost && way > 0 ? Math.abs(l.v) : undefined, left = damage.ram(wall, speed, p.dx * way, p.dz * way, about.ground.walls, hard); if (!left) return undefined; shopHit(wall); crunch(l, speed * 1.4, way > 0 ? 0 : tram.type.length); return Math.max(Math.abs(l.v) * left, hard === undefined ? 0 : HURT.boosted.least); };
     service.derail(l);
     for (const k of keep) { down.add(k); if (DRIVE.test(k)) held.add(k); }
     if (kick) boost(true);
@@ -1305,7 +1363,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   const canvas = renderer.domElement;
   /** Who has the mouse: the picture, or the player with a cursor. */
   const gaze = new Look(canvas, document, {
-    wants: () => running && !paused && !travel.open,
+    wants: () => running && !paused && !travel.open && !undo,
     lost: rest,
     changed: () => { loosen(); useHand(false); hovering = pressed = undefined; point(); hud.ready(false); hud.look(gaze.first, gaze.locked); },
     tell: (text) => hud.notice({ text, tone: 'info' }),
@@ -1422,7 +1480,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     }
   }
   canvas.addEventListener('wheel', (e) => { if (hands.waving && ownEyes() && handy()) spin(e.deltaY); else if (ridden()) rideView.dist = THREE.MathUtils.clamp(rideView.dist * (1 + e.deltaY * 0.001), 2.6, 12); else if (driving) trail.dist = THREE.MathUtils.clamp(trail.dist * (1 + e.deltaY * 0.001), 4.5, 60); else orbit.dist = THREE.MathUtils.clamp(orbit.dist * (1 + e.deltaY * 0.001), 12, 160); }, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused) rest(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused) { filmed(); rest(); } });
 
   const pixels = new Pixels(renderer);
   /** How many pictures a second, and how sharp: see frames.ts. */
@@ -1801,6 +1859,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     traffic.flyer = off && walker ? { x: walker.x, y: walker.y, z: walker.z, yaw: walker.yaw, age: off.age, seen: !ownEyes() } : undefined;
     if (walker && !ride && CAMERAS[cam] !== 'free') visit.carry(still ? 0 : dt, camera, walker, hands.busy);
     // The player's own body, whose right arm the hand is on. On a bicycle there is another one (src/ride).
+    turnedTo(walker ? 0 : look.yaw); // on foot the body turns too
     const mine = !ownEyes() || ride || passage ? undefined : walker ? myself : driving ? van!.model : vehicle, rests = !mine ? undefined : mine === myself ? myself.update(still ? 0 : dt, walker!, camera.position.y) : (mine as Vehicle).arm(myArm);
     if (CAMERAS[cam] !== 'free') hands.update(still ? 0 : dt, camera, { walked: walker?.walked ?? 0, seat: !walker || !!ride, eyes: ownEyes(), arm: rests });
     mine?.rests(!hands.out);
@@ -1837,7 +1896,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     landmarks.update(camera.position);
     square.update(camera.position);
     areas.update(camera.position, still ? 0 : dt, [...(driving ? [van!] : sweeps()), ...hands.wetting, ...(ride ? rides!.passing : [])]);
-    rockets.step(still ? 0 : dt, 1 - 0.88 * moving.dark); sound.rocket(still ? Infinity : rockets.nearest(camera.position)); shots.marks.update(camera.position); shots.fallen.update(still ? 0 : dt, onlookers.sees); strewn(still ? 0 : dt); damage.light = 1 - 0.88 * moving.dark; damage.update(camera.position, still ? 0 : dt);
+    rockets.step(still ? 0 : dt, 1 - 0.88 * moving.dark); sound.rocket(still ? Infinity : rockets.nearest(camera.position)); shots.marks.update(camera.position); run(still ? 0 : dt); strewn(still ? 0 : dt); damage.light = 1 - 0.88 * moving.dark; damage.update(camera.position, still ? 0 : dt);
     knock.dark = moving.dark > 0.05; knock.update(camera.position, still ? 0 : dt, () => (driving ? othersNear(camera.position) : [ours(), ...othersNear(camera.position)]));
     fallout.update(camera.position, dt, inTram() ? saloon : undefined, shelter.around(camera.position.x, camera.position.z));
     const c = walker ? walker : driving ? { x: van!.x + van!.dx * 25, y: van!.y, z: van!.z + van!.dz * 25 } : service.path.pose(tram.s + 25);
@@ -1929,11 +1988,11 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); // the first can be from before now, in a tab that was hidden
     last = now;
     if (home) { stage.turn(dt); if (quiet() && !loading) ahead.look(); sound.passes([], true); return sound.update(service.tram, 0, false, true); } // until it has died away
-    if (running && !paused && !travel.open) advance(dt);
+    if (running && !paused && !travel.open && !undo) { advance(dt); awaited(dt); }
     // Under the map nothing shows, and in a pause nothing moves unless the player moves it: the last picture stays up meanwhile.
     if (travel.covers) { sound.passes([], true); return sound.update(service.tram, 0, false, true); }
     if (paused && stir.still(1000)) return sound.rest();
-    pixels.show(camera, () => draw(dt)); // not in draw(), so that __sim.draw() shows the models as they are
+    pixels.show(camera, () => (undo ? film(dt) : draw(dt))); // not in draw(), so that __sim.draw() shows the models as they are
   });
   hud.show(false);
   menu.tell(); // what has been chosen so far
@@ -1943,7 +2002,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     // For checking things from the console: __sim.advance(60) skips a minute, __sim.camera(1) changes camera.
     Object.assign(window, { __sim: {
       get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get body() { return myself; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, swap, rests, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, pixels, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
-      fire, shots, damage, knock, rockets, aimAt, reach, get pushes() { return pushesOf(vehicle.kind); }, look: (yaw: number, pitch: number) => { look = { yaw, pitch }; },
+      fire, shots, damage, knock, rockets, get show() { return show; }, get filming() { return !!undo; }, film, awaited, shopHit, aimAt, reach, get pushes() { return pushesOf(vehicle.kind); }, look: (yaw: number, pitch: number) => { look = { yaw, pitch }; },
       advance: (t: number) => { for (let i = 0; i < t * 10; i++) advance(0.1); }, draw: (dt = 0.016) => draw(dt),
       auto: (on = true) => { auto = on; autoUsed ||= on; }, camera: (i: number) => { cam = i; postAt = -Infinity; }, aim: (from: number[], to: number[]) => { cam = CAMERAS.indexOf('free'); camera.position.set(from[0], from[1], from[2]); camera.lookAt(to[0], to[1], to[2]); fly.setFromQuaternion(camera.quaternion, 'YXZ'); }, orbit: (o: Partial<typeof orbit>) => { orbit = { ...orbit, ...o }; }, round,
     } });

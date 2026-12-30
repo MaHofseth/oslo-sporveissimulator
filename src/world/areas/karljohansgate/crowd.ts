@@ -14,6 +14,8 @@ export interface Passing { x: number; z: number; dx: number; dz: number; back?: 
 interface Round { x: Float32Array; y: Float32Array; z: Float32Array; n: number; from: number }
 interface Walker { round: Round; at: number; v: number; who: number; px: number; pz: number; /** Seconds since they were hit by a shot. Somebody else comes for them once nobody looks. */ gone?: number }
 
+const JUMP = 3.4; // m/s, to the side
+const LATE = [0.1, 1, 0.3, 0.2, 1, 0.15, 0.6]; // how much of the way ahead of something each of them takes notice of
 const BACK = 45; // seconds until somebody takes the place of one who was hit
 const STEP = 0.5, SIGHT = 110, ROOM = 1.3, MANY = 230, SKATERS = 14;
 
@@ -83,12 +85,13 @@ export class Strollers {
       // They step aside: from whoever looks, and further from the van or a tram off its rails, along all of its length and some way ahead.
       wx = wz = 0;
       if (camera.y - r.y[i] < 3) aside(x - camera.x, z - camera.z, ROOM, 1, 0);
+      const minds = this.folk.tall[p.who] < 0.85 ? 1 : LATE[p.who % LATE.length]; // children see it in time, and others may be looking at their phones
       for (const v of passing) {
-        const ox = wx, oz = wz, t = Math.max(-(v.back ?? 3), Math.min(v.ahead ?? 9, (x - v.x) * v.dx + (z - v.z) * v.dz));
+        const ox = wx, oz = wz, t = Math.max(-(v.back ?? 3), Math.min((v.ahead ?? 9) * minds, (x - v.x) * v.dx + (z - v.z) * v.dz));
         wx = wz = 0; aside(x - v.x - v.dx * t, z - v.z - v.dz * t, v.room ?? 2.6, -v.dz, v.dx);
         if (Math.hypot(wx, wz) < Math.hypot(ox, oz)) { wx = ox; wz = oz; } // the nearest one counts, not all of them together
       }
-      const ease = Math.min(1, dt * 5); p.px += (wx - p.px) * ease; p.pz += (wz - p.pz) * ease;
+      const ox = wx - p.px, oz = wz - p.pz, ease = Math.min(1, dt * 5, (JUMP * dt) / (Math.hypot(ox, oz) || 1)); p.px += ox * ease; p.pz += oz * ease;
       const a = Math.floor(p.at + 2) % r.n, yaw = (pace < 0 ? Math.PI : 0) + Math.atan2(-(r.x[a] - r.x[i]), -(r.z[a] - r.z[i]));
       this.crowd.add(this.folk, p.who, x + p.px, r.y[i], z + p.pz, yaw, skating ? 0.2 + Math.sin(p.at * 0.45) * 0.15 : Math.abs(pace) < 0.4 ? 0 : p.at * STEP * 5.6 + 0.001);
     }

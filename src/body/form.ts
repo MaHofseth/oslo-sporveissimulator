@@ -3,7 +3,8 @@
  * is no head, and the arms are made with the hands (src/hands/hand.ts). x is to the right, y up and -z ahead.
  */
 import * as THREE from 'three';
-import { CLOTH, FOLD, SHIRT, SKIN, Skin, tone } from '../hands/hand';
+import { Part } from './veil';
+import { CLOTH, FOLD, SHIRT, Skin, tone } from '../hands/hand';
 
 type V3 = Readonly<THREE.Vector3>;
 export interface Leg {
@@ -32,11 +33,11 @@ const OUTLINE: readonly (readonly [number, number, number, number])[] = [
 ];
 /** The collar, and how the jacket closes: metres from the shoulders, up. */
 const COLLAR = 0.047, CLOSED = -0.2;
-/** Where the jacket ends and the shirt's collar comes up out of it. */
-const EDGE = 0.045;
+/** The player never sees higher up than this on their own chest: that is where the collar and the neck would begin, and there is nothing there. And where the waist is closed, for when the chest gives way (veil.ts). */
+const TOP = 0.03, WAIST = -0.33;
 /** How far back the neck is over the chest: in life the chin hides it from whoever looks down. */
 const NECK = 0.1;
-const COLUMNS = 40, BELOW = 31, ABOVE = 6, ROWS = BELOW + ABOVE + 1;
+const COLUMNS = 40, ROWS = 32;
 const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 /** The trunk's outline at a height, without a corner. */
@@ -69,9 +70,17 @@ export class Form extends Skin {
   /** `hem` is how far below the hips the jacket ends, and `neck` how far back the neck is. */
   constructor(stance: Stance, private readonly hem = 0.06, private readonly neck = NECK) {
     super();
-    this.trunk(stance); this.legsFrom = this.n; this.legs(stance.legs);
+    this.trunk(stance); const chest = this.n;
+    // The waist, domed a little.
+    this.sheet(4, COLUMNS, true, (s, t, to) => { this.on(WAIST, Math.PI * 2 * t, 0, to); C2.copy(this.top).addScaledVector(this.rise, WAIST * this.long); to.lerp(C2, s * 0.999).addScaledVector(this.rise, 0.035 * Math.sin((s * Math.PI) / 2) - 0.004); }, () => [CLOTH, 0.9]);
+    this.legsFrom = this.n; this.legs(stance.legs);
     this.geometry = this.build();
+    this.geometry.setAttribute('part', new THREE.BufferAttribute(this.parts(chest), 1));
     this.geometry.computeBoundingSphere();
+  }
+  /** Which part each corner is: the jacket from the waist down goes with the legs, and further up the shoulders are told from the chest. */
+  private parts(chest: number): Float32Array {
+    return new Float32Array(this.n).fill(Part.Lap).map((lap, i) => (i < chest && P.fromArray(this.pos, i * 3).sub(this.top).dot(this.rise) > WAIST * this.long ? Part.Chest + Math.min(0.4, Math.abs(P.x) * 2) : lap));
   }
   /** The same trunk on other legs. */
   walk(legs: Stance['legs']): void {
@@ -105,17 +114,13 @@ export class Form extends Skin {
 
   private trunk({ shoulder, hip }: Stance): void {
     const { top, rise, ahead } = this; top.copy(shoulder); rise.subVectors(shoulder, hip); this.long = rise.length() / TRUNK; rise.normalize(); ahead.set(0, rise.z, -rise.y);
-    const low = -TRUNK - this.hem / this.long, high = OUTLINE.at(-1)![0];
-    // Two rows lie at the edge of the jacket, so that its colour ends there.
-    const heights = [...spread(low, EDGE, BELOW, this.neck), ...spread(EDGE, high, ABOVE, this.neck)], up = (s: number) => among(heights, s);
-    // The jacket, a little creased round the waist and where it lies on the lap. Above it is the edge of the shirt.
+    const low = -TRUNK - this.hem / this.long, heights = spread(low, TOP, ROWS, this.neck), up = (s: number) => among(heights, s);
+    // The jacket, a little creased round the waist and where it lies on the lap.
     this.sheet(ROWS, COLUMNS, true, (s, t, to) => { this.on(up(s), Math.PI * 2 * t, 0, to); }, (s, t) => {
-      const u = up(s), a = Math.PI * 2 * t; if (s * ROWS > BELOW + 0.5) return [SHIRT, 1];
+      const u = up(s), a = Math.PI * 2 * t;
       const low = smooth((-0.2 - u) / 0.12), crease = Math.sin(u * 74 + Math.sin(a * 2) * 1.6) * Math.sin(a * 3 + u * 19);
       return [CLOTH, 1 + crease * 0.16 * low];
     });
-    // Closed at the neck, a little down inside the collar.
-    this.sheet(2, COLUMNS, true, (s, t, to) => { this.on(high - 0.004 * s, Math.PI * 2 * t, 0, to); C2.copy(top).addScaledVector(rise, high - 0.016 * s); C2.z += this.neck; to.lerp(C2, s * 0.999); }, (s) => [s ? SKIN : SHIRT, s ? 0.8 : 1]);
     // The shirt where the jacket is open, the tie, and the lapels over them.
     const open = (u: number) => 0.05 * smooth((u - CLOSED) / (COLLAR - CLOSED + 0.03)) ** 0.8;
     /** Something that lies on the front, from one height to another, with its two edges and how far off the cloth it is across. */
@@ -124,12 +129,11 @@ export class Form extends Skin {
       const at = spread(from, to, rows, this.neck);
       this.sheet(rows, columns, false, (q, t, out) => { const u = among(at, q), s = (u - from) / (to - from), l = edge(u, s, 0), r = edge(u, s, 1); this.on(u, this.aside(u, l + (r - l) * t), off(t, s), out); }, color);
     };
-    lies(12, 6, CLOSED, COLLAR + 0.008, (u, _, r) => (r ? 1 : -1) * (open(u) + 0.004), () => 0.003, () => [SHIRT, 1]);
-    lies(26, 6, CLOSED, COLLAR - 0.012, (_, s, r) => (r ? 1 : -1) * (0.027 - 0.012 * s), (t) => 0.0055 + 0.0045 * Math.sin(Math.PI * t), (s, t) => [TIE, 1 - 0.1 * Math.abs(t - 0.5) - 0.06 * Math.sin(s * 40)]);
-    lies(5, 6, COLLAR - 0.03, COLLAR + 0.008, (_, s, r) => (r ? 1 : -1) * (0.0125 + 0.007 * s), (t, s) => 0.0055 + (0.008 + 0.003 * Math.sin(Math.PI * s)) * Math.sin(Math.PI * t), () => [TIE, 0.92]);
+    lies(12, 6, CLOSED, TOP, (u, _, r) => (r ? 1 : -1) * (open(u) + 0.004), () => 0.003, () => [SHIRT, 1]);
+    lies(26, 6, CLOSED, TOP, (_, s, r) => (r ? 1 : -1) * (0.027 - 0.012 * s), (t) => 0.0055 + 0.0045 * Math.sin(Math.PI * t), (s, t) => [TIE, 1 - 0.1 * Math.abs(t - 0.5) - 0.06 * Math.sin(s * 40)]);
     for (const side of [-1, 1]) {
       const inner = (u: number) => open(u) - 0.002, wide = (s: number) => 0.012 + 0.05 * smooth(s / 0.62) * (s > 0.62 ? 1 - 0.42 * smooth((s - 0.62) / 0.05) : 1);
-      lies(24, 5, CLOSED - 0.012, COLLAR + 0.004, (u, s, r) => (side > 0 ? inner(u) + wide(s) * r : -inner(u) - wide(s) * (1 - r)), (t) => 0.004 + 0.004 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, t))), (_, t) => { const e = side > 0 ? t : 1 - t; return e > 0.95 ? [FOLD, 0.8] : [LAPEL, 1]; });
+      lies(24, 5, CLOSED - 0.012, TOP, (u, s, r) => (side > 0 ? inner(u) + wide(s) * r : -inner(u) - wide(s) * (1 - r)), (t) => 0.004 + 0.004 * Math.sin(Math.PI * Math.min(0.97, Math.max(0.03, t))), (_, t) => { const e = side > 0 ? t : 1 - t; return e > 0.95 ? [FOLD, 0.8] : [LAPEL, 1]; });
     }
     // Down from there the edge of the jacket and its buttons; a pocket with the badge over it, and one to each side.
     lies(14, 2, low, CLOSED, (u, _, r) => 0.022 + 0.0025 * r + 0.00001 * u, () => 0.0012, () => [FOLD, 0.7]);

@@ -62,8 +62,8 @@ export const READY = 1700;
 /** Chunks let go of at most in one prune, every eighth picture: a jump across town at Very far is done within a second or so. */
 const DROPS = 12, /** Milliseconds of a picture for it. */ DROPPING = 1.2;
 const BYTES_PER_FRAME = 1.5e6, IN_FLIGHT = 3;
-/** Workers besides the first, for while somebody waits for a place. Each knows the whole map, so they are let go of LINGER seconds into the drive. */
-const HELPERS = Math.max(0, Math.min(2, (globalThis.navigator?.hardwareConcurrency ?? 2) - 3)), LINGER = 20;
+/** Seconds into the drive until the helpers are let go of, where there are any (`Options.helpers`). */
+const LINGER = 20;
 /** Seconds. The camera may stay further from the place than one can tell: high above it, or flying freely. */
 const ARRIVE = 5;
 
@@ -72,7 +72,7 @@ const free = (map: THREE.Texture | null): void => { (map?.image as ImageBitmap |
 
 roofed(cover);
 
-interface Options { anisotropy: number; baseUrl: string }
+interface Options { anisotropy: number; baseUrl: string; /** Workers besides the first, for while somebody waits for a place. None unless asked for: each knows the whole map, and takes some hundred megabytes while it loads. */ helpers?: number }
 
 /** The streamed city: ground, houses, trees, and everything along the rails except platforms and depots. */
 export class World {
@@ -145,9 +145,9 @@ export class World {
 
   /** More hands, while a place is got ready. One that fails is let go of, and what it was to make is asked for again. */
   private help(): void {
-    if (!this.net?.chunks.length) return;
+    if (!this.net?.chunks.length || !this.opts.helpers) return;
     this.helped = 0;
-    this.helpers ??= Array.from({ length: HELPERS }, () => {
+    this.helpers ??= Array.from({ length: this.opts.helpers }, () => {
       const w = new Worker(workerUrl, { type: 'module' });
       w.onmessage = (e: MessageEvent<Result>) => { if (e.data.kind === 'broken') this.dismiss(w); else this.worker.onmessage!(e); };
       w.onerror = w.onmessageerror = () => this.dismiss(w);

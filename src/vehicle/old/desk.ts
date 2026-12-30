@@ -82,6 +82,8 @@ export interface DeskPlan {
   zones?: readonly Zone[];
   /** The printed page: its size, and where the pictures of the buttons begin and how big each is; where not PAGE and CAPS. */
   page?: { size: readonly [number, number]; caps: { y: number; size: number } };
+  /** Writes the tram's own number on the printed page, where the cab shows it. */
+  number?(c: CanvasRenderingContext2D, fleet: string, p: DeskPlan): void;
   /** Draws a button's picture its own way, and says whether it did. A rocker has one with the far half down, and one (`lit`) with the near half down. */
   cap?(c: CanvasRenderingContext2D, rect: Rect, k: Item, lit: boolean): boolean;
   /** All else round the driver, and what is printed on the panels besides the buttons' shadows. */

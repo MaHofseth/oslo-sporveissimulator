@@ -129,7 +129,7 @@ function hollow(ring: Outline, thick: number, room: Room | undefined, seed: numb
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, a = edge(back[i]), b = edge(back[j]), on = (p: V, q: V, f: number): V => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f];
     // Not behind a shop window that stands further in than the wall is thick: it would hang in front of that.
-    for (let f = 0; f < 4; f++) { const p = on(back[i], a, f / 4), q = on(back[j], b, f / 4), r = on(back[j], b, (f + 1) / 4), s = on(back[i], a, (f + 1) / 4), x = (p[0] + r[0]) / 2, y = (p[1] + r[1]) / 2; if (!skin || y > high || skin(x, y) !== undefined) o.quad(p, q, r, s, wall); }
+    for (let f = 0; f < 4; f++) { const p = on(back[i], a, f / 4), q = on(back[j], b, f / 4), r = on(back[j], b, (f + 1) / 4), s = on(back[i], a, (f + 1) / 4), x = (p[0] + r[0]) / 2, y = (p[1] + r[1]) / 2; if (!skin || y > high + 0.9 || skin(x, y) !== undefined) o.quad(p, q, r, s, wall); }
     if (Math.abs(a[0] - b[0]) > 1e-3 && Math.abs(a[1] - b[1]) > 1e-3) o.tri(a, b, [Math.abs(a[0]) > Math.abs(b[0]) ? a[0] : b[0], Math.abs(a[1]) > Math.abs(b[1]) ? a[1] : b[1], z0], wall); // the corner between them
   }
   // Floors of the storeys that are broken into stick out, torn, with their beams at all lengths.
