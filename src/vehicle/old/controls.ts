@@ -39,6 +39,7 @@ export class Desk implements Controls {
   private readonly zones: Zone[];
   private readonly lever: THREE.Matrix4;
   readonly hand: LeverHand;
+  readonly shows: Controls['shows'];
   /** What is held down, by its action; and the one under the pointer. Every action has one control here. */
   protected readonly down = new Set<string>();
   protected over?: string;
@@ -79,9 +80,10 @@ export class Desk implements Controls {
       live: new THREE.MeshBasicMaterial({ map: this.live.texture, toneMapped: false, fog: false }), slow: new THREE.MeshBasicMaterial({ map: this.slow.texture, toneMapped: false, fog: false }),
     };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order = 0) => { const o = new THREE.Mesh(g, m); o.renderOrder = order; this.group.add(o); return o; };
-    add(knobs.geometry, this.materials.knobs); add(faces, this.materials.faces);
-    add(caps.geometry, new THREE.MeshBasicMaterial({ map: this.page.texture, vertexColors: true, toneMapped: false, fog: false }));
-    add(live, this.materials.live); add(slow, this.materials.slow); add(pictures.geometry, mirror);
+    this.shows = {
+      same: [add(knobs.geometry, this.materials.knobs), add(faces, this.materials.faces), add(caps.geometry, new THREE.MeshBasicMaterial({ map: this.page.texture, vertexColors: true, toneMapped: false, fog: false }))],
+      screens: [add(live, this.materials.live), add(slow, this.materials.slow)], pictures: [add(pictures.geometry, mirror)],
+    };
     this.group.add(this.hand.wear(inside(duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMap, envMapIntensity: 0.12 })))));
     this.cloth = add(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true, opacity: 0.7 }), 5);
     this.cloth.visible = false;

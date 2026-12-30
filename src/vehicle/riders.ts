@@ -29,6 +29,9 @@ export class Riders {
   onBolt?: (who: Bolter) => void;
   /** Whether there may be one more of them out there, and how small a child is, who stays in the seat. */
   room = true; child = 0;
+  /** The tram is drawn from its other end (Vehicle.about): out on the platform and at its switch the doors go on being counted from where it leads. */
+  about = false;
+  private counted(door: number): number { return this.about ? this.ways.doors.length - 1 - door : door; }
   private readonly ways: Ways;
   private readonly looks: Float32Array;
   private readonly tall: Float32Array;
@@ -119,7 +122,7 @@ export class Riders {
     cabin.bolt(dt, tram.wild && this.onBolt ? this.ways.doors.map((_, i) => opens(this.plan.doors[i], cabin.side) && (gaps?.[i] ?? gap) >= PASS) : undefined, this.grown, this.room);
     if (tram.barred) cabin.step(dt, 0, cab ? undefined : this.me(camera)); // the doors stand open, but nobody goes through them while it rolls
     else cabin.step(dt, gap, cab ? undefined : this.me(camera), gaps);
-    for (let i = 0; i < this.ways.doors.length; i++) if (cabin.using(i)) this.hold(i); // a door switch opens the doors they make for
+    for (let i = 0; i < this.ways.doors.length; i++) if (cabin.using(i)) this.hold(this.counted(i)); // a door switch opens the doors they make for
     this.hideFront = cab;
     this.under ??= underAll(this.mesh, 0.26, 0.3, 0.22); // the shade at their feet, for the one who is in here with them
     this.draw();
@@ -172,17 +175,18 @@ export class Riders {
 
   get due(): number { return this.cabin.due; }
   get passable(): boolean { return this.cabin.passable(); }
-  busy(door: number): boolean { return this.cabin.busy(door); }
+  busy(door: number): boolean { return this.cabin.busy(this.counted(door)); }
   /** Whether this door is open far enough to go through. */
-  open(door: number): boolean { return this.cabin.passable(door); }
+  open(door: number): boolean { return this.cabin.passable(this.counted(door)); }
   /** With a door switch in the middle, whether somebody has asked for this door (sim/doors.ts). Otherwise all open. */
   called(door: number): boolean { const sw = this.service?.tram.doorSwitch; return !sw || (sw.alone ? sw.open(door, true) : sw.mode !== 'asked' || sw.calls[door] > 0); }
   /** Somebody waits at a door, or goes through it: it opens, or stays open, while the doors are released. `outside` if they press the button there. */
   hold(door: number, outside = false): void { const tram = this.service?.tram; if (tram?.doorsOpen) tram.doorSwitch?.hold(door, undefined, outside); }
   /** Where one stands outside a door, in the world; `way` is the side of its middle. */
-  outside(door: number, way: number, out: THREE.Vector3): THREE.Vector3 { const p = this.ways.doorstep(door, this.cabin.side, way); return this.at(p.x, p.z, out); }
+  outside(door: number, way: number, out: THREE.Vector3): THREE.Vector3 { const p = this.ways.doorstep(this.counted(door), this.cabin.side, this.about ? -way : way); return this.at(p.x, p.z, out); }
   /** Takes somebody over who stands outside an open door. Says whether there was room. */
   enter(door: number, way: number, who: { looks: Float32Array; tall: Float32Array }, i: number, at: { x: number; y: number; z: number; yaw: number }): boolean {
+    door = this.counted(door); if (this.about) way = -way;
     const p = this.ways.doorstep(door, this.cabin.side, way), s = this.nearest(p.z), o = this.sections[s];
     P.set(at.x, at.y, at.z).applyMatrix4(INV.copy(o.matrix).invert());
     const r = this.cabin.enter(door, way, P.x, P.z + this.plan.sections[s].centre, at.yaw - o.rotation.y);

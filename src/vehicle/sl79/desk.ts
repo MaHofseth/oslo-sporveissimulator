@@ -14,7 +14,7 @@ import { SITS } from '../../body/seated';
 import { at } from '../mesh';
 import { plate, put, spot, type DeskPlan, type Item, type Partition, type Plate, type Stick } from '../old/desk';
 import { BAR, body, BRAKE, BULB, FOOT, FRONT, furnish, REAR, SELECTOR, shapes, STANDS, TOP } from './cab';
-import { BESIDE, MIRROR, NOSE, SCREEN } from './nose';
+import { BESIDE, MIRROR, NOSE, SCREEN, SILL } from './nose';
 import { SIS } from './sis';
 import { CEILING, DOORS, FLOOR, SL79 } from './plan';
 import { SHADE, cabSide } from './screen';
@@ -83,7 +83,7 @@ const PILLAR = at(-0.445, 1.752, -0.56, 0, 0.66).multiply(at(0, 0, 0, -0.1)), RA
 
 export const DESK: DeskPlan = {
   sits: SITS.sl79, nose: NOSE, eye: SL79.eye, floor: FLOOR, ledge: 1.5, ceiling: CEILING, back: 2.13, right: 0.14, partition: PARTITION, beside: cabSide,
-  panes: [{ s: [-SCREEN.s, SCREEN.s], y: SCREEN.y }, { s: [-BESIDE.s[1], -BESIDE.s[0]], y: BESIDE.y }, { s: [NOSE.round(door.d - door.leaf), NOSE.round(door.d + door.leaf)], y: [0.95, 2.74], open: true }],
+  panes: [{ s: [-SCREEN.s, SCREEN.s], y: SCREEN.y }, { s: [-BESIDE.s[1], -BESIDE.s[0]], y: BESIDE.y }, { s: [NOSE.round(door.d - door.leaf), NOSE.round(door.d + door.leaf)], y: [SILL, 2.74], open: true }],
   // Two, hinged under the middle and the right edge of the glass; they sweep to the left, side by side.
   wipers: [{ s: 0, y: 1.5, near: 0.32, far: 0.96 }, { s: 0.78, y: 1.5, near: 0.32, far: 0.96 }], swing: [-1.36, 0.06], mirrors: MIRROR,
   faces,

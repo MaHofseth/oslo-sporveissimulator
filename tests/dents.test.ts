@@ -55,6 +55,14 @@ describe('dents in a tram', () => {
       const then = shapes(v); go(20); expect(shapes(v).every((g, i) => g === then[i]), id).toBe(true); // all are done
     }
   });
+  it('come also while it is driven from the back, and are there in the front cab afterwards', () => {
+    for (const id of LIVERIES) {
+      const { kind, v, scene } = stand(id), tram = new Tram(flat, 'clear', kind.drive); tram.s = 100; const go = () => { for (let i = 0; i < 60; i++) v.update(tram, 50, true, 0.02); scene.updateMatrixWorld(true); };
+      v.fitOut(); go(); tram.rear = true; go();
+      expect(() => { v.bend(0, 0, 1, 0, 1, 1, 0.3); v.bend(kind.plan.length, 0, 1, 0, -1, 1, 0.3); v.furnish(true); go(); }, id).not.toThrow(); expect(v.bent, id).toBe(2);
+      tram.rear = false; expect(go, id).not.toThrow();
+    }
+  });
   it('are never more than their number, nor deeper together than the most', () => {
     const { kind, v, scene, go } = stand('standard'), { half, sections } = kind.plan, back = sections[0].centre + 1, side = () => strike(scene, V(12, 1.2, -(100 - back)), V(-1, 0, 0), 20).find((h) => h.stuff === 'metal')!.far, was = side();
     for (let i = 0; i < 40; i++) v.bend(back, half, 1.2, -1, 0, 0.8, 0.2); go(90); expect(side() - was).toBeLessThan(BENT.blow * 1.4);

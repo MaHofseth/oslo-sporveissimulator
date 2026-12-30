@@ -15,6 +15,7 @@ import { LEVER, ZONES, blindGeometry, blocked, cabDetail, cabGlass, FEET, sideOf
 import { PRINTED, capRect, paintPage } from './cab/print';
 import { SITS } from '../body/seated';
 import { LeverHand } from './cab/hand';
+import type { Controls } from './kinds';
 import { danger, paintLive, paintSlow, shut, slowKey, type Extras, type Shown } from './cab/screens';
 
 export type { CabControl };
@@ -52,6 +53,7 @@ export class CabControls {
   private liveKey = '';
   private slowKey = '';
   readonly tells = true;
+  readonly shows: Controls['shows'];
   /** The controller's black grip is all but a ball. */
   readonly hand = new LeverHand({ hinge: LEVER, r: 0.0235, reach: 0.138 }, SITS.sl18);
 
@@ -65,9 +67,10 @@ export class CabControls {
       slow: new THREE.MeshBasicMaterial({ map: this.slow.texture, toneMapped: false, fog: false }),
     };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, order = 0) => { const o = new THREE.Mesh(g, m); o.renderOrder = order; this.group.add(o); return o; };
-    add(knobs.geometry, this.materials.knobs); add(faces, this.materials.faces);
-    add(caps.geometry, new THREE.MeshBasicMaterial({ map: this.page.texture, vertexColors: true, toneMapped: false, fog: false }));
-    add(live, this.materials.live); add(slow, this.materials.slow); add(pictures, mirror);
+    this.shows = {
+      same: [add(knobs.geometry, this.materials.knobs), add(faces, this.materials.faces), add(caps.geometry, new THREE.MeshBasicMaterial({ map: this.page.texture, vertexColors: true, toneMapped: false, fog: false }))],
+      screens: [add(live, this.materials.live), add(slow, this.materials.slow)], pictures: [add(pictures, mirror)],
+    };
     legible(add(head, new THREE.MeshBasicMaterial({ map: this.live.texture, toneMapped: false, fog: false, transparent: true, depthWrite: false }), 4));
     this.group.add(this.hand.wear(indoors(duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMap, envMapIntensity: 0.12 })), ...LET, cabGlass())));
     this.cloth = add(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true, opacity: 0.7 }), 5);

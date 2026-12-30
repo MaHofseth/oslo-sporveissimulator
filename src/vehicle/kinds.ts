@@ -48,7 +48,9 @@ export type Kind = 'sl18' | 'sl95' | 'sl79' | 'mx3000';
 
 /** One section of a model. Those that are `turned` are another one's shape put the other way round. */
 export interface Built { paint: THREE.BufferGeometry; lit: THREE.BufferGeometry; glass: THREE.BufferGeometry; signs?: THREE.BufferGeometry; turned?: boolean;
-  /** For `lit`, with the section's own windows and lamps, and its panes as seen from in there. */ room?: THREE.Material; panes?: { geometry: THREE.BufferGeometry; material: THREE.Material } }
+  /** For `lit`, with the section's own windows and lamps, and its panes as seen from in there. */ room?: THREE.Material; panes?: { geometry: THREE.BufferGeometry; material: THREE.Material; doors: readonly Doorway[] } }
+/** The panes in the leaves of one door while it is shut, as seen from inside: on which side of the section, and where along it. */
+export interface Doorway { side: number; z: number; geometry: THREE.BufferGeometry }
 export interface Model {
   parts: Built[];
   /** The bellows, skinned to the section on either side. */
@@ -64,6 +66,8 @@ export interface Model {
 /** What the player can do in the cab: the SL18's desk (cab.ts) or that of an older tram (old/desk.ts). */
 export interface Controls {
   readonly group: THREE.Group; readonly beam: number; readonly turning: number;
+  /** What there is to see at its twin in the other cab (farcab.ts): what looks the same there, the screens, and the mirrors' pictures. */
+  readonly shows: { readonly same: readonly THREE.Mesh[]; readonly screens: readonly THREE.Mesh[]; readonly pictures: readonly THREE.Mesh[] };
   /** Set where a screen of its own says all that there is to know of the next stop. */
   readonly tells?: boolean;
   /** Set where the driver can turn the glass of the mirrors and fold them in: how far out and down, and which are in. */

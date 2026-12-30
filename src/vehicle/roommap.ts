@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { FAR, LOW, mirroring, roomy, ROWS, TALL, type Room } from '../shade/cabin';
-import type { Built } from './kinds';
+import type { Built, Doorway } from './kinds';
 import type { Saloon } from './roomlight';
 
 /** Dots along a section: some 3 cm each. */
@@ -92,5 +92,11 @@ export function panesWithin(s: Saloon, glass: Corners): THREE.BufferGeometry {
 /** What a section needs for its light: a material of its own, as its windows are its own, and its panes from within with theirs. */
 export function roomParts(s: Saloon, glass: ArrayLike<number>, solid: ArrayLike<number>): Pick<Built, 'room' | 'panes'> {
   const room = roomFor(s, glass, solid);
-  return { room: roomy(room), panes: { geometry: panesWithin(s, glass), material: mirroring(room) } };
+  return { room: roomy(room), panes: { geometry: panesWithin({ ...s, panes: undefined }, glass), material: mirroring(room), doors: doorways(s) } };
+}
+/** Those of each door by themselves, as nothing may shine in a doorway once its leaves are gone. */
+function doorways(s: Saloon): Doorway[] {
+  const all: { side: number; panes: NonNullable<Saloon['panes']>[number][] }[] = [];
+  for (const p of s.panes ?? []) { const own = all.find((o) => o.side === p.side && o.panes.some((q) => Math.max(q.z[0], p.z[0]) - Math.min(q.z[1], p.z[1]) < 0.5)); if (own) own.panes.push(p); else all.push({ side: p.side, panes: [p] }); }
+  return all.map(({ side, panes }) => ({ side, z: (Math.min(...panes.map((p) => p.z[0])) + Math.max(...panes.map((p) => p.z[1]))) / 2, geometry: panesWithin({ ...s, panes }, []) }));
 }

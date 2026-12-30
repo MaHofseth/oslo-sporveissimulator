@@ -63,14 +63,14 @@ export function walls(to: Mesher, p: DeskPlan, more: readonly number[] = []): vo
   const rows = [...new Set([...nose.rows.map((r) => r[0]), ...p.panes.flatMap(({ y }) => y)])].filter((y) => y > p.floor - 0.35 && y <= p.ceiling + 0.25).sort((a, b) => a - b), grid = rows.map((y) => ss.map((s) => within(p, s, y)));
   const open = (s: number, y: number) => p.panes.some((q) => s > q.s[0] && s < q.s[1] && y > q.y[0] && y < q.y[1]);
   loft(grid, (i, j, normals) => { const s = (ss[j] + ss[j + 1]) / 2, y = (rows[i] + rows[i + 1]) / 2; if (!open(s, y)) cell(to, grid, normals, i, j, y < p.ledge ? c.low : c.lining, 0.035); });
-  for (const { s: [a, b], y: [low, high] } of p.panes) {
+  for (const { s: [a, b], y: [low, high], open: door } of p.panes) {
     const loop = (grow: number, inset: number) => {
       const pts: THREE.Vector3[] = [], n = b - a > 1.2 ? 12 : 4, [l, r, d, u] = [a - grow, b + grow, low - grow, high + grow];
       for (let i = 0; i < n; i++) pts.push(within(p, l + ((r - l) * i) / n, d, inset));
       for (let i = 0; i < 4; i++) pts.push(within(p, r, d + ((u - d) * i) / 4, inset));
       for (let i = 0; i < n; i++) pts.push(within(p, r - ((r - l) * i) / n, u, inset));
       for (let i = 0; i <= 4; i++) pts.push(within(p, l, u - ((u - d) * i) / 4, inset));
-      return pts;
+      return door ? pts.slice(n) : pts; // a door has no edge along its foot: one walks through there
     };
     for (const [x, y] of [[loop(0, -0.002), loop(0, 0.043)], [loop(0, 0.043), loop(0.03, 0.043)]]) to.sheet([x, y], RUBBER).sheet([y, x], RUBBER);
   }

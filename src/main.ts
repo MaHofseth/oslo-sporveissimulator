@@ -489,6 +489,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   }
   /** The same as whoever drives sees it: from the other cab, while it still rolls away behind them, the other way round. */
   function platformSide(): 1 | -1 | undefined { const s = platform(); return s && service.tram.backing ? (s > 0 ? -1 : 1) : s; }
+  /** And as seen from the end the player is at in the saloon, whoever drives from where. */
+  function sideHere(): 1 | -1 | undefined { const s = platformSide(); return s && vehicle.about ? (s > 0 ? -1 : 1) : s; }
   /** Where the doors open away from a platform: 1 right, -1 left. */
   let side: 1 | -1 = 1;
   /** It rolled with its doors open in the last frame. */
@@ -576,7 +578,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     service.onStopRequest = () => sound.request();
     service.onLeftLine = () => vehicle.setDestination('', 'Ikke i trafikk');
     // It has come to a stand after its ends were changed on the move. The cameras outside stay where they are: that beside the line for as long as it would have, and that behind the tram goes round it by and by.
-    service.onTurned = (at) => { if (service.tram.doorsOpen || service.tram.doors > 0) vehicle.doorSide = -vehicle.doorSide; /* the same side of the tram */ vehicle.turned = vehicle.rear; /* at once, for whoever walks about in it */ postAt = 2 * at - service.tram.type.length - postAt; comesRound = CAMERAS[cam] === 'orbit' ? 1 : 0; caller.begin(service); };
+    service.onTurned = (at) => { if (service.tram.doorsOpen || service.tram.doors > 0) vehicle.doorSide = -vehicle.doorSide; /* the same side of the tram */ vehicle.turned = vehicle.rear !== vehicle.about; /* at once, for whoever walks about in it */ postAt = 2 * at - service.tram.type.length - postAt; comesRound = CAMERAS[cam] === 'orbit' ? 1 : 0; caller.begin(service); };
     vehicle.setDestination(mode.kind === 'line' ? mode.line : '', mode.kind === 'line' ? net.lines.find((l) => l.id === mode.line)!.dirs[mode.dir].to : 'Ikke i trafikk');
   }
 
@@ -842,15 +844,30 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** Into the driver's seat: from close by one goes there, through the door if that is the only way, and from further off one just sits there. Where one can stand in the cab, close by is in there, and the door stays as it is. */
   function sit(): void {
     if (!walker || passage) return;
-    const { plan } = saloon, { rear, gate } = vehicle, from = { x: saloon.x, d: saloon.back }, free = (x: number, d: number) => saloon.free(x, d);
+    if (saloon.past && !oneEnd()) turnAbout();
+    const { plan } = saloon, { gate } = vehicle, rear = oneEnd() ? vehicle.rear : saloon.toRear(vehicle.rear), from = { x: saloon.x, d: saloon.back }, take = () => { if (vehicle.about || rear !== vehicle.rear) otherEnd(true); board(); }, free = (x: number, d: number) => saloon.free(x, d);
     if (saloon.inside && !ridden() && CAMERAS[cam] !== 'free' && watched() && (rear || !plan.booth ? canWalkTo(free, from, rear ? plan.shunt! : towards(plan, from.d, gate)) : saloon.inCab)) {
       letGo(); point(); gateWaits = false;
       const here = { ...from, turn: saloon.turn(walker), pitch: walker.pitch, eye: camera.position.y - walker.y };
-      passage = { t: 0, rear, course: rear ? atRear(plan, here, false) : sitDown(plan, here, gate), then: board };
+      passage = { t: 0, rear, course: rear ? atRear(plan, here, false) : sitDown(plan, here, gate), then: take };
       return;
     }
     if (!rear && saloon.inside && !plan.booth) vehicle.openGate(1, true);
-    board();
+    take();
+  }
+  /** It is driven from where it is, whoever walks where: off its rails, or while somebody else drives. */
+  const oneEnd = (): boolean => !!service.loose || lift.on;
+  /** Whoever walks past the middle of a tram with two cabs has the other one before them: it is all drawn and reckoned from there, and nothing is seen to change (`Vehicle.turnAbout`). */
+  function turnAbout(): void { vehicle.turnAbout(); saloon.turnAbout(); gateWaits = false; }
+  /** The tram is driven from its other end from now on, by R or by whoever has `walked` there. False when it cannot be. */
+  function otherEnd(walked = false): boolean {
+    const { tram } = service, shunts = !!vehicle.kind.plan.shunt, stood = !tram.v; if (!service.changeCab()) return false; // off its rails
+    look = { yaw: 0, pitch: 0 };
+    if (!tram.v) { if (service.path.train) service.ownTrack(); /* the metro's points lead a train that has turned out along its own track */ postAt = -Infinity; caller.begin(service); }
+    if (walked) { vehicle.settle(); if (stood && !shunts) vehicle.doorSide = -vehicle.doorSide; /* its doors shut on the side they were open */ } else if (tram.wild && !shunts) vehicle.flipDoors();
+    // A tram with a desk at the other end stays where it is, and the driver walks through to it. It only shunts from there.
+    if (shunts) { tram.rear = !tram.rear; side = tram.rear ? -1 : 1; } // where its doors are, seen from where one drives
+    return true;
   }
   /** Does the door go by it? Not where one opens it oneself. */
   const led = () => !!passage && !passage.rear && !saloon.plan.booth;
@@ -888,7 +905,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** Back in the vehicle, or out of the game altogether. */
   function board(): void {
     if (passage && led()) vehicle.openGate(passage.course.at(passage.course.seconds).door, true);
-    passage = undefined; gateWaits = false;
+    passage = undefined; gateWaits = false; if (vehicle.about) turnAbout(); // not from there, then
     if (!walker) return;
     letGo(); point();
     hands.settle();
@@ -999,9 +1016,9 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   }
   /** One of those is pressed: its door opens, or the nearest on the side that can, or stays open longer. So it does on the move, by the player's hand or a shot. Outside it does nothing on the wrong side. */
   function answer(p: Push): void {
-    const { tram } = service, there = platformSide(); if (p.outside && there && there !== p.side) return;
+    const { tram } = service, there = sideHere(); if (p.outside && there && there !== p.side) return;
     const door = doorFor(saloon.plan, p, there); if (!door) return;
-    if (!tram.doorsOpen) push(door); else tram.doorSwitch?.hold(door.index, Math.max(3, tram.doorSwitch.after), p.outside);
+    if (!tram.doorsOpen) push(door); else tram.doorSwitch?.hold(vehicle.counted(door).index, Math.max(3, tram.doorSwitch.after), p.outside);
   }
   function byHand(aim: Aim): void {
     answer(aim.push); const at = aim.at.clone().addScaledVector(aim.out, aim.push.out[0] || aim.push.out[1] ? 0 : 0.03);
@@ -1030,9 +1047,10 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     // From in the cab one also shuts it by looking at the doorway: its leaf is then round the corner.
     const atGate = (open: number) => looksAt(saloon.plan.gate, open, { x: saloon.x, y: saloon.plan.floor(saloon.x, saloon.back) + WALK.eye, d: saloon.back }, saloon.turn(w), w.pitch);
     if (saloon.inside && !gateWaits && saloon.back < saloon.plan.cab + 2 && (atGate(vehicle.gate) || (saloon.inCab && atGate(0)))) return { key: 'gate', label: vehicle.gateOpen ? 'Close the door to the cab' : 'Open the door to the cab', use: swingGate };
-    if (saloon.atCab(w, vehicle.rear)) return { key: 'seat', label: vehicle.rear ? 'Take the desk at the back' : 'Take the driver’s seat', use: sit };
+    const rear = oneEnd() ? vehicle.rear : saloon.toRear(vehicle.rear);
+    if (saloon.atCab(w, rear)) return { key: 'seat', label: rear ? 'Take the desk at the back' : 'Take the driver’s seat', use: sit };
     if (!saloon.close(w, 3)) return undefined;
-    const door = saloon.door(w), there = platformSide() ?? door.side, way = there === door.side ? '' : there > 0 ? ' on the right' : ' on the left';
+    const door = saloon.door(w), there = sideHere() ?? door.side, way = there === door.side ? '' : there > 0 ? ' on the right' : ' on the left';
     if (saloon.inside) {
       if (door.away > 1.2) return undefined;
       return tram.doorsOpen ? { key: 'doors', label: 'Close the doors', use: () => push(door) } : { key: 'doors', label: `Open the doors${way}`, use: () => push(door) };
@@ -1043,7 +1061,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** The button at a door. */
   /** The doors by key: with the lever, at a desk that has one for them. */
   function useDoors(at: 1 | -1): void { if (vehicle.touch('doors:mode:all') ?? vehicle.touch('doors:right:all')) service.pullDoors(at); else service.workDoors(at); }
-  function push({ side: s, index }: Door): void { side = s; service.workDoors(platformSide() ?? s, index); lift.pushed(index); }
+  function push(door: Door): void { const { side: s, index } = vehicle.counted(door); side = s; service.workDoors(platformSide() ?? s, index); lift.pushed(index); }
 
   /** What is held counts for as long as the key is. A button for it only taps. */
   const whileDown = (code: string, set: (on: boolean) => void) => () => { set(true); if (!down.has(code)) set(false); };
@@ -1055,13 +1073,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     ArrowLeft: () => service.nudgePoints(-1), ArrowRight: () => service.nudgePoints(1),
     KeyR: () => {
       takeOver();
-      if (!service.changeCab()) return hud.notice({ text: 'Stop before changing ends', tone: 'bad' }); // off its rails
-      look = { yaw: 0, pitch: 0 };
-      if (!service.tram.v) { if (service.path.train) service.ownTrack(); /* the metro's points lead a train that has turned out along its own track */ postAt = -Infinity; caller.begin(service); }
-      // A tram with a desk at the other end stays where it is, and the driver walks through to it. It only shunts from there.
-      const { tram } = service, shunts = !!vehicle.kind.plan.shunt; if (tram.wild && !shunts) vehicle.flipDoors();
-      if (shunts) { tram.rear = !tram.rear; side = tram.rear ? -1 : 1; } // where its doors are, seen from where one drives
-      hud.notice({ text: shunts ? (tram.rear ? `Shunting from the small desk at the back: no faster than ${Math.round(SHUNTING * 3.6)} km/h` : 'Back in the cab') : vehicle.kind.plan.oneWay ? 'This tram has only one cab: it has been turned round' : 'Driving from the other cab', tone: 'info' });
+      if (!otherEnd()) return hud.notice({ text: 'Stop before changing ends', tone: 'bad' });
+      hud.notice({ text: vehicle.kind.plan.shunt ? (service.tram.rear ? `Shunting from the small desk at the back: no faster than ${Math.round(SHUNTING * 3.6)} km/h` : 'Back in the cab') : vehicle.kind.plan.oneWay ? 'This tram has only one cab: it has been turned round' : 'Driving from the other cab', tone: 'info' });
     },
     Escape: () => { if (paused) resume(); else rest(); },
     KeyW: () => notch(1), ArrowUp: () => notch(1), KeyS: () => { if (!kicked) notch(-1); }, ArrowDown: () => { if (!kicked) notch(-1); }, // with Shift it is the super brake
@@ -1764,6 +1777,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     fleet.step(dt, service, watch(walker ?? service.path.pose(service.tram.s)));
     if (walker) {
       const { tram, path } = service;
+      if (!passage && !oneEnd() && (saloon.inside ? saloon.past : vehicle.about)) turnAbout();
       saloon.leaf = vehicle.gate;
       saloon.ride(walker, (back) => path.ride(tram.s - vehicle.behind(back)), vehicle.side, tram.doorsOpen, dt);
       const about = [{ ...ours(), body: saloon.spine }, ...othersNear(walker)];

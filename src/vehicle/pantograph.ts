@@ -64,17 +64,19 @@ export class Pantograph {
   private readonly bones = [FOOT, ELBOW, HEAD].map((p) => { const b = new THREE.Bone(); b.position.set(0, p.y, p.z); return b; });
   private x = Infinity;
   private z = Infinity;
+  private readonly foot = new THREE.Object3D();
 
   /** `roof` is the section it stands on. */
-  constructor(roof: THREE.Object3D, material: THREE.Material, { z: back, turned }: ArmPlace = SL18_ARM) {
+  constructor(roof: THREE.Object3D, material: THREE.Material, private readonly place: ArmPlace = SL18_ARM) {
     this.mesh = new THREE.SkinnedMesh(shape(), material);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false; // its bounds would be those of wherever it was first drawn
-    const foot = back || turned ? new THREE.Object3D() : roof;
-    if (foot !== roof) { foot.position.z = back; foot.rotation.y = turned ? Math.PI : 0; roof.add(foot); }
-    foot.add(...this.bones);
+    this.stand(roof); this.foot.add(...this.bones);
     this.mesh.bind(new THREE.Skeleton(this.bones, [FOOT, ELBOW, HEAD].map((p) => at(0, -p.y, -p.z))), new THREE.Matrix4());
   }
+
+  /** On the roof of a section, or in the same place at the other end of the tram, where front and back are the other way round. */
+  stand(roof: THREE.Object3D, aft = false): void { const { z, turned } = this.place; this.foot.position.z = aft ? -z : z; this.foot.rotation.y = turned !== aft ? Math.PI : 0; roof.add(this.foot); }
 
   /** The head is over `s` on the track, and the arm `up` from 0, folded, to 1, at the wire. Looks up at the wire only every quarter of a metre. */
   follow(track: { pose(s: number): Pose }, s: number, up = 1): void {

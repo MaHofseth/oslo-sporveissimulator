@@ -44,6 +44,11 @@ export class Dents {
     }
     for (const { section: at, mesh, place } of this.more()) if (at === section && !has(mesh)) put(mesh, place, true);
   }
+  /** The tram is drawn from its other end from now on: every dent and every hole stays where it is. */
+  turnAbout(): void {
+    const all = this.list.map((o) => ({ ...o, section: this.sections.length - 1 - o.section, ...(o.dent ? { dent: { ...o.dent, at: about(o.dent.at.clone()), way: about(o.dent.way.clone()) } } : { room: boxAbout(o.room) }) }) as typeof o), { dents } = this;
+    this.clear(); this.dents = dents; this.list.push(...all); for (const i of new Set(all.map((o) => o.section))) this.gather(i);
+  }
   /** What a mesh is without dents, if it is one of these. */
   whole(m: THREE.Mesh): THREE.BufferGeometry { const p = this.panels.find((o) => o.mesh === m); return p && [...p.kinds.values()].some((k) => k.now === m.geometry) ? p.base : m.geometry; }
   /** How far a door there has gone in with the side around it, which is as stiff as a board. Changes `move`. */
@@ -69,6 +74,9 @@ export class Dents {
 }
 
 const P = new THREE.Vector3();
+const about = (v: THREE.Vector3): THREE.Vector3 => v.set(-v.x, v.y, -v.z);
+/** A box as it lies in the section at the other end, which is just like this one, turned round. */
+export const boxAbout = ({ min: a, max: b }: THREE.Box3): THREE.Box3 => new THREE.Box3(new THREE.Vector3(-b.x, a.y, -b.z), new THREE.Vector3(-a.x, b.y, -a.z));
 const glazed = (m: THREE.Mesh): boolean => solidity((Array.isArray(m.material) ? m.material[0] : m.material) as never) === 'glass' || !!m.userData.pane;
 
 /** Where a tram touches a wall the most: metres behind its nose, metres to the right, and which way the wall pushes, to the right and backwards. */

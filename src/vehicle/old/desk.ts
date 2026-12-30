@@ -41,7 +41,7 @@ export interface Zone extends CabControl { m: THREE.Matrix4; half: THREE.Vector3
  */
 export interface Stick { id: string; face: string; u: number; v: number; tall: number; boot: string; ways: readonly [CabControl, CabControl] | readonly [CabControl, CabControl, CabControl]; keeps?: 'turn' | 'doors'; /** For one so tall that it is taken by its head: how far apart its three ways are there. */ apart?: number; /** How far its foot reaches, metres, where it has a shape of its own. */ foot?: number }
 /** An opening in the body round the cab, as metres round the nose and height. */
-export interface Pane { s: readonly [number, number]; y: readonly [number, number]; /** A door, with no glass of its own. */ open?: boolean }
+export interface Pane { s: readonly [number, number]; y: readonly [number, number]; /** A door, with no glass of its own, open down to its lowest step. */ open?: boolean }
 /** The glass in the wall between the cab and the saloon, the edges of the door in it, and the colour of that wall. */
 export interface Partition { sill: number; top: number; panes: readonly (readonly [number, number])[]; door?: readonly [number, number]; hex: string; /** How much lower the ceiling is behind it. */ drop?: number }
 /** A wiper hinged at the foot of the windscreen, as seen from the inside: its blade from `near` to `far` along the arm. */

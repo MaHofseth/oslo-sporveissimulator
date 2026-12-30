@@ -41,6 +41,8 @@ export class CabDoor {
     this.walls.set(mesh, { whole, rest: two.rest, leaf });
     if (this.open) mesh.geometry = two.rest;
   }
+  /** It hangs elsewhere from now on, and is whole again. */
+  give(mesh: THREE.Mesh): void { const wall = this.walls.get(mesh); this.known.delete(mesh); this.lost.delete(mesh); if (!wall) return; this.walls.delete(mesh); mesh.geometry = wall.whole; wall.leaf?.removeFromParent(); }
   /** A pane of the section has fallen out. If it is the one in the leaf, that is open from now on; without a `room` all are whole again. */
   lose(room?: THREE.Box3): void {
     if (!room) return this.lost.clear();

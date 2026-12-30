@@ -14,6 +14,7 @@ const WALL = 0.125, GANGWAY = 0.9, NECK = 0.47; // metres: how thick the walls a
 const OUT = 1.66, IN = 1.63, STEP = 0.8;
 /** Doors this far open let people through. They take three seconds for all of it. */
 const AJAR = 0.7, DOOR_TIME = 3, SQUEEZE = 1.6;
+const PAST = 0.5; // metres past the middle before the other cab is the nearest, so that it is not one and then the other for whoever stands there
 const ASIDE = 0.32, WIDER = 0.46; // how far one steps aside by oneself to get round a corner, and where rows of three stand out into the aisle
 
 interface Box { x0: number; x1: number; b0: number; b1: number }
@@ -141,6 +142,16 @@ export class Aboard {
   rise(w: Somebody, rear = false): void { const { shunt, booth, up } = this.plan; if (rear && shunt) this.enter(w, ...shunt, 0); else this.enter(w, ...(booth?.stand ?? up), Math.PI); }
   /** Where one steps back to when the door to the cab is about to move. */
   get refuge(): readonly [x: number, back: number] { const { booth, gate, up } = this.plan; return this.inCab ? booth!.stand : gate?.clear ?? up; }
+  /** Past the middle of a tram with a cab at each end, on the way to the other one. */
+  get past(): boolean { const { oneWay, length } = this.plan; return this.inside && !oneWay && this.back > length / 2 + PAST; }
+  /** Which desk of a tram with a small one at the back is the nearest: that one? `rear` is the one in use, for whoever is outside. */
+  toRear(rear: boolean): boolean { const { shunt, length } = this.plan; return !!shunt && (this.inside ? this.back > length / 2 : rear); }
+  /** From now on it is all reckoned from the other end, which is just like this one. Nobody moves, and nothing does. */
+  turnAbout(): void {
+    const was = this.lies.map((f) => ({ ...f }));
+    this.lies.forEach((f, i) => { const o = was[was.length - 1 - i]; Object.assign(f, o, { yaw: o.yaw + Math.PI, pitch: -o.pitch }); });
+    this.x = -this.x; this.back = this.plan.length - this.back; this.side = this.side < 0 ? 1 : -1;
+  }
   /** In by a door, whether it is open or not. */
   climb(w: Somebody, { index, side }: Door): void { const { doors, first, last } = this.plan; this.enter(w, side * 0.7, Math.max(first + 0.1, Math.min(last - 0.1, middle(doors[index]))), (side * Math.PI) / 2); }
 
