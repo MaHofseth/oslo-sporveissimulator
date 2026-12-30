@@ -92,7 +92,8 @@ export class Riders {
       this.look(camera);
       cabin.settle(tram.passengers, cab || EYE.distanceToSquared(a) > FAR * FAR ? undefined : this.sees);
     }
-    cabin.step(dt, gap, cab ? undefined : this.me(camera), gaps);
+    if (tram.barred) cabin.step(dt, 0, cab ? undefined : this.me(camera)); // the doors stand open, but nobody goes through them while it rolls
+    else cabin.step(dt, gap, cab ? undefined : this.me(camera), gaps);
     for (let i = 0; i < this.ways.doors.length; i++) if (cabin.using(i)) this.hold(i); // a door switch opens the doors they make for
     this.hideFront = cab;
     this.under ??= underAll(this.mesh, 0.26, 0.3, 0.22); // the shade at their feet, for the one who is in here with them
@@ -120,6 +121,9 @@ export class Riders {
     cabin.due = due;
   }
 
+  /** Somebody is in a doorway. */
+  get between(): boolean { return this.cabin.between; }
+
   // --- for the people on the platform ---
 
   get due(): number { return this.cabin.due; }
@@ -128,7 +132,7 @@ export class Riders {
   /** Whether this door is open far enough to go through. */
   open(door: number): boolean { return this.cabin.passable(door); }
   /** With a door switch in the middle, whether somebody has asked for this door (sim/doors.ts). Otherwise all open. */
-  called(door: number): boolean { const sw = this.service?.tram.doorSwitch; return !sw || sw.mode !== 'asked' || sw.calls[door] > 0; }
+  called(door: number): boolean { const sw = this.service?.tram.doorSwitch; return !sw || (sw.alone ? sw.open(door, true) : sw.mode !== 'asked' || sw.calls[door] > 0); }
   /** Somebody waits at a door, or goes through it: it opens, or stays open, while the doors are released. */
   hold(door: number): void { const tram = this.service?.tram; if (tram?.doorsOpen) tram.doorSwitch?.hold(door); }
   /** Where one stands outside a door, in the world; `way` is the side of its middle. */

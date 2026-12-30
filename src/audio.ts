@@ -268,8 +268,8 @@ export class Sound {
     const { stop } = voiceOf(tram.type);
     if (this.was > 0.15 && this.braked && tram.v <= 0.02 && !quiet && !loose && !metro) { this.burst(320, 60, 0.12 * near, 0.25); if (stop.hiss && !this.ridden.air(stop.hiss * 1.6, 0.35)) this.burst(9000, 2600, stop.hiss * near, 0.7, 0.35); }
     this.was = tram.v; this.braked = tram.effort < 0;
-    const open = tram.doors > 0.3 ? 1 : 0, wet = raining && !at.under ? 1 - within : 0;
-    this.air(quiet, { city: (out ? 0.24 : open * 0.12) * (at.under ? 0 : town * (1 - within)), station: (out ? 0.34 : 0.04 + open * 0.2) * hall, rain: wet * (out ? 0.33 : 0.03 + open * 0.08), rainRoof: out ? 0 : wet * 0.28 });
+    const wind = ear.windy ? 0.06 + 0.012 * Math.min(20, tram.v) : 0, open = tram.doors > 0.3 || ear.windy ? 1 : 0, wet = raining && !at.under ? 1 - within : 0;
+    this.air(quiet, { city: (out ? 0.24 : open * 0.12 + wind) * (at.under ? 0 : town * (1 - within)), station: (out ? 0.34 : 0.04 + open * 0.2) * hall, rain: wet * (out ? 0.33 : 0.03 + open * 0.08), rainRoof: out ? 0 : wet * 0.28 });
     this.walls(within * (out ? 1 : 0.5), hall * (out ? 1 : 0.5), quiet);
     glide(this.sand.gain, tram.sanding && !quiet ? 0.05 * near : 0, t, 0.08);
     // A horn of its own: the button of the bell sounds its two tones in turn, high and low, at least once and for as long as it is held.

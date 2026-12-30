@@ -22,6 +22,10 @@ export class DoorSwitch {
   kept = false;
   /** Nobody sits in the driver's seat: what is open stays so, and nobody is shut in or out. */
   away = false;
+  /** Only what the driver has opened by itself stands open: the other doors are not released. */
+  alone = false;
+  /** What the driver has done with the front door by itself, open or shut, since the doors were last all shut. */
+  front?: boolean;
   constructor(readonly count: number) { this.calls = Array.from({ length: count }, () => 0); }
 
   /**
@@ -42,16 +46,17 @@ export class DoorSwitch {
     return longest;
   }
   /** The doors that passengers can open themselves. */
-  get usable(): readonly number[] { return this.calls.map((_, i) => i); }
+  get usable(): readonly number[] { return this.calls.map((_, i) => i).filter((i) => (i ? !this.alone : this.front ?? !this.alone)); }
   /** Somebody stands at a door, or walks out through it: it opens, or stays open a moment longer. */
   hold(door: number, s = 1): void { if (this.mode === 'asked' && door >= 0 && door < this.count) this.calls[door] = Math.max(this.calls[door], s); }
   /** The calls run out while the doors are released, and are forgotten once they close. */
   step(dt: number, released: boolean): void {
-    if (!released) this.kept = false;
+    if (!released) { this.kept = this.alone = false; this.front = undefined; }
     for (let i = 0; i < this.count; i++) this.calls[i] = released ? Math.max((this.kept || this.away) && this.calls[i] > 0 ? Math.min(this.calls[i], LINGER) : 0, this.calls[i] - dt) : 0;
   }
   /** Whether a door is to be open now. */
-  open(door: number, released: boolean): boolean { return released && (this.mode === 'all' || (this.mode === 'asked' && this.calls[door] > 0)); }
+  open(door: number, released: boolean): boolean { return released && (!door && this.front !== undefined ? this.front : !this.alone && this.wanted(door)); }
+  private wanted(door: number): boolean { return this.mode === 'all' || (this.mode === 'asked' && this.calls[door] > 0); }
   /** Any door is to be open. */
   any(released: boolean): boolean { return this.calls.some((_, i) => this.open(i, released)); }
 }
@@ -76,8 +81,6 @@ export class DoorHandles extends DoorSwitch {
   unlocked = false;
   /** All doors of the side were forced open. */
   forced = false;
-  /** The doors are not released: only what the driver has opened by itself stands open. */
-  alone = false;
   /** Doors on the right that only the driver opens and shuts. */
   readonly manual = new Set<number>();
   /** What the driver has done with single doors since they were all shut. */

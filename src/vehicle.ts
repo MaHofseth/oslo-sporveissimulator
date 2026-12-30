@@ -1,6 +1,7 @@
 import type { Ahead } from './sim/ahead';
 import { moving, SL18_AT } from './shade/lamps';
 import * as THREE from 'three';
+import { solidity } from './world/struck';
 import { steady } from './shade/cabin';
 import { behind } from './vehicle/old/behind';
 import { under } from './shade/under';
@@ -13,6 +14,9 @@ import { CabControls, type CabControl, type Shown, type Trip } from './vehicle/c
 import { takes } from './vehicle/gate';
 import { KINDS, type Controls, type Inside, type TramKind } from './vehicle/kinds';
 import { Christmas } from './vehicle/christmas';
+import { crackle, crumbs, looks, partAt, parts, roomOf, same, without, type Shattered } from './vehicle/glazing';
+import { BENT, Dents, type More } from './vehicle/dents';
+import type { Dent } from './world/damage/cut';
 import { CabDoor } from './vehicle/door';
 import { Driver } from './vehicle/driver';
 import { Lights } from './vehicle/lights';
@@ -26,11 +30,15 @@ import { Riders } from './vehicle/riders';
 import { slid } from './vehicle/riders/plan';
 
 /** One door leaf, or one panel of a folding one: where the leaf hangs, which way it reaches from its edge, and how. A panel hangs on the frame (0) or on the one before (1). */
+/** A pane that has been hit. Its room is that in its section, or on its leaf of a door. */
+interface Pane { section: number; box: THREE.Box3; leaf?: Leaf; shots: number; /** The last one. */ by?: object; gone?: boolean; crack?: THREE.Mesh; heap?: THREE.Mesh }
 interface Leaf { /** Of the plan's doors. */ door: number; section: number; x: number; z: number; dir: number; width: number; leaf: number; at: number; joint?: 0 | 1; skew?: { x: number; yaw: number; z: number } }
 
 /** A tram of some type and its cab interior. Purely visual: position comes from the simulation. */
 export class Vehicle {
   static built = 0;
+  /** Whose part something is, if it is one of a tram's. */
+  static of(o: THREE.Object3D | null): Vehicle | undefined { for (; o; o = o.parent) { const v = ALL.get(o); if (v) return v; } return undefined; }
   readonly group = Object.assign(new THREE.Group(), { userData: { vehicle: true } });
   /** Cab frame: local -z is forward, origin at rail level under the driver. */
   readonly cab = new THREE.Group();
@@ -47,6 +55,8 @@ export class Vehicle {
   private doorGap = 0;
   /** How far open each of the plan's doors is; `doorGap` is the most of them. */
   private readonly gaps: number[] = [];
+  /** How far open one of the plan's doors is, 0 to 1, on a side. */
+  open(door: number, side: number): number { return side === this.side ? this.gaps[door] ?? 0 : 0; }
   private readonly lies: Frame[];
   private readonly signs: Signs;
   private readonly skeleton: THREE.Skeleton;
@@ -87,10 +97,12 @@ export class Vehicle {
   private ahead?: Ahead;
   private stopRequest = false;
   private readonly fleet: number;
+  private readonly dents: Dents;
 
   constructor(private readonly track: Pick<RailView, 'pose'>, readonly kind: TramKind = KINDS.sl18) {
     const m = kind.model(), { material } = m, { plan } = kind, { sections, eye } = plan, last = sections.length - 1;
     this.sections = sections.map(() => new THREE.Bone()); this.lies = frames(plan); this.wide = m.wide;
+    ALL.set(this.group, this);
     this.fleet = kind.numbers[0] + (Vehicle.built++ % kind.numbers[1]);
     this.signs = new Signs(this.fleet, kind.ink);
     const sign = new THREE.MeshBasicMaterial({ map: this.signs.texture, transparent: true, depthWrite: false, toneMapped: false });
@@ -148,6 +160,7 @@ export class Vehicle {
     }));
 
     this.trim = mesh(this.cab, m.trim, material.trim);
+    this.dents = new Dents(this.sections, { mesh: this.trim, place: new THREE.Matrix4().makeTranslation(eye[0], 0, eye[1] - sections[0].centre) }, () => this.cabGlass());
     this.cab.rotation.order = 'YXZ';
     this.group.add(this.cab);
   }
@@ -175,7 +188,7 @@ export class Vehicle {
     if (on) this.saloon!.show(this.destination.line, this.destination.text, this.trip);
     if (this.saloon) this.saloon.visible = on;
     for (const p of this.panes) {
-      if (on && !p.mesh) { p.body.add((p.mesh = new THREE.Mesh(p.geometry, p.material))); p.mesh.renderOrder = 1; }
+      if (on && !p.mesh) { p.body.add((p.mesh = new THREE.Mesh(p.geometry, p.material))); p.mesh.renderOrder = 1; p.mesh.userData.pane = true; if (this.dents.any) this.dents.gather(this.sections.findIndex((s) => s.children.includes(p.body))); }
       if (p.mesh) p.mesh.visible = on;
     }
   }
@@ -189,11 +202,13 @@ export class Vehicle {
   private hang(): void {
     const { plan } = this.kind; if (!plan.gate || (!this.cabDoor && !this.wish)) return;
     if (!this.cabDoor) this.group.add((this.cabDoor = new CabDoor(plan.gate, plan.sections[0].centre)).group);
+    this.dents.lift(); // the door is cut out of the whole shapes
     const door = this.cabDoor, x = plan.eye[0], z = plan.eye[1] - plan.sections[0].centre;
     door.take(this.trim, x, z); // first, as it hangs in the section while one drives from the back
     for (const m of this.fronts) door.take(m);
     for (const o of this.sections[0].children) if (o instanceof THREE.Mesh && !o.rotation.y) door.take(o);
     for (const o of [this.saloonBehind, ...(this.saloonBehind?.children ?? [])]) if (o) door.take(o as THREE.Mesh, 0, 0, true);
+    for (const p of this.hit) if (p.gone && !p.leaf && !p.section) door.lose(roomOf(p.box));
   }
   /** Somebody on board wants to get off. */
   setStopRequest(on: boolean): void { this.stopRequest = on; }
@@ -299,6 +314,100 @@ export class Vehicle {
     return true;
   }
 
+  /** A blow `back` metres behind the nose and `x` to the right of the middle, `y` up, that presses it in towards (right, aft): so wide and so deep, metres. */
+  bend(back: number, x: number, y: number, right: number, aft: number, r: number, deep: number): void {
+    const { sections } = this.kind.plan, i = Math.max(0, sections.findIndex((s) => back <= s.to));
+    this.dents.add(i, V.set(x, y, back - sections[i].centre), W.set(right, -0.06, aft), r, deep);
+  }
+  /** A shot at something of it, in the world, on its way along `dir`. Gives the section and the dent, if it leaves one. */
+  shotAt(on: THREE.Object3D, at: THREE.Vector3, dir: THREE.Vector3): { section: THREE.Object3D; dent: Dent } | undefined {
+    let o: THREE.Object3D | null = on; while (o && !this.sections.includes(o as THREE.Bone)) o = o.parent; if (!o || (on as THREE.InstancedMesh).isInstancedMesh) return undefined;
+    o.updateWorldMatrix(true, false); const back = M.copy(o.matrixWorld).invert(), dent = this.dents.add(this.sections.indexOf(o as THREE.Bone), V.copy(at).applyMatrix4(back), W.copy(dir).transformDirection(back), 0.2 + Math.random() * 0.12, 0.035, BENT.shot);
+    return dent && { section: o, dent };
+  }
+  /** How many dents it has. */ get bent(): number { return this.dents.count; }
+  /** As good as new: before another drive, and when it is to be another tram. */
+  mend(): void {
+    if (this.drafty) this.wipers(true); this.dents.clear(); this.cabDoor?.lose();
+    for (const p of this.hit.splice(0)) for (const o of [p.crack, p.heap]) if (o) { o.removeFromParent(); o.geometry.dispose(); }
+    for (const o of this.halves.values()) if (o) { o.removeFromParent(); o.geometry.dispose(); } this.halves.clear();
+  }
+
+  // ---------- Its windows (vehicle/glazing.ts) ----------
+  /** A pane of any tram has fallen out. */
+  static onGlass: (s: Shattered) => void = () => {};
+  private readonly hit: Pane[] = [];
+  /** What is left of the glass in a leaf that has lost a pane, if anything. */
+  private readonly halves = new Map<Leaf, THREE.Mesh | undefined>();
+  /** Lies as a section does, but is drawn also where that is hidden, as from the seat: cracks, and what has fallen on the floor. */
+  private readonly litter: (THREE.Group | undefined)[] = [];
+  private going = 0;
+  /** So many panes are cracked, and so many gone. */
+  get cracked(): number { return this.hit.filter((p) => !p.gone).length; }
+  get opened(): number { return this.hit.filter((p) => p.gone).length; }
+  /** Whether the window in front of the driver is gone. */
+  get drafty(): boolean { return this.hit.some((p) => p.gone && !p.leaf && !p.section && this.facesAhead(p.box)); }
+  private facesAhead({ min, max }: THREE.Box3): boolean { const { eye, sections } = this.kind.plan; return min.x < eye[0] && max.x > eye[0] && min.z < eye[1] - sections[0].centre - 0.4; }
+  private wipers(on: boolean): void { this.driver?.controls.group.traverse((o) => { if (rains(o)) for (const w of o.parent!.children) if (w !== o) w.visible = on; }); }
+  /** The panes that are drawn with the cab: the rain on them, and the tinted ones behind the seat. */
+  private cabGlass(): More[] {
+    const out: More[] = []; this.driver?.controls.group.traverse((o) => { if (rains(o) || (o as THREE.Mesh).isMesh && o.parent === this.saloonBehind) out.push({ section: 0, mesh: o as THREE.Mesh, place: this.placed(o)!.place }); }); return out;
+  }
+  /** In which section something hangs, and where in it. */
+  private placed(on: THREE.Object3D): { section: number; place: THREE.Matrix4 } | undefined {
+    on.updateMatrix(); const place = on.matrix.clone(), { eye, sections } = this.kind.plan;
+    for (let o = on.parent; o; o = o.parent) {
+      const i = this.sections.indexOf(o as THREE.Bone); if (i >= 0) return { section: i, place };
+      if (o === this.cab) return this.rear ? undefined : { section: 0, place: place.premultiply(M.makeTranslation(eye[0], 0, eye[1] - sections[0].centre)) };
+      if (o === this.cabDoor?.group) return { section: 0, place: on.matrix.clone() }; // as it lies while the door is shut
+      o.updateMatrix(); place.premultiply(o.matrix);
+    }
+    return undefined;
+  }
+  private leafOf(on: THREE.Object3D, copy: number): Leaf | undefined { for (const [d, m] of this.halves) if (m === on) return d; return this.doors.find((d) => d.at === copy && this.leaves[d.leaf][1] === on); }
+  private known(section: number, box: THREE.Box3, leaf?: Leaf): Pane { let p = this.hit.find((o) => o.section === section && o.leaf === leaf && same(o.box, box)); if (!p) this.hit.push((p = { section, box, leaf, shots: 0 })); return p; }
+
+  /** A shot, or as hard a blow, has gone through glass of it: cracks all over that pane, and the second time all of it falls out. False if that was no window. The same `by` counts once in a pane, however many layers it is drawn in. */
+  crack({ on, copy, at }: { on: THREE.Object3D; copy: number; at: THREE.Vector3 }, by: object = {}): boolean {
+    const leaf = this.leafOf(on, copy), m = on as THREE.InstancedMesh, there = leaf ? { section: leaf.section, place: new THREE.Matrix4() } : this.placed(on); if (!there) return false;
+    on.updateWorldMatrix(true, false); M.copy(on.matrixWorld); if (m.isInstancedMesh) { m.getMatrixAt(copy, turnBy); M.multiply(turnBy); }
+    const shape = leaf ? m.geometry : this.dents.whole(m), spot = at.clone().applyMatrix4(M.invert()), part = partAt(shape, spot); if (!part) return false;
+    const pane = this.known(there.section, part.box.clone().applyMatrix4(there.place), leaf); if (pane.gone || pane.by === by) return true; pane.by = by; if (++pane.shots > 1) { this.smash(pane); return true; }
+    const tris = part.at.slice(); for (let i = 0; i < tris.length; i += 3) V.fromArray(tris, i).applyMatrix4(there.place).toArray(tris, i);
+    pane.crack = new THREE.Mesh(crackle(tris, spot.applyMatrix4(there.place)), looks().crack); pane.crack.renderOrder = 4; pane.crack.userData.flesh = true; // no shot stops at them
+    if (leaf) { pane.crack.matrixAutoUpdate = false; this.group.add(pane.crack); this.placeDoors(); } else this.lying(there.section).add(pane.crack);
+    return true;
+  }
+  /** Every pane within `r` metres of a place in the world falls out. Gives how many. */
+  shatter(at: THREE.Vector3, r: number): number {
+    const all: Pane[] = []; this.group.updateWorldMatrix(true, true);
+    this.sections.forEach((s, i) => { const p = V.copy(at).applyMatrix4(M.copy(s.matrixWorld).invert()).clone(); for (const body of s.children) if (!(body as THREE.Mesh).isMesh && !body.userData.flesh) for (const o of body.children) {
+      const m = o as THREE.Mesh; if (!m.isMesh || m.userData.pane || Array.isArray(m.material) || solidity(m.material as never) !== 'glass') continue; const { place } = this.placed(m)!;
+      for (const { box } of parts(this.dents.whole(m))) { const b = box.clone().applyMatrix4(place); if (b.distanceToPoint(p) <= r) all.push(this.known(i, b)); }
+    } });
+    for (const d of this.doors) { const m = this.leaves[d.leaf][1]; m.getMatrixAt(d.at, M); if (this.halves.has(d)) M.copy(this.halves.get(d)?.matrix ?? M); if (!M.determinant()) continue; const p = V.copy(at).applyMatrix4(M.premultiply(m.matrixWorld).invert()).clone(); for (const { box } of parts(m.geometry)) if (box.distanceToPoint(p) <= r) all.push(this.known(d.section, box.clone(), d)); }
+    let n = 0; for (const p of all) if (!p.gone) { this.smash(p); n++; } return n;
+  }
+  private smash(p: Pane): void {
+    p.gone = true; p.crack?.removeFromParent(); p.crack?.geometry.dispose(); p.crack = undefined; const { plan } = this.kind, { leaf } = p, box = p.box.clone();
+    let world = this.sections[p.section].matrixWorld;
+    if (leaf) {
+      const glass = this.leaves[leaf.leaf][1]; glass.getMatrixAt(leaf.at, turnBy); world = new THREE.Matrix4().multiplyMatrices(glass.matrixWorld, this.halves.get(leaf)?.matrix ?? turnBy); box.applyMatrix4(this.shut(leaf));
+      this.halves.get(leaf)?.removeFromParent(); this.halves.get(leaf)?.geometry.dispose(); let g: THREE.BufferGeometry | undefined;
+      if (parts(glass.geometry).length > this.hit.filter((o) => o.gone && o.leaf === leaf).length) { for (const o of this.hit) if (o.gone && o.leaf === leaf) { const next = without(g ?? glass.geometry, turnBy.identity(), roomOf(o.box)); if (next) { g?.dispose(); g = next; } } }
+      const left = g && new THREE.Mesh(g, glass.material); if (left) { left.matrixAutoUpdate = false; left.renderOrder = 1; left.frustumCulled = false; this.group.add(left); } this.halves.set(leaf, left);
+    }
+    this.dents.open(p.section, box); if (!p.section && !leaf) { this.cabDoor?.lose(roomOf(box)); if (this.facesAhead(box)) this.wipers(false); }
+    // Which way is out: a pane in a side to that side, and one across the tram to its end.
+    const out = (b: THREE.Box3): THREE.Vector3 => { const size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()); return size.x < size.z ? new THREE.Vector3(Math.sign(c.x) || 1, 0, 0) : new THREE.Vector3(0, 0, Math.sign(c.z) || 1); };
+    const { centre } = plan.sections[p.section], c = box.getCenter(new THREE.Vector3()), inwards = out(box).negate(), floor = plan.floor(c.x + inwards.x * 0.3, Math.max(0, Math.min(plan.length, centre + c.z)));
+    if (this.hit.filter((o) => o.heap).length < HEAPS) { p.heap = new THREE.Mesh(crumbs(box, inwards, floor), looks().crumb); p.heap.receiveShadow = true; p.heap.userData.flesh = true; this.lying(p.section).add(p.heap); }
+    const size = p.box.getSize(new THREE.Vector3()), at = p.box.getCenter(new THREE.Vector3()).applyMatrix4(world), way = out(box).transformDirection(this.sections[p.section].matrixWorld); way.setY(0).normalize(); if (leaf) this.placeDoors();
+    const { yaw } = this.lies[p.section], y = this.sections[p.section].position.y; Vehicle.onGlass({ at, out: way, wide: Math.max(size.x, size.z) / 2, high: size.y / 2, floor: y + floor, along: new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(this.going) });
+  }
+  private lying(i: number): THREE.Group { let g = this.litter[i]; if (!g) { this.litter[i] = g = new THREE.Group(); g.rotation.order = 'YXZ'; g.userData.flesh = true; this.group.add(g); this.follow(); } return g; }
+  private follow(): void { this.litter.forEach((g, i) => { const s = this.sections[i]; g?.position.copy(s.position); g?.rotation.copy(s.rotation); }); }
+
   /** Its sections as they lie, for blowing it up. */
   get lie(): { x: number; y: number; z: number; yaw: number }[] { return this.sections.map(({ position: p, rotation: r }) => ({ x: p.x, y: p.y, z: p.z, yaw: r.y })); }
   /** Draws the sections wherever they fly, or as a whole tram again. */
@@ -319,7 +428,7 @@ export class Vehicle {
   }
 
   update(tram: Tram, limit: number, insideCab: boolean, dt: number): void {
-    const s = this.sections, { plan, arm } = this.kind, rear = this.rear = tram.rear && !!plan.shunt && !!this.kind.shunt;
+    this.going = tram.v; const s = this.sections, { plan, arm } = this.kind, rear = this.rear = tram.rear && !!plan.shunt && !!this.kind.shunt;
     lay((back) => this.track.pose(tram.s - this.behind(back)), this.lies, plan);
     this.lies.forEach((f, i) => { s[i].position.set(f.x, f.y, f.z); s[i].rotation.set(f.pitch, f.yaw, 0, 'YXZ'); });
     if (arm) this.pantograph?.follow(this.track, tram.s - this.behind(arm.head), tram.arm);
@@ -338,7 +447,7 @@ export class Vehicle {
     if (rear) this.cab.rotation.set(-at.rotation.x, at.rotation.y + Math.PI, 0);
 
     const swung = dt / takes(this.kind.plan.gate); this.ajar += Math.max(-swung, Math.min(swung, this.wish - this.ajar));
-    this.cabDoor?.set(this.ajar, s[0]);
+    this.cabDoor?.set(this.ajar, s[0]); this.dents.keep(insideCab);
 
     // Three seconds, as on the real tram. With a door switch each door opens only when it is wanted (sim/doors.ts).
     const sw = tram.doorSwitch;
@@ -352,6 +461,7 @@ export class Vehicle {
       this.group.add(lights.group);
       this.driver = { controls, mirrors, lights, room };
       this.backView();
+      if (this.dents.any) this.dents.gather(0); if (this.drafty) this.wipers(false);
     }
     // At the back what the desk shows stays as it was when one leaves it; while the tram is driven from the front it is dead.
     const shunt = this.furnished || (this.driver && rear) ? this.atBack() : this.shunt;
@@ -396,27 +506,36 @@ export class Vehicle {
 
   /** Doors first push out clear of the body, then slide apart along it. */
   private placeDoors(): void {
-    for (const s of this.sections) s.updateMatrix();
+    for (const s of this.sections) s.updateMatrix(); if (this.litter.length) this.follow();
     for (const d of this.doors) {
-      if (d.joint !== undefined) { this.foldDoor(d, d.joint); continue; }
-      const t = d.x === this.side ? this.gaps[d.door] ?? 0 : 0, out = Math.min(1, t * 4), along = slid(t);
-      if (d.x < 0) leafAt.makeRotationY(Math.PI); else leafAt.identity();
-      leafAt.scale(stretch.set(1, 1, d.width / this.wide)).setPosition(d.x * out * 0.07, 0, d.z + d.dir * along * (d.width - 0.04));
-      leafAt.premultiply(this.sections[d.section].matrix);
-      for (const o of this.leaves[d.leaf]) o.setMatrixAt(d.at, leafAt);
+      this.leaf(d, d.x === this.side ? this.gaps[d.door] ?? 0 : 0);
+      if (this.dents.count && this.dents.shift(d.section, d.x * this.kind.plan.half, 1.1, d.z + d.dir * d.width / 2, turnBy)) leafAt.premultiply(turnBy);
+      leafAt.premultiply(this.sections[d.section].matrix); const [paint, glass] = this.leaves[d.leaf], cut = this.halves.size && this.halves.has(d);
+      paint.setMatrixAt(d.at, leafAt); glass.setMatrixAt(d.at, cut ? NONE : leafAt); if (cut) this.halves.get(d)?.matrix.copy(leafAt);
+      if (this.hit.length) for (const p of this.hit) if (p.leaf === d) p.crack?.matrix.copy(leafAt);
     }
     for (const o of this.leaves.flat()) o.instanceMatrix.needsUpdate = true;
   }
+  /** Where a leaf is in its section, so far open, in `leafAt`. */
+  private leaf(d: Leaf, t: number): void {
+    if (d.joint !== undefined) return this.foldDoor(d, d.joint, t);
+    const out = Math.min(1, t * 4), along = slid(t);
+    if (d.x < 0) leafAt.makeRotationY(Math.PI); else leafAt.identity();
+    leafAt.scale(stretch.set(1, 1, d.width / this.wide)).setPosition(d.x * out * 0.07, 0, d.z + d.dir * along * (d.width - 0.04));
+  }
+  private shut(d: Leaf): THREE.Matrix4 { this.leaf(d, 0); return leafAt.clone(); }
   /** A leaf folds up against its edge of the opening. */
-  private foldDoor(d: Leaf, joint: 0 | 1): void {
-    const t = d.x === this.side ? this.gaps[d.door] ?? 0 : 0, { half } = this.kind.plan;
+  private foldDoor(d: Leaf, joint: 0 | 1, t: number): void {
+    const { half } = this.kind.plan;
     // In the frame of the opening: x outwards from the side, z along it.
     this.kind.folds!(joint, d.dir, d.width, t, leafAt).premultiply(turnBy.makeTranslation(-half, 0, d.skew ? d.z - d.skew.z : d.z));
     if (d.skew) leafAt.premultiply(turnBy.makeRotationY(d.skew.yaw)).premultiply(turnBy.makeTranslation(d.skew.x, 0, d.skew.z)); else leafAt.premultiply(turnBy.makeTranslation(half, 0, 0));
-    leafAt.premultiply(this.sections[d.section].matrix);
-    for (const o of this.leaves[d.leaf]) o.setMatrixAt(d.at, leafAt);
   }
 }
 
+const NONE = new THREE.Matrix4().makeScale(0, 0, 0), HEAPS = 24; // so many heaps of glass lie about in one tram
+/** The cab's windows, of which only the rain is drawn. */
+const rains = (o: THREE.Object3D): boolean => !!((o as THREE.Mesh).material as THREE.Material | undefined)?.userData?.pane;
+const ALL = new WeakMap<THREE.Object3D, Vehicle>(), V = new THREE.Vector3(), W = new THREE.Vector3(), M = new THREE.Matrix4();
 const sight = new THREE.Frustum(), seen = new THREE.Matrix4();
 const leafAt = new THREE.Matrix4(), turnBy = new THREE.Matrix4(), stretch = new THREE.Vector3();

@@ -34,6 +34,8 @@ const faces = {
   console: { ...plate(-0.42, TOP - 0.004, -0.11, Math.PI / 2, 0, 0.22, 0.52, [336, 350, 220, 520]), framed: false },
   over: plate(0.03, 2.925, -0.47, -0.95, 0, 0.286, 0.156, [562, 350, 572, 312]),
   faults: plate(-0.33, 2.925, -0.42, -0.95, 0.42, 0.25, 0.156, [562, 668, 500, 312]),
+  /** The motor selector, on the console ahead of the controller, as the manual says. The photograph does not show it, so it was probably further ahead, behind the corner of the desk; here it is as far ahead as an arm reaches. */
+  motor: { ...plate(-0.478, TOP + 0.02, -0.613, Math.PI / 2, 0, 0.052, 0.052, [1120, 986, 140, 140]), framed: false },
   /** On the front above the windscreen. */
   sign: { ...plate(0.12, 2.915, -0.72, -0.295, 0, 0.27, 0.07, [562, 986, 540, 140]), framed: false },
   extra: plate(0.52, 1.468, -0.5, 1.0, -0.95, 0.176, 0.092, [1070, 668, 264, 138]),
@@ -52,6 +54,9 @@ const above = (n: number, id: string, colour: Colour, action: string, label: str
   const column = Math.floor((n - 1) / 3), row = (n - 1) % 3, { w, h } = faces.over;
   return { id, face: 'over', u: 0.5 + ((column - (OVER - 1) / 2) * PITCH[0]) / w, v: 0.5 + ((row - 1) * PITCH[1]) / h, kind: 'button', colour, action, label, w: 0.022, h: 0.034, out: 0.007, ...more };
 };
+/** The lamps for faults, three rows of seven, numbered downwards. */
+const fault = (n: number, label: string): Item => ({ id: `fault${n}`, face: 'faults', u: (0.0215 + Math.floor((n - 1) / 3) * 0.0345) / faces.faults.w, v: (0.029 + ((n - 1) % 3) * 0.049) / faces.faults.h, kind: 'lamp', colour: 'maroon', action: `cab:fault${n}`, label: `${n} ${label}`, w: 0.026, h: 0.036, out: 0.003 });
+const SHAKEN = 'lit after the tram has been off its rails. Take the main breaker out and in (5 and 4 over the driver) to clear it';
 const own = (id: string, u: number, v: number, colour: Colour, name: string) => put('extra', id, u, v, colour, { name, w: 0.019, h: 0.019 });
 
 /** 25, the door handle: forward, in the middle and back. */
@@ -95,7 +100,7 @@ export const DESK: DeskPlan = {
     lying('stop', -68, -5, 'yellow', 'cab:stop', '19 Avstigningssignal: somebody wants to get off', told),
     lying('pram', -68, 23.6, 'yellow', 'cab:pram', '20 Barnevognsignal: somebody with a pram wants off', told),
     lying('shut', -68, 52.5, 'maroon', 'doors:close', '21 Tvangslukker: closes every door'),
-    lying('ready', -68, 81.4, 'green', 'cab:ready', '22 Klarsignal: lit when every door is shut and the tram can go', held),
+    lying('ready', -68, 81.4, 'green', 'creep', '22 Klarsignal: lit when every door is shut. Hold it down, with power on, to move at no more than 5 km/h with the doors open', held),
     lying('released', -68, 109.6, 'yellow', 'cab:released', '23 Dører frigitt: lit while the doors are released', told),
     standing('senior', -101, 6, 'white', 'cab:senior', '37 Eldrefunksjon dør 4: kept the rear door open longer for old people.' + IDLE),
     // By the door handle: the radio and the speakers.
@@ -107,7 +112,7 @@ export const DESK: DeskPlan = {
     // To the right the lights and the front door, and below them two big switches.
     standing('steps', 86, 2, 'blue', 'cab:steps', '31 Vekslelys: light over the counter. It comes on by itself with the front door'),
     standing('flash', 115, 2, 'blue', 'cab:flash', '32 Fjernlys: lit with the high beam. Hold it down to flash the headlights', held),
-    standing('door1', 155.5, 2, 'yellow', 'doors:right', '33 Dør 1: opened the front door. Here it releases the doors, and 21 shuts them'),
+    standing('door1', 155.5, 2, 'yellow', 'doors:1', '33 Dør 1: opens the front door by itself, and shuts it again'),
     standing('force', 184.4, 2, 'red', 'doors:open', '34 Tvangsåpne dørene 1-4: opens the doors'),
     knob('lights', 101, 74.5, 0.048, '35 Frontlys: headlights off, low or high beam'),
     knob('wiper', 165, 76.7, 0.056, '36 Viskere: wipers off, interval, slow, fast'),
@@ -115,8 +120,8 @@ export const DESK: DeskPlan = {
     above(1, 'armUp', 'white', 'cab:armUp', '1 Heve strømavtaker: raised the pantograph. Here button 4 on the desk does both'),
     above(2, 'armDown', 'yellow', 'cab:armDown', '2 Senke strømavtaker: lit while the pantograph is up. Here button 4 on the desk does both'),
     above(3, 'wire', 'white', 'cab:wire', '3 Linjespenning: lit while there is power in the wire', told),
-    above(4, 'breakerIn', 'white', 'cab:breakerIn', '4 Automat inn: the main breaker in. It goes in by itself here'),
-    above(5, 'breakerOut', 'yellow', 'cab:breakerOut', '5 Automat ut: the main breaker out. Lit while it is in'),
+    above(4, 'breakerIn', 'white', 'breaker:in', '4 Automat inn: puts the main breaker in, and the motors have power'),
+    above(5, 'breakerOut', 'yellow', 'breaker:out', '5 Automat ut: takes the main breaker out: no power to the motors. Lit while it is in'),
     above(6, 'spare6', 'white', 'cab:spare6', '6 Ikke merket: no sign on it'),
     above(7, 'converterIn', 'white', 'cab:converterIn', '7 Omformer inn: started the converter. It starts by itself here'),
     above(8, 'converterOut', 'yellow', 'cab:converterOut', '8 Omformer ut: stopped the converter. Lit while it runs'),
@@ -134,6 +139,11 @@ export const DESK: DeskPlan = {
     above(22, 'doorSignal', 'yellow', 'cab:doorSignal', '22 Dørsignal utkoplet: let the tram run without the ready signal. Sealed'),
     above(23, 'recorder', 'white', 'cab:recorder', '23 Fartskriver utkoplet: cut out the speed recorder. Sealed'),
     above(24, 'foldRight', 'white', 'cab:fold:right', '24 Høyre speil: folds the right mirror in, or out again'),
+    // The faults. Those that say nothing here never happen in the game.
+    ...['Motorovervåker I: ' + SHAKEN, 'Glidebeskyttelse defekt', 'Bremsefeil 1', 'Motorovervåker II: ' + SHAKEN, 'Ikke i bruk', 'Bremsefeil 2', 'Elektronikk spenning', 'Startsperre: lit when the controller asks for power while a door is open', 'Bremsefeil 3', 'Mekanisk brems nødutløst', 'Ikke i bruk',
+      'Redningsskjerm: lit while the tram is off its rails, as the tray ahead of the wheels has dropped', 'Mekanisk brems nødutløst, A-boggi', 'Skinnebrems defekt', 'Koblingskontaktor: lit while the main breaker is out', 'Mekanisk brems nødutløst, L-boggi', 'Nettkondensator: lit while there is no current from the wire', 'Ikke i bruk', 'Mekanisk brems nødutløst, B-boggi', 'Ikke i bruk', 'Viftefeil']
+      .map((label, i) => fault(i + 1, label.includes(':') || label === 'Ikke i bruk' ? label : `${label}: dark, as this never fails here`)),
+    { id: 'motors', face: 'motor', u: 0.5, v: 0.5, kind: 'switch', action: 'cab:motors', label: 'Motorvelgerbryter: 0, motor 1, motor 2 or both (1–2).' + IDLE, w: 0.034 },
     // Not on the real tram.
     own('auto', 0.13, 0.25, 'blue', 'AUTO'), own('boost', 0.38, 0.25, 'orange', 'BOOST'), own('shutdown', 0.63, 0.25, 'black', 'PAUSE'), own('camera', 0.88, 0.25, 'black', 'KAMERA'),
     own('sound', 0.13, 0.72, 'white', 'LYD'), own('test', 0.38, 0.72, 'white', 'TEST'), own('dim', 0.63, 0.72, 'black', 'DIMMER'), own('bellFast', 0.88, 0.72, 'yellow', 'KLOKKE'),
@@ -151,17 +161,16 @@ export const DESK: DeskPlan = {
     zone('KeyR', 'Retningsvelger: 0, I, F ahead, B back. Here it changes ends (R)', at(SELECTOR.x + 0.015, TOP + 0.045, SELECTOR.z - 0.028), [0.032, 0.036, 0.045]),
     zone('cab:lock', 'Kontrollerlås: the key is turned across, so the controller is open', at(-0.35, TOP + 0.012, -0.625), [0.015, 0.012, 0.015]),
     zone('horn', 'Togfløyte: horn, sounds while held (H)', main(120, BAR.y, 0.012), [0.035, 0.02, 0.02], true),
-    zone('cab:dead man', "Dødmannsknapp: the dead man's button at the end of the hand rail, held down for you", main(-78, BAR.y, 0.012), [0.022, 0.02, 0.02]),
+    zone('cab:dead man', "Dødmannsknapp: the dead man's button at the end of the hand rail." + IDLE, main(-78, BAR.y, 0.012), [0.022, 0.02, 0.02]),
     zone('cab:mic', '38 Mikrofon for radio: where the driver speaks to the control centre', main(-106, -25, 0.004), [0.009, 0.006, 0.004]),
     zone('cab:handheld', 'Håndholdt radio: the radio in its holder, for the control centre. 27 on the desk is its talk button', RADIO, [0.09, 0.03, 0.01]),
     zone('cab:washer', '36 Spylere: washes the windscreen', main(165, 113, 0.006), [0.03, 0.0065, 0.006], true),
     zone('Space', 'Sikkerhetsbrems: pull it back for the emergency brake (Space)', at(BRAKE.x, BRAKE.y, BRAKE.z), [0.024, 0.024, 0.024]),
     zone('cab:blind', 'Solskjerm: sun blind down or up', at(-0.3, 2.83, -0.8), [0.16, 0.022, 0.04]),
-    zone('cab:faults', 'Feilmeldingspanel: a lamp for each fault, dark while all is well', faces.faults.m, [0.12, 0.074, 0.006]),
     ...FOOT.map(({ action, label, hold, x, z, w }) => zone(action, label, at(x, FLOOR + 0.06, z), [w / 2, 0.035, 0.06], hold)),
   ],
   stands: STANDS, body, furnish, print, cap, shapes,
-  page: { size: [1344, 1632], caps: { y: 1140, size: 64 } },
+  page: { size: [1344, 1760], caps: { y: 1140, size: 64 } },
   colours: { panel: '#20262b', plastic: '#17191b', lining: '#4a5156', low: '#7c878d', ceiling: '#dcdcd4', frame: '#6f777c', seat: '#9d1f2c', cushion: '#6e6763', stripe: '#b3202f', knob: '#0e0f10', floor: '#5b5850', ink: '#d9dcda' },
   bright: 2.2, arms: '#dfe3e4', button: [LONG, SHORT], rocks: false, scale: 80,
 };

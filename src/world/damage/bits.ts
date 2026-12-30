@@ -23,9 +23,10 @@ export interface Burst {
   /** The colour of the wall, and how much of it is glass and wood, 0 to 1. */ tint: THREE.Color; glass?: number; wood?: number;
   /** A tram goes this way through it. */ along?: THREE.Vector3;
   /** The room behind a hole a tram has made. */ room?: { half: number; deep: number; floor: number };
+  /** Cubes of glass; how whatever they fall from moves; and the floor that they are gone on, as others lie there already (vehicle/glazing.ts). */ cubes?: boolean; drift?: THREE.Vector3; gone?: number;
   /** What sticks out under it, triangles that lie more or less level: nine numbers each. */ ledges?: Float32Array;
 }
-const BRICK = new THREE.Color('#7e4030'), STONE = new THREE.Color('#8b867b'), LIME = new THREE.Color('#b5ada0'), GLASS = new THREE.Color('#b9d2d6'), WOOD = new THREE.Color('#5f4326');
+const BRICK = new THREE.Color('#7e4030'), STONE = new THREE.Color('#8b867b'), LIME = new THREE.Color('#b5ada0'), GLASS = new THREE.Color('#b9d2d6'), WOOD = new THREE.Color('#5f4326'), CUBE = new THREE.Color('#d3e8e8');
 
 /** A lump whose corners are knocked off, but for those it lies on: as large as a box of 1 metre, and never larger. */
 function lump(): THREE.BufferGeometry {
@@ -68,11 +69,12 @@ export class Bits {
       if (kind < glass) { c = GLASS; sy = 0.008; sx = Math.min(0.2, sx * 1.3); sz = Math.min(0.14, sz); }
       else if (kind < glass + wood) { c = WOOD; sx *= 2.2; sz *= 0.45; sy = Math.min(sy, sz); }
       else { const k = roll(); if (k < 0.45) { c = b.tint; sy = Math.min(sy, 0.012 + size * 0.2); } else c = k < 0.75 ? BRICK : k < 0.9 ? STONE : LIME; }
+      if (b.cubes) { c = CUBE; sx = sy = sz = 0.011 + 0.013 * roll(); }
       this.s[j] = sx; this.s[j + 1] = sy; this.s[j + 2] = sz;
       const across = (roll() * 2 - 1) * b.wide, up = (roll() * 2 - 1) * b.high, off = Math.max(sx, sz) * 0.6 + 0.02, k = b.go * (0.25 + 0.75 * roll()) * Math.min(1, 0.09 / size + 0.45), inside = !!b.along && roll() < 0.55; // the heavy ones do not fly as far
       this.p[j] = b.at.x + ux * across + b.out.x * (inside ? -0.3 : off); this.p[j + 1] = b.at.y + up; this.p[j + 2] = b.at.z + uz * across + b.out.z * (inside ? -0.3 : off);
       const side = (roll() * 2 - 1) * (0.35 * k + 0.5) + across * 0.5, to = inside ? b.along! : b.out;
-      this.v[j] = to.x * k + ux * side; this.v[j + 1] = roll() * 0.55 * k + up * 0.4; this.v[j + 2] = to.z * k + uz * side;
+      this.v[j] = to.x * k + ux * side; this.v[j + 1] = roll() * 0.55 * k + up * 0.4; this.v[j + 2] = to.z * k + uz * side; if (b.drift) { this.v[j] += b.drift.x; this.v[j + 1] -= 0.2 * k; this.v[j + 2] += b.drift.z; }
       for (let a = 0; a < 3; a++) this.w[j + a] = (roll() * 2 - 1) * Math.min(16, 0.6 / size + 3);
       Q.set(roll() - 0.5, roll() - 0.5, roll() - 0.5, roll() - 0.5).normalize().toArray(this.q, i * 4);
       this.state[i] = FALLS; this.age[i] = 0; this.born[i] = ++this.turn; this.from[i] = b; this.moves++; this.there++; this.top = Math.max(this.top, i + 1);
@@ -107,7 +109,7 @@ export class Bits {
   /** What it would land on at a place, and whether that is a tram. */
   private floor(i: number, under: Under): number {
     const j = i * 3, { p } = this, x = p[j], y = p[j + 1], z = p[j + 2], b = this.from[i]!; onTram = false;
-    const d = (x - b.at.x) * b.out.x + (z - b.at.z) * b.out.z; if (b.room && d < 0) return this.heaped(x, z, b.room.floor);
+    const d = (x - b.at.x) * b.out.x + (z - b.at.z) * b.out.z; if (b.gone !== undefined) return b.gone; if (b.room && d < 0) return this.heaped(x, z, b.room.floor);
     let f = under.ground(x, z, y + 0.3) ?? -Infinity; const l = b.ledges;
     if (l) for (let k = 0; k < l.length; k += 9) {
       const ax = l[k], az = l[k + 2], ex = l[k + 3] - ax, ez = l[k + 5] - az, gx = l[k + 6] - ax, gz = l[k + 8] - az, det = ex * gz - ez * gx, u = ((x - ax) * gz - (z - az) * gx) / det, v = (ex * (z - az) - ez * (x - ax)) / det;
@@ -144,9 +146,10 @@ export class Bits {
     const wide = Math.max(s[j], s[j + 2]) / 2, dx = p[j] - b.at.x, dz = p[j + 2] - b.at.z, d = dx * b.out.x + dz * b.out.z, u = dx * b.out.z - dz * b.out.x, { room } = b;
     let least = wide * 0.6; if (room && Math.abs(u) < room.half - (d < 0 ? 0 : wide)) least = wide - room.deep;
     if (room && d < 0 && Math.abs(u) > room.half - wide) { const k = Math.sign(u) * (room.half - wide) - u; if (d < -0.05) { p[j] += b.out.z * k; p[j + 2] -= b.out.x * k; const side = v[j] * b.out.z - v[j + 2] * b.out.x; v[j] -= b.out.z * side * 1.3; v[j + 2] += b.out.x * side * 1.3; least = wide - room.deep; } }
-    if (d < least) { const n = v[j] * b.out.x + v[j + 2] * b.out.z; p[j] += b.out.x * (least - d); p[j + 2] += b.out.z * (least - d); if (n < 0) { v[j] -= b.out.x * n * 1.3; v[j + 2] -= b.out.z * n * 1.3; } }
+    if (d < least && !b.drift) { const n = v[j] * b.out.x + v[j + 2] * b.out.z; p[j] += b.out.x * (least - d); p[j + 2] += b.out.z * (least - d); if (n < 0) { v[j] -= b.out.x * n * 1.3; v[j + 2] -= b.out.z * n * 1.3; } }
     const f = this.floor(i, under), h = this.tall(i); if (f === -Infinity) { if (this.age[i] > 6) this.gone(i); return; }
     if (p[j + 1] - h > f) return;
+    if (b.gone !== undefined) return this.gone(i);
     p[j + 1] = f + h; const hard = -v[j + 1];
     if (hard > 0.7) { v[j + 1] = hard * (0.14 + 0.22 * Math.random()); v[j] = v[j] * 0.62 + (Math.random() - 0.5) * hard * 0.16; v[j + 2] = v[j + 2] * 0.62 + (Math.random() - 0.5) * hard * 0.16; for (let k = 0; k < 3; k++) w[j + k] = w[j + k] * 0.5 + (Math.random() - 0.5) * Math.min(8, hard * 2); return; }
     // It slides, and tips over on its flat side.

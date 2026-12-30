@@ -16,13 +16,15 @@ const beside = (door: number, away: 1 | -1, ys: readonly number[], gap = GAP): B
 // Beside the first and the last the side bends in, and the buttons keep to where it is straight.
 export const BUTTONS: readonly Button[] = [beside(0, 1, ONE, 0.22), beside(1, -1, ONE), beside(1, 1, PAIR), beside(2, -1, ONE), beside(2, 1, PAIR), beside(3, -1, PAIR, 0.38)];
 export const R = 0.045;
+/** How high they are: closer together when new. */
+export const highs = ({ ys }: Button, first = false): readonly number[] => ys.map((y, low) => (first && low ? 1.31 : y));
 
 const LATE = { cap: '#f0bf1d', ring: '#a87c12', edge: '#c99a14', sign: true }, FIRST = { cap: '#e9e6da', ring: '#8d9094', edge: '#b9bcbb', sign: false };
 /** Those of one half of the car, outside. */
 export function buttons(to: Mesher, section: number, z: (d: number) => number, first: boolean): void {
   const C = first ? FIRST : LATE;
-  for (const { door, d, away, ys } of BUTTONS) if (DOORS[door].section === section) ys.forEach((y0, low) => {
-    const y = first && low ? 1.31 : y0; // closer together when new
+  for (const b of BUTTONS) if (DOORS[b.door].section === section) highs(b, first).forEach((y, low) => {
+    const { d, away } = b;
     const on = (x: number, up: number, out: number, turn = 0) => at(HALF + out, y + up, z(d) - x, 0, Math.PI / 2, turn); // x to the right for whoever stands before it
     to.add(new THREE.CylinderGeometry(R * 0.86, R, 0.022, 16, 1, true), C.edge, on(0, 0, 0.011).multiply(at(0, 0, 0, Math.PI / 2))).add(new THREE.CircleGeometry(R * 0.86, 16), C.cap, on(0, 0, 0.022)).add(new THREE.RingGeometry(R * 0.36, R * 0.54, 14, 1), C.ring, on(0, 0, 0.024));
     if (!C.sign) return;

@@ -9,8 +9,8 @@ import { ROOM } from '../car/walls';
 import { isUnder } from '../shade/under';
 import { Bits, type Burst, type Under } from './damage/bits';
 import { Dust } from './damage/dust';
-import { ledges, measure, pierce, sorted, span, type Hole, type Span } from './damage/cut';
-import { breach, crater, gate, grown, outline, type Room } from './damage/shell';
+import { ledges, measure, pierce, skin, sorted, span, type Hole, type Span } from './damage/cut';
+import { breach, crater, gate, grown, outline, type Room, type Skin } from './damage/shell';
 import type { Struck } from './struck';
 
 /** So many holes there are at once, each of them one draw call when it is seen. Then the oldest is mended. */
@@ -30,7 +30,7 @@ const BUDGET = 2.5, READY = 25_000, STEPS = 350; // milliseconds of cutting for 
 interface Wound {
   at: THREE.Vector3; out: THREE.Vector3; seed: number; points: number; /** Half as wide as it is. */ r: number;
   /** How far it goes to each of its corners, and how far the wall goes on round it, for a hole that shots have made. */ rays: number[]; free?: Span;
-  hole: Hole; /** Counts how often it has grown. */ turn: number; shell?: THREE.Mesh; /** Makes what is seen in it. */ make: () => THREE.BufferGeometry; /** A tram did it. */ big?: boolean;
+  hole: Hole; /** What stands a little in front of the wall, as a hedge, goes down to the street. */ foot?: Hole; /** Counts how often it has grown. */ turn: number; shell?: THREE.Mesh; /** Makes what is seen in it. */ make: () => THREE.BufferGeometry; /** A tram did it. */ big?: boolean;
 }
 interface Remade { was: THREE.BufferGeometry; now: THREE.BufferGeometry; by: Map<Wound, number> }
 interface Known { mesh: THREE.Mesh; x: number; y: number; z: number; r: number }
@@ -49,7 +49,7 @@ export class Damage {
   private readonly wounds: Wound[] = [];
   private readonly remade = new Map<THREE.Mesh, Remade>();
   private readonly rooms: { hole: Hole; room: Room }[] = [];
-  private readonly material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+  private readonly material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   private walls?: Walls;
   /** What is still to be cut, one after the other. A step says whether a mesh has changed: then the rest waits for the next picture. */
   private jobs: Generator<boolean, void>[] = [];
@@ -129,16 +129,17 @@ export class Damage {
     const behind = 1.4 + reach(0, 1.4, -nx, -nz, HURT.deepest), solid = behind > 3; // else a shed, or a wall between two yards
     const deep = solid ? Math.min(behind - 0.35, size?.deep ?? 5 + v * 0.45) : 1.2, sides = [1, -1].map((k) => (solid ? Math.min(...[1.4, deep / 2, deep - 0.3].map((d) => reach(0, d, ux * k, uz * k, 9))) - 0.3 : 9)), [right, left] = sides;
     if (right + left < HALF * 2 + 0.6) return false;
-    let half = Math.min((right + left) / 2, size?.half ?? Math.min(5, HALF / into + 0.5 + v * 0.03)), high = size?.high ?? HIGH + Math.min(3.5, Math.max(0, v - 8) * 0.18);
+    let half = Math.min((right + left) / 2, size?.half ?? Math.min(5, HALF / into + 0.5 + v * 0.03)), high = size?.high ?? HIGH + 0.2 + Math.min(1.9, Math.max(0, v - 6) * 0.13) * into; // at an angle it is wider, and lower
     const shift = Math.max(-left + half, Math.min(right - half, 0)), [mx, mz] = from(shift, 0), base = Math.max(y0, ...(solid ? [[0, 1.5], [0, deep / 2], [0, deep]].map(([s, d]) => height(...from(s, d)) ?? y0) : []));
     if (base - y0 > 1) return false; // that is a hillside
-    const mid = y0 + 1.9, out = new THREE.Vector3(nx, 0, nz), frame = facing(new THREE.Vector3(mx, mid, mz), out), hole: Hole = { frame, ring: gate(half, -1.9 + 0.05, high - 1.9, seed), out: 0.9, inn: solid ? 1.3 : 0.9 }, center = new THREE.Vector3(mx, mid, mz), meshes = this.near(center, half + high);
+    const mid = y0 + 1.9, out = new THREE.Vector3(nx, 0, nz), frame = facing(new THREE.Vector3(mx, mid, mz), out), core = Math.min(half - 0.1, HALF / into + 0.12), hole: Hole = { frame, ring: gate(half, -1.9 + 0.05, high - 1.9, seed, core), out: 0.9, inn: solid ? 1.3 : 0.9 }, center = new THREE.Vector3(mx, mid, mz), meshes = this.near(center, half + high);
     const m = measure(meshes, hole); if (m.front < 0.45) return false;
-    if (m.top < high - 1.9 + 0.3) { high = m.top + 1.9 - 0.3; if (high < 2.6) return false; hole.ring = gate(half, -1.9 + 0.05, high - 1.9, seed); }
-    const room: Room | undefined = solid ? { x0: Math.max(-left - shift, -half - 2.2), x1: Math.min(right - shift, half + 2.2), floor: base + 0.04 - mid, roof: Math.min(high - 1.9 + 0.5, Math.max(high - 1.9 + 0.1, m.top - 0.2)), deep } : undefined;
+    if (m.top < high - 1.9 + 0.3) { high = m.top + 1.9 - 0.3; if (high < 2.6) return false; hole.ring = gate(half, -1.9 + 0.05, high - 1.9, seed, core); }
+    const room: Room | undefined = solid ? { x0: Math.max(-left - shift, -half - 2.2), x1: Math.min(right - shift, half + 2.2), floor: base + 0.04 - mid, roof: Math.min(high - 1.9 + 1.2, Math.max(high - 1.9 + 0.1, m.top - 0.2)), deep } : undefined;
     for (const w of this.wounds.filter((w) => w.at.distanceTo(center) < half && w.out.dot(out) > 0.8)) { this.wounds.splice(this.wounds.indexOf(w), 1); this.scrap(w); }
-    const w: Wound = { at: center, out, seed, points: 99, r: half, rays: [], hole, turn: 1, big: true, make: () => EMPTY };
-    this.add(w); this.grow(w, () => breach(hole.ring, 0.35, room, seed), meshes);
+    const w: Wound = { at: center, out, seed, points: 99, r: half, rays: [], hole, foot: { frame, ring: [[-half * 0.97, -2.15], [half * 0.97, -2.15], [half * 0.97, 0.05], [-half * 0.97, 0.05]], out: 1.7, inn: -0.3, street: -1.65 }, turn: 1, big: true, make: () => EMPTY };
+    let face: Skin | undefined; this.add(w); this.jobs.push((function* () { face = skin(meshes, hole, 2.5); yield true; })());
+    this.grow(w, () => breach(hole.ring, 0.35, room, seed, 1, face), meshes);
     walls.open({ x: mx, z: mz, ux, uz, half, out: 2.6, inn: solid ? 1.3 : behind + 0.3, low: y0 - 1, high: y0 + high });
     if (room) {
       const c = (x: number, d: number) => [mx + ux * x - nx * d, mz + uz * x - nz * d] as const, low = y0 - 1, top = y0 + 6;
@@ -166,6 +167,8 @@ export class Damage {
     const again = this.near(w.at, w.r + 4).filter((m) => { const k = this.remade.get(m); return k && k.now === m.geometry ? k.by.get(w) !== w.turn && this.missed.get(m.geometry)?.get(w) !== w.turn : this.missed.get(m.geometry)?.get(w) !== w.turn; });
     if (again.length) this.jobs.push(this.cutting(w, again));
   }
+  /** The shapes a mesh has just now: the whole one, too, if it has been cut. Whoever moves corners in them moves the same in each, and counts up `needsUpdate`; the first corners of both are the same ones. */
+  shapes(mesh: THREE.Mesh): readonly THREE.BufferGeometry[] { const k = this.remade.get(mesh); return k && k.now === mesh.geometry ? [k.was, k.now] : [mesh.geometry]; }
   /** Does all that is still to be done, now. */
   settle(): void { while (this.jobs.length) this.work(); }
   private work(): boolean { const { done, value } = this.jobs[0].next(); if (done) this.jobs.shift(); return !!value; }
@@ -201,12 +204,16 @@ export class Damage {
     const m = new THREE.Mesh(w.make(), this.material); m.matrixAutoUpdate = false; m.matrix.copy(w.hole.frame); m.receiveShadow = true; m.userData.turn = turn;
     this.scrap(w); this.group.add((w.shell = m)); m.updateMatrixWorld(true); yield true;
   }
+  /** The shape without a hole, or nothing if that has no part in it. */
+  private through(g: THREE.BufferGeometry, m: THREE.Mesh, w: Wound): THREE.BufferGeometry | undefined {
+    const a = pierce(g, m.matrixWorld, w.hole), b = w.foot && pierce(a ?? g, m.matrixWorld, w.foot); if (a && b) a.dispose(); return b ?? a;
+  }
   /** Whether that has changed the mesh. */
   private cut(w: Wound, m: THREE.Mesh): boolean {
     let k = this.remade.get(m);
     if (k && m.geometry !== k.now) { k.now.dispose(); this.remade.delete(m); k = undefined; } // it has been made anew by whoever it belongs to
     if (k?.by.get(w) === w.turn || this.missed.get(m.geometry)?.get(w) === w.turn) return false;
-    const g = pierce(m.geometry, m.matrixWorld, w.hole);
+    const g = this.through(m.geometry, m, w);
     if (!g) { let c = this.missed.get(m.geometry); if (!c) this.missed.set(m.geometry, (c = new WeakMap())); c.set(w, w.turn); return false; }
     if (k) { k.now.dispose(); k.now = g; } else this.remade.set(m, (k = { was: m.geometry, now: g, by: new Map() })), k.was.dispose(); // off the graphics card, as it is not drawn
     k.by.set(w, w.turn); m.geometry = g; return true;
@@ -220,8 +227,10 @@ export class Damage {
   /** The oldest hole goes: whatever it was in is cut anew from the start, without it. */
   private *mending(old: Wound): Generator<boolean, void> {
     for (const [mesh, k] of [...this.remade]) {
-      if (!k.by.has(old)) continue; let g = k.was; const by = new Map<Wound, number>();
-      for (const w of k.by.keys()) { if (!this.wounds.includes(w)) continue; const next = pierce(g, mesh.matrixWorld, w.hole); if (next) { if (g !== k.was) g.dispose(); g = next; by.set(w, w.turn); } yield false; }
+      if (!k.by.has(old)) continue; let g = k.was; const by = new Map<Wound, number>(), as = () => (k.was.attributes.position as THREE.BufferAttribute).version; let then = as();
+      for (let i = 0, all = [...k.by.keys()]; i < all.length; i++) {
+        if (as() !== then) { then = as(); if (g !== k.was) g.dispose(); g = k.was; by.clear(); i = 0; } const w = all[i]; // somebody has moved its corners meanwhile
+        if (!this.wounds.includes(w)) continue; const next = this.through(g, mesh, w); if (next) { if (g !== k.was) g.dispose(); g = next; by.set(w, w.turn); } if (i < all.length - 1) yield false; }
       if (this.remade.get(mesh) !== k) { if (g !== k.was) g.dispose(); continue; }
       if (mesh.geometry === k.now) mesh.geometry = g; k.now.dispose(); k.now = g; k.by = by; if (g === k.was) this.remade.delete(mesh); yield true;
     }

@@ -5,7 +5,7 @@ import { IDLE, type Ground } from '../src/car/physics';
 import { Walls } from '../src/car/walls';
 import { Damage, HURT, MOST } from '../src/world/damage';
 import { MANY } from '../src/world/damage/bits';
-import { dent, measure, pierce, type Hole } from '../src/world/damage/cut';
+import { dent, measure, pierce, skin, type Hole } from '../src/world/damage/cut';
 import { gate, round } from '../src/world/damage/shell';
 import { strike } from '../src/world/struck';
 
@@ -82,6 +82,25 @@ describe('a tram that runs into a house', () => {
       expect(d.damage.count, `${v} ${turn}`).toBeGreaterThan(0); expect(nose, `${v} ${turn}`).toBeLessThan(-1.5); expect(nose, `${v} ${turn}`).toBeGreaterThan(-15.7);
       d.go(-1, 6); expect(d.l.pose(0).z, `${v} ${turn}`).toBeGreaterThan(5);
     }
+  });
+  it('breaks an uneven opening that the tram fits through, whose corners never turn back', () => {
+    const tops = new Set<string>();
+    for (let k = 0; k < 40; k++) {
+      const core = 1.45 + (k % 5) * 0.4, half = core + 0.15 + (k % 4) * 0.3, ring = gate(half, -1.85, 2.3 + (k % 3) * 0.7, k / 41, core), a = ring.map(([x, y]) => Math.atan2(y, x)); expect(inRing(ring)).toBeGreaterThan(0);
+      for (let i = 0; i < ring.length; i++) { const j = (i + 1) % ring.length, d = (a[j] - a[i] + Math.PI * 4) % (Math.PI * 2); expect(d, `${k} ${i}`).toBeGreaterThan(0); expect(d).toBeLessThan(Math.PI); }
+      for (const [x, y] of ring.slice(2)) expect(Math.abs(x) > core - 0.13 || y > 1.7, `${k}: ${x} ${y}`).toBe(true); // 1.9 is the middle, and a tram 3.5 m high
+      tops.add(ring.slice(4, 12).map((q) => q[1].toFixed(2)).join());
+    }
+    expect(tops.size).toBe(40);
+  });
+  it('takes a hedge before the wall down to the street, and leaves the street', () => {
+    const s = street(), hedge = box(12, 1.5, 0.7, 0, 0.25, 0.75), pave = box(30, 0.1, 6, 0, -0.05, 3); s.house.parent!.add(hedge, pave); s.damage.open({ x: 0, y: 0, z: 0, nx: 0, nz: 1 }, 14, 0, -1, s.walls, 0.4, { half: 2.2, high: 4.6, deep: 8 }); s.damage.settle(); s.scene.updateMatrixWorld(true);
+    for (const x of [-1.2, 0, 1.2]) for (const y of [0.02, 0.5]) expect(strike(s.scene, V(x, y, 5), V(0, 0, -1), 4.9).map((h) => h.on), `${x} ${y}`).not.toContain(hedge);
+    expect(area(hedge.geometry)).toBeGreaterThan(5); expect(area(pave.geometry)).toBeCloseTo(area(new THREE.BoxGeometry(30, 0.1, 6)), 3);
+  });
+  it('finds where a wall has masonry to crack, and where it is a window', () => {
+    const wall = box(10, 8, 1, 0, 0, -0.5), pane = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.02), new THREE.MeshStandardMaterial({ transparent: true })); pane.position.set(2, 1, 0.02); pane.updateMatrixWorld(true);
+    const at = skin([wall, pane], { frame: new THREE.Matrix4(), ring: round(1, 0.1), out: 0.2, inn: 0.5 }, 2); expect(at(0, 1.5)).toBeCloseTo(0, 6); expect(at(2, 1)).toBeUndefined(); expect(at(9, 1)).toBeUndefined();
   });
   it('is stopped by the wall when it is slow, as before', () => { const d = drive(3); d.go(0, 4); expect(d.damage.count).toBe(0); expect(d.l.pose(0).z).toBeGreaterThan(-0.1); });
   it('leaves the walls as they were when all is mended', () => {

@@ -3,6 +3,7 @@
  * the player's own is opened are its triangles left out there and drawn by themselves; shut again, it costs nothing.
  */
 import * as THREE from 'three';
+import { parts } from './glazing';
 import { seenBy, turned, type Gate } from './gate';
 
 interface Halves { rest: THREE.BufferGeometry; leaf: THREE.BufferGeometry }
@@ -26,6 +27,7 @@ export class CabDoor {
   private readonly walls = new Map<THREE.Mesh, { whole: THREE.BufferGeometry; rest: THREE.BufferGeometry; leaf?: THREE.Mesh }>();
   private readonly known = new WeakSet<THREE.Mesh>();
   private open = 0;
+  /** Whose part of the leaf is a pane that has fallen out. */ private readonly lost = new Set<THREE.Mesh>();
 
   constructor(private readonly gate: Gate, private readonly centre: number) { this.group.add(this.hung); this.group.visible = false; this.group.rotation.order = 'YXZ'; }
 
@@ -39,14 +41,20 @@ export class CabDoor {
     this.walls.set(mesh, { whole, rest: two.rest, leaf });
     if (this.open) mesh.geometry = two.rest;
   }
+  /** A pane of the section has fallen out. If it is the one in the leaf, that is open from now on; without a `room` all are whole again. */
+  lose(room?: THREE.Box3): void {
+    if (!room) return this.lost.clear();
+    for (const [mesh, { leaf }] of this.walls) if (leaf && parts(leaf.geometry).every(({ box }) => room.containsBox(M.copy(box).translate(leaf.position)))) this.lost.add(mesh);
+  }
   /** How far open it is. */
   set(open: number, section: THREE.Object3D): void {
     this.group.position.copy(section.position); this.group.rotation.copy(section.rotation);
     this.group.visible = open > 0;
-    for (const [mesh, { whole, rest, leaf }] of this.walls) { mesh.geometry = open > 0 ? rest : whole; if (leaf) leaf.visible = mesh.visible; }
+    for (const [mesh, { whole, rest, leaf }] of this.walls) { mesh.geometry = open > 0 ? rest : whole; if (leaf) leaf.visible = mesh.visible && !this.lost.has(mesh); }
     if (open === this.open) return;
     this.open = open;
     const yaw = turned(this.gate, open), { swings } = this.gate, hx = swings.x, hz = swings.d - this.centre, c = Math.cos(yaw), s = Math.sin(yaw);
     this.hung.rotation.y = yaw; this.hung.position.set(hx - (hx * c + hz * s), 0, hz - (hz * c - hx * s));
   }
 }
+const M = new THREE.Box3();

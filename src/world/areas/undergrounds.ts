@@ -32,6 +32,8 @@ function ownLooks(): Record<(typeof MATERIALS)[number], THREE.Material> {
   return { ...looks(), lit: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), tile: m(tiles(), { roughness: 0.35 }), deck: m(deck(), { roughness: 0.5 }), slab: m(slabs(), { roughness: 0.8 }), web: m(web(), { alphaTest: 0.5 }) };
 }
 
+/** From the middle of a station to a train's front at either end of it, at most, metres. */
+const HALL = 150;
 class Place {
   readonly group = new THREE.Group();
   private work?: Generator<void>;
@@ -42,6 +44,8 @@ class Place {
     if (away < afar(NEAR)) { this.work ??= this.make(this); if (!this.ready && share(2)) this.ready = !!this.work.next().done; }
     this.group.visible = away < afar(SIGHT);
   }
+  /** All of it that is left, now. */
+  finish(): void { this.work ??= this.make(this); while (!this.ready) this.ready = !!this.work.next().done; }
 }
 
 export class Undergrounds implements Area {
@@ -80,5 +84,7 @@ export class Undergrounds implements Area {
   }
 
   setWeather(w: Weather): void { void w; }
+  /** The station at a place is finished at once, some 40 ms of work, for whoever is put down in it. */
+  finish(at: { x: number; z: number }): void { for (const p of this.places) if (Math.hypot(p.x - at.x, p.z - at.z) < HALL) p.finish(); }
   update(camera: THREE.Vector3): void { for (const p of this.places) p.update(camera); for (const l of this.live) if (l.place.group.visible) l.faces.tick(); }
 }

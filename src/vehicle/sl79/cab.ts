@@ -59,6 +59,8 @@ export const shapes: NonNullable<DeskPlan['shapes']> = {
   /** The light switch: a round black knob with a flat handle out to one side; and the bigger one of the wipers, with a thick grip across it. */
   lights: { build: (to, m) => { const a = (x: number, y: number, z: number, rx = 0) => m.clone().multiply(at(x, y, z, rx)); to.add(new THREE.CylinderGeometry(0.0165, 0.018, 0.014, 24), BLACK, a(0, 0, 0.012, Math.PI / 2)); block(to, 0.0115, 0.056, 0.009, '#26292b', a(0, 0.018, 0.0225), 0.002); to.add(new THREE.BoxGeometry(0.0022, 0.011, 0.001), '#e9eded', a(0, -0.002, 0.0275)); } },
   wiper: { build: (to, m) => { const a = (x: number, y: number, z: number, rx = 0) => m.clone().multiply(at(x, y, z, rx)); to.add(new THREE.CylinderGeometry(0.019, 0.0215, 0.022, 24), BLACK, a(0, 0, 0.016, Math.PI / 2)); block(to, 0.021, 0.062, 0.02, '#141617', a(0, 0.007, 0.034), 0.007, 2); to.add(new THREE.BoxGeometry(0.0028, 0.015, 0.001), '#f2f4f4', a(0, 0.029, 0.0445)); } },
+  /** The motor selector: a round black knob, and across it a bar with a point that shows where it stands. */
+  motors: { build: (to, m) => { const a = (x: number, y: number, z: number, rx = 0, rz = 0) => m.clone().multiply(at(x, y, z, rx, 0, rz)); to.add(new THREE.CylinderGeometry(0.0125, 0.014, 0.012, 24), BLACK, a(0, 0, 0.006, Math.PI / 2)); block(to, 0.0055, 0.024, 0.012, '#3a4044', a(0, -0.002, 0.016), 0.0015); block(to, 0.0039, 0.0039, 0.012, '#3a4044', a(0, 0.0098, 0.016, 0, Math.PI / 4), 0.0005); to.add(new THREE.BoxGeometry(0.0016, 0.008, 0.001), '#e9eded', a(0, 0.006, 0.0225)); } },
   /** The grey door handle: a boot in rings, and a round grip that leans a little to the left. */
   doors: { build: (to, m) => {
     to.add(new THREE.LatheGeometry([[0.0205, 0], [0.0205, 0.018], [0.0175, 0.02], [0.0195, 0.028], [0.0165, 0.031], [0.0182, 0.039], [0.015, 0.042], [0.0165, 0.05], [0.0115, 0.054], [0.009, 0.06]].map(([x, y]) => new THREE.Vector2(x, y)), 20).rotateX(Math.PI / 2), RUBBER, m);
@@ -91,6 +93,7 @@ export function furnish(to: Mesher, p: DeskPlan): void {
   // The cupboard under it: two doors, and a round lock in each upper corner.
   for (const z of [-0.39, -0.62]) to.box(0.003, 0.5, 0.004, '#30373b', -0.3135, 1.2, z);
   for (const z of [-0.44, -0.58]) { cyl(0.0125, 0.008, CHROME, at(-0.312, 1.44, z, 0, 0, Math.PI / 2), 16); cyl(0.0075, 0.011, DEEP, at(-0.311, 1.44, z, 0, 0, Math.PI / 2), 12); }
+  block(to, 0.056, 0.03, 0.056, BLACK, at(-0.478, TOP + 0.004, -0.613), 0.002);
   // On the console: small steel knobs in a row, one with a red toggle.
   for (const [i, z] of [-0.064, -0.102, -0.136, -0.179].entries()) { cyl(0.0085, 0.012, STEEL, at(-0.507, TOP + 0.003, z), 12, 0.0095); if (i === 1) cyl(0.0035, 0.02, RED, at(-0.507, TOP + 0.017, z), 8); }
   // Black wall up to the side window, with a sheet of instructions on it.

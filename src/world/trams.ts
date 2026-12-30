@@ -50,9 +50,9 @@ export class Trams {
     car.runner = undefined; car.wreck = new TramWreck(at, hit);
     return at;
   }
-  /** Forgets what is still in the air. */
-  clear(): void { for (const c of this.cars) if (c.wreck) this.sweep(c); }
-  private sweep(car: Car): void { car.wreck = undefined; car.vehicle.group.userData.who = undefined; car.vehicle.strew(); car.vehicle.group.visible = false; }
+  /** Forgets what is still in the air, and all dents. */
+  clear(): void { for (const c of this.cars) if (c.wreck) this.sweep(c); else c.vehicle.mend(); }
+  private sweep(car: Car): void { car.wreck = undefined; car.vehicle.mend(); car.vehicle.group.userData.who = undefined; car.vehicle.strew(); car.vehicle.group.visible = false; }
 
   fly(dt: number, ground: (x: number, z: number, y: number) => number | undefined, onExplode: (p: Piece) => void): void {
     if (dt) for (const c of this.cars) if (c.wreck) { c.wreck.step(dt, ground, onExplode); if (c.wreck.over) this.sweep(c); else c.vehicle.strew(c.wreck.pieces); }
@@ -86,7 +86,7 @@ export class Trams {
     this.player = player;
     const near = runners.map((runner) => { const { path, tram } = runner.service, p = path.pose(tram.s - tram.type.length / 2); return { runner, away: Math.hypot(p.x - camera.x, p.z - camera.z) }; })
       .filter((r) => r.away < fog + SEEN).sort((a, b) => a.away - b.away).slice(0, MOST);
-    for (const c of this.cars) if (c.runner && !near.some((r) => r.runner === c.runner)) { c.runner = c.vehicle.group.userData.who = undefined; c.vehicle.group.visible = false; }
+    for (const c of this.cars) if (c.runner && !near.some((r) => r.runner === c.runner)) { c.runner = c.vehicle.group.userData.who = undefined; c.vehicle.group.visible = false; c.vehicle.mend(); }
     let made = false;
     for (const { runner, away } of near) {
       let car = this.cars.find((c) => c.runner === runner);

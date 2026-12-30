@@ -51,7 +51,8 @@ export function cap(c: C, [x, y, w]: Rect, k: Item, lit: boolean): boolean {
   c.save(); c.beginPath(); c.rect(x, y, w, w); c.clip(); c.fillStyle = hex; c.fillRect(x, y, w, w); c.translate(x + w / 2, y + w / 2); c.scale(w / 2, w / 2);
   if (lit && k.colour !== 'black') { const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.9); g.addColorStop(0, 'rgb(255 255 255 / .75)'); g.addColorStop(0.55, 'rgb(255 255 255 / .12)'); g.addColorStop(1, 'rgb(0 0 0 / .12)'); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); }
   c.fillStyle = c.strokeStyle = (k.colour === 'maroon' || k.colour === 'blue' || k.id === 'door5') && !(lit && k.colour === 'blue') ? '#e6e2de' : '#23282b'; c.lineWidth = k.face === 'over' ? 0.06 : 0.075; c.lineJoin = 'round';
-  SIGNS[k.id]?.(c); c.restore();
+  const words = /^fault(\d+)$/.exec(k.id); if (words) FAULTS[Number(words[1]) - 1].forEach((t, i, all) => text(c, t, (i - (all.length - 1) / 2) * 0.34, 0.27)); else SIGNS[k.id]?.(c);
+  c.restore();
   return true;
 }
 
@@ -85,8 +86,9 @@ export const print: DeskPlan['print'] = (on, c, say, p) => {
     for (const z of [-0.341, -0.265]) { const [x, y] = at(-0.487, z); disc(c, x, y, 0.034 * q, '#2c3134'); disc(c, x, y, 0.03 * q, '#050606'); }
     c.strokeStyle = '#33393c'; c.lineWidth = 2; for (const z of [-0.215, -0.03]) line(c, ...at(-0.53, z), ...at(-0.31, z));
   }
-  { // the lamps for faults, dark
-    const f = p.faces.faults, [ox, oy, q] = on('faults', 0, 0); FAULTS.forEach((rows, i) => { const x = ox + (0.0215 + Math.floor(i / 3) * 0.0345) * q, y = oy + (0.029 + (i % 3) * 0.049) * q, w = 0.026 * q, h = 0.036 * q; c.fillStyle = '#0b0c0d'; c.fillRect(x - w / 2 - 4, y - h / 2 - 4, w + 8, h + 8); c.fillStyle = '#8a4a42'; c.fillRect(x - w / 2, y - h / 2, w, h); rows.forEach((t, j) => word(c, t, x, y + (j - (rows.length - 1) / 2) * 11, 9.5, '#f0e6e0', 'center', 700, w - 4)); }); void f;
+  { // the plate of the motor selector
+    const f = p.faces.motor, [x, y, q] = on('motor', 0.5, 0.5), m = q / 1000; c.fillStyle = '#1b1e20'; c.fillRect(...f.art); c.strokeStyle = '#5d676c'; c.lineWidth = 2; c.strokeRect(f.art[0] + 4, f.art[1] + 4, f.art[2] - 8, f.art[3] - 8);
+    for (const [t, dx, dy] of [['0', 0, -21], ['1', 19, -12], ['2', 19, 13], ['1–2', 0, 21.5]] as const) word(c, t, x + dx * m, y + dy * m, 8 * m, '#e4e7e6', 'center', 700);
   }
   { // the sign to the passengers
     const [x, y, w, h] = p.faces.sign.art; c.fillStyle = '#23272a'; c.fillRect(x, y, w, h); for (let i = 0; i < 26; i++) { c.fillStyle = i % 2 ? '#d8d8cf' : '#a9242c'; path(c, x + i * 22, y, x + i * 22 + 22, y, x + i * 22 + 10, y + 16, x + i * 22 - 12, y + 16); c.closePath(); c.save(); c.beginPath(); c.rect(x, y, w, 16); c.clip(); path(c, x + i * 22, y, x + i * 22 + 22, y, x + i * 22 + 10, y + 16, x + i * 22 - 12, y + 16); c.fill(); c.restore(); }

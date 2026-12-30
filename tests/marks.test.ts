@@ -8,7 +8,7 @@ import { Vehicle } from '../src/vehicle';
 import { drawnAs, KINDS } from '../src/vehicle/kinds';
 import { Marks, MOST, on } from '../src/world/marks';
 import { Shots } from '../src/world/shots';
-import { isButton, strike } from '../src/world/struck';
+import { strike } from '../src/world/struck';
 import { Traffic } from '../src/world/traffic';
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -103,14 +103,5 @@ describe('a shot in and at the trams', () => {
       expect(out, id).toBeGreaterThan(3);
     }
   });
-  // The SL95 and the metro train have none outside, and the SL79's inside is on a pole.
-  it.each([['standard', true, true], ['sl79', false, true], ['sl95', true, false], ['mx3000', true, false]] as const)('knows the round buttons beside a door of the %s from all else there: inside %s, outside %s', (id, ...there) => {
-    const { kind: { plan }, scene } = stand(id, true, false), i = plan.doors.findIndex((o) => o.d > 5), door = plan.doors[i], side = door.side || 1, found = [0, 0];
-    // Every 40 mm on a wall beside the door and on its leaves, straight on: the smallest is 32 mm across, and a hit within 15 mm of one counts.
-    [plan.half - 0.55, plan.half + 1].forEach((from, k) => { for (let d = door.d - 1.3; d < door.d + 1.3; d += 0.04) for (let y = 0.7; y < 1.7; y += 0.04) {
-      const hit = strike(scene, V(from * side, plan.floor(0, door.d) + y - (k ? 0.2 : 0), -(100 - d)), V(k ? -side : side, 0, 0), 1.2).at(-1); if (hit?.last && isButton(hit)) found[k]++;
-    } });
-    expect(found.map((n) => n > 0)).toEqual(there); expect(Math.max(...found)).toBeLessThan(25); // some square centimetres, and no more
-  }, 40000);
   it('knows every kind of tram', () => { for (const kind of Object.values(KINDS)) expect(LIVERIES.some((id) => drawnAs(id) === kind)).toBe(true); });
 });

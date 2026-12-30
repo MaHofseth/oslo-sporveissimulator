@@ -2,6 +2,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { Sl79Desk } from '../src/vehicle/sl79/controls';
 import { DESK } from '../src/vehicle/sl79/desk';
+import { SL79 } from '../src/sim/drives';
+import { Tram } from '../src/sim/tram';
+import type { RailView } from '../src/sim/types';
+import type { Shown } from '../src/vehicle/cab/screens';
 import { off } from '../src/vehicle/sl79/sis';
 import { within } from '../src/vehicle/old/shell';
 import { spot } from '../src/vehicle/old/desk';
@@ -26,7 +30,8 @@ describe('the desk of the SL79', () => {
   });
   it('is within reach of whoever sits there', () => {
     // From the shoulders, 0.4 m under the eyes, to all but the panels under the ceiling, which one gets half up for.
-    for (const k of DESK.items) if (k.face !== 'over') expect(at(k.id).distanceTo(new THREE.Vector3(0, 1.8, 0.1)), k.id).toBeLessThan(0.9);
+    // What is only a lamp needs no reaching for, but those on the desk itself are among the buttons.
+    for (const k of DESK.items) if (k.face === 'main' || (k.face !== 'over' && k.kind !== 'lamp')) expect(at(k.id).distanceTo(new THREE.Vector3(0, 1.8, 0.1)), k.id).toBeLessThan(0.9);
   });
   it('hides nothing of the track beyond 6 m from the nose', () => {
     // The highest edge of the desk, the screen and the lever against a line from the eyes to a rail. The screen is on the pillar.
@@ -55,5 +60,38 @@ describe('the controls of the SL79', () => {
   it('fold each mirror in and out again', () => {
     const d = new Sl79Desk(DESK, new THREE.MeshBasicMaterial()); expect(d.folded).toEqual([false, false]);
     click(d, 'cab:fold:left'); expect(d.folded).toEqual([true, false]); click(d, 'cab:fold:right'); expect(d.folded).toEqual([true, true]); click(d, 'cab:fold:left'); expect(d.folded).toEqual([false, true]);
+  });
+  const flat: RailView = { pose: (s) => ({ x: 0, y: 0, z: -s, dx: 0, dz: -1 }), height: () => 0, grade: () => 0, curvature: () => 0, limit: () => 99, limitOver: () => 99, nextLimit: () => undefined, end: 1e9 };
+  /** The lamps of the panel for faults that are lit, and the one that warns of them. */
+  const lit = (t: Tram, d = new Sl79Desk(DESK, new THREE.MeshBasicMaterial())) => {
+    const on = (d as unknown as { lamps(t: Tram, s: Shown): Record<string, boolean> }).lamps(t, { limit: 50, doorSide: 1, line: '12', text: '', fleet: '112' });
+    return Object.keys(on).filter((k) => on[k] && (k === 'warn' || k.startsWith('fault')));
+  };
+  it('have all 21 lamps for faults, dark while nothing is the matter and also with the doors open at a stop', () => {
+    expect(DESK.items.filter((k) => k.face === 'faults').map((k) => [k.id, number(k.label)])).toEqual(Array.from({ length: 21 }, (_, i) => [`fault${i + 1}`, i + 1]));
+    const t = new Tram(flat, undefined, SL79); expect(lit(t)).toEqual([]); t.doorsOpen = true; t.step(1); expect(lit(t)).toEqual([]);
+  });
+  it('light the lamp of what is the matter, and the one that warns until it is over', () => {
+    const say = (does: (t: Tram) => void) => { const t = new Tram(flat, undefined, SL79); does(t); return lit(t); };
+    expect(say((t) => { t.armUp = false; })).toEqual(['warn', 'fault17']);
+    expect(say((t) => t.breakers(true))).toEqual(['warn', 'fault15']);
+    expect(say((t) => { t.derailed = t.shaken = true; })).toEqual(['warn', 'fault1', 'fault4', 'fault12']);
+    expect(say((t) => { t.shaken = true; })).toEqual(['warn', 'fault1', 'fault4']);
+    expect(say((t) => { t.doorsOpen = true; t.setNotch(3); })).toEqual(['warn', 'fault8']);
+    expect(say((t) => { t.doorsOpen = t.creeps = true; t.setNotch(3); })).toEqual([]);
+    expect(say((t) => { t.emergency = true; })).toEqual(['warn']);
+  });
+  it('clear the faults by the main breaker, out and in, from the panel over the driver', () => {
+    expect(['breakerIn', 'breakerOut'].map((id) => item(id).action)).toEqual(['breaker:in', 'breaker:out']);
+    const t = new Tram(flat, undefined, SL79); t.shaken = true; t.breakers(true); t.breakers(false); expect(lit(t)).toEqual([]);
+  });
+  it('turn the motor selector through its four positions, for nothing', () => {
+    const d = new Sl79Desk(DESK, new THREE.MeshBasicMaterial()), t = new Tram(flat, undefined, SL79), now = () => (d as unknown as { turned(): Record<string, number> }).turned().motors, seen = [now()];
+    for (let i = 0; i < 4; i++) { click(d, item('motors').action); seen.push(now()); }
+    expect(new Set(seen).size).toBe(4); expect(seen[4]).toBe(seen[0]); t.setNotch(5); for (let i = 0; i < 60; i++) t.step(0.05); expect(t.v).toBeGreaterThan(2);
+  });
+  it('have no dead man, and nothing on the button for door 5', () => {
+    for (const k of [...DESK.items, ...(DESK.zones ?? [])].filter((k) => /d[øo]dmann|dead man/i.test(k.label))) expect(k.action, k.label).toMatch(/^cab:/);
+    expect(item('door5').action).toMatch(/^cab:/); expect(item('door1').action).toBe('doors:1'); expect(item('ready').action).toBe('creep');
   });
 });

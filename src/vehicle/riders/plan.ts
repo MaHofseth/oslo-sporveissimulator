@@ -25,7 +25,7 @@ const HIP = 0.05, THIGH = 0.42;
 /** So far from a pole, sideways past it. */
 const PAST = 0.14;
 
-function placesIn({ seats, poles, stands, sections, cab, aisle }: Plan): Place[] {
+function placesIn({ seats, poles, stands, sections, cab, aisle, length, oneWay }: Plan): Place[] {
   const out: Place[] = seats.map((s) => {
     if (s.tip) { const z = sections[s.section].centre + s.z, side = Math.sign(s.x); return { seat: true, x: s.x + side * HIP, z, yaw: (side * Math.PI) / 2, hold: 0, front: z, row: z, mate: -1, tight: false, across: s.x - side * (THIGH - HIP) }; }
     const z = sections[s.section].centre + s.z, window = Math.abs(s.x) > 0.8 || (!!aisle && seats.some((o) => o.section === s.section && o.z === s.z && o.x * s.x > 0 && Math.abs(o.x) < Math.abs(s.x))), /* past others on the way in */ f = s.facing, pole = poles.find((p) => Math.abs(p.x - s.x) < 0.15 && (p.d - z) * f > 0 && (p.d - z) * f < 0.5);
@@ -33,7 +33,7 @@ function placesIn({ seats, poles, stands, sections, cab, aisle }: Plan): Place[]
     const front = z + f * (THIGH - HIP), ahead = Math.min(Infinity, ...seats.filter((o) => o.section === s.section && !o.tip && o.facing === f && o.x * s.x > 0 && (o.z - s.z) * f > 0.3).map((o) => (o.z - s.z) * f - SEAT_BACK - 0.1)), // nor into a pole beside their way in
       post = Math.min(Infinity, ...poles.filter((p) => p.x * s.x > 0 && Math.abs(p.x) < Math.abs(s.x)).map((p) => (p.d - z) * f).filter((v) => v > 0.3 && v < 0.6 + PAST).map((v) => v - PAST)),
       in_ = Math.min(0.6, Math.max(THIGH - HIP, Math.min(ahead, post)));
-    return { seat: true, x: pole ? pole.x : s.x, z: z - f * HIP, yaw: f < 0 ? 0 : Math.PI, hold: 0, front, row: window ? Math.max(z + f * in_, cab + 0.25) : front, /* not into the wall behind the driver */ mate: seats.findIndex((o) => o !== s && o.section === s.section && o.z === s.z && o.x * s.x > 0), tight: !!pole };
+    return { seat: true, x: pole ? pole.x : s.x, z: z - f * HIP, yaw: f < 0 ? 0 : Math.PI, hold: 0, front, row: window ? Math.min(Math.max(z + f * in_, cab + 0.25), oneWay ? Infinity : length - cab - 0.25) : front, /* not into the wall behind the driver, at either end */ mate: seats.findIndex((o) => o !== s && o.section === s.section && o.z === s.z && o.x * s.x > 0), tight: !!pole };
   });
   for (const { x, d, yaw, hold } of stands) out.push({ seat: false, x, z: d, yaw, hold, front: 0, row: 0, mate: -1, tight: false });
   return out;
@@ -309,6 +309,8 @@ export class Cabin {
   using(door: number): boolean { return this.riders.some((r) => r.state === 'out' && r.off && r.door === door); }
   /** Somebody is getting off there. */
   busy(door: number): boolean { return this.riders.some((r) => r.state === 'out' && r.door === door && r.off && r.leg >= r.path.length - 3); }
+  /** Somebody is in a doorway, between the floor inside and the platform. */
+  get between(): boolean { return this.riders.some((r) => r.state === 'out' && Math.abs(r.x) > this.ways.plan.inside + 0.02); }
   /** Somebody from the platform stands outside a door, at (x, z), and comes in. */
   enter(door: number, wayIn: number, x: number, z: number, yaw: number): Rider | undefined {
     const { doors, out, ends } = this.ways, place = this.choose(doors[door].z), r = place < 0 ? undefined : this.make(x, z, yaw);

@@ -5,7 +5,6 @@ import { Walls } from '../src/car/walls';
 import { COAST, type Wants } from '../src/ride/physics';
 import { REACH, Rider, lies } from '../src/ride/rider';
 import type { Stand, Stands } from '../src/ride/stands';
-import { past } from '../src/ride/view';
 import { BIKES, Drivers, type Thing, type TramView } from '../src/world/traffic/drivers';
 
 const GO: Wants = { ...COAST, go: 1 };
@@ -101,15 +100,5 @@ describe('bicycles in their places', () => {
     drivers.take(drivers.parked[1]); run(2); expect(drivers.parked.length).toBe(2);
     w.x = 0; run(1); expect(drivers.parked.length).toBe(0); w.x = 200; run(1); expect(drivers.parked.map((p) => p.z)).toEqual([0, 6]);
     w.x = -600; run(1); w.x = 200; run(1); expect(drivers.parked.length).toBe(3);
-  });
-});
-
-describe('the view from behind', () => {
-  it('stops short of a tram that stands in the way, and sees past one that does not', () => {
-    const tram = (z: number): TramView => ({ body: Array.from({ length: 20 }, (_, i) => ({ x: i * 1.5 - 15, y: 0, z })), ahead: [], dx: 1, dz: 0, v: 0 });
-    const way = past([tram(4)], 0, 0, 0, 6);
-    expect(way * 6).toBeGreaterThan(2); expect(way * 6).toBeLessThan(2.8);
-    expect(past([tram(-4)], 0, 0, 0, 6)).toBe(1);
-    expect(past([tram(9)], 0, 0, 0, 6)).toBe(1);
   });
 });

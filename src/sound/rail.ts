@@ -11,7 +11,7 @@ import { axlesOf, crying, rolling, type Ground } from './wheels';
 import { glide } from './glide';
 
 /** Where one listens: in the cab, in the saloon, or outside, so many metres from the nearest part of the train and so far to its right, -1 to 1. `airy`: a cab with no door to the saloon, or with that door open. */
-export interface Ear { place: 'cab' | 'saloon' | 'out'; airy?: boolean; away?: number; side?: number }
+export interface Ear { place: 'cab' | 'saloon' | 'out'; airy?: boolean; /** The window in front of the driver has fallen out. */ windy?: boolean; away?: number; side?: number }
 export interface Heard {
   type: Drive; v: number; s: number;
   /** -1 for full brake to 1 for full power. */ work: number;

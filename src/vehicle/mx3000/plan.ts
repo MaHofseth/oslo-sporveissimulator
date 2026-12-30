@@ -28,6 +28,11 @@ export const PIVOTS = [18.21, LENGTH - 18.21];
 export const SPAN = 6.3, AXLE = 1.05;
 export const BOGIES = SECTIONS.flatMap((s) => [s.centre - SPAN, s.centre + SPAN]);
 /** The back of the cab, and where the doors stand in an end car from its nose, and in the middle car from its middle. */
+/**
+ * The round buttons that passengers open the doors with, on one leaf of each beside the edge where they meet: how high, and how far
+ * from that edge. Outside it is orange with a pale ring, on the right leaf as one faces the train; measured off photographs from 2014, good to some 5 cm.
+ */
+export const PUSH = { inside: { y: 2.18, v: 0.085 }, outside: { x: HALF + 0.018, y: 1.95, v: 0.08, r: 0.042 } } as const;
 export const CAB = 2.3, DOOR_AT = [3.3, 8.8, 14.3], LEAF = 0.65;
 const MIDDLE = [-5.5, 0, 5.5];
 export const DOORS: readonly DoorPlan[] = [

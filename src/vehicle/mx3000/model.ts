@@ -23,10 +23,10 @@ import { DESK } from './desk';
 import { BAND, BESIDE, CAB_WALL, CAP, CENTRE, CHIN, DISPLAY, DOOR, HEAD, LAMP, MARKER, MASK, NOSE, PANE, ROOF, ROWS, SCREEN, SIDE, SILL, SKIRT, STRIP, WEDGE, slant } from './nose';
 import { SUN } from './layout';
 import { C as IN, collar, grain, LAMPS as LIGHTS, round, saloon, WALL } from './room';
-import { AXLE, BOGIES, CAB, CEILING, DOORS, FLOOR, HALF, LENGTH, LENGTH6, MX3000, MX6, SECTIONS } from './plan';
+import { AXLE, BOGIES, CAB, CEILING, DOORS, FLOOR, HALF, LENGTH, LENGTH6, MX3000, MX6, PUSH, SECTIONS } from './plan';
 
 const C = {
-  glass: '#0f1316', rubber: '#121415', doorIn: '#d8cba9', lamp: '#e9ecec', lens: '#fbf7e6', under: '#2a2d30', dark: '#1d2022', gear: '#3b4044', shoe: '#6f6a5c',
+  glass: '#0f1316', rubber: '#121415', doorIn: '#d8cba9', lamp: '#e9ecec', lens: '#fbf7e6', under: '#2a2d30', dark: '#1d2022', gear: '#3b4044', shoe: '#6f6a5c', push: '#e08a4c', pushEdge: '#b9632b', pushRing: '#e9e4da',
 };
 const RUTER = {
   body: '#aaafb2', roof: '#909598', band: '#5d6368', door: '#686e73', skirt: '#4b5054', cap: '#e4e6e5', mask: '#474d53', outline: '#1d2023', housing: '#d2d6d8',
@@ -215,11 +215,12 @@ const cabMaterial = () => (shellMaterial ??= inCab(Object.assign(new THREE.MeshS
 /** For the light in its saloon. */
 const LEAF = { pane: [1.76, 2.9], rim: 0.18 } as const;
 export const ROOM: Room = { ceiling: CEILING, wall: WALL, lamp: (LIGHTS[0] + LIGHTS[1]) / 2, door: LEAF, grain };
-/** The inside of a leaf: black rubber round its pane, with round corners, and on one of the two the round button by the middle. */
+/** What more there is on a leaf: inside, black rubber round its pane, with round corners, and on one of the two the round button by the middle; on the other one that of the outside. */
 function within(l: ReturnType<typeof leaf>, dir: 1 | -1): ReturnType<typeof leaf> {
   const a = dir > 0 ? LEAF.rim : LEAF.rim - WIDE, b = a + WIDE - 2 * LEAF.rim, loop = (by: number, r: number) => round(a - by, b + by, LEAF.pane[0] - by, LEAF.pane[1] + by, r), x = HALF - 0.036;
   collar(l.paint, 1, [[x, loop(-0.022, 0.11)], [x, loop(0.02, 0.13)]], C.rubber); collar(l.paint, 1, [[x, loop(0.02, 0.13)], [x, loop(0.024, 0.01)]], C.doorIn);
-  if (dir > 0) for (const [r, out, hex] of [[0.03, 0.012, C.rubber], [0.024, 0.018, IN.pole]] as const) l.paint.add(new THREE.CylinderGeometry(r, r, out, 14), hex, at(x - out / 2, 2.18, 0.085, 0, 0, Math.PI / 2));
+  if (dir > 0) for (const [r, out, hex] of [[0.03, 0.012, C.rubber], [0.024, 0.018, IN.pole]] as const) l.paint.add(new THREE.CylinderGeometry(r, r, out, 14), hex, at(x - out / 2, PUSH.inside.y, PUSH.inside.v, 0, 0, Math.PI / 2));
+  else { const { y, v, r } = PUSH.outside, s = widthAt(ROWS, y) * HALF + 0.004, on = (out: number) => at(s + out, y, -v, 0, Math.PI / 2); l.paint.add(new THREE.CylinderGeometry(r * 0.9, r, 0.014, 20, 1, true), C.pushEdge, at(s + 0.007, y, -v, 0, 0, -Math.PI / 2)).add(new THREE.CircleGeometry(r * 0.9, 20), C.push, on(0.014)).add(new THREE.RingGeometry(r * 0.38, r * 0.62, 18, 1), C.pushRing, on(0.0155)); }
   return l;
 }
 const made = new Map<Coat, Model>();

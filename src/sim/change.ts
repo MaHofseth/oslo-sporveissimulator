@@ -1,24 +1,26 @@
 /**
  * Another vehicle for the one that is out ("Change vehicle" in a pause): what goes on with the trip, and where it stands when it cannot be the
- * same place. Trams run on the trams' lines and trains on the metro's, so from one to the other, or from a van too far from its tram, one roams from the nearest track. No graphics here.
+ * same place. Trams run on the trams' lines and trains on the metro's, so from one to the other, or from a van too far from its tram, one roams: a train from the nearest station, and a tram from a stop near by or else the nearest track. No graphics here.
  */
-import type { Link, NetworkData } from '../map';
-import { carsOn, type Cars } from './cars';
-import { isMX } from './drives';
+import type { Link, NetworkData, StopSite } from '../map';
+import { carsOn, sixCall, type Cars } from './cars';
+import { isMX, MX6, SL79 } from './drives';
 import { metroBlocks } from './metroblocks';
 import { isMetroLine } from './metrolines';
 import type { Network } from './network';
 import { buildTimetable, Service } from './service';
 import type { Drive } from './tram';
-import { exchange, type Spot } from './travel';
+import { exchange, spotOf, toPlace, type Spot } from './travel';
 
 type Place = { x: number; z: number };
 /** The fagleder takes over the tram they look after from this near it, metres. */
 export const TAKEOVER = 60;
+/** Metres to a stop for a tram to stand there and not anywhere along its track, and how many platforms are looked at. */
+const AT_STOP = 300, PLATFORMS = 12;
 /** Metres: from middle to middle where two trams would meet, what is kept free before and behind, and the track there has to be ahead. */
 const TOUCH = 2.1, FREE = 12, AHEAD = 25;
 /** Counts as so many metres further off: a tunnel, and facing the other way. */
-const TUNNEL = 150, ROUND = 6;
+const TUNNEL = 150, ROUND = 6, /** The same for a platform: more than from one platform of a stop to the other as a rule. */ FACING = 35;
 /** How far apart the places tried are, in metres, how much further off than the nearest, and how many. */
 const APART = 12, FURTHER = 600, TRIES = 80;
 
@@ -31,13 +33,13 @@ export function stays({ mode, loose, path, tram }: Service, train: boolean): boo
 
 /**
  * The drive with another vehicle, standing still. `was` is the tram or train that is out, driven or looked after; without `near` it is too far
- * away to go on with, and one roams from the track nearest to `to`, clear of the `others`.
+ * away to go on with, and one roams from the platform or the track nearest to `to`, clear of the `others`.
  */
 export function change(was: Service, type: Drive, to: Spot, others: readonly Service[], near = true): Service {
   if (near && stays(was, isMX(type))) { onTime(was); return exchange(was, type); }
   const { network, tram, time } = was, service = new Service(network, { kind: 'free', depot: network.data.depots[0].id }, tram.weather, undefined, type);
   service.time = time; // the signals keep time by it
-  closest(service, to, others);
+  if (!platform(service, to, others)) closest(service, to, others);
   return service;
 }
 
@@ -69,6 +71,20 @@ function ways({ data }: Network, train: boolean): Link[] {
   const by = new Map<string, Link>();
   for (const l of data.lines) if (isMetroLine(data, l) === train) for (const d of l.dirs) for (const p of d.path) by.set(`${p.edge},${p.dir}`, p);
   return [...by.values()];
+}
+
+/** The platforms of the trams' lines or the metro's round a place, the nearest first, and of two at one station the one facing the same way. */
+export function platforms(network: Network, to: Spot, train: boolean): { site: StopSite; off: number }[] {
+  const { stops, lines } = network.data, called = new Set(lines.filter((l) => isMetroLine(network.data, l) === train).flatMap((l) => l.dirs.flatMap((d) => d.stops)));
+  return [...called].map((i) => { const site = stops[i], p = spotOf(network, site), off = Math.hypot(p.x - to.x, p.z - to.z); return { site, off, cost: off + (1 - p.dx * to.dx - p.dz * to.dz) * FACING }; }).sort((a, b) => a.cost - b.cost);
+}
+/** Stands at the marker of the nearest platform where there is room, for the doors to be opened at once. False if there is none, or for a tram only one far off. */
+function platform(service: Service, to: Spot, others: readonly Service[]): boolean {
+  const { network, tram: { type } } = service, train = isMX(type), bodies = others.map((o) => body(o));
+  // Six cars only where six call, and the SL79 has doors on its right alone.
+  const near = platforms(network, to, train).filter(({ site, off }) => (train || off < AT_STOP) && (type !== MX6 || sixCall(network.data, site)) && (type !== SL79 || site.side > 0)).slice(0, PLATFORMS);
+  const put = ({ site }: { site: StopSite }) => { toPlace(service, site); service.travelled = 0; return fits(service, train); }; // nobody has used fast travel
+  return near.some((p) => put(p) && clear(service, bodies)) || (train && near.some(put)); // a train that stands at every one of them goes (Fleet.makeRoom)
 }
 
 /** Puts a tram that roams down on the track nearest to a place, with its middle there, where there is room for all of it. */

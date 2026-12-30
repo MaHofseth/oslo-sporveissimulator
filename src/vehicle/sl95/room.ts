@@ -35,7 +35,7 @@ export const PIECE = 0.95;
 
 /** A strip of floor from `x0` to `x1`, its height given by the distance, cut often enough for the light on it. */
 function ground(to: Mesher, z: (d: number) => number, x0: number, x1: number, d0: number, d1: number, y: (d: number) => number, hex: string): void {
-  const n = Math.max(1, Math.ceil((d1 - d0) / 0.55)), cut = (k: number) => d0 + ((d1 - d0) * k) / n;
+  const n = Math.max(1, Math.ceil((d1 - d0) / 0.55)), cut = (k: number) => (k === n ? d1 : d0 + ((d1 - d0) * k) / n); // the end to the last bit, or it is past a step
   for (let k = 0; k < n; k++) { const [a, b] = [cut(k), cut(k + 1)]; flat(to, [V(x0, y(a), z(a)), V(x0, y(b), z(b)), V(x1, y(b), z(b)), V(x1, y(a), z(a))], hex, UP); }
 }
 const SIDES = [1, -1] as const;
@@ -48,7 +48,7 @@ function raisedFloor(to: Mesher, z: (d: number) => number, turn: 1 | -1, from: n
   for (const s of SIDES) {
     ground(to, q, s * (x + 0.04), s * 0.78, from, last, () => top, C.floor); ground(to, q, s * 0.78, s * WALL, from, last, () => top, C.floor);
     if (metal) ground(to, q, s * x, s * (x + 0.04), from, last, () => top + 0.004, C.steel);
-    const n = Math.ceil((last - from) / 0.55), cut = (k: number) => from + ((last - from) * k) / n;
+    const n = Math.ceil((last - from) / 0.55), cut = (k: number) => (k === n ? last : from + ((last - from) * k) / n);
     for (let k = 0; k < n; k++) { const [a, b] = [cut(k), cut(k + 1)]; flat(to, [V(s * x, aisleAt(a + 1e-6), q(a)), V(s * x, aisleAt(b), q(b)), V(s * x, top, q(b)), V(s * x, top, q(a))], C.steel, V(-s, 0, 0)); }
   }
 }

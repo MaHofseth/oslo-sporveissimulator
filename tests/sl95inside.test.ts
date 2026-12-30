@@ -34,8 +34,10 @@ describe('the inside of the SL95', () => {
   });
   afterAll(() => vi.unstubAllGlobals());
 
-  it('has its seats as on the photographs: 20, 24 and 20, two and two, alike on both sides and from both ends', () => {
-    expect([0, 1, 2].map((i) => SL95.seats.filter((s) => s.section === i).length)).toEqual([20, 24, 20]);
+  it('has its seats as on the photographs: 24 in each section, two and two, alike on both sides and from both ends', () => {
+    expect([0, 1, 2].map((i) => SL95.seats.filter((s) => s.section === i).length)).toEqual([24, 24, 24]);
+    // Right behind each cab is a row that looks at its wall, with room for the knees, and back to back with it the next.
+    for (const x of [-0.97, -0.51, 0.51, 0.97]) { const rows = SL95.seats.filter((s) => s.section === 0 && s.x === x).map((s) => [SECTIONS[0].centre + s.z, s.facing]).sort((a, b) => a[0] - b[0]); expect(rows[0][1]).toBe(-1); expect(rows[1][1]).toBe(1); expect(rows[0][0] - 2.5).toBeGreaterThan(0.6); expect(rows[0][0] - 2.5).toBeLessThan(0.9); expect(rows[1][0] - rows[0][0]).toBeLessThan(0.6); }
     const key = (x: number, back: number, f: number) => `${x.toFixed(2)} ${back.toFixed(2)} ${f}`, at = SL95.seats.map((s) => [s.x, SECTIONS[s.section].centre + s.z, s.facing] as const), all = new Set(at.map((s) => key(...s)));
     for (const [x, back, f] of at) { expect(all.has(key(-x, back, f))).toBe(true); expect(all.has(key(-x, LENGTH - back, -f))).toBe(true); }
     // Open floor by the windows opposite the doors that are on one side only.

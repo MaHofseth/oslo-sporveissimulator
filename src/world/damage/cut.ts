@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 /** A hole through a surface, seen from outside: x to the right, y up and z out of it. The outline runs counter-clockwise round the middle. */
-export interface Hole { frame: THREE.Matrix4; ring: readonly (readonly [number, number])[]; /** How far out of the surface and how far into it things go. */ out: number; inn: number }
+export interface Hole { frame: THREE.Matrix4; ring: readonly (readonly [number, number])[]; /** How far out of the surface and how far into it things go. */ out: number; inn: number; /** What lies level and lower than this stays: the street. */ street?: number }
 /** A push into a surface: where, which way, how wide and how deep, in the measure of whatever the mesh hangs on. */
 export interface Dent { at: THREE.Vector3; way: THREE.Vector3; r: number; deep: number; seed: number }
 
@@ -147,15 +147,21 @@ export function pierce(g: THREE.BufferGeometry, place: THREE.Matrix4, hole: Hole
     v[0] = a; v[1] = b; v[2] = c;
     for (let k = 0; k < 3; k++) { const x = p.getX(v[k]), y = p.getY(v[k]), z = p.getZ(v[k]); q[k * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; q[k * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; q[k * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
     if (apart(q, 0, x0, x1) || apart(q, 1, y0, y1) || apart(q, 2, -hole.inn, hole.out)) return undefined;
+    if (hole.street !== undefined && Math.max(q[1], q[4], q[7]) < hole.street && Math.abs(N.set(q[3] - q[0], q[4] - q[1], q[5] - q[2]).cross(P.set(q[6] - q[0], q[7] - q[1], q[8] - q[2])).normalize().y) > 0.6) return undefined;
     const t: Piece = [[q[0], q[1], q[2], 1, 0, 0], [q[3], q[4], q[5], 0, 1, 0], [q[6], q[7], q[8], 0, 0, 1]], left = outside(t, hole);
     return Math.abs(left.reduce((s, o) => s + size(o), 0) - size(t)) < SPECK * 4 ? undefined : left;
   });
 }
 const apart = (q: ArrayLike<number>, k: number, low: number, high: number): boolean => Math.min(q[k], q[k + 3], q[k + 6]) > high || Math.max(q[k], q[k + 3], q[k + 6]) < low;
 
+/** Moves a place on what is dented as far as the dent does. */
+export function pushed(o: THREE.Vector3, { at, way, r, deep, seed }: Dent): boolean {
+  const d = o.distanceTo(at) / r; if (d >= 1) return false;
+  o.addScaledVector(way, (1 - d * d) ** 2 * deep * (1 + 0.3 * Math.sin(o.x * 10 + seed * 9) * Math.sin(o.y * 9 + seed * 5) * Math.sin(o.z * 11 + seed * 7))); return true;
+}
 /** The mesh with a dent in it, or nothing if it is too far off. `place` is where the mesh is in what the dent is measured in. */
-export function dent(g: THREE.BufferGeometry, place: THREE.Matrix4, { at, way, r, deep, seed }: Dent): THREE.BufferGeometry | undefined {
-  const back = new THREE.Matrix4().copy(place).invert(), p = g.attributes.position as THREE.BufferAttribute, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), most = Math.max(0.06, r / 5), box = new THREE.Box3(), near = new THREE.Sphere(at, r);
+export function dent(g: THREE.BufferGeometry, place: THREE.Matrix4, press: Dent): THREE.BufferGeometry | undefined {
+  const { at, r } = press, back = new THREE.Matrix4().copy(place).invert(), p = g.attributes.position as THREE.BufferAttribute, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), most = Math.max(0.05, r / 10), box = new THREE.Box3(), near = new THREE.Sphere(at, r);
   const around = new THREE.Box3().setFromCenterAndSize(at, new THREE.Vector3().setScalar(r * 2)).applyMatrix4(back);
   const cut = (t: Piece, into: Piece[], depth: number): void => { // halves its longest side until the pieces are small enough to bend
     let far = 0, k = 0; for (let i = 0; i < 3; i++) { const u = t[i], v = t[(i + 1) % 3], l = Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); if (l > far) { far = l; k = i; } }
@@ -172,9 +178,7 @@ export function dent(g: THREE.BufferGeometry, place: THREE.Matrix4, { at, way, r
     if (Q.distanceTo(at) > r) return undefined;
     cut(t, out, 0); return out;
   }, (o) => {
-    o.applyMatrix4(place); const d = o.distanceTo(at) / r;
-    if (d < 1) { const k = (1 - d * d) ** 2 * deep, crease = 1 + 0.35 * Math.sin(o.x * 23 + seed * 9) * Math.sin(o.y * 19 + seed * 5) * Math.sin(o.z * 21 + seed * 7); o.addScaledVector(way, k * crease); }
-    o.applyMatrix4(back);
+    pushed(o.applyMatrix4(place), press); o.applyMatrix4(back);
   });
 }
 
@@ -214,4 +218,27 @@ export function span(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWo
   const on = (x: number, y: number): boolean => wall.some((q) => { const side = (i: number, j: number) => (q[j] - q[i]) * (y - q[i + 1]) - (q[j + 1] - q[i + 1]) * (x - q[i]); return side(0, 3) >= -1e-6 && side(3, 6) >= -1e-6 && side(6, 0) >= -1e-6; });
   const go = (dx: number, dy: number): number => Math.min(...[0, -0.12, 0.12].map((s) => { let d = 0.05; while (d < far && on(dx * d + dy * s, dy * d + dx * s)) d += 0.1; return Math.min(far, d - 0.05); }));
   return { left: go(-1, 0), right: go(1, 0), down: go(0, -1), up: go(0, 1) };
+}
+
+/** How far out a wall reaches at each place round a hole, `far` metres to all sides. Nothing where it is glass, or there is none. */
+export function skin(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4; material: THREE.Material | THREE.Material[] }>, { frame, ring, inn }: Hole, far: number): (x: number, y: number) => number | undefined {
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]), x0 = Math.min(...xs) - far, x1 = Math.max(...xs) + far, y0 = Math.min(...ys), y1 = Math.max(...ys) + far, box: Hole = { frame, ring: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], out: 0.35, inn: Math.min(inn, 0.35) }, inv = new THREE.Matrix4().copy(frame).invert(), M = new THREE.Matrix4();
+  const CELL = 0.5, wide = Math.ceil((x1 - x0) / CELL) + 1, cells = new Map<number, number[][]>(), q = new Float64Array(9);
+  for (const { geometry: g, matrixWorld, material } of meshes) {
+    const e = M.multiplyMatrices(inv, matrixWorld).elements, p = g.attributes.position, index = g.index?.array, one = (Array.isArray(material) ? material[0] : material) as THREE.MeshStandardMaterial, glass = one.transparent || (one.roughness ?? 1) < 0.35;
+    for (const i of nearby(g, reach(box, matrixWorld))) {
+      for (let k = 0; k < 3; k++) { const v = index ? index[i + k] : i + k, x = p.getX(v), y = p.getY(v), z = p.getZ(v); q[k * 3] = e[0] * x + e[4] * y + e[8] * z + e[12]; q[k * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; q[k * 3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; }
+      if (apart(q, 0, x0, x1) || apart(q, 1, y0, y1) || apart(q, 2, -box.inn, box.out) || N.set(q[3] - q[0], q[4] - q[1], q[5] - q[2]).cross(P.set(q[6] - q[0], q[7] - q[1], q[8] - q[2])).normalize().z < 0.95) continue;
+      const t = [...q, glass ? 1 : 0], c = (v: number, from: number, most: number): number => Math.max(0, Math.min(most, Math.floor((v - from) / CELL)));
+      for (let a = c(Math.min(q[0], q[3], q[6]), x0, wide - 1); a <= c(Math.max(q[0], q[3], q[6]), x0, wide - 1); a++) for (let b = c(Math.min(q[1], q[4], q[7]), y0, 99); b <= c(Math.max(q[1], q[4], q[7]), y0, 99); b++) { const k = b * wide + a, l = cells.get(k); if (l) l.push(t); else cells.set(k, [t]); }
+    }
+  }
+  return (x, y) => {
+    if (x < x0 || x > x1 || y < y0 || y > y1) return undefined; let best = -Infinity, clear = false;
+    for (const t of cells.get(Math.floor((y - y0) / CELL) * wide + Math.floor((x - x0) / CELL)) ?? []) {
+      const ax = t[3] - t[0], ay = t[4] - t[1], bx = t[6] - t[0], by = t[7] - t[1], d = ax * by - ay * bx, u = ((x - t[0]) * by - (y - t[1]) * bx) / d, v = (ax * (y - t[1]) - ay * (x - t[0])) / d; if (!(u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6)) continue;
+      const z = t[2] + (t[5] - t[2]) * u + (t[8] - t[2]) * v; if (z > best) { best = z; clear = !!t[9]; }
+    }
+    return best > -Infinity && !clear ? best : undefined;
+  };
 }

@@ -1,6 +1,5 @@
 /** What the player sees of their own ride: the bar with both hands on it, the legs, and from behind the whole of it; and where the camera is. */
 import * as THREE from 'three';
-import type { TramView } from '../world/traffic/drivers';
 import type { Walker } from '../car/walker';
 import { WALK } from '../car/walker';
 import { UNIFORM } from '../world/traffic';
@@ -16,6 +15,8 @@ const ease = (t: number) => t * t * (3 - 2 * t), wrap = (a: number) => Math.atan
 
 export interface Seen { /** With their own eyes, not from behind. */ eyes: boolean; /** The right hand has something to do. */ busy: boolean; /** It waves. */ waves: boolean; color: readonly number[]; city: boolean; since: number }
 
+/** The cameras behind the van and what is ridden have always been this much nearer than their distance says. */
+export const NEARER = 0.91;
 export class RideView {
   readonly group = new THREE.Group();
   private readonly herds = { bike: new Herd('bike', 1), scooter: new Herd('scooter', 1), rider: new Herd('rider', 1) };
@@ -61,7 +62,7 @@ export class RideView {
     w.yaw += way * k; w.pitch += ((eyes ? GAZE : -0.04) - w.pitch) * k;
   }
 
-  camera(dt: number, camera: THREE.PerspectiveCamera, w: Walker, ride: Ride, eyes: boolean, clear: (ax: number, az: number, bx: number, bz: number, y: number) => number): void {
+  camera(dt: number, camera: THREE.PerspectiveCamera, w: Walker, ride: Ride, eyes: boolean, place: (at: THREE.Vector3, yaw: number, wish: { pitch: number; dist: number; up: number }) => void): void {
     const fresh = this.started < 0;
     if (fresh) { this.started = 0; this.from.copy(camera.position); if (this.from.distanceTo(V.set(ride.x, ride.y + WALK.eye, ride.z)) > 4) this.started = STEP_ON; }
     this.started += dt;
@@ -76,22 +77,11 @@ export class RideView {
       camera.position.lerpVectors(this.from, V, t);
       camera.rotation.set(w.pitch + ride.pitch * 0.6, w.yaw, -ride.lean * 0.34 * t * Math.cos(w.yaw - ride.yaw), 'YXZ');
     } else {
-      const up = 0.24 - w.pitch, far = Math.cos(up) * this.dist, a = w.yaw + this.late;
+      // Where the camera is there, clear of houses and trees, is worked out for all that are outside: src/camera/round.ts.
       V.set(ride.x, this.high + 1.25, ride.z);
-      const way = Math.max(0.2, clear(V.x, V.z, V.x + Math.sin(a) * far, V.z + Math.cos(a) * far, V.y + 0.5) * 0.94 - 0.03);
-      camera.position.set(V.x + Math.sin(a) * far * way, V.y + 0.15 + Math.sin(up) * this.dist * way, V.z + Math.cos(a) * far * way);
+      place(V, w.yaw + this.late, { pitch: 0.24 - w.pitch, dist: this.dist * NEARER, up: 0.15 });
       camera.lookAt(V);
     }
   }
-}
-/** How far one sees from a to b before a tram is in the way, 0 to 1: trams are no walls, but nobody wants to look at one from within. */
-export function past(trams: readonly TramView[], ax: number, az: number, bx: number, bz: number): number {
-  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
-  let best = 1;
-  for (const t of trams) for (const p of t.body) {
-    const x = p.x - ax, z = p.z - az, k = (x * dx + z * dz) / l2, off = x * x + z * z - k * k * l2, r = 1.75 * 1.75;
-    if (k > 0 && off < r && x * x + z * z > r) best = Math.min(best, Math.max(0, k - Math.sqrt((r - off) / l2)));
-  }
-  return best;
 }
 const AT = new THREE.Matrix4(), TURN = new THREE.Euler(), V = new THREE.Vector3(), POSE = [0, 0, 0, 0];

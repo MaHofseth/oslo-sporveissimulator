@@ -8,7 +8,7 @@ import { at, type Mesher } from '../mesh';
 import { Amber } from '../old/amber';
 import type { Fittings } from '../old/saloon';
 import { ROOM } from './model';
-import { BEND, BINS, DOORS, HIGH, LENGTH, LOW, PLINTH, ROOF, SCREEN, SECTIONS, SL95, SLOPE, STEPS, aisleAt, floorAt, screensOf } from './plan';
+import { BEND, BINS, DOORS, HIGH, LENGTH, LOW, PLINTH, ROOF, SCREEN, SECTIONS, SL95, SLOPE, STEPS, WINDOW_POSTS, aisleAt, floorAt, screensOf } from './plan';
 import { ARCH, BARS, C, COVE, LAMPS } from './room';
 
 const SIDES = [1, -1] as const, RED = '#b8352a', GREEN = '#1e8a50', WHITE = '#dfe0dc', INK = '#2b2f33';
@@ -39,7 +39,7 @@ function fittings(m: Mesher, screens: Mesher, i: number, z: (d: number) => numbe
   }
   // Stop buttons on the poles by the aisle and the posts between the windows.
   for (const p of SL95.poles) if (p.section === i && near(p.d) > 2.5 && Math.abs(p.x) < 1) button(m, p.x + (Math.abs(p.x) === BEND ? 0 : Math.sign(p.x) * 0.012), floorAt(p.d) + 1.32, z(p.d));
-  for (const [d, side] of i === 1 ? [[13.95, 1], [13.95, -1], [LENGTH - 13.95, 1], [LENGTH - 13.95, -1]] : i ? [[LENGTH - 4.1, -1], [LENGTH - 4.15, 1]] : [[4.1, 1], [4.15, -1]]) {
+  for (const [d, side] of WINDOW_POSTS) if (d > from && d < to) {
     m.box(0.022, 0.13, 0.05, C.pad, side * 1.225, 1.82, z(d)).box(0.026, 0.04, 0.028, RED, side * 1.222, 1.82, z(d));
     m.box(0.03, 0.05, 0.17, GREEN, side * 1.215, 2.3, z(d)).box(0.035, 0.03, 0.03, '#c5c9c9', side * 1.205, 2.3, z(d) - 0.08); // the hammer for the glass
   }

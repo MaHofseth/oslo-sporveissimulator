@@ -180,7 +180,7 @@ describe.skipIf(!hasMap)('the worker that makes the town', () => {
 });
 
 describe('the streamed city', () => {
-  type Inside = { receive(r: object): void; stream(hurry?: number): void; wanted(n: number): [string, string][]; ready(x: number, z: number, told?: (share: number) => void): Promise<void>; update(c: THREE.Vector3, dt: number): void; dropChunk(key: string): void; chunks: Map<string, { group: THREE.Group; old?: object }>; tiles: Map<string, { weather: string }>; group: THREE.Group; queue: unknown[]; anchor?: object; asked: Map<number, object> };
+  type Inside = { receive(r: object): void; stream(hurry?: number): void; wanted(n: number): [string, string][]; ready(x: number, z: number, told?: (share: number) => void, within?: number): Promise<void>; update(c: THREE.Vector3, dt: number): void; dropChunk(key: string): void; chunks: Map<string, { group: THREE.Group; old?: object }>; tiles: Map<string, { weather: string }>; group: THREE.Group; queue: unknown[]; anchor?: object; asked: Map<number, object> };
   const size = 400;
   function city(more: object = {}) {
     const sent: { type: string; x?: number; id?: number; key?: string }[] = [];
@@ -234,6 +234,14 @@ describe('the streamed city', () => {
     expect(progress).toEqual([1]);
     later = PAUSE + 1;
     expect(w.wanted(100)).toContainEqual([kind, '0_0']);
+  }, 2000);
+
+  it('waits for as much round a place as it is asked for, and for all in sight if nothing is said', async () => {
+    const { w } = city({ limits: { load: 1300 } }), missing = (within?: number) => (w as unknown as { share(p: object, within?: number): number }).share({ x: 0, z: 0 }, within) < 1;
+    expect(missing()).toBe(true); expect(missing(250)).toBe(true);
+    for (const k of ['0_0', '-1_0', '0_-1', '-1_-1']) w.receive(chunk(k)); w.stream(Infinity);
+    expect(missing(100)).toBe(false); expect(missing()).toBe(true);
+    await w.ready(0, 0, () => {}, 100);
   }, 2000);
 
   it('lets go of a place it got ready a few seconds after, wherever the camera is, but not while it is still loading', async () => {

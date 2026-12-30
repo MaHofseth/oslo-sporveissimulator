@@ -5,7 +5,7 @@
 import { CRASH_FILE, GRAINS, type Part } from './crashgrains';
 
 /** `hard`: m/s. `level`: 0 to 1, less with the distance. `big`: a van. `rider`: somebody sat on it. `glass`: there is some in the wall. */
-export interface Impact { what: 'car' | 'bike' | 'wall'; glass?: boolean; how: 'hit' | 'land' | 'scrape'; hard: number; level: number; big?: boolean; rider?: boolean }
+export interface Impact { what: 'car' | 'bike' | 'wall' | /** A pane that falls out. */ 'glass'; glass?: boolean; how: 'hit' | 'land' | 'scrape'; hard: number; level: number; big?: boolean; rider?: boolean }
 /** One piece: which, seconds from now, how loud, and how fast it is played. */
 export interface Bit { part: Part; n: number; at: number; level: number; rate: number }
 
@@ -48,6 +48,9 @@ export class Crashes {
         if (this.chance(0.7)) put('glass', this.between(0.25, 0.6), 0.05 + 0.1 * k, 1, 1.3);
       }
       if (hard < 6 || this.chance(0.6)) put('scrape', this.between(0.1, 0.3) + 0.2 * k, 0.07 + 0.08 * k, low, high);
+    } else if (what === 'glass') { // it goes at once, and then the cubes land, fewer and fewer
+      put('glass', 0, 0.3 + 0.2 * k, 0.92, 1.1); put('glass', this.between(0.03, 0.08), 0.2 + 0.1 * k, 1, 1.25);
+      for (let i = Math.round(this.between(3, 6)); i > 0; i--) put('glass', 0.25 + 0.75 * this.random() ** 1.5, this.between(0.04, 0.12), 1.15, 1.55);
     } else if (what === 'wall') { // a blow without any sheet metal in it, and then what has come loose, piece by piece: many small ones and few large
       put('thump', 0, 0.16 + 0.42 * k, 0.75 - 0.2 * k, 1 - 0.2 * k);
       if (k > 0.4) put('thump', this.between(0.02, 0.09), 0.2 + 0.25 * k, 0.55, 0.75);

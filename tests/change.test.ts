@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { Company } from '../src/car/company';
 import { VEHICLES } from '../src/livery';
 import { Arrival } from '../src/sim/arrival';
-import { carsBy, change, leave, stays } from '../src/sim/change';
+import { carsBy, change, leave, platforms, stays } from '../src/sim/change';
+import { sixCall } from '../src/sim/cars';
 import { MX3000, MX6, SL79, SL95 } from '../src/sim/drives';
 import { isMetroLine, withMetro } from '../src/sim/metrolines';
 import { Network } from '../src/sim/network';
@@ -51,6 +52,36 @@ describe.skipIf(!hasMap)('another vehicle in Oslo', () => {
       expect(s.mode.kind).toBe('free'); expect(off(s, to)).toBeLessThan(60); stands(s, type);
     }
     for (const type of [MX3000, MX6]) { const s = change(away(), type, to, [], false); expect(s.mode.kind).toBe('free'); stands(s, type); }
+  });
+  /** At the marker of a platform, so that the doors can be opened there and then, on the side they have. */
+  const calls = (s: Service, type: Drive) => {
+    expect(s.atStop).toBe(true); expect(Math.abs(s.toStop)).toBeLessThan(3); expect(s.travelled).toBe(0);
+    if (type === SL79) expect(s.current!.site.side).toBe(1);
+    if (type === MX6) expect(sixCall(net, s.current!.site)).toBe(true);
+    s.toggleDoors(); expect(s.tram.doorsOpen).toBe(true); expect(s.boarding).toBeGreaterThan(0);
+  };
+  it('has a metro train at the nearest station, never in a tunnel between two, wherever one is', () => {
+    const from = line('17');
+    for (const stop of net.stops.filter((_, i) => i % 7 === 0)) for (const type of [MX3000, MX6]) {
+      const at = spotOf(network, stop), to = { ...at, x: at.x + 90, z: at.z - 60 }, s = change(from, type, to, [], false), { site } = s.current!;
+      const [first] = platforms(network, to, true).filter((p) => type === MX3000 || sixCall(net, p.site));
+      calls(s, type); expect(Math.hypot(spotOf(network, site).x - to.x, spotOf(network, site).z - to.z), stop.name).toBeLessThan(first.off + 400);
+    }
+  });
+  it('has a tram at a stop within 300 m, and along the track further from one or where all are taken', () => {
+    const from = line('17'); let stops = 0, between = 0;
+    for (const { p } of net.edges.filter((_, i) => i % 40 === 0)) for (const type of [TRAM, SL79]) {
+      const to: Spot = { x: p[0] + 5, z: p[1], dx: 1, dz: 0 }, s = change(from, type, to, [], false), near = platforms(network, to, false).filter((q) => q.off < 300 && (type !== SL79 || q.site.side > 0));
+      if (s.atStop && Math.abs(s.toStop) < 3) { stops++; calls(s, type); } else between++;
+      if (!near.length) expect(s.atStop && Math.abs(s.toStop) < 3 && Math.hypot(spotOf(network, s.current!.site).x - to.x, spotOf(network, s.current!.site).z - to.z) < 300).toBe(false);
+    }
+    expect(stops).toBeGreaterThan(20); expect(between).toBeGreaterThan(5);
+    const to = spotOf(network, site('Birkelunden')), taken: Service[] = [];
+    for (let i = 0; i < 3; i++) { const s = change(from, TRAM, to, taken, false); for (const o of taken) expect(Math.hypot(middle(o).x - middle(s).x, middle(o).z - middle(s).z)).toBeGreaterThan(2.5); taken.push(s); }
+  });
+  it('takes the next platform when a train stands at the nearest', () => {
+    const to = spotOf(network, site('Majorstuen', true)), a = change(line('17'), MX3000, to, [], false), b = change(line('17'), MX3000, to, [a], false);
+    expect(b.current!.site).not.toBe(a.current!.site); calls(b, MX3000);
   });
   it('faces the way the van does, on the track that is run that way', () => {
     for (const name of ['Holtet', 'Olaf Ryes plass', 'Birkelunden']) for (const k of [1, -1]) {

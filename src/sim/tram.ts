@@ -48,6 +48,9 @@ const ARM_TIME = 3;
 const HOLD_GAIN = 0.8, HOLD_MOST = 0.6;
 /** From the small desk at the back of a tram with one cab it only shunts: traction is cut above this. */
 export const SHUNTING = 15 / 3.6;
+/** The most it does with its doors open, while the driver holds the button for that, m/s; and how much it may gain for each m/s it is below. */
+export const CREEP = 5 / 3.6;
+const CREEP_GAIN = 0.8;
 
 /** Friction with `sand` from 0 (none) to 1 (all there is). */
 const friction = (weather: Weather, v: number, sand: number): number =>
@@ -84,6 +87,8 @@ export class Tram {
   doorSwitch?: DoorSwitch;
   /** The driver holds the button that lets go of the holding brake: at a standstill it then rolls if the track slopes. */
   released = false;
+  /** The driver holds the button that lets it creep with its doors open. It only does so while they are `clear`: nobody is in a doorway. */
+  creeps = false; clear = true;
   /** The arm on the roof is wanted up, and how far up it is, 0 to 1. */
   armUp = true;
   arm = 1;
@@ -114,6 +119,8 @@ export class Tram {
   get wired(): boolean { return this.armUp && this.arm === 1; }
   /** At a standstill the holding brake comes on by itself, until there is power. */
   get holding(): boolean { return this.v === 0; }
+  /** Nobody goes through its doors now, though they are open: it rolls, or is about to. */
+  get barred(): boolean { return (this.creeps || this.v > 0) && (this.doorsOpen || this.doors > 0); }
   /** Nothing else keeps it standing while the holding brake is let go. */
   private get rolls(): boolean { return this.released && this.notch >= 0 && !this.emergency && !this.farebrems && !this.superbrake && !this.doorsOpen && this.doors === 0; }
 
@@ -130,7 +137,7 @@ export class Tram {
     this.v = this.a = this.effort = this.doors = this.sandLevel = this.sandLeft = this.sandRest = 0;
     this.notch = -NOTCHES; this.cruise = undefined; this.pulls = false;
     this.armUp = true; this.arm = 1; this.cut = this.derailed = this.shaken = false;
-    this.farebrems = this.emergency = this.boost = this.superbrake = this.doorsOpen = this.slipping = this.sanding = this.overspeed = this.rear = this.released = false;
+    this.farebrems = this.emergency = this.boost = this.superbrake = this.doorsOpen = this.slipping = this.sanding = this.overspeed = this.rear = this.released = this.creeps = false; this.clear = true;
   }
 
   /** Opens the main breakers or closes them again. Opened on the rails, they clear the faults that are left from being off them. */
@@ -156,9 +163,9 @@ export class Tram {
     this.arm = this.armUp ? Math.min(1, this.arm + dt / ARM_TIME) : Math.max(0, this.arm - dt / ARM_TIME);
     this.sandLeft = Math.max(0, this.sandLeft - dt);
     this.sandRest = Math.max(0, this.sandRest - dt);
-    // Interlock: no traction until the doors are shut, and the brake is held on.
-    const shut = !this.doorsOpen && this.doors === 0, danger = this.emergency || this.farebrems;
-    const boost = this.boost && !this.superbrake && shut && this.v < type.boostTop;
+    // Interlock: no traction until the doors are shut, and the brake is held on, unless it may creep.
+    const closed = !this.doorsOpen && this.doors === 0, creeping = !closed && this.creeps && this.clear, shut = closed || creeping, danger = this.emergency || this.farebrems;
+    const boost = this.boost && !this.superbrake && closed && this.v < type.boostTop;
     const top = this.rear ? Math.min(type.topSpeed, SHUNTING) : type.topSpeed;
     this.overspeed = this.v > top + (this.overspeed ? 0 : 1 / 3.6);
     // Too fast there is no more power, but cruise control goes on holding the speed there is, also one that only the super boost reached.
@@ -171,6 +178,7 @@ export class Tram {
     // The controller asks for an acceleration, and the wheels make up for the slope. In neutral the tram just rolls.
     const ask = first ? (this.cruise === undefined ? 0 : Math.max(-HOLD_MOST, Math.min(HOLD_MOST, (this.cruise - this.v) * HOLD_GAIN))) : notch > 0 ? (notch / NOTCHES) * type.maxAccel : (notch / NOTCHES) * type.maxBrake;
     let want = hold ? ask + drag - slope : notch === 0 || first ? 0 : notch < 0 && this.v === 0 ? ask : ask - slope;
+    if (creeping) want = Math.min(want, (CREEP - this.v) * CREEP_GAIN + drag - slope);
     if (want > 0) want = Math.min(want, type.maxPower / (this.mass * Math.max(this.v, 0.5)));
     if (danger) want = this.farebrems ? -type.farebremsWheel : -type.emergencyWheel;
 

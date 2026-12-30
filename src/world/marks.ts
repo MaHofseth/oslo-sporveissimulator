@@ -1,6 +1,7 @@
 /** Where shots have gone in: a hole that stays on whatever it was made in, and goes with it. All of them are one draw call. */
 import * as THREE from 'three';
 import { around } from '../lean';
+import { pushed, type Dent } from './damage/cut';
 import { frame, isThere, placeOf, type Struck, type Stuff } from './struck';
 
 /** So many there are at once. Then the oldest goes. */
@@ -11,7 +12,7 @@ const LOOKS: Record<Stuff, readonly [size: number, kind: number]> = { glass: [0.
 
 /** What a mark sits on: says where that is now, or that it is out of the picture, or gone for good. */
 export type Holder = (to: THREE.Matrix4) => 'seen' | 'hidden' | 'gone';
-interface Mark { holder: Holder; own: THREE.Matrix4; kind: number; seed: number }
+interface Mark { on: THREE.Object3D; holder: Holder; own: THREE.Matrix4; kind: number; seed: number }
 
 /** A thing in the scene. `who` in the user data of something above it says whose it is for now, as the models of trams are handed on. */
 export function on(hit: Pick<Struck, 'on' | 'copy'>, scene: THREE.Object3D): Holder {
@@ -48,8 +49,18 @@ export class Marks {
     const [size, kind] = LOOKS[hit.stuff], r = Math.min(size, hit.room), turn = kind === 0 || kind === 2 ? seed * 6.28 : 0;
     const own = at.invert().multiply(frame({ at: P.copy(hit.at).addScaledVector(hit.out, 0.002), out: hit.out }, M)).multiply(M.makeRotationZ(turn)).multiply(M.makeScale(r, r, r));
     if (this.list.length >= MOST) this.list.shift();
-    this.list.push({ holder, own, kind, seed });
+    this.list.push({ on: hit.on, holder, own, kind, seed });
   }
+  /** What they are on has been pressed in: they go along. `section` is what the dent is measured in. */
+  press(section: THREE.Object3D, dent: Dent): void {
+    const back = new THREE.Matrix4().copy(section.matrixWorld).invert();
+    for (const k of this.list) {
+      let o: THREE.Object3D | null = k.on; while (o && o !== section) o = o.parent; if (!o || (k.on as THREE.InstancedMesh).isInstancedMesh) continue;
+      const to = new THREE.Matrix4().multiplyMatrices(back, k.on.matrixWorld); if (pushed(P.setFromMatrixPosition(k.own).applyMatrix4(to), dent)) k.own.setPosition(P.applyMatrix4(to.invert()));
+    }
+  }
+  /** The star of a shot in glass goes, as there is more to be seen there now. */
+  drop({ on }: Pick<Struck, 'on'>): void { for (let i = this.list.length; i--;) if (this.list[i].on === on && !this.list[i].kind) { this.list.splice(i, 1); return; } }
   clear(): void { this.list.length = 0; this.mesh.count = 0; }
 
   /** Before every picture, once everything stands where it will be seen. */

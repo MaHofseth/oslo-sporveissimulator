@@ -7,8 +7,9 @@
  *
  * What stands in the saloon is from photographs of 2000, 2009, 2016 and 2024, and distances along the car are judged from them
  * against the windows. Seats are two and two on both sides: over each bogie two that face each other and one row back to back with
- * them that looks at the doors, and one more facing group in each end section by the bellows. That is 64. The published number is
- * 88, but no photograph shows where the rest are. Opposite the single-sided doors there is open floor for prams.
+ * them that looks at the doors, one more facing group in each end section by the bellows, and right behind each cab a row that looks
+ * at its wall, back to back with the next (the photograph of 2016 shows a cushion of it). That is 72. The published number is 88, 8 of
+ * them to fold down, but no photograph shows where the rest are. Opposite the single-sided doors there is open floor for prams.
  */
 import { CAB_OF, rowsOf } from '../old/layout';
 import { seenBy, type Gate } from '../gate';
@@ -23,10 +24,10 @@ export const ROOF = 2.86;
  * door, and one with a reader for tickets by the wall. See cabwall.ts.
  */
 export const GANGWAY = { post: -0.1, hinge: [-0.075, 2.44], counter: [0.185, 0.315, 1.9], ahead: [0.47, 1.05], high: 1.49, pole: 0.68, reader: -0.47 } as const;
-/** The door to the cab: shut it stands at a slant, and it opens into the saloon until it is by the seats. */
+/** The door to the cab: shut it stands at a slant, and it opens into the saloon until it is by the seats, clear of the knees there. */
 export const GATE: Gate = {
   leaf: { x: [GANGWAY.hinge[0], GANGWAY.hinge[0] + 0.56], y: [HIGH + 0.02, 2.57], d: [GANGWAY.hinge[1] - 0.045, GANGWAY.hinge[1] + 0.045] },
-  stands: 1.107, swings: { x: GANGWAY.hinge[0], d: GANGWAY.hinge[1], by: -3.3 }, clear: [0, 3.26], takes: 1.1,
+  stands: 1.107, swings: { x: GANGWAY.hinge[0], d: GANGWAY.hinge[1], by: -3.05 }, clear: [0, 3.26], takes: 1.1,
 };
 /** The cab's floor, a step over that of the way in. Behind the seat is no room; beside it there is some, between it and the counter. */
 export const STEP = 0.82;
@@ -57,7 +58,7 @@ export const DOORS: readonly DoorPlan[] = [...half, { section: 1, d: 16.56, leaf
 const X = [0.51, 0.97], right = X, left = X.map((x) => -x);
 /** Rows alike on both sides, which face the rear (1) or the front (-1). */
 const ahead = [right, left].flatMap((x) => [
-  ...rowsOf(SECTIONS, 0, x, [[3.36, 1], [4.78, -1], [5.33, 1], [9.36, 1], [10.72, -1]]), ...rowsOf(SECTIONS, 1, x, [[12.62, 1], [14.04, -1], [14.6, 1]]),
+  ...rowsOf(SECTIONS, 0, x, [[3.2, -1], [3.75, 1], [4.83, -1], [5.38, 1], [9.36, 1], [10.72, -1]]), ...rowsOf(SECTIONS, 1, x, [[12.62, 1], [14.04, -1], [14.6, 1]]),
 ]);
 const back = ({ section, x, z, facing }: Seat): Seat => ({ section: 2 - section, x: -x, z: -z, facing: -facing as 1 | -1 });
 /** Standing with the back to the windows opposite the doors, and in the bellows. */
@@ -74,6 +75,8 @@ export const SCREENS: readonly Screen[] = [
 export const screensOf = (i: number): Screen[] => SCREENS.flatMap((s) => [s, { ...s, section: 2 - s.section, side: -s.side as 1 | -1, d: LENGTH - s.d, to: -s.to as 1 | -1 }]).filter((s) => s.section === i);
 /** From where to where across the car those screens reach. */
 export const SCREEN = { from: 0.48, to: 1.22, high: 0.86 };
+/** Posts between the windows with a stop button on them, and over it the hammer for the glass. */
+export const WINDOW_POSTS: readonly (readonly [d: number, side: 1 | -1])[] = ([[4.1, 1], [4.15, -1], [13.95, 1], [13.95, -1]] as const).flatMap(([d, side]) => [[d, side], [LENGTH - d, -side as 1 | -1]] as const);
 /** Litter bins beside the doors, each with a pole that bends in to it. */
 export const BINS = [{ section: 0, x: 0.88, d: 7.36, r: 0.16 }, { section: 0, x: -0.88, d: 7.66, r: 0.16 }] as const, BEND = 0.6;
 /** Poles by the wall on both sides of each double door: how far out, and how far from its edge. */
@@ -92,7 +95,7 @@ const things: Block[] = [...cab, ...SCREENS.map(({ side, d }) => ({ x: (side * (
  * slopes down to the doors, but not before it is past the motors. The seats over the bogies stand on plinths a little higher than it. What is drawn has upright steps; whoever
  * walks goes up and down them over a short stretch around each.
  */
-export const STEPS = { end: 5.86, middle: 12.3 } as const, SLOPE = [14.4, 15.85] as const, PLINTH = { top: HIGH + 0.06, x: 0.29, from: 3.08, last: 15.2 } as const;
+export const STEPS = { end: 5.86, middle: 12.3 } as const, SLOPE = [14.4, 15.85] as const, PLINTH = { top: HIGH + 0.06, x: 0.29, from: 3, last: 15.2 } as const;
 /** How long the stretch is to each side of a step, and how far it lies on the higher side of it: the foot of the step's front must not be under it. */
 const SOFT = 0.1, OFF = 0.045, UP = STEPS.middle + OFF, DOWN = STEPS.end - OFF, t01 = (a: number, b: number, v: number) => Math.max(0, Math.min(1, (v - a) / (b - a)));
 /** Everything by how far it is from the nearer end. */

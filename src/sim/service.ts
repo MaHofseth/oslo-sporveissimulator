@@ -1,7 +1,7 @@
 import type { Link, StopSite } from '../map';
 import { autopilot } from './autopilot';
 import { markerShift } from './cars';
-import { DoorHandles, SHUTS, SL95_DOORS, switchFor, type DoorMode } from './doors';
+import { DoorHandles, type DoorSwitch, SHUTS, SL95_DOORS, switchFor, type DoorMode } from './doors';
 import { isMX, MX6 } from './drives';
 import { metroBlocks, type MetroAspect } from './metroblocks';
 import { startingAt } from './berths';
@@ -354,34 +354,69 @@ export class Service {
     if (tram.doorsOpen) {
       tram.doorsOpen = false;
       if (tram.doorSwitch instanceof DoorHandles) tram.doorSwitch.mode = 'asked';
-      const stop = this.current;
-      if (!this.served || !stop) return this.onDoors(false);
-      if (this.boarding > 0) {
-        const left = Math.min(this.boarded, this.toBoard);
-        tram.passengers -= left; this.flow.on -= left;
-        if (left) {
-          this.crowds.get(stop.site.id)!.left = left;
-          this.onNotice({ text: `Doors closed early, ${left} left behind`, tone: 'bad' });
-        }
-      }
-      this.served = false;
-      this.doneTo = stop.s;
-      const index = this.mode.kind === 'line' ? this.next++ : -1;
-      this.halt = { stop, index, at: tram.s, boarding: this.boarding };
-      this.boarding = 0;
-      this.onDoors(false);
-      this.onStop('departed', index, stop);
-      return;
+      return this.leaveStop(() => this.onDoors(false));
     }
     if (tram.v > 0) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
     if (tram.doorSwitch?.mode === 'off') return this.onNotice({ text: 'The door switch is up: the doors are switched off', tone: 'info' });
     if (tram.doorSwitch instanceof DoorHandles && this.atStop) tram.doorSwitch.side = this.current!.site.side;
+    if (!this.openUp()) this.onNotice({ text: 'Doors open, but there is no stop here', tone: 'info' });
+  }
+  /** Opens the doors, and lets people on and off if there is a stop here. Says whether there is. */
+  private openUp(): boolean {
+    const { tram, halt } = this;
     tram.doorsOpen = true;
     this.onDoors(true);
-    const { halt } = this, there = halt && !this.loose && Math.abs(halt.stop.s - tram.s) <= STOP_MARGIN;
+    const there = halt && !this.loose && Math.abs(halt.stop.s - tram.s) <= STOP_MARGIN;
     if (there && (!this.atStop || halt.at === tram.s)) this.resume(halt);
     else if (this.atStop) this.arrive(this.current!);
-    else this.onNotice({ text: 'Doors open, but there is no stop here', tone: 'info' });
+    else return false;
+    return true;
+  }
+  /** Done with the stop being served, if any: nobody more gets on. `shut` is told in between. */
+  private leaveStop(shut: () => void): void {
+    const { tram, current: stop } = this;
+    if (!this.served || !stop) return shut();
+    if (this.boarding > 0) {
+      const left = Math.min(this.boarded, this.toBoard);
+      tram.passengers -= left; this.flow.on -= left;
+      if (left) {
+        this.crowds.get(stop.site.id)!.left = left;
+        this.onNotice({ text: `Doors closed early, ${left} left behind`, tone: 'bad' });
+      }
+    }
+    this.served = false;
+    this.doneTo = stop.s;
+    const index = this.mode.kind === 'line' ? this.next++ : -1;
+    this.halt = { stop, index, at: tram.s, boarding: this.boarding };
+    this.boarding = 0;
+    shut();
+    this.onStop('departed', index, stop);
+  }
+  /** It has rolled with its doors open, by the button for that: 40 m on it has left the stop, and where it comes to rest at one people get on and off. */
+  private crept = false;
+  private creep(): void {
+    const { tram } = this;
+    if (!tram.doorsOpen) { this.crept = false; return; }
+    if (tram.v > 0) { this.crept = true; if (Math.abs(this.toStop) > STOP_MARGIN) this.leaveStop(() => undefined); }
+    else if (this.crept) { this.crept = false; if (this.atStop) this.arrive(this.current!); }
+  }
+  /** The driver opens or shuts the front door of the SL79 by itself, whatever the door switch says. It stays as it is until then. */
+  workFront(): void {
+    const { tram } = this, sw = tram.doorSwitch;
+    if (!sw || sw instanceof DoorHandles || this.loose) return;
+    const to = !sw.open(0, tram.doorsOpen);
+    if (to && tram.v > 0) return;
+    if (to && !tram.doorsOpen) { sw.alone = sw.front = true; this.openUp(); return; }
+    sw.front = to; if (!to) sw.calls[0] = 0;
+    if (sw.alone && !to) this.toggleDoors();
+  }
+  /** The other doors are released, too, after the driver has opened only the front one: by the button, and then what opens stays open, or by the switch. */
+  releaseRest(byDriver = false): void {
+    const { tram } = this, sw = tram.doorSwitch;
+    if (!sw || sw instanceof DoorHandles || !sw.alone || sw.mode === 'off') return;
+    sw.alone = false;
+    if (this.served) this.callDoors(this.toBoard, true);
+    if (byDriver) this.keepOpen(sw);
   }
 
   /**
@@ -393,9 +428,12 @@ export class Service {
     if (sw instanceof DoorHandles && shut && !tram.v) sw.side = side;
     this.toggleDoors();
     if (!sw || !shut || !tram.doorsOpen) return;
+    this.keepOpen(sw, door);
+  }
+  private keepOpen(sw: DoorSwitch, door?: number): void {
     sw.kept = true;
     if (door !== undefined) sw.hold(door);
-    if (!sw.any(true)) for (const i of sw.usable) sw.hold(i);
+    if (!sw.usable.some((i) => i !== (sw.front ? 0 : -1) && sw.open(i, true))) for (const i of sw.usable) sw.hold(i);
   }
 
   /** Everybody is on board already and the doors are shut: for setting out from a platform on the side without doors (the SL79 at Bekkestua). */
@@ -416,7 +454,7 @@ export class Service {
     const sw = this.tram.doorSwitch;
     if (!sw) return;
     const longest = sw.ask(people, this.tram.type.boardTime * sw.usable.length, this.random);
-    if (sw.mode === 'asked') this.boarding = again ? Math.max(this.boarding, longest) : longest;
+    if (sw.mode === 'asked' || (!(sw instanceof DoorHandles) && sw.alone)) this.boarding = again ? Math.max(this.boarding, longest) : longest;
   }
   get doorMode(): DoorMode | undefined { const { doorSwitch: sw, doorsOpen } = this.tram; return sw instanceof DoorHandles && (!doorsOpen || sw.alone || sw.forced) ? 'off' : sw?.mode; }
   /** The door switch is moved: up closes the doors, and down opens all of them, at a standstill. */
@@ -426,7 +464,8 @@ export class Service {
     sw.kept = false; // from here on by the switch
     if (sw instanceof DoorHandles) return this.handleDoors(sw, mode);
     sw.mode = mode;
-    if (mode === 'off' && tram.doorsOpen) this.toggleDoors();
+    if (mode === 'off') { if (tram.doorsOpen && !sw.front) this.toggleDoors(); else sw.alone = tram.doorsOpen; } // the front door is the driver's
+    else if (sw.alone) this.releaseRest();
     else if (mode === 'all' && !tram.doorsOpen && !this.loose) this.toggleDoors();
   }
   /** The SL95's door handle for the side in use is moved: here the middle position opens, too, as far as anybody wants. */
@@ -499,6 +538,11 @@ export class Service {
   /** Somebody who wants off at the next stop asks for it, once it is near. */
   ring(): void {
     if (this.stopRequested || !this.current || this.served || this.toStop >= this.alighting.ahead || this.gettingOff <= 0) return;
+    this.request();
+  }
+  /** One of the buttons on board is pressed on the way: the driver sees and hears it, once until the next stop. */
+  request(): void {
+    if (this.stopRequested || !this.current || this.served) return;
     this.stopRequested = true; this.wanted = this.current.site;
     this.onStopRequest();
   }
@@ -512,8 +556,8 @@ export class Service {
     if (this.finished) { metroBlocks(this.network).call(this); return; } // it still stands there
     const { tram, path } = this, from = tram.s;
     this.time += dt;
-    this.boarding = tram.doorsOpen ? Math.max(0, this.boarding - dt) : 0;
-    tram.step(dt);
+    this.boarding = tram.doorsOpen ? Math.max(0, this.boarding - (tram.barred ? 0 : dt)) : 0;
+    tram.step(dt); this.creep();
     path.advance(tram.s);
     path.release(from - tram.type.length, tram.s - tram.type.length, tram.s);
     if (path.detour && tram.s > path.detour.s) this.leaveLine();

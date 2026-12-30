@@ -231,14 +231,14 @@ export class World {
 
   /**
    * Resolves once everything the fog does not hide around a point is in the scene, or once another place is asked for.
-   * `told` hears how much of it is there. Works without update() being called, as behind the menu. Fails if the worker cannot make anything.
+   * `told` hears how much of it is there, and `within` is how many metres round it have to be: the rest comes while one is there already. Works without update() being called, as behind the menu. Fails if the worker cannot make anything.
    */
-  async ready(x: number, z: number, told: Told = unseen): Promise<void> {
+  async ready(x: number, z: number, told: Told = unseen, within = READY - 150): Promise<void> {
     const here: NonNullable<World['anchor']> = { x, z }, call = ++this.calls;
     this.anchor = here;
     for (;;) {
       if (this.broken) throw this.broken;
-      const share = this.share(here);
+      const share = this.share(here, within);
       told(share);
       if (share === 1) break;
       const before = this.tick;
@@ -372,12 +372,12 @@ export class World {
   /** While a request is backing off, ready() must not wait for it or anything that needs it. */
   private deferred(id: string, now: number): boolean { return now < (this.failed.get(id) ?? 0); }
   /** How much of what ready() asks for is there. A chunk counts for more than a tile, as it takes longer. */
-  private share(p: { x: number; z: number }): number {
+  private share(p: { x: number; z: number }, within = READY - 150): number {
     let all = 0, there = 0;
     const count = (weight: number, ok: boolean): void => { all += weight; if (ok) there += weight; };
     const now = performance.now();
     // At the largest draw distance only so far: the rest comes nearest first while driving, rather than make the start wait twice as long.
-    this.near(p, this.size, Math.min(this.far.load, READY) - 150, (key) => {
+    this.near(p, this.size, Math.min(this.far.load - 150, within), (key) => {
       const c = this.chunks.get(key);
       if (!c) count(3, this.deferred('chunk' + key, now));
       else count(3, !c.waiting && (c.weather === this.weather || this.deferred('paint' + key, now)));

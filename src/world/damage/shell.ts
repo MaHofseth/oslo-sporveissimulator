@@ -22,17 +22,28 @@ export function grown(was: readonly number[] | undefined, seed: number, x: numbe
 export const outline = (rays: readonly number[], seed: number): Outline => angles(seed).map((a, i) => [Math.cos(a) * rays[i], Math.sin(a) * rays[i]] as const);
 /** A ragged hole, some `r` metres from the middle to the edge. */
 export const round = (r: number, seed: number): Outline => outline(grown(undefined, seed, 0, 0, r, dice(seed + 0.19)), seed);
-/** The hole something large has driven: straight sides down to the street at `low`, and a ragged top. The middle of it is (0, 0). */
-export function gate(half: number, low: number, high: number, seed: number): Outline {
-  const roll = dice(seed), out: [number, number][] = [[-half, low], [half, low]], steps = 3, tops = Math.max(4, Math.round(half * 2.2));
-  for (let i = 1; i < steps; i++) out.push([half + roll() * 0.28, low + ((high * 0.72 - low) * i) / steps]);
-  for (let i = 0; i <= tops; i++) { const f = i / tops, arch = Math.sin(f * Math.PI) ** 0.6; out.push([half * (1 - 2 * f) * (0.97 + roll() * 0.05), high * (0.72 + 0.28 * arch) - roll() * 0.45 * Math.min(1, high / 2)]); }
-  for (let i = steps - 1; i > 0; i--) out.push([-half - roll() * 0.28, low + ((high * 0.72 - low) * i) / steps]);
+/**
+ * The hole something large has driven, broken off along the courses: teeth at the sides, a top that is higher on one side than on the other, and no two alike. `core` is
+ * half as wide as what came through, which has gone clean out up to `clear`; further out the wall has only come down some of the way. The middle of it is (0, 0), and its
+ * corners go round that without ever turning back, as cutting needs.
+ */
+export function gate(half: number, low: number, high: number, seed: number, core = half * 0.8, clear = Math.min(high - 0.2, low + 3.75)): Outline {
+  const roll = dice(seed), pts: [number, number][] = [[half, low]], slack = Math.max(0.12, half - core), peak = (roll() - 0.5) * 1.3 * core, ends = [0, 1].map(() => low + (clear - low) * (0.45 + 0.5 * roll()));
+  const over = (x: number): number => { const past = Math.max(0, Math.abs(x) - core) / slack; return past > 0 ? clear + (ends[x > 0 ? 0 : 1] - clear) * Math.min(1, past) : clear + (high - clear) * Math.max(0, 1 - Math.abs(x - peak) / (core * (0.7 + 0.5 * roll()))) ** 0.7; };
+  /** A side, from the street up: x for each step of it. */
+  const side = (top: number): [number, number][] => { const l: [number, number][] = []; let y = low; while (y < top) { const to = Math.min(top, y + 0.2 + roll() * 0.45), up = (to - low) / (clear - low); l.push([half - slack * Math.min(1, roll() * (0.35 + 0.65 * up)), to]); y = to; } return l; };
+  const right = side(ends[0]), left = side(ends[1]); let y = low;
+  for (const [x, to] of right) { pts.push([x, y], [x, to]); y = to; }
+  for (let x = right.at(-1)![0], end = -left.at(-1)![0]; x > end + 0.1;) { const to = Math.max(end, x - 0.22 - roll() * 0.5), m = (x + to) / 2, up = Math.min(high, Math.max(Math.min(Math.abs(x), Math.abs(to)) < core ? clear : low + 1, over(m) + (roll() - 0.4) * 0.4)); pts.push([x, up], [to, up]); x = to; }
+  for (let i = left.length - 1; i >= 0; i--) pts.push([-left[i][0], left[i][1]], [-left[i][0], i ? left[i - 1][1] : low]);
+  const first = Math.atan2(low, half), last = Math.PI * 2 + Math.atan2(low, -half); let was = first; const out: [number, number][] = [[-half, low], [half, low]];
+  for (const [x, v] of pts.slice(1)) { let a = Math.atan2(v, x); if (a < first - 0.5) a += Math.PI * 2; const back = a < was + 0.004; if (back) a = was + 0.004; if (a > last - 0.004) break; was = a; const r = !back ? Math.hypot(x, v) : Math.abs(x) > core - 0.05 ? Math.abs(x / Math.cos(a)) : Math.abs(v / Math.sin(a)); // a corner that would turn back goes on along its own edge
+    out.push([Math.cos(a) * r, Math.sin(a) * r]); }
   return out;
 }
 
 type V = readonly [number, number, number];
-const BRICK: V = [0.36, 0.17, 0.115], PLASTER: V = [0.5, 0.46, 0.4], CONCRETE: V = [0.34, 0.33, 0.31], INSIDE: V = [0.27, 0.25, 0.22], WOOD: V = [0.3, 0.2, 0.11];
+const BRICK: V = [0.36, 0.17, 0.115], PLASTER: V = [0.5, 0.46, 0.4], CONCRETE: V = [0.34, 0.33, 0.31], INSIDE: V = [0.27, 0.25, 0.22], WOOD: V = [0.3, 0.2, 0.11], CRACK: V = [0.035, 0.03, 0.027];
 class Pile {
   readonly pos: number[] = []; readonly nor: number[] = []; readonly col: number[] = [];
   tri(a: V, b: V, c: V, ca: V, cb: V = ca, cc: V = ca): void {
@@ -73,10 +84,37 @@ export function crater(ring: Outline, deep: number, seed: number): THREE.BufferG
   return o.geometry();
 }
 
+/** How far out the masonry of a wall is at a place, or nothing where there is none, as in a window. */
+export type Skin = (x: number, y: number) => number | undefined;
+/** What the blow has done to the wall round the opening: the plaster is off here and there, single bricks stick out of the edge, and cracks run away from it. */
+function scars(o: Pile, ring: Outline, skin: Skin, thick: number, seed: number): void {
+  const roll = dice(seed + 0.29), LONG = 0.3, TALL = 0.115, low = Math.min(...ring.map((p) => p[1])), top = Math.max(...ring.map((p) => p[1])) + 1, wide = Math.max(...ring.map((p) => Math.abs(p[0]))) + 1;
+  const turn = ring.map(([x, y]) => Math.atan2(y, x)), s1 = seed * 40, s2 = seed * 90;
+  /** How far it is to the edge that way. */
+  const edge = (a: number): number => { for (let i = 0; i < ring.length; i++) { const j = (i + 1) % ring.length; let d = turn[j] - turn[i], e = a - turn[i]; if (d < -1e-9) d += Math.PI * 2; if (e < 0) e += Math.PI * 2; if (e > d) continue; const [px, py] = ring[i], [qx, qy] = ring[j], c = Math.cos(a), s = Math.sin(a), k = c * (qy - py) - s * (qx - px); return Math.abs(k) < 1e-9 ? Math.hypot(px, py) : (px * (qy - py) - py * (qx - px)) / k; } return Infinity; };
+  for (let row = 0; low + row * TALL < top; row++) for (let x = -wide + (row % 2) * LONG / 2; x < wide; x += LONG) {
+    const y = low + (row + 0.5) * TALL + 0.02, a = Math.atan2(y, x), off = Math.hypot(x, y) - edge(a), bare = 0.1 + 0.75 * Math.max(0, 0.45 + 0.4 * Math.sin(a * 3 + s1) + 0.35 * Math.sin(a * 7 + s2)) ** 1.5; if (off < -0.17 || off > bare + 0.12 * (roll() - 0.5)) continue;
+    const c = tone(BRICK, 0.75 + roll() * 0.75), u = LONG / 2 - 0.008, v = TALL / 2 - 0.008;
+    if (off < 0.02) { if (roll() < 0.45) for (const z of [-0.06, -thick + 0.07]) if (roll() < 0.8) o.block([x + (roll() - 0.5) * 0.06, y, z], [LONG * (0.6 + 0.4 * roll()), TALL - 0.015, 0.12], new THREE.Euler((roll() - 0.5) * 0.12, (roll() - 0.5) * 0.25, (roll() - 0.5) * 0.12), c); continue; }
+    const z = [skin(x - u, y - v), skin(x + u, y - v), skin(x + u, y + v), skin(x - u, y + v)]; if (z.some((q) => q === undefined) || Math.max(...(z as number[])) - Math.min(...(z as number[])) > 0.03) continue;
+    const at = (z[0] as number) + 0.012; o.quad([x - u, y - v, at], [x + u, y - v, at], [x + u, y + v, at], [x - u, y + v, at], c);
+  }
+  const crack = (x: number, y: number, way: number, long: number, wide: number): void => {
+    let was = skin(x, y), side: V | undefined, other: V | undefined; const all = long;
+    while (long > 0 && was !== undefined) {
+      const step = 0.1 + roll() * 0.22, a = way + (roll() - 0.5) * 1.5, nx = x + Math.cos(a) * step, ny = y + Math.sin(a) * step, z = skin(nx, ny); if (z === undefined || Math.abs(z - was) > 0.05 || ny < low + 0.05) return;
+      const half = (wide * Math.max(0, long - step)) / all / 2 + 0.003, sx = -Math.sin(a) * half, sy = Math.cos(a) * half, p: V = [nx - sx, ny - sy, z + 0.017], q: V = [nx + sx, ny + sy, z + 0.017];
+      if (side && other) o.quad(side, p, q, other, CRACK); else o.quad([x - sx, y - sy, was + 0.017], p, q, [x + sx, y + sy, was + 0.017], CRACK);
+      side = p; other = q; x = nx; y = ny; was = z; long -= step; if (all > 0.9 && roll() < 0.16) crack(x, y, way + (roll() < 0.5 ? 1 : -1) * (0.5 + roll() * 0.5), all * 0.35, wide * 0.6);
+    }
+  };
+  for (let i = 0, n = 11 + Math.floor(roll() * 5); i < n; i++) { const [x, y] = ring[2 + Math.floor(roll() * (ring.length - 2))], a = Math.atan2(y, x), r = 1 + 0.03 / Math.hypot(x, y); if (y > low + 0.3) crack(x * r, y * r, a + (roll() - 0.5) * 0.7, 0.7 + roll() * 2.2, 0.02 + 0.03 * roll()); }
+}
+
 /** A hole right through, with the `room` behind it. Without one it is only an edge, as in a fence: the other side is seen through it. */
-export function breach(ring: Outline, thick: number, room: Room | undefined, seed: number, rubble = 1): THREE.BufferGeometry {
-  const o = new Pile(), roll = dice(seed + 0.71), n = ring.length, big = Math.max(...ring.map((p) => p[1])) - Math.min(...ring.map((p) => p[1]));
-  const back = rim(o, ring, thick, seed, big < 3 ? 0.36 : 0.1);
+export function breach(ring: Outline, thick: number, room: Room | undefined, seed: number, rubble = 1, skin?: Skin): THREE.BufferGeometry {
+  const o = new Pile(), roll = dice(seed + 0.71), n = ring.length, high = Math.max(...ring.map((p) => p[1])), big = high - Math.min(...ring.map((p) => p[1]));
+  const back = rim(o, ring, thick, seed, big < 3 ? 0.36 : 0.1); if (skin) scars(o, ring, skin, thick, seed);
   if (!room) return o.geometry();
   const { x0, x1, floor, roof, deep } = room, z0 = -thick, z1 = -deep, steps = Math.max(1, Math.ceil((z0 - z1) / 1.5));
   const at = (k: number): number => z0 + ((z1 - z0) * k) / steps, side = (a: (z: number) => V, b: (z: number) => V, c: V): void => { for (let k = 0; k < steps; k++) { const u = at(k), v = at(k + 1), p = tone(c, dim(u)), q = tone(c, dim(v)); o.quad(a(u), b(u), b(v), a(v), p, p, q, q); } };
@@ -86,11 +124,18 @@ export function breach(ring: Outline, thick: number, room: Room | undefined, see
   // The wall from inside, round the hole.
   const edge = ([x, y]: readonly [number, number, ...number[]]): V => { const kx = x > 0 ? x1 / x : x < 0 ? x0 / x : Infinity, ky = y > 0 ? roof / y : y < 0 ? floor / y : Infinity, k = Math.max(1, Math.min(kx, ky)); return [x * k, y * k, z0]; }, wall = tone(INSIDE, 0.7);
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, a = edge(back[i]), b = edge(back[j]); o.quad(back[i], back[j], b, a, wall);
+    const j = (i + 1) % n, a = edge(back[i]), b = edge(back[j]), on = (p: V, q: V, f: number): V => [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f];
+    // Not behind a shop window that stands further in than the wall is thick: it would hang in front of that.
+    for (let f = 0; f < 4; f++) { const p = on(back[i], a, f / 4), q = on(back[j], b, f / 4), r = on(back[j], b, (f + 1) / 4), s = on(back[i], a, (f + 1) / 4), x = (p[0] + r[0]) / 2, y = (p[1] + r[1]) / 2; if (!skin || y > high || skin(x, y) !== undefined) o.quad(p, q, r, s, wall); }
     if (Math.abs(a[0] - b[0]) > 1e-3 && Math.abs(a[1] - b[1]) > 1e-3) o.tri(a, b, [Math.abs(a[0]) > Math.abs(b[0]) ? a[0] : b[0], Math.abs(a[1]) > Math.abs(b[1]) ? a[1] : b[1], z0], wall); // the corner between them
   }
-  // Floors of the storeys that are broken into stick out.
-  for (let y = floor + 3.3; y < roof - 0.6; y += 3.3) { const l = 0.5 + roll() * 0.6, w = x1 - x0; o.block([(x0 + x1) / 2, y, (z1 - l) / 2], [w, 0.26, -z1 - l], STILL, tone(CONCRETE, 0.5)); }
+  // Floors of the storeys that are broken into stick out, torn, with their beams at all lengths.
+  for (let y = floor + (rubble ? 3.76 : 3.3); y < roof - 0.6; y += 3.3) for (let x = x0; x < x1 - 0.02;) {
+    const w = Math.min(x1 - x, 0.3 + roll() * 0.6), l = thick + 0.1 + roll() * 0.9 + 0.7 * Math.abs(Math.sin((x - x0) * 1.1 + seed * 9)), m = x + w / 2; x += w;
+    o.block([m, y, (z1 - l) / 2], [w, 0.2, -z1 - l], STILL, tone(CONCRETE, 0.42 + roll() * 0.16));
+    if (roll() < 0.75) { const far = Math.max(thick, l - 0.15 - roll() * 0.9), droop = roll() < 0.3 ? 0.1 + roll() * 0.12 : 0, long = l - far + 1.2; o.block([m, y - 0.13 - (droop * long) / 2, -far - long / 2], [0.09, 0.14, long], new THREE.Euler(-droop, 0, 0), tone(WOOD, 0.75)); }
+    if (roll() < 0.5) for (const u of [-0.12, 0.1]) { const bar = 0.15 + roll() * 0.35; o.block([m + u, y - bar * 0.25, -l + bar * 0.4], [0.018, 0.018, bar], new THREE.Euler(0.5 + roll() * 0.6, (roll() - 0.5) * 0.8, 0), tone(CONCRETE, 0.25)); }
+  }
   if (big < 1.6 || !rubble) return o.geometry();
   const xs = ring.map((p) => p[0]), w0 = Math.min(...xs), w1 = Math.max(...xs), many = Math.min(60, Math.round((w1 - w0) * 7 * rubble));
   for (let i = 0; i < many; i++) {

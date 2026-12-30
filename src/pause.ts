@@ -11,6 +11,8 @@ export interface PauseHost {
   /** Resolves when the other vehicle stands there, ready to be seen. */
   swap(to: Choosable): Promise<void>;
   quit(): void;
+  /** The list of vehicles is open, or shut again without a choice: time to get ready what it may lead to. */
+  choosing(on: boolean): void;
   /** Whether one can go somewhere else just now. */
   travels(): boolean;
   /** What is driven now. It can be changed for any other at any time. */
@@ -33,7 +35,7 @@ export class PauseMenu {
     root.id = 'pause';
     root.addEventListener('keydown', (e) => this.key(e));
     root.addEventListener('cancel', (e) => e.preventDefault()); // Esc is read as a key
-    root.addEventListener('close', () => { if (this.shown) { this.shown = false; host.resume(); } }); // the browser shut it by itself: the way back on a phone
+    root.addEventListener('close', () => { if (this.shown) { this.shut(); this.shown = false; host.resume(); } }); // the browser shut it by itself: the way back on a phone
     root.addEventListener('click', (e) => {
       const b = (e.target as Element).closest('button');
       if (!b || this.busy) return;
@@ -52,7 +54,9 @@ export class PauseMenu {
     this.root.showModal();
     this.main();
   }
-  hide(): void { this.shown = false; this.root.close(); }
+  hide(): void { this.shut(); this.shown = false; this.root.close(); }
+  /** The list is left. */
+  private shut(): void { if (this.root.className === 'trams') this.host.choosing(false); }
 
   private readonly does: Record<string, () => void> = {
     resume: () => this.host.resume(), settings: () => this.host.settings(), teleport: () => { if (this.host.travels()) this.host.teleport(); },
@@ -62,7 +66,7 @@ export class PauseMenu {
   /** `at`: the row to begin on. */
   private main(at = 'resume'): void {
     const { host } = this, row = (name: string, text: string, key = '', on = true) => `<button type="button" name="${name}"${on ? '' : ' disabled'}><span>${say(text)}</span>${key && `<kbd>${key}</kbd>`}</button>`;
-    this.root.className = '';
+    this.shut(); this.root.className = '';
     this.root.innerHTML = `<h2>${say('Paused')}</h2><nav>${row('resume', 'Resume', 'P')}${row('settings', 'Settings')}${row('teleport', 'Teleport', 'G', host.travels())}${row('trams', 'Change vehicle')}${row('quit', 'Quit', 'Esc')}</nav>`;
     this.root.setAttribute('aria-label', say('Paused'));
     this.root.querySelector<HTMLElement>(`[name="${at}"]`)?.focus();
@@ -72,6 +76,7 @@ export class PauseMenu {
     this.root.className = 'trams';
     this.root.innerHTML = `<h2>${say('Change vehicle')}</h2><nav>${ALL.map(({ id }) => `<button type="button" value="${id}"${id === now ? ' aria-current="true"' : ''}>${sideOf(id)}<span>${nameOf(id)}</span></button>`).join('')}</nav><button type="button" name="back"><span>${say('Back')}</span><kbd>Esc</kbd></button>`;
     this.root.querySelector<HTMLElement>('[aria-current]')?.focus();
+    this.host.choosing(true);
   }
   private async swap(to: Choosable): Promise<void> {
     if (to === this.host.out()) return this.host.resume();
