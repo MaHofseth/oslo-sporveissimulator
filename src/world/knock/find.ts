@@ -2,7 +2,7 @@
  * What stands by itself in the places modelled by hand (areas/, landmarks and the like), each drawn in its own way: trees, poles, fences, hedges, benches. Nobody notes them down
  * there, so they are found in the finished meshes. Corners in one place hold triangles together. What is small, reaches the ground and touches nothing large is a thing, with
  * whatever small hangs on it; its shape says what it is. The rest holds: houses, paving, walls, stairs, what is wide at the foot like statues and kiosks, and all in or below
- * an object with `userData.holds`. A place is read a little in each picture (`work`), and only near a tram off its rails or where somebody asks.
+ * an object with `userData.holds`. A place is read a little in each picture (`work`): near a tram off its rails, where somebody asks, and ahead of that round the player when there is time.
  */
 import * as THREE from 'three';
 import { long, sized, WEIGHTS, What, type Weight } from './table';
@@ -13,8 +13,8 @@ export interface Found { what: What; weight: Weight; x: number; y: number; z: nu
 export interface Place { key: string; x: number; z: number; woods: []; rows: []; found: Found[] }
 type Height = (x: number, z: number, y: number) => number | undefined;
 
-/** Metres: the longest and highest that a thing may be, and how long a piece of something longer; how far over the ground a foot may be; how far round a tram it looks; how near something large it leans on that; and after how far it looks again. */
-const WIDE = 8, HIGH = 18, LENGTH = 3, FOOT = 0.4, AROUND = 140, CELL = 4, STEP = 400, LEANS = 0.08, FURTHER = 50;
+/** Metres: the longest and highest that a thing may be, and how long a piece of something longer; how far over the ground a foot may be; how far round a tram it looks; how near something large it leans on that; after how far it looks again; and how far off it forgets. */
+const WIDE = 8, HIGH = 18, LENGTH = 3, FOOT = 0.4, AROUND = 140, CELL = 4, STEP = 400, LEANS = 0.08, FURTHER = 50, GONE = 600;
 /** What to call one, the same each time it is found. */
 export const named = (what: What, x: number, z: number): string => `${what} ${Math.round(x * 10)} ${Math.round(z * 10)}`;
 
@@ -171,7 +171,7 @@ function tell({ lumps, feet, box }: Group, ground: Height): Found | undefined {
   return make(What.bin, WEIGHTS[What.bin]);
 }
 
-interface Unit { key: string; group: THREE.Object3D; mark: string; place?: Place; job?: Generator<void> }
+interface Unit { key: string; group: THREE.Object3D; mark: string; meshes: readonly THREE.Mesh[]; place?: Place; job?: Generator<void> }
 /** Finds them round a place. `roots` hold a group for each part of town. */
 export class Finder {
   private readonly units = new Map<THREE.Object3D, Unit>();
@@ -185,10 +185,16 @@ export class Finder {
 
   /** Asks for what is round a place: whatever has not been read yet, or is drawn anew, is read. */
   look(x: number, z: number): void {
+    for (const [group, u] of this.units) if (u.place && Math.hypot(u.place.x - x, u.place.z - z) > GONE && this.forget(u, [])) this.units.delete(group);
     this.roots.forEach((root, r) => { if (root.visible) root.children.forEach((group, i) => {
       if (!group.visible) return; const meshes = near(group, x, z), old = this.units.get(group); if (!meshes.length) return; const mark = `${Math.round(x / FURTHER)} ${Math.round(z / FURTHER)} ` + meshes.map((m) => (m instanceof THREE.InstancedMesh ? `${m.id} ${m.count}` : m.geometry.id)).join();
-      const unit = old ?? { key: `found ${r} ${i}`, group, mark: '' }; if (unit.mark === mark) return; unit.mark = mark; unit.job = this.read(unit, meshes, x, z); this.units.set(group, unit);
+      const unit = old ?? { key: `found ${r} ${i}`, group, mark: '', meshes: [] }; if (unit.mark === mark) return; this.forget(unit, meshes); unit.meshes = meshes; unit.mark = mark; unit.job = this.read(unit, meshes, x, z); this.units.set(group, unit);
     }); });
+  }
+  /** Lets go of what was read in the meshes of a part of town, but for those it still `keeps`. Not where something has fallen, as that no longer shows in them. */
+  private forget(u: Unit, keeps: readonly THREE.Mesh[]): boolean {
+    if (u.place?.found.some((t) => t.down)) return false;
+    for (const m of u.meshes) if (!keeps.includes(m)) this.apart.delete(m instanceof THREE.InstancedMesh ? m : m.geometry); return true;
   }
   /** Reads on for so many milliseconds. */
   work(ms: number): void { const until = performance.now() + ms; for (const u of this.units.values()) while (u.job) { if (u.job.next().done) { u.job = undefined; this.onFound(); } if (performance.now() >= until) return; } }

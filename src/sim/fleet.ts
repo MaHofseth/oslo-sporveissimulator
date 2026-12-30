@@ -351,7 +351,7 @@ export class Fleet {
       if (tight.length) {
         const { edge, s } = path.locate(tram.s + d), n = tight.find((t) => t.sides.some((k) => k.edge === edge && s >= k.from && s <= k.to));
         if (n && d > 0) {
-          if (n.holder || (!only && (tram.doorsOpen || (service.current && service.toStop < d && service.toStop > -2)))) { this.by = n.holder; return Math.max(0, d - CLEAR); } // room to slide a little in snow
+          if (n.holder || (!only && (tram.boards || (service.current && service.toStop < d && service.toStop > -2)))) { this.by = n.holder; return Math.max(0, d - CLEAR); } // room to slide a little in snow
           const side = n.sides.find((k) => k.edge === edge)!;
           if (!only) { n.holder = service; n.until = tram.s + d + side.to - side.from + tram.type.length + 4; }
           tight.splice(tight.indexOf(n), 1);
@@ -405,7 +405,7 @@ function bodyOf({ tram, path }: Service): number[] {
 function shape(service: Service): Shape {
   const { tram, path } = service, body = bodyOf(service), ahead: number[] = [];
   // With its doors open it wants nothing yet.
-  let want = tram.doorsOpen ? 0 : (tram.v * tram.v) / 1.8 + 8;
+  let want = tram.boards ? 0 : (tram.v * tram.v) / 1.8 + 8;
   if (service.current) want = Math.min(want, Math.max(0, service.toStop) + 1);
   const signal = service.nextSignal;
   if (signal && signal.aspect !== 'go') want = Math.min(want, Math.max(0, signal.s - tram.s));

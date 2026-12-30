@@ -100,7 +100,7 @@ describe('what is seen of it', () => {
     expect(high.length).toBeGreaterThan(100);
     for (let yaw = -3.1; yaw < 3.2; yaw += 0.2) for (let pitch = -1.55; pitch < 0.7; pitch += 0.15) {
       camera.position.copy(eyes); camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.updateMatrixWorld();
-      for (const { p, part } of high) { q.copy(p).project(camera); if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1 || Math.abs(q.z) > 1) continue; met++; if (shows(part, p.distanceTo(eyes), yaw)) throw new Error(`${yaw.toFixed(1)} ${pitch.toFixed(2)}: ${p.toArray().map((v) => v.toFixed(2))} at ${p.distanceTo(eyes).toFixed(3)}`); }
+      for (const { p, part } of high) { q.copy(p).project(camera); if (Math.abs(q.x) > 1 || Math.abs(q.y) > 1 || Math.abs(q.z) > 1) continue; met++; if (shows(part, p.distanceTo(eyes), yaw, pitch)) throw new Error(`${yaw.toFixed(1)} ${pitch.toFixed(2)}: ${p.toArray().map((v) => v.toFixed(2))} at ${p.distanceTo(eyes).toFixed(3)}`); }
     }
     expect(met).toBeGreaterThan(0);
   });
@@ -108,6 +108,16 @@ describe('what is seen of it', () => {
     const parts = all(lever('sl79')), is = (yaw: number, part: Part) => parts.filter((c) => Math.floor(c.part) === part && shows(c.part, c.p.distanceTo(EYES), yaw) === 1);
     expect(is(0, Part.Chest).some(({ p }) => p.y > 1.85 && p.z < 0)).toBe(true); expect(is(1.2, Part.Chest)).toEqual([]);
     for (const yaw of [0, 1.9]) { expect(is(yaw, Part.Lap).length).toBe(parts.filter((c) => c.part === Part.Lap).length); expect(is(yaw, Part.Arm).length).toBeGreaterThan(100); }
+  });
+  it('has whole forearms where the head is turned, which fade from the elbow up without an end', () => {
+    for (const k of ['sl18', 'sl79', 'sl95', 'mx3000'] as const) {
+      const arms = all(lever(k)).filter((c) => c.part < 0.5).map((c) => ({ ...c, up: c.part / 0.24 })); expect(Math.max(...arms.map((c) => c.up))).toBeGreaterThan(1.9);
+      for (const [yaw, pitch] of [[1.2, -0.8], [1.9, -0.7], [-1.6, 0], [0, -1.2]]) {
+        const drawn = (from: number, to: number) => arms.filter((c) => c.up >= from && c.up < to).map((c) => shows(c.part, c.p.distanceTo(EYES), yaw, pitch));
+        expect(Math.min(...drawn(0, 0.7)), `${k} ${yaw}`).toBeGreaterThan(0.95); expect(Math.max(...drawn(1.36, 3)), `${k} ${yaw}`).toBe(0);
+        expect(drawn(0.8, 1.3).filter((n) => n > 0.1 && n < 0.9).length, `${k} ${yaw}`).toBeGreaterThan(10);
+      }
+    }
   });
   it('leaves the lamps for low sand and the air gauge in the SL79 in sight', () => {
     const { m, w, h } = SL79_DESK.faces.rear, ray = new THREE.Raycaster(), to = V(), on = lever('sl79') as THREE.Mesh[]; for (const o of on) { o.updateMatrixWorld(true); (o.material as THREE.Material).side = THREE.DoubleSide; }

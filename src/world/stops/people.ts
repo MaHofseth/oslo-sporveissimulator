@@ -92,7 +92,7 @@ function person(): THREE.BufferGeometry {
 }
 
 const HEAD = `
-attribute vec3 part; attribute vec3 iSkin, iCoat, iLegs, iHair, iExtra; attribute vec4 iLook; // iLook: garments, stride (below 0: how far they duck, below -1.5: they fly, below -100: they shake a fist), seed, bare arms
+attribute vec3 part; attribute vec3 iSkin, iCoat, iLegs, iHair, iExtra; attribute vec4 iLook; // iLook: garments, stride (below 0: how far they duck, below -1.5: they fly, below -100: they shake a fist, below -1000: they run with their arms in the air), seed, bare arms
 uniform float uTime; varying vec3 vCloth;
 bool worn(float w) { return w < .5 || mod(floor((iLook.x + .5) / exp2(w)), 2.) > .5; }
 #ifdef ABOARD
@@ -158,6 +158,13 @@ vec3 fist(vec3 p, float t) {
   if (part.z < 2.5 || part.z > 4.5) return p;
   float a = 2.45 + .3 * sin(t), l = 1.4 - p.y, f = -p.z; return vec3(p.x, 1.4 - l * cos(a) + f * sin(a), -(l * sin(a) + f * cos(a)));
 }
+/** Running like a headless chicken. */
+vec3 panic(vec3 p, float t) {
+  float limb = part.z;
+  if (limb > .5 && limb < 2.5) { float a = sin(t) * .8 * (limb < 1.5 ? 1. : -1.), y = p.y - .88; p.yz = vec2(.88 + y * cos(a) - p.z * sin(a), p.z * cos(a) + y * sin(a)); }
+  else if (limb > 2.5 && limb < 5.5) { float left = step(4.5, limb), s = 1. - 2. * left, top = 1.4 - .29 * left, a = 2.45 + .5 * sin(t * 1.3 + left * 2.), l = top - p.y, o = (p.x - s * .21) * s; p.x = s * (.21 + o * cos(a) + l * sin(a)); p.y = top - l * cos(a) + o * sin(a); }
+  return p;
+}
 vec3 dress(vec3 p) {
   if (!worn(part.y)) return vec3(0.);
   p = look(p, iLook.z, uTime);
@@ -171,9 +178,9 @@ vec3 dress(vec3 p) {
   float t = uTime * .6 + iLook.z * 40., still = 1.; // standing still is never quite still
 #ifdef ABOARD
   p = settle(p); still = 1. - .6 * iPose.x;
-  if (iLook.y < 0.) p = duck(p, -iLook.y, mix(.88, iPose.y + .075, 1. - cos(iPose.x * 1.5708)), iPose.x);
+  if (iLook.y < -999.) p = panic(p, -iLook.y - 1000.); else if (iLook.y < 0.) p = duck(p, -iLook.y, mix(.88, iPose.y + .075, 1. - cos(iPose.x * 1.5708)), iPose.x);
 #else
-  if (iLook.y < -100.) p = fist(p, uTime * 12.); else if (iLook.y < -1.5) p = flail(p, -iLook.y); else if (iLook.y < 0.) p = duck(p, -iLook.y, .88, 0.);
+  if (iLook.y < -999.) p = panic(p, -iLook.y - 1000.); else if (iLook.y < -100.) p = fist(p, uTime * 12.); else if (iLook.y < -1.5) p = flail(p, -iLook.y); else if (iLook.y < 0.) p = duck(p, -iLook.y, .88, 0.);
 #endif
 #ifdef USE_INSTANCING
   still *= step(.8, normalize(instanceMatrix[1].xyz).y); // whoever lies there lies still

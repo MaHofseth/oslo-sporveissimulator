@@ -76,7 +76,7 @@ export class LeverHand {
     if (sits && !this.seated) { this.seated = new Seated(sits, this.material!); this.mesh.add(this.seated.body, this.seated.right); }
     const key = there ? `${there.toFixed(3)} ${angle.toFixed(4)}` : 'rests'; if (key === this.drawn) return; this.drawn = key;
     this.place(angle);
-    if (!this.holding) { this.holding = new Holding(this.lever.stick ? FIST : this.lever.reach < SHORT ? OVER : BALL, sits && LAID); this.mesh.geometry = handed(this.holding.geometry); }
+    if (!this.holding) { this.holding = new Holding(this.lever.stick ? FIST : this.lever.reach < SHORT ? OVER : BALL, sits && LAID); this.mesh.geometry = handed(this.holding); }
     this.holding.shape(1 - smooth((there - 0.65) / 0.35), this.turn, this.wrist, this.elbow, this.shoulder, ROOT);
   }
 

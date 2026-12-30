@@ -1,7 +1,8 @@
 /**
  * People whom a vehicle or a bang sends flying. As in a cartoon: they turn over in the air with arms and legs swinging, bounce, slide,
  * lie there for a moment, get up, dust themselves off, and run away or shake a fist. Nobody is hurt. Children are never thrown: they
- * jump aside. No graphics here but the matrix of each: fallen.ts draws them.
+ * jump aside. And passengers who jump off a tram that rolls: on their feet if it is slow, head over heels if not, and then they run about
+ * like headless chickens. No graphics here but the matrix of each: fallen.ts draws them.
  */
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Walls } from '../car/walls';
@@ -18,19 +19,23 @@ export interface Town {
 /** Something that drives, by the middle line of its body, front first, with half its width and its height. */
 export interface Hull { readonly body: readonly Readonly<{ x: number; y: number; z: number }>[]; readonly dx: number; readonly dz: number; readonly v: number; readonly half: number; readonly high: number }
 
-export const MOST = { all: 28, flying: 14 } as const;
+export const MOST = { all: 28, flying: 14, /** Of those who have jumped off. */ dazed: 40 } as const;
 const G = 9.81, STEP = 1 / 60, FAST = 26, HIGH = 8.5; // the most they are thrown, m/s, so that they stay in the neighbourhood
 const THICK = 0.12, HALF = 0.86; // of somebody lying, and from the middle to head and feet
 const BOUNCE = 0.34, KEEPS = 0.68, GRIP = 6;
-const RISE = 0.9, DUST = 1.5, FIST = 3.2, RUN = 7, STAYS = 14; // seconds
+const RISE = 0.9, DUST = 1.5, FIST = 3.2, RUN = 7, STAYS = 14, SOON = 8; // seconds
 export const SLOWEST = 0.8; // m/s: whoever is touched by something slower only stands there
 
-export type Doing = 'air' | 'slide' | 'lie' | 'rise' | 'dust' | 'fist' | 'run' | 'stand';
+/** Jumping off: m/s at which everybody still lands on their feet, and from which on nobody does; how fast they run about, and how near two bump into each other. */
+const SURE = 2.8, NEVER = 7, DASH = 3.3, BUMP = 0.52;
+
+export type Doing = 'air' | 'slide' | 'lie' | 'rise' | 'dust' | 'fist' | 'run' | 'stand' | 'panic';
 export interface Flying extends Person {
   doing: Doing; /** Seconds of that, in all, and since the last blow. */ t: number; age: number; since: number;
   /** Where the middle of the body is, and how it moves and turns. */ p: Vector3; v: Vector3; q: Quaternion; w: Vector3;
   child: boolean; angry: boolean; rests: number; phase: number; /** Where the blow came from. */ from: { x: number; z: number };
   /** On top of a house, and where that was looked at. */ roof?: number; asked?: { x: number; z: number }; floor: number;
+  /** Jumped off a tram: seconds they run about for, how fast they turn meanwhile, and for how long yet; and whether they come down on their feet. */ dazed?: { for: number; turn: number; left: number; feet: boolean };
 }
 
 /** How somebody is thrown by a blow: `vx, vz` is how fast what hits them goes, `nx, nz` the way out of it, `random` from 0 to 1. */
@@ -51,13 +56,22 @@ export class Flung {
   /** Off they go, with this speed. With too many in the air already they only fall over. */
   add(who: Person, v: Vector3, from: { x: number; z: number }, child = false): Flying {
     const { list, random } = this;
-    if (list.length >= MOST.all) { const old = list.findIndex((f) => f.doing !== 'air' && f.doing !== 'slide'); list.splice(Math.max(0, old), 1); }
+    if (list.reduce((n, f) => n + Number(!f.dazed), 0) >= MOST.all) { const old = list.findIndex((f) => !f.dazed && f.doing !== 'air' && f.doing !== 'slide'); list.splice(Math.max(0, old), 1); }
     if (!child && this.moving >= MOST.flying) v = v.clone().multiplyScalar(Math.min(1, 2.5 / (v.length() || 1)));
     const f: Flying = {
       ...who, doing: 'air', t: 0, age: 0, since: 0, p: new Vector3(who.x, who.y + HALF * who.tall + 0.02, who.z), v: v.clone(), q: new Quaternion().setFromAxisAngle(UP, who.yaw), w: new Vector3(),
       child, angry: random() < 0.45, rests: 1.2 + random() * 1.6, phase: random() * 6, from: { x: from.x, z: from.z }, floor: who.y,
     };
     if (!child) this.spin(f, v); list.push(f); if (!child) this.onThud(f.p, v.length(), true); return f;
+  }
+  /** There may be one more who jumps off. */
+  get room(): boolean { let n = 0; for (const f of this.list) n += Number(!!f.dazed); return n < MOST.dazed && this.moving < MOST.flying - 2; }
+  /** Somebody jumps off something that goes `vx, vz`, out to one side. */
+  jump(who: Person, vx: number, vz: number, out: { x: number; z: number }): Flying {
+    const { random } = this, speed = Math.hypot(vx, vz), keeps = 0.86 + random() * 0.12, off = 1.5 + random() * 1.3, feet = random() < (NEVER - speed) / (NEVER - SURE);
+    const v = new Vector3(vx * keeps + out.x * off, 0.7 + random() * 0.9, vz * keeps + out.z * off), dazed = { for: 9 + random() * 7, turn: 0, left: 0, feet };
+    const f: Flying = { ...who, doing: 'air', t: 0, age: 0, since: 0, p: new Vector3(who.x, who.y + HALF * who.tall + 0.02, who.z), v, q: new Quaternion().setFromAxisAngle(UP, who.yaw), w: new Vector3(), child: false, angry: random() < 0.25, rests: 0.4 + random() * 0.8, phase: random() * 6, from: { x: who.x, z: who.z }, floor: who.y, dazed };
+    if (!feet) this.spin(f, v); this.list.push(f); return f;
   }
   /** Over they go, head first the way they fly, and a bit round themselves. */
   private spin(f: Flying, v: Vector3): void {
@@ -71,7 +85,7 @@ export class Flung {
     const { list } = this;
     for (let i = list.length; i-- > 0;) {
       const f = list[i]; f.age += dt; f.since += dt; f.t += dt;
-      if (f.age > STAYS && f.doing !== 'air' && f.doing !== 'slide' && !sees(f.p.x, f.p.y, f.p.z)) { list.splice(i, 1); continue; }
+      if (f.age > (f.dazed ? SOON : STAYS) && f.doing !== 'air' && f.doing !== 'slide' && !sees(f.p.x, f.p.y, f.p.z)) { list.splice(i, 1); continue; }
       for (const h of hulls) this.meets(f, h, town);
       if (f.doing === 'air' || f.doing === 'slide') for (let left = Math.min(dt, 0.1); left > 1e-6 && (f.doing === 'air' || f.doing === 'slide'); left -= STEP) this.move(f, Math.min(left, STEP), town, hulls);
       else this.recover(f, dt, town, hulls);
@@ -86,7 +100,7 @@ export class Flung {
     const wide = h.half + THICK + 0.1, deep = wide - s.gap, top = level(h, p.x, p.z) + h.high; if (deep <= 0 || p.y > top - 0.35) return;
     const into = (s.vx - v.x) * s.nx + (s.vz - v.z) * s.nz;
     if (Math.abs(h.v) > SLOWEST && into > 1 && f.since > 0.45 && !f.child) {
-      throwBy(s, this.random, v); this.spin(f, v); Object.assign(f, { doing: 'air', t: 0, age: Math.min(f.age, 1), since: 0, from: { x: s.x, z: s.z } }); this.onThud(p, Math.abs(h.v), true); return;
+      throwBy(s, this.random, v); this.spin(f, v); if (f.dazed) f.dazed.feet = false; Object.assign(f, { doing: 'air', t: 0, age: Math.min(f.age, 1), since: 0, from: { x: s.x, z: s.z } }); this.onThud(p, Math.abs(h.v), true); return;
     }
     // Out at its side, as far as there is room there.
     let nx = s.nx, nz = s.nz; const ax = p.x, az = p.z; p.x += nx * deep; p.z += nz * deep; this.off(f, town);
@@ -94,7 +108,7 @@ export class Flung {
     if (into > 0) { v.x += nx * into * 1.2; v.z += nz * into * 1.2; }
     if (f.doing !== 'air' && f.doing !== 'slide' && into > 0.5) this.wake(f);
   }
-  private wake(f: Flying): void { f.doing = 'slide'; f.t = 0; }
+  private wake(f: Flying): void { f.doing = 'slide'; f.t = 0; if (f.dazed) f.dazed.feet = false; }
 
   /** What they would come to lie on. */
   private under(f: Flying, town: Town, hulls: readonly Hull[]): number | undefined {
@@ -137,6 +151,7 @@ export class Flung {
     const reach = this.tall(f); if (p.y - reach > y + (air ? 0 : 0.12) || (air && v.y > 0.2)) { p.y = Math.max(p.y, y + reach); f.doing = 'air'; return; }
     const hard = -v.y; p.y = y + reach;
     if (f.child) { v.set(0, 0, 0); f.doing = 'stand'; f.t = 0; return; }
+    if (f.dazed?.feet) { v.y = 0; f.doing = 'panic'; f.t = 0; f.yaw = Math.atan2(-v.x, -v.z); this.onThud(p, Math.min(2, hard), false); return; }
     if (hard > 1.7) {
       v.y = hard * BOUNCE; v.x *= KEEPS; v.z *= KEEPS; w.multiplyScalar(0.55); w.x += (this.random() - 0.5) * 3 + v.z * 0.25; w.z += (this.random() - 0.5) * 3 - v.x * 0.25; w.y += (this.random() - 0.5) * 2;
       f.doing = 'air'; this.onThud(p, hard, false); return;
@@ -158,18 +173,46 @@ export class Flung {
     if (p.y - this.tall(f) > y + 0.6) { f.doing = 'air'; f.t = 0; return; } // what they lay on has driven off
     const next = (doing: Doing) => { f.doing = doing; f.t = 0; };
     if (f.doing === 'lie') { p.y = y + this.tall(f); if (f.t > f.rests) { A.copy(UP).applyQuaternion(q); f.yaw = f.angry ? Math.atan2(-(f.from.x - p.x), -(f.from.z - p.z)) : Math.atan2(A.x, A.z); next('rise'); } return; }
-    if (f.doing === 'rise') { q.slerp(R.setFromAxisAngle(UP, f.yaw), Math.min(1, dt / Math.max(dt, RISE - f.t))); p.y = y + this.tall(f); this.off(f, town); if (f.t >= RISE) { q.setFromAxisAngle(UP, f.yaw); next('dust'); } }
+    const crazy = !!f.dazed && f.dazed.for > 0 && f.roof === undefined;
+    if (f.doing === 'rise') { q.slerp(R.setFromAxisAngle(UP, f.yaw), Math.min(1, dt / Math.max(dt, RISE - f.t))); p.y = y + this.tall(f); this.off(f, town); if (f.t >= RISE) { q.setFromAxisAngle(UP, f.yaw); next(crazy ? 'panic' : 'dust'); } }
+    else if (f.doing === 'panic') { this.panic(f, dt, town, hulls, y); return; }
     else if (f.doing === 'dust') { if (f.t > DUST) next(f.angry || f.roof !== undefined ? 'fist' : 'run'); }
     else if (f.doing === 'fist') { if (f.t > FIST) next(f.roof !== undefined ? 'stand' : 'run'); }
     else if (f.doing === 'run') {
       const speed = Math.min(3.4, f.t * 4) * Math.min(1, Math.max(0, (RUN - f.t) * 1.5)); if (f.t > RUN) return next('stand');
       if (f.t <= dt * 1.5) f.yaw = Math.atan2(-(p.x - f.from.x), -(p.z - f.from.z));
-      const dx = -Math.sin(f.yaw), dz = -Math.cos(f.yaw), nx = p.x + dx * speed * dt, nz = p.z + dz * speed * dt, h = town.ground(nx, nz, y);
-      if (h === undefined || h < SHORE || Math.abs(h - y) > 0.45 || walled(town, p.x, p.z, p.x + dx * 0.7, p.z + dz * 0.7, y + 0.9) || hulls.some((o) => { const s = sideOf(o, nx + dx * 0.5, y + 1, nz + dz * 0.5); return !!s && s.gap < o.half + 0.4; })) f.yaw += (f.phase > 3 ? 1 : -1) * dt * 7;
-      else { p.x = nx; p.z = nz; this.off(f, town); }
-      q.setFromAxisAngle(UP, f.yaw); f.phase += speed * dt * 2.9; f.floor = town.ground(p.x, p.z, y) ?? y; p.y = f.floor + this.tall(f); return;
+      if (!this.go(f, -Math.sin(f.yaw), -Math.cos(f.yaw), speed * dt, town, hulls, y)) f.yaw += (f.phase > 3 ? 1 : -1) * dt * 7;
+      f.phase += speed * dt * 2.9; this.stand(f, town, y); return;
     }
     p.y = y + this.tall(f);
+  }
+
+  /** One step on foot. Says whether there was room for it. */
+  private go(f: Flying, dx: number, dz: number, far: number, town: Town, hulls: readonly Hull[], y: number): boolean {
+    const { p } = f, nx = p.x + dx * far, nz = p.z + dz * far, h = town.ground(nx, nz, y);
+    if (h === undefined || h < SHORE || Math.abs(h - y) > 0.45 || walled(town, p.x, p.z, p.x + dx * (far + 0.6), p.z + dz * (far + 0.6), y + 0.9) || hulls.some((o) => { const s = sideOf(o, nx + dx * 0.5, y + 1, nz + dz * 0.5); return !!s && s.gap < o.half + 0.4; })) return false;
+    p.x = nx; p.z = nz; this.off(f, town); return true;
+  }
+  private stand(f: Flying, town: Town, y: number): void { f.q.setFromAxisAngle(UP, f.yaw); f.floor = town.ground(f.p.x, f.p.z, y) ?? y; f.p.y = f.floor + this.tall(f); }
+
+  /** Like a headless chicken: zigzag, round in circles, and into each other. */
+  private panic(f: Flying, dt: number, town: Town, hulls: readonly Hull[], y: number): void {
+    const { random } = this, { p, v } = f, d = f.dazed!; d.for -= dt; if (d.for <= 0) { f.doing = 'run'; f.t = 0; f.from = { x: p.x + Math.sin(f.yaw), z: p.z + Math.cos(f.yaw) }; return; }
+    if ((d.left -= dt) <= 0) {
+      const round = random() < 0.3; d.turn = -(Math.sign(d.turn) || (random() < 0.5 ? 1 : -1)) * (round ? 3.6 : 1.5 + random() * 4); d.left = round ? 1.4 + random() * 1.6 : 0.3 + random() * 0.6;
+    }
+    f.yaw += d.turn * dt;
+    // What is left of the speed of the tram carries them on.
+    const slows = Math.exp(-dt * 1.7), dash = DASH * Math.min(1, 0.4 + f.t * 2); v.x *= slows; v.z *= slows;
+    const mx = v.x - Math.sin(f.yaw) * dash, mz = v.z - Math.cos(f.yaw) * dash, speed = Math.hypot(mx, mz) || 1e-6;
+    if (!this.go(f, mx / speed, mz / speed, speed * dt, town, hulls, y)) { v.x = v.z = 0; f.yaw += (Math.sign(d.turn) || 1) * dt * 9; }
+    for (const o of this.list) {
+      if (o === f || (o.doing !== 'panic' && o.doing !== 'run' && o.doing !== 'stand') || Math.abs(o.p.y - p.y) > 0.8) continue;
+      const ox = p.x - o.p.x, oz = p.z - o.p.z, apart = Math.hypot(ox, oz); if (apart > BUMP || apart < 1e-6) continue;
+      const nx = ox / apart, nz = oz / apart; if (!this.go(f, nx, nz, BUMP - apart, town, hulls, y)) this.go(o, -nx, -nz, BUMP - apart, town, hulls, y); f.yaw = Math.atan2(-nx, -nz) + (random() - 0.5) * 1.6; d.left = 0;
+      if (f.t > 1 && f.since > 2 && random() < 0.3) { v.set(nx * 1.6, 0, nz * 1.6); f.since = 0; f.rests = 0.3 + random() * 0.6; this.stand(f, town, y); this.wake(f); this.onThud(p, 2, false); return; } // and down they go
+    }
+    f.phase += speed * dt * 3.4; this.stand(f, town, y);
   }
 
   /** What `iLook.y` in stops/people.ts is for them: how they hold arms and legs. */
@@ -181,6 +224,7 @@ export class Flung {
       case 'dust': return -Math.max(0.02, 0.34 + 0.16 * Math.sin(f.t * 14)) * Math.min(1, (DUST - f.t) * 4 + 0.05);
       case 'fist': return -200;
       case 'run': return f.phase + 0.001;
+      case 'panic': return -1000 - (f.phase % (Math.PI * 20));
       case 'stand': return f.child && f.t < 4 ? -0.8 : 0.0001;
       default: return 0.0001;
     }

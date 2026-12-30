@@ -433,7 +433,7 @@ export class MetroBlocks {
     if (this.held.length) this.held = this.held.filter((c) => c.train !== train || this.inside(train, c.spans));
     if (!next || !this.routes.has(next.index)) { if (calls.get(train)?.index !== next?.index) calls.delete(train); return undefined; }
     const d = next.s - tram.s, stop = train.current;
-    if (d > (path.train ? CALL.train : CALL.tram) || tram.doorsOpen || tram.rear || (stop && stop.s < next.s && stop.s > tram.s + 0.5) || train.finished) { calls.delete(train); return undefined; }
+    if (d > (path.train ? CALL.train : CALL.tram) || tram.boards || tram.rear || (stop && stop.s < next.s && stop.s > tram.s + 0.5) || train.finished) { calls.delete(train); return undefined; }
     const r = this.routes.get(next.index)!;
     let own = false;
     if (r.onto !== undefined) for (const e of path.edgesOn(next.s, 400)) if (e === r.onto) { own = true; break; }

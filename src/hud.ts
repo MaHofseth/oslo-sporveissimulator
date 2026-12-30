@@ -168,11 +168,11 @@ export class Hud {
 
     const d = service.toStop, here = service.atStop && Math.abs(d) <= STOP_WINDOW;
     text(e.name, loose ? 'Off the tracks' : stop?.site.name ?? (free ? 'Free roam' : 'End of the line'));
-    const info = paused ? 'Paused' : !tram.doorsOpen && tram.doors > 0 ? 'Doors closing' : tram.doorsOpen ? (loose ? 'Doors open' : service.boarding > 0 ? `Boarding, ${Math.ceil(service.boarding)} s` : 'Ready: close the doors')
+    const info = paused ? 'Paused' : !tram.doorsOpen && tram.doors > 0 ? 'Doors closing' : tram.boards ? (loose ? 'Doors open' : service.boarding > 0 ? `Boarding, ${Math.ceil(service.boarding)} s` : 'Ready: close the doors')
       : loose ? 'Steer with A and D. J puts you back' : !stop ? 'No stop ahead on this track' : here ? 'Open the doors' : d < 0 ? `${Math.abs(d).toFixed(0)} m past the marker`
       : d < 100 ? `${d.toFixed(1)} m to the marker` : `${Math.round(d / 10) * 10} m`;
-    text(e.info, [info, service.stopRequested && 'Stop requested', autopilot && 'Autopilot'].filter(Boolean).join(' · '));
-    e.next.classList.toggle('here', here || (tram.doorsOpen && service.boarding === 0));
+    text(e.info, [info, tram.wild && tram.doorsOpen && 'Doors open', service.stopRequested && 'Stop requested', autopilot && 'Autopilot'].filter(Boolean).join(' · '));
+    e.next.classList.toggle('here', here || (tram.boards && service.boarding === 0));
 
     e.line.hidden = free;
     if (!free) {

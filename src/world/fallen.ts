@@ -1,7 +1,7 @@
 /** People who have been hit by a shot: which one a shot meets, and those who lie where they fell until nobody looks any more. No blood, only a fall. */
 import * as THREE from 'three';
 import { FALLS, STAYS } from '../vehicle/riders/plan';
-import { tipped } from '../vehicle/riders';
+import { tipped, type Bolter } from '../vehicle/riders';
 import { crowds, scare, sitting, soothe } from './stops/manners';
 import { Crowd, wardrobe } from './stops/people';
 import type { Struck } from './struck';
@@ -48,7 +48,7 @@ export class Fallen {
   hulls: readonly Hull[] = [];
   /** Somebody has been hit: how fast it went, and whether they are thrown, or a child that jumps aside. */
   onHit: (at: Readonly<{ x: number; y: number; z: number }>, speed: number, child: boolean) => void = () => {};
-  private readonly crowd = new Crowd(wardrobe(), ROOM, new THREE.Vector3());
+  private readonly crowd = new Crowd(wardrobe(), ROOM + 45, new THREE.Vector3());
   /** `look` finds what is in a direction (Shots.look), so that nobody falls through a wall or lies in the air. */
   constructor(private readonly look: (from: THREE.Vector3, dir: THREE.Vector3, most: number) => Struck[]) { crowds.delete(this.crowd.mesh); this.crowd.mesh.name = 'fallen'; }
   get mesh(): THREE.InstancedMesh { return this.crowd.mesh; }
@@ -97,6 +97,8 @@ export class Fallen {
   }
   /** Somebody who is drawn elsewhere, such as on a bicycle, comes off with this speed. */
   fling(who: Person, v: THREE.Vector3, from: { x: number; z: number }): void { if (this.town) this.flung.add(who, v, from); }
+  /** Passengers who jump off a tram, `from`, that rolls with its doors open (vehicle/riders.ts). */
+  jump({ out, ahead, ...who }: Bolter, from: Hull): void { if (!this.town) return; const v = Math.abs(from.v) * (ahead.x * from.dx * from.v + ahead.z * from.dz * from.v < 0 ? -1 : 1); this.flung.jump(who, ahead.x * v, ahead.z * v, out); }
   private send(mesh: THREE.InstancedMesh, copy: number, x: number, y: number, z: number, child: boolean, v: THREE.Vector3, from: { x: number; z: number }): void {
     if (!this.town) return; const who = (mesh.userData.fell as Fell)(copy, v); mesh.instanceMatrix.array.fill(0, copy * 16, copy * 16 + 16); mesh.instanceMatrix.needsUpdate = true; // once only
     if (who) this.flung.add({ ...who, x, y, z }, v, from, child); if (!child) scare(x, y, z, 8);

@@ -4,7 +4,7 @@ import { Holding } from '../hands/hand';
 import { facing } from '../hands/waves';
 import { FIST } from '../vehicle/cab/hand';
 import { Form, SHOULDER } from './form';
-import { handed, veiled } from './veil';
+import { handed, UNDER, veiled } from './veil';
 import { type Arm, arm, bendArm, LAID, placed, type Sits, stance } from './seated';
 
 export interface Wheel { middle: Readonly<THREE.Vector3>; /** Radians its top leans ahead: less than 0. */ lean: number; r: number }
@@ -23,9 +23,10 @@ export class Driving {
   constructor(private readonly wheel: Wheel, seat: number) {
     const material = veiled(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }));
     this.holds = [false, true].map((right) => new Holding(FIST, LAID, right));
-    const [left, right] = this.holds.map((h) => { const m = new THREE.Mesh(handed(h.geometry), material); m.position.x = seat; m.frustumCulled = false; return m; });
+    const [left, right] = this.holds.map((h) => { const m = new THREE.Mesh(handed(h), material); m.position.x = seat; m.frustumCulled = false; return m; });
     this.right = right; this.group.userData.flesh = true;
-    this.group.add(new THREE.Mesh(new Form(stance(SITS, seat)).geometry, material), left, right);
+    const body = new THREE.Mesh(new Form(stance(SITS, seat)).geometry, material); body.renderOrder = UNDER;
+    this.group.add(body, left, right);
   }
   /** The wheel is turned so far, seen from the seat: more than 0 to the left. */
   steer(turned: number): void {

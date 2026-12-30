@@ -27,7 +27,7 @@ export function faultsOf(t: Tram): Faults {
   const doorsOpen = t.doorsOpen || t.doors > 0;
   return {
     noWire: !t.wired, breakers: t.cut, derailed: t.derailed, shaken: t.shaken, emergency: t.emergency, fullBrake: t.farebrems,
-    slipping: t.slipping, sanding: t.sanding, doorsOpen, startBlocked: doorsOpen && t.notch > 0, tooFast: t.overspeed,
+    slipping: t.slipping, sanding: t.sanding, doorsOpen, startBlocked: doorsOpen && !t.wild && t.notch > 0, tooFast: t.overspeed,
   };
 }
 /** Something is wrong that the driver must see to. Not what comes and goes as one drives: slipping, sanding, open doors and the speed. */

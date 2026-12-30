@@ -167,10 +167,12 @@ export interface Rider {
   off: boolean;
   /** Stops since they got on. */
   stops: number;
+  /** On the way out through a door that stands open while the tram rolls. */
+  bolts?: boolean;
 }
 /** Of somebody hit by a shot: seconds the fall takes, and how long they lie there at least. */
 export const FALLS = 0.55, STAYS = 25;
-const SPEED = 1.35, HURRY = 1.75, SIT = 0.85, ROOM = 0.6;
+const SPEED = 1.35, HURRY = 1.75, BOLT = 2.6, EACH = 0.3, QUEUE = 4, SIT = 0.85, ROOM = 0.6;
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** Everybody on board one tram. */
@@ -186,6 +188,12 @@ export class Cabin {
   onOff: (r: Rider) => void = () => {};
   /** Somebody new is on board without having been seen to get on. */
   onNew: (r: Rider) => void = () => {};
+  /** Somebody has run out of a doorway while the tram rolls. */
+  onBolt: (r: Rider) => void = () => {};
+  /** The doors were opened on the move: which of them one can get out by, who does, and whether there is room for one more out there. */
+  private flight?: { open: readonly boolean[]; goes: (r: Rider) => boolean; room: boolean };
+  /** Seconds until the next one gets out by each door, and until somebody else gets up. */
+  private readonly waits: Float64Array; private next = 0;
   private gap = 0;
   /** How far open each door is, where they open one by one (a door switch). */
   private gaps?: readonly number[];
@@ -195,6 +203,7 @@ export class Cabin {
 
   constructor(private readonly random: () => number = Math.random, readonly ways: Ways = SL18_WAYS) {
     this.taken = new Int8Array(ways.places.length); this.open = ways.places.length;
+    this.waits = new Float64Array(ways.doors.length);
     this.free = Array.from({ length: ways.crowd }, (_, i) => ways.crowd - 1 - i);
   }
   private get most(): number { return this.open; }
@@ -292,9 +301,12 @@ export class Cabin {
   private rise(): boolean {
     let who: Rider | undefined, best = -1;
     for (const r of this.riders) if (r.state === 'there' || r.state === 'in') { const k = this.random() + (r.stops ? 1 : 0) + (r.state === 'there' ? 1 : 0); if (k > best) { best = k; who = r; } }
-    if (!who) return false;
+    return !!who && this.leaveBy(who);
+  }
+  /** Up, and to the door that is best for them, of those that are `open`. */
+  private leaveBy(who: Rider, open?: readonly boolean[]): boolean {
     const { plan, doors: D, out: OUT } = this.ways, crowd = D.map((_, i) => this.riders.reduce((n, r) => n + Number(r.state === 'out' && r.door === i), 0));
-    const unit = unitOf(plan, who.z), here = (i: number) => opens(plan.doors[i], this.side) && unitOf(plan, D[i].z) === unit; // out of the unit one is in
+    const unit = unitOf(plan, who.z), here = (i: number) => opens(plan.doors[i], this.side) && unitOf(plan, D[i].z) === unit && (!open || open[i]); // out of the unit one is in
     let door = plan.doors.findIndex((_, i) => here(i));
     if (door < 0) return false;
     for (let i = door + 1; i < D.length; i++) if (here(i) && Math.abs(D[i].z - who.z) + crowd[i] * 1.2 < Math.abs(D[door].z - who.z) + crowd[door] * 1.2) door = i;
@@ -307,12 +319,38 @@ export class Cabin {
     this.go(who, start, OUT[door][Number(this.side > 0)][Number(who.way > 0)]);
     return true;
   }
+  /**
+   * The doors stand open while the tram rolls: whoever `goes` runs for them, those nearest first and a few at a time, and jumps.
+   * `open` says which doors, and `room` whether there may be one more of them out there. Call before `step`, and with nothing once it is over.
+   */
+  bolt(dt: number, open?: readonly boolean[], goes: (r: Rider) => boolean = () => true, room = true): void {
+    if (!open) { if (this.flight) { this.flight = undefined; for (const r of this.riders) if (!this.leaves(r)) r.bolts = false; } return; }
+    this.flight = { open, goes, room }; for (let i = 0; i < this.waits.length; i++) this.waits[i] -= dt;
+    const { plan, doors } = this.ways; let up = 0, many = 0;
+    for (const o of open) many += Number(o);
+    for (const r of this.riders) if (r.state === 'out' && !r.bolts) { if (goes(r) && open[r.door]) r.bolts = true; else if (!this.leaves(r)) this.back(r); } // those who had got up for the next stop
+    for (const r of this.riders) up += Number(r.state === 'out');
+    if ((this.next -= dt) > 0 || up >= many * QUEUE || !many) return;
+    let who: Rider | undefined, best = Infinity;
+    for (const r of this.riders) {
+      if ((r.state !== 'there' && (r.state !== 'in' || r.leg < 2)) || !goes(r)) continue;
+      let far = Infinity; const unit = unitOf(plan, r.z);
+      for (let i = 0; i < open.length; i++) if (open[i] && unitOf(plan, doors[i].z) === unit) far = Math.min(far, Math.abs(doors[i].z - r.z));
+      far += this.random() * 5; if (far < best) { best = far; who = r; }
+    }
+    if (who && this.leaveBy(who, open)) { who.bolts = true; this.next = EACH / many; }
+  }
+  /** On the last step out of a doorway. A seat at a window is as far out as that, too. */
+  private leaves(r: Rider): boolean { return r.state === 'out' && r.leg >= r.path.length - 1 && Math.abs(r.x) > this.ways.plan.inside + 0.02; }
+  /** They are through a doorway of a tram that rolls. */
+  private jumps(r: Rider): boolean { if (!r.bolts || !this.leaves(r) || Math.abs(r.x) <= this.ways.plan.half) return false; this.onBolt(r); this.remove(r); return true; }
+
   /** Not off after all: back to a place, if there is one. */
   private back(r: Rider): void {
     const place = this.choose(r.z);
     if (place < 0) return;
     const start = this.at(r);
-    Object.assign(r, { state: 'in', off: false, held: 0 });
+    Object.assign(r, { state: 'in', off: false, held: 0, bolts: false });
     this.give(r, place);
     this.go(r, start, this.ways.ends[place]);
   }
@@ -442,15 +480,15 @@ export class Cabin {
       if (out) { this.onOff(r); this.remove(r); } else r.state = 'there';
       return;
     }
-    const wait = out && r.leg === last && Math.abs(r.x) <= this.ways.plan.inside + 0.02 && !(this.passable(r.door) && r.off);
+    const wait = out && r.leg === last && Math.abs(r.x) <= this.ways.plan.inside + 0.02 && !(this.passable(r.door) && r.off) && !this.lets(r);
     const ahead = wait || (this.closing && Math.abs(r.x) > this.ways.plan.inside) ? undefined : this.inTheWay(r, dx / (left || 1), dz / (left || 1), me);
     r.held = ahead === 'wait' ? r.held + dt : Math.max(0, r.held - dt * 0.5);
     r.dodge += Math.max(-dt * 3, Math.min(dt * 3, Number(ahead === 'pass') - r.dodge));
     let face = Number.isNaN(n.face) ? Math.atan2(-dx, -dz) : n.face;
     if (wait || (ahead === 'wait' && r.held < 2.2)) { r.stride = 0; if (wait) face = this.side > 0 ? -Math.PI / 2 : Math.PI / 2; }
     else {
-      let go = (this.closing ? HURRY : SPEED) * dt;
-      r.stride = (r.stride + dt * 8) % 628.3185 + 0.001;
+      let go = (r.bolts ? BOLT : this.closing ? HURRY : SPEED) * dt;
+      r.stride = (r.stride + dt * (r.bolts ? 15 : 8)) % 628.3185 + 0.001;
       // Round the corner in the same step, or they would slow down at every one of them.
       while (go >= left && r.leg <= last) {
         r.x += dx; r.z += dz; go -= left; r.leg++;
@@ -460,6 +498,12 @@ export class Cabin {
       if (go > 0 && left > 0) { r.x += (dx / left) * go; r.z += (dz / left) * go; }
     }
     r.yaw += turned(face - r.yaw) * Math.min(1, dt * 8);
+    this.jumps(r);
+  }
+  /** Whether it is their turn to jump. */
+  private lets(r: Rider): boolean {
+    const f = this.flight; if (!f || !r.bolts || !f.room || !f.open[r.door] || this.waits[r.door] > 0) return false;
+    this.waits[r.door] = EACH * (0.8 + this.random() * 0.8); return true;
   }
   /** Somebody ahead going the same way or standing is waited for; somebody coming towards is squeezed past. */
   private inTheWay(r: Rider, ux: number, uz: number, me?: { x: number; z: number }): 'wait' | 'pass' | undefined {

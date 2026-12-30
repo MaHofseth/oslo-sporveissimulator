@@ -80,6 +80,13 @@ describe('knocking it over', () => {
     const { knock, walls } = setup(); expect(walls.touch(0, 8.8, 0.4, 0.4, 1)).toBeDefined(); expect(knock.knock({ x: 0, y: 0, z: 9 }, push)?.what).toBe(What.bench);
     expect(walls.touch(0, 8.8, 0.4, 0.4, 1)).toBeUndefined(); expect(walls.touch(0, 9.1, 0.4, 0.4, 1)).toBeDefined(); knock.clear(); expect(walls.touch(0, 8.8, 0.4, 0.4, 1)).toBeDefined();
   });
+  it('is read ahead round the player, so that it gives in at once, and otherwise only when somebody asks', () => {
+    const { finder } = area([drawn(...tree(0, 0))]), knock = new Knock({ squares: () => [], square: () => undefined, finder }, () => 0), eye = new THREE.Vector3(0, 2, 0), ahead = (x: number): void => { for (let i = 0; i < 50; i++) knock.ahead(x, 5); }, known = (): number => [...finder.squares(0, 0, 100)].length;
+    for (let i = 0; i < 5; i++) knock.update(eye, 1 / 60, () => []); expect(known()).toBe(0);
+    ahead(0); expect(knock.knock({ x: 0, y: 0, z: 0 }, push)?.what).toBe(What.tree); knock.clear();
+    ahead(900); expect(known()).toBe(0); ahead(0); expect(knock.knock({ x: 0, y: 0, z: 0 }, push)?.what).toBe(What.tree);
+    ahead(900); knock.clear(); ahead(0); expect(knock.knock({ x: 0, y: 0, z: 0 }, push)?.what).toBe(What.tree); // it lay there when the player went away
+  });
   it('it stays down when its place is drawn anew', () => {
     const { knock, mesh, read } = setup(); knock.knock({ x: 0, y: 0, z: 0 }, push); mesh.geometry = drawn(PAVING(), HOUSE(), ...tree(0, 0), ...bench(0, 9)).geometry; read();
     for (let i = 0; i < 12; i++) knock.update(new THREE.Vector3(0, 2, 0), 1 / 30, () => []); expect(knock.count).toBe(1); expect([...knock.around(0, 0, 1)]).toEqual([]); expect(crowns(mesh)).toBe(1);

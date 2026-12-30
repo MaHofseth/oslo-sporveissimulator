@@ -5,7 +5,7 @@ import { autopilot } from '../src/sim/autopilot';
 import { Network } from '../src/sim/network';
 import { Service } from '../src/sim/service';
 import { toStop } from '../src/sim/travel';
-import { Riders } from '../src/vehicle/riders';
+import { inwards, Riders } from '../src/vehicle/riders';
 import { CAB_END, CEILING, DOORS, FLOOR, frames, HALF, K, lay, POLES, SEATS, SECTIONS, SEAT_DEPTH, SEAT_HALF, SL18, TOTAL } from '../src/vehicle/plan';
 import { Cabin, doorstep, LENGTH, MOST, OUTSIDE, PASS, PLACES, SEATED, type Rider } from '../src/vehicle/riders/plan';
 
@@ -213,4 +213,11 @@ describe('people in the tram', () => {
     expect([tram.passengers, cabin.riders.length]).toEqual([0, 0]);
     expect(off).toBeGreaterThan(60);
   }, 30_000);
+});
+
+describe('somebody in a fright on board', () => {
+  it('ducks towards the aisle and never out through the side they stand at, and does not turn if they look along the car or into it', () => {
+    for (const x of [-1.1, -0.86, -0.5, 0.5, 0.86, 1.1]) for (let yaw = -3.1; yaw < 3.2; yaw += 0.1) { const to = yaw + inwards(x, yaw), out = (a: number) => -Math.sin(a) * Math.sign(x); expect(out(to), `${x} ${yaw}`).toBeLessThan(0.151); if (out(yaw) <= 0.15) expect(to).toBe(yaw); else expect(Math.cos(to)).toBeCloseTo(Math.cos(yaw), 6); }
+    for (const [x, yaw] of [[0, 1.5], [0.2, -1.5]]) expect(inwards(x, yaw)).toBe(0); // in the middle there is room
+  });
 });

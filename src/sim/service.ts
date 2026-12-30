@@ -61,6 +61,8 @@ export class Service {
   loose?: { pose(back: number): Pose };
   /** Driven for its times only (buildTimetable), with no other train about: the metro's signals are clear, and nobody else hears of it. */
   alone = false;
+  /** The player drives: the driver's buttons and the keys then open the doors at any speed. The autopilot and the other trams never do. */
+  bold = false;
   /** Seconds spent clearly over the limit, and the count of rough moments. */
   speeding = 0;
   rough = 0;
@@ -323,10 +325,10 @@ export class Service {
   /** Put down with its front `at` a place, though it was meant to be at `front`: that stop counts if it is near enough, but not one just behind it. */
   private stands(front: number, at: number): void { this.doneTo = (at - front <= STOP_MARGIN ? front : at) - 1; this.place(at); }
 
-  /** Off the rails, with the doors shut. `relocate` puts it back. */
+  /** Off the rails, with the doors shut, but for those the driver has opened on the move. `relocate` puts it back. */
   derail(loose: NonNullable<Service['loose']>): void {
     const { tram } = this;
-    if (tram.doorsOpen) this.toggleDoors();
+    if (tram.boards) this.toggleDoors();
     tram.emergency = tram.farebrems = tram.backing = this.stopRequested = false;
     tram.setNotch(0); tram.cruise = undefined; tram.derailed = tram.shaken = true;
     this.called.clear(); this.seen.clear();
@@ -375,15 +377,18 @@ export class Service {
     return last ? passengers : Math.round(passengers * this.alighting.share);
   }
 
-  /** Opens only at a standstill, but then anywhere; closing always works. */
+  /** Opens only at a standstill, but for a player who drives, and then anywhere; closing always works. */
+  private get refuses(): boolean { return this.tram.v > 0 && !this.bold; }
+  /** The side they were opened on, on the move. */
+  private opened?: 1 | -1;
   toggleDoors(): void {
     const { tram } = this;
     if (tram.doorsOpen) {
-      tram.doorsOpen = false;
+      tram.doorsOpen = false; this.opened = undefined;
       if (tram.doorSwitch instanceof DoorHandles) tram.doorSwitch.mode = 'asked';
       return this.leaveStop(() => this.onDoors(false));
     }
-    if (tram.v > 0) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
+    if (this.refuses) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
     if (tram.doorSwitch?.mode === 'off') return this.onNotice({ text: 'The door switch is up: the doors are switched off', tone: 'info' });
     if (tram.doorSwitch instanceof DoorHandles && this.atStop) tram.doorSwitch.side = this.current!.site.side;
     if (!this.openUp()) this.onNotice({ text: 'Doors open, but there is no stop here', tone: 'info' });
@@ -391,8 +396,9 @@ export class Service {
   /** Opens the doors, and lets people on and off if there is a stop here. Says whether there is. */
   private openUp(): boolean {
     const { tram, halt } = this;
-    tram.doorsOpen = true;
+    tram.doorsOpen = true; tram.wild = tram.v > 0;
     this.onDoors(true);
+    if (tram.wild) return true; // whoever gets off now does not wait for a stop (riders.ts)
     const there = halt && !this.loose && Math.abs(halt.stop.s - tram.s) <= STOP_MARGIN;
     if (there && (!this.atStop || halt.at === tram.s)) this.resume(halt);
     else if (this.atStop) this.arrive(this.current!);
@@ -425,14 +431,14 @@ export class Service {
     const { tram } = this;
     if (!tram.doorsOpen) { this.crept = false; return; }
     if (tram.v > 0) { this.crept = true; if (Math.abs(this.toStop) > STOP_MARGIN) this.leaveStop(() => undefined); }
-    else if (this.crept) { this.crept = false; if (this.atStop) this.arrive(this.current!); }
+    else if (this.crept) { this.crept = false; const { doorSwitch: sw } = tram, side = sw instanceof DoorHandles ? sw.side : this.opened; if (this.atStop && (side ?? this.current!.site.side) === this.current!.site.side) this.arrive(this.current!); }
   }
   /** The driver opens or shuts the front door of the SL79 by itself, whatever the door switch says. It stays as it is until then. */
   workFront(): void {
     const { tram } = this, sw = tram.doorSwitch;
     if (!sw || sw instanceof DoorHandles || this.loose) return;
     const to = !sw.open(0, tram.doorsOpen);
-    if (to && tram.v > 0) return;
+    if (to && this.refuses) return;
     if (to && !tram.doorsOpen) { sw.alone = sw.front = true; this.openUp(); return; }
     sw.front = to; if (!to) { sw.calls[0] = 0; sw.letGo(); }
     if (sw.alone && !to) this.toggleDoors();
@@ -452,8 +458,9 @@ export class Service {
    */
   workDoors(side: 1 | -1, door?: number): void {
     const { tram } = this, sw = tram.doorSwitch, shut = !tram.doorsOpen;
-    if (sw instanceof DoorHandles && shut && !tram.v) sw.side = side;
+    if (sw instanceof DoorHandles && shut && !this.refuses) sw.side = side;
     this.toggleDoors();
+    if (shut && tram.wild) this.opened = side;
     if (!sw || !shut || !tram.doorsOpen) return;
     this.keepOpen(sw, door);
   }
@@ -500,7 +507,7 @@ export class Service {
   private handleDoors(sw: DoorHandles, mode: DoorMode): void {
     const { tram } = this;
     if (mode === 'off' || sw.forced) { if (tram.doorsOpen) this.toggleDoors(); if (mode === 'off') return; }
-    if (tram.v > 0 || this.loose) { if (tram.v > 0) this.onNotice({ text: 'Stop before opening the doors', tone: 'info' }); return; }
+    if (this.refuses || this.loose) { if (this.refuses) this.onNotice({ text: 'Stop before opening the doors', tone: 'info' }); return; }
     if (tram.doorsOpen && !sw.alone) { sw.mode = mode; for (const i of sw.usable) sw.hold(i, SHUTS); return; } // in the middle those not in use shut by themselves
     sw.mode = mode; sw.alone = tram.doorsOpen = false;
     this.toggleDoors();
@@ -516,10 +523,10 @@ export class Service {
   workDoor(n: number): void {
     const { tram } = this, sw = tram.doorSwitch, door = SL95_DOORS.right[n - 1];
     if (!(sw instanceof DoorHandles)) return this.toggleDoors();
-    if (tram.v > 0) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
+    if (this.refuses) return this.onNotice({ text: 'Stop before opening the doors', tone: 'info' });
     if (tram.doorsOpen && sw.side < 0) return this.onNotice({ text: 'The doors on the left are in use: shut them first', tone: 'info' });
     if (n > 1) sw.manual.add(door);
-    if (!tram.doorsOpen) { sw.side = 1; sw.alone = true; tram.doorsOpen = true; sw.work(door, true); return this.onDoors(true); }
+    if (!tram.doorsOpen) { sw.side = 1; sw.alone = true; tram.doorsOpen = true; tram.wild = tram.v > 0; sw.work(door, true); return this.onDoors(true); }
     sw.work(door, true);
     if (sw.alone && !sw.worked) this.toggleDoors();
   }
@@ -599,7 +606,7 @@ export class Service {
 
     // Only a line has stops that must be made; roaming past one is free.
     const stop = this.current;
-    if (this.mode.kind === 'line' && stop && !tram.doorsOpen && this.toStop < -STOP_MARGIN) {
+    if (this.mode.kind === 'line' && stop && !tram.boards && this.toStop < -STOP_MARGIN) {
       const { name } = stop.site, last = this.next === this.route.length - 1;
       this.results.push({ name, error: null, late: 0, points: 0 });
       this.penalty(`${last ? 'Overran' : 'Missed'} ${name}`, 60);
@@ -609,7 +616,7 @@ export class Service {
     }
 
     // Whoever wanted off at a stop that was passed rings again for the next.
-    if (this.stopRequested && !tram.doorsOpen && this.current?.site !== this.wanted) { this.stopRequested = false; this.alighting = this.whoGetsOff(); }
+    if (this.stopRequested && !tram.boards && this.current?.site !== this.wanted) { this.stopRequested = false; this.alighting = this.whoGetsOff(); }
     this.ring();
 
     const limit = tram.backing ? this.allowed : this.limit; // it takes a while to be as slow as the desk at the back wants it
@@ -691,7 +698,7 @@ export class Service {
         continue;
       }
       // Trams get priority, but not while there is still a stop to make before the signal.
-      if (tram.doorsOpen || (stop && stop.s < s && stop.s > tram.s + 0.5)) { called.delete(index); continue; }
+      if (tram.boards || (stop && stop.s < s && stop.s > tram.s + 0.5)) { called.delete(index); continue; }
       const now = this.signalAspect(index), t = state ? state.for + dt : 0;
       called.delete(index);
       const own = this.signalAspect(index);

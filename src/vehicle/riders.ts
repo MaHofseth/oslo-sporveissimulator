@@ -7,11 +7,13 @@ import type { Weather } from '../sim/tram';
 import { METRO } from '../world/stops/numbers';
 import { alarmed, crowds, fright, watch } from '../world/stops/manners';
 import { dress, FIELDS, LOOK, wardrobe } from '../world/stops/people';
-import { CUSHION, RAIL, SL18, type Plan } from './plan';
-import { Cabin, FALLS, OUTSIDE, waysOf, type Rider, type Ways } from './riders/plan';
+import { CUSHION, opens, RAIL, SL18, type Plan } from './plan';
+import { Cabin, FALLS, OUTSIDE, PASS, waysOf, type Rider, type Ways } from './riders/plan';
 
 /** Somebody who has got off, as they stand outside the door. */
 export interface Alighted { looks: Float32Array; tall: number; x: number; y: number; z: number; yaw: number }
+/** Somebody who has run out of a door while the tram rolls: which way is out there, and which way is ahead for its nose. */
+export interface Bolter extends Alighted { stride: number; out: { x: number; z: number }; ahead: { x: number; z: number } }
 /** How bright the daylight makes people, next to the light in the tram. */
 const DAY: Record<Weather, number> = { clear: 1.05, rain: 0.62, snow: 0.78 };
 /** Height of a platform above the rail, and how near and slow the tram is when those who get off here get up. */
@@ -23,6 +25,10 @@ export class Riders {
   readonly cabin: Cabin;
   /** Those who got off since somebody last took them over. */
   readonly off: Alighted[] = [];
+  /** Takes over whoever jumps out while the tram rolls with its doors open. Without it nobody does. */
+  onBolt?: (who: Bolter) => void;
+  /** Whether there may be one more of them out there, and how small a child is, who stays in the seat. */
+  room = true; child = 0;
   private readonly ways: Ways;
   private readonly looks: Float32Array;
   private readonly tall: Float32Array;
@@ -30,6 +36,8 @@ export class Riders {
   private readonly pose: THREE.InstancedBufferAttribute;
   private readonly glow: THREE.InstancedBufferAttribute;
   private readonly matrices: Float32Array;
+  /** How far each has turned away from the side of the car, in a fright. */
+  private readonly turns: Float32Array;
   /** In the order they are drawn: those in the first section last, as they are out of sight from the cab. */
   private readonly order: Rider[] = [];
   private back = 0;
@@ -50,12 +58,18 @@ export class Riders {
 
   constructor(private readonly sections: readonly THREE.Object3D[], private readonly random: () => number = Math.random, private readonly plan: Plan = SL18, light?: THREE.Color) {
     const { crowd: size } = this.ways = waysOf(plan);
-    this.looks = new Float32Array(size * LOOK); this.tall = new Float32Array(size);
+    this.looks = new Float32Array(size * LOOK); this.tall = new Float32Array(size); this.turns = new Float32Array(size);
     this.cabin = new Cabin(random, this.ways);
     this.cabin.onNew = (r) => { this.tall[r.slot] = dress(true, Math.floor(this.random() * 1e6) + this.born++, this.weather, this.looks, r.slot * LOOK); };
     this.cabin.onOff = (r) => {
       this.at(r.x, r.z, P);
       this.off.push({ looks: this.looks.slice(r.slot * LOOK, (r.slot + 1) * LOOK), tall: this.tall[r.slot], x: P.x, y: P.y, z: P.z, yaw: r.yaw + sections[this.nearest(r.z)].rotation.y });
+    };
+    this.cabin.onBolt = (r) => {
+      const { plan, service } = this, side = r.x < 0 ? -1 : 1, looks = this.looks.slice(r.slot * LOOK, (r.slot + 1) * LOOK); this.at(r.x, r.z, P); const { y } = P, yaw = r.yaw + sections[this.nearest(r.z)].rotation.y;
+      this.at(side * Math.max(plan.half + 0.26, Math.abs(r.x)), r.z, P); const out = Math.hypot(E[0], E[2]) || 1, on = Math.hypot(E[8], E[10]) || 1;
+      if (!r.off && service && service.tram.passengers > 0) service.tram.passengers--;
+      this.onBolt?.({ looks, tall: this.tall[r.slot], x: P.x, y, z: P.z, yaw, stride: r.stride, out: { x: (E[0] / out) * side, z: (E[2] / out) * side }, ahead: { x: -E[8] / on, z: -E[10] / on } });
     };
     const { geometry: src, aboard } = wardrobe(), g = new THREE.BufferGeometry();
     g.setIndex(src.index); g.setDrawRange(0, src.drawRange.count);
@@ -102,6 +116,7 @@ export class Riders {
       cabin.settle(tram.passengers, cab || EYE.distanceToSquared(a) > FAR * FAR ? undefined : this.sees);
     }
     if (this.lost) cabin.clean(this.noticed);
+    cabin.bolt(dt, tram.wild && this.onBolt ? this.ways.doors.map((_, i) => opens(this.plan.doors[i], cabin.side) && (gaps?.[i] ?? gap) >= PASS) : undefined, this.grown, this.room);
     if (tram.barred) cabin.step(dt, 0, cab ? undefined : this.me(camera)); // the doors stand open, but nobody goes through them while it rolls
     else cabin.step(dt, gap, cab ? undefined : this.me(camera), gaps);
     for (let i = 0; i < this.ways.doors.length; i++) if (cabin.using(i)) this.hold(i); // a door switch opens the doors they make for
@@ -202,6 +217,7 @@ export class Riders {
   }
   private look(camera: THREE.Camera): void { const e = camera.matrixWorld.elements; EYE.set(e[12], e[13], e[14]); LOOKING.set(-e[8], -e[9], -e[10]); }
   private readonly sees = (p: { x: number; z: number }): boolean => { this.at(p.x, p.z, P); P.y += 1; P.sub(EYE); return P.dot(LOOKING) > P.length() * 0.35; };
+  private readonly grown = (r: Rider): boolean => this.tall[r.slot] >= this.child;
   private readonly noticed = (p: { x: number; z: number }): boolean => { this.at(p.x, p.z, P); return watch.sees(P.x, P.y, P.z); };
   /** The camera as a place in the car, if it is in there: nobody walks into the player's face. */
   private me(camera: THREE.Camera): { x: number; z: number } | undefined {
@@ -219,7 +235,7 @@ export class Riders {
     if (cabin.moved || alarmed() || this.hiding) this.arrange();
     const n = order.length, m = this.matrices;
     for (let i = 0; i < n; i++) {
-      const r = order[i], s = this.tall[r.slot], w = 0.5 * s + 0.5, yaw = r.yaw - r.dodge * 0.9, c = Math.cos(yaw), d = Math.sin(yaw);
+      const r = order[i], s = this.tall[r.slot], w = 0.5 * s + 0.5, yaw = r.yaw - r.dodge * 0.9 + this.turns[i], c = Math.cos(yaw), d = Math.sin(yaw);
       const x = r.x + Math.cos(r.yaw) * r.dodge * 0.15, y = this.height(r.x, r.z), k = i * 16;
       this.frame(r.z - Math.sin(r.yaw) * r.dodge * 0.15);
       for (let j = 0; j < 3; j++) {
@@ -256,8 +272,8 @@ export class Riders {
       const r = order[i], tight = r.place >= 0 && places[r.place].tight;
       let at = r.slot * LOOK;
       for (let f = 0; f < fields.length; f++) { const a = fields[f].array, k = fields[f].itemSize; for (let j = 0; j < k; j++) a[i * k + j] = this.looks[at + j]; at += k; }
-      const scared = alarmed() && !r.stride && !r.fell ? fright(m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14]).much : 0; if (scared) this.hiding = true;
-      look[i * 4 + 1] = scared ? -scared : r.stride;
+      const scared = alarmed() && !r.stride && !r.fell ? fright(m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14]).much : 0; if (scared) this.hiding = true; this.turns[i] = scared && r.sit < 0.5 ? inwards(r.x, r.yaw) * Math.min(1, scared * 1.6) : 0;
+      look[i * 4 + 1] = scared ? -scared : r.bolts && r.stride ? -1000 - r.stride : r.stride;
       p[i * 4] = r.sit; p[i * 4 + 1] = CUSHION / this.tall[r.slot]; p[i * 4 + 2] = r.hold; p[i * 4 + 3] = tight ? -r.down : r.down;
       const out = Math.min(1, Math.max(0, (Math.abs(r.x) - 0.9) / (OUTSIDE - 0.9)));
       g[i] = 1 + (day - 1) * out;
@@ -266,6 +282,8 @@ export class Riders {
     pose.needsUpdate = glow.needsUpdate = true;
   }
 }
+/** How far somebody who stands at a door or a wall and looks out of it turns round as they duck, so that they do so towards the aisle and not through the side: `x` and `yaw` in the car. */
+export const inwards = (x: number, yaw: number): number => (Math.abs(x) > 0.35 && -Math.sin(yaw) * Math.sign(x) > 0.15 ? Math.atan2(Math.sin(-2 * yaw), Math.cos(-2 * yaw)) : 0);
 /** How far over somebody is at a moment of a fall, 0 to 1: slowly at first, and with a small bounce at the end. */
 export const tipped = (age: number): number => { const t = age / FALLS; return t < 1 ? t * t * (1.25 - 0.25 * t) : 1 - 0.045 * Math.max(0, Math.sin((t - 1) * 5)) * Math.exp(-(t - 1) * 3); };
 /** One for each light there is on board. */

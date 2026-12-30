@@ -13,11 +13,11 @@ function metres(d: number): string {
 /** In Norwegian, as all that the trams' screens say. */
 export function aheadOf(service: Service, autopilot = false, paused = false): Ahead {
   const { tram, current: stop } = service, d = service.toStop, here = service.atStop && Math.abs(d) <= STOP_WINDOW;
-  const info = paused ? 'Pause' : !tram.doorsOpen && tram.doors > 0 ? 'Dørene lukkes' : tram.doorsOpen ? (service.boarding > 0 ? `Påstigning, ${Math.ceil(service.boarding)} s` : 'Klar: lukk dørene')
+  const info = paused ? 'Pause' : !tram.doorsOpen && tram.doors > 0 ? 'Dørene lukkes' : tram.boards ? (service.boarding > 0 ? `Påstigning, ${Math.ceil(service.boarding)} s` : 'Klar: lukk dørene')
     : !stop ? 'Ingen stopp videre på sporet' : here ? 'Åpne dørene' : d < 0 ? `${Math.abs(d).toFixed(0)} m forbi stoppet` : metres(d);
   return {
     name: stop?.site.name ?? (service.mode.kind === 'free' ? 'Fri kjøring' : 'Endeholdeplass'),
-    info: [info, service.stopRequested && 'Stoppsignal', autopilot && 'Autopilot'].filter(Boolean).join(' · '),
-    here: !paused && (here || (tram.doorsOpen && service.boarding === 0)),
+    info: [info, tram.wild && tram.doorsOpen && 'Dørene er åpne', service.stopRequested && 'Stoppsignal', autopilot && 'Autopilot'].filter(Boolean).join(' · '),
+    here: !paused && (here || (tram.boards && service.boarding === 0)),
   };
 }

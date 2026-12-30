@@ -7,7 +7,7 @@ import { Holding, loosely } from '../hands/hand';
 import { facing } from '../hands/waves';
 import { bendLeg, Form, HIP, leg, overHeel, SHOULDER, type Leg, type Stance } from './form';
 import { type Arm, arm, placed } from './seated';
-import { handed, veiled } from './veil';
+import { handed, UNDER, veiled } from './veil';
 
 /** As much of whoever walks as their body follows. */
 export interface Walks { x: number; y: number; z: number; yaw: number; pitch: number; walked: number; speed: number; pace: { x: number; z: number }; under(x: number, z: number): number | undefined }
@@ -95,11 +95,11 @@ export class Afoot {
     const { rest: a, legs, group, material } = this;
     legs.forEach((l, i) => this.lay(l, i, 0, 0, 0, 0, 0, 0));
     const form = new Form({ shoulder: new THREE.Vector3(0, SHOULDERS, BEHIND), hip: new THREE.Vector3(0, HIPS, BEHIND), legs }, 0.11);
-    group.add(new THREE.Mesh(form.geometry, material));
+    const body = new THREE.Mesh(form.geometry, material); body.renderOrder = UNDER; group.add(body);
     // The arms hang down, a little bent, and swing from the shoulders.
     a.elbow.set(0.045, -0.3, 0.035); a.wrist.set(0.04, -0.565, -0.045); a.turn.copy(facing([-0.1, -1, -0.22], [-1, 0.1, 0.12]));
     for (const right of [false, true]) {
-      const h = new Holding({ fingers: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, loosely('relaxed'), right), m = new THREE.Mesh(handed(h.geometry), material);
+      const h = new Holding({ fingers: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], thumb: [[-0.04, 0, -0.05], [-0.06, 0, -0.07], [-0.07, 0, -0.09]] }, loosely('relaxed'), right), m = new THREE.Mesh(handed(h), material);
       h.shape(1, a.turn, a.wrist, a.elbow, a.shoulder, new THREE.Vector3(-0.05, 0, 0));
       m.position.set(right ? SHOULDER : -SHOULDER, SHOULDERS, BEHIND); this.arms.push(m); group.add(m);
     }

@@ -208,11 +208,15 @@ export class Holding {
   private readonly skin = new Skin();
   private readonly bends: readonly number[]; private readonly thumb: readonly number[];
   readonly geometry: THREE.BufferGeometry;
+  /** How far up the arm each corner is: 0 at the wrist and the hand, 1 at the elbow, 2 at the shoulder. */
+  readonly along: Float32Array;
   /** `loose` is the hand when it is open. */
   constructor({ fingers, thumb }: Pick<Pose, 'fingers' | 'thumb'>, private readonly loose: Loose = LOOSE, private readonly right = false) {
     this.bends = fingers.flatMap(([k, m, e, aside = 0]) => [k, m, e, aside]); this.thumb = thumb.flat();
-    this.lay(0, I.identity(), WAY.set(0, 0, 0), new THREE.Vector3(0.05, -0.05, 0.26), new THREE.Vector3(0, 0.1, 0.5));
+    const elbow = new THREE.Vector3(0.05, -0.05, 0.26), shoulder = new THREE.Vector3(0, 0.1, 0.5); this.lay(0, I.identity(), WAY.set(0, 0, 0), elbow, shoulder);
     this.geometry = this.skin.build(); this.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4);
+    const p = this.geometry.attributes.position, fore = new THREE.Line3(new THREE.Vector3(), elbow), upper = new THREE.Line3(elbow, shoulder), at = (l: THREE.Line3) => l.closestPointToPointParameter(V, true);
+    this.along = Float32Array.from({ length: p.count }, (_, k) => { V.fromBufferAttribute(p, k); const a = at(fore), b = at(upper); return fore.at(a, J2).distanceToSquared(V) < upper.at(b, K2).distanceToSquared(V) ? a : 1 + b; });
     if (right) return;
     const i = this.geometry.index!; for (let k = 0; k < i.count; k += 3) { const a = i.getX(k); i.setX(k, i.getX(k + 1)); i.setX(k + 1, a); } // seen in a mirror, triangles go the other way round
   }
@@ -244,7 +248,7 @@ export function loosely(shape: keyof typeof SHAPE): Loose {
 }
 /** A hand about to take hold, or that has just let go. */
 const LOOSE: Loose = { bends: [24, 26, 16, 4, 28, 28, 17, 1, 32, 30, 18, -2, 36, 32, 19, -5], thumb: [-0.045, -0.016, -0.042, -0.06, -0.028, -0.07, -0.062, -0.042, -0.097] };
-const J = new THREE.Quaternion(), K = new THREE.Vector3(), L = new THREE.Vector3(), N = new THREE.Vector3(), V = new THREE.Vector3();
+const J2 = new THREE.Vector3(), K2 = new THREE.Vector3(), J = new THREE.Quaternion(), K = new THREE.Vector3(), L = new THREE.Vector3(), N = new THREE.Vector3(), V = new THREE.Vector3();
 
 const BONES = new Float64Array(63), THUMB = new Float64Array(9), BENT = new Float64Array(16), FLAT = new THREE.Vector3(), REACH = new THREE.Vector3(), I = new THREE.Quaternion();
 

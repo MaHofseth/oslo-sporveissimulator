@@ -100,6 +100,8 @@ export class Tram {
   cut = false;
   /** It is off its rails; and it has been, with its faults not yet cleared (faults.ts). */
   derailed = false; shaken = false;
+  /** Its driver has opened the doors while it rolled: it can be driven on with them open, until they are shut or it stands (Service.bold). */
+  wild = false;
   passengers = 0;
   /** Wheels are spinning or sliding. */
   slipping = false;
@@ -123,6 +125,8 @@ export class Tram {
   get wired(): boolean { return this.armUp && this.arm === 1; }
   /** At a standstill the holding brake comes on by itself, until there is power. */
   get holding(): boolean { return this.v === 0; }
+  /** Its doors are open as at a stop, and it stays there. */
+  get boards(): boolean { return this.doorsOpen && !this.wild; }
   /** Nobody goes through its doors now, though they are open: it rolls, or is about to. */
   get barred(): boolean { return (this.creeps || this.v > 0) && (this.doorsOpen || this.doors > 0); }
   /** Nothing else keeps it standing while the holding brake is let go. */
@@ -141,7 +145,7 @@ export class Tram {
     this.v = this.a = this.effort = this.doors = this.sandLevel = this.sandLeft = this.sandRest = 0;
     this.notch = -NOTCHES; this.cruise = this.left = undefined; this.pulls = this.backing = false;
     this.armUp = true; this.arm = 1; this.cut = this.derailed = this.shaken = false;
-    this.farebrems = this.emergency = this.boost = this.superbrake = this.doorsOpen = this.slipping = this.sanding = this.overspeed = this.rear = this.released = this.creeps = false; this.clear = true;
+    this.farebrems = this.emergency = this.boost = this.superbrake = this.doorsOpen = this.slipping = this.sanding = this.overspeed = this.rear = this.released = this.creeps = this.wild = false; this.clear = true;
   }
 
   /** To the cab at the other end while it rolls, or back. No power is on there yet: it brakes as it did, holds its speed or rolls. Back again the controller is as one left it, unless it has been moved. */
@@ -172,7 +176,7 @@ export class Tram {
   }
 
   /** The doors take their time. */
-  moveDoors(dt: number): void { this.doors = this.doorsOpen ? Math.min(1, this.doors + dt / this.type.doorTime) : Math.max(0, this.doors - dt / this.type.doorTime); this.doorSwitch?.step(dt, this.doorsOpen); }
+  moveDoors(dt: number): void { this.doors = this.doorsOpen ? Math.min(1, this.doors + dt / this.type.doorTime) : Math.max(0, this.doors - dt / this.type.doorTime); this.doorSwitch?.step(dt, this.doorsOpen); if (!this.v || (!this.doorsOpen && !this.doors)) this.wild = false; }
 
   step(dt: number): void {
     const { type, backing } = this;
@@ -180,8 +184,8 @@ export class Tram {
     this.arm = this.armUp ? Math.min(1, this.arm + dt / ARM_TIME) : Math.max(0, this.arm - dt / ARM_TIME);
     this.sandLeft = Math.max(0, this.sandLeft - dt);
     this.sandRest = Math.max(0, this.sandRest - dt);
-    // Interlock: no traction until the doors are shut, and the brake is held on, unless it may creep.
-    const closed = !this.doorsOpen && this.doors === 0, creeping = !closed && this.creeps && this.clear, shut = closed || creeping, danger = this.emergency || this.farebrems;
+    // Interlock: no traction until the doors are shut, and the brake is held on, unless it may creep or they were opened on the move.
+    const closed = this.wild || (!this.doorsOpen && this.doors === 0), creeping = !closed && this.creeps && this.clear, shut = closed || creeping, danger = this.emergency || this.farebrems;
     const boost = this.boost && !this.superbrake && closed && (backing || this.v < type.boostTop);
     const top = this.rear ? Math.min(type.topSpeed, SHUNTING) : type.topSpeed;
     this.overspeed = this.v > top + (this.overspeed ? 0 : 1 / 3.6);

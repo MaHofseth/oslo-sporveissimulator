@@ -18,7 +18,7 @@ export { What } from './knock/table';
 
 /** So many lie about at once, and so many fly. After that the oldest sink into the ground, and what is hit only breaks into pieces. */
 export const MANY = { all: 60, flying: 16 } as const;
-const CELL = 8, WIDE = 1.33, AIR = 0.12, SINKS = 1.2, SEEN = 500, WORK = 1.5; // metres: of the squares things are looked up in, half a tram and some air beside it; seconds; metres; milliseconds in a picture for finding things
+const CELL = 8, WIDE = 1.33, AIR = 0.12, SINKS = 1.2, SEEN = 500, WORK = 1.5, AHEAD = 1; // metres: of the squares things are looked up in, half a tram and some air beside it; seconds; metres; milliseconds in a picture for finding things, when somebody asks and ahead of that
 const DOWN = 1e4; // metres under the town, for trees that are gone
 const HEIGHTS: Record<string, number> = { leaf: 8.28, spruce: 9.6, small: 4.9, wild: 8 };
 
@@ -121,6 +121,7 @@ export class Knock {
   }
   /** Looks up what stands within 130 m of a place, when it is `far` from the last one. */
   gather(x: number, z: number, far = 90): void {
+    this.wants = 120;
     if (Math.hypot(x - this.looked.x, z - this.looked.z) < far) return; this.looked = { x, z }; const R = 130, near: List[] = [];
     for (const s of this.town.squares(x, z, R)) {
       for (const w of s.woods) { const b = w.mesh.boundingSphere; if (!b || Math.hypot(b.center.x + s.x - x, b.center.z + s.z - z) < b.radius + R) near.push(this.listOf(w, s)); }
@@ -128,6 +129,14 @@ export class Knock {
     }
     const { finder } = this.town; if (finder) { finder.look(x, z); for (const p of finder.squares(x, z, R)) near.push(this.listOfPlace(p)); }
     const lit = this.lamps(x, z, R); if (lit.length) near.push(listed(lit)); this.near = near;
+  }
+  /** For how many pictures yet it reads whether there is time or not, as somebody has asked. */
+  private wants = 0;
+  private read = { x: Infinity, z: 0, n: 0 };
+  /** Reads what stands round the player before anybody asks. For pictures with time to spare. */
+  ahead(x: number, z: number): void {
+    const { finder } = this.town, { read } = this; if (!finder) return;
+    if (Math.hypot(x - read.x, z - read.z) > 25 || ++read.n % 120 === 0) { read.x = x; read.z = z; finder.look(x, z); } else finder.work(AHEAD);
   }
   /** What stands within `r` metres of a place. */
   *around(x: number, z: number, r: number): Iterable<Thing> {
@@ -278,7 +287,7 @@ export class Knock {
 
   /** Call every frame, with the trams that are near. */
   update(eye: THREE.Vector3, dt: number, trams: () => readonly TramView[]): void {
-    this.town.finder?.work(WORK); for (const [mesh, l] of this.spots) if (mesh.instanceMatrix.version !== l.version) { for (const { x, z } of l.list) this.blank(mesh, x, z); l.version = mesh.instanceMatrix.version; } if (this.gone.size && ++this.tick % 6 === 0) this.again();
+    if (this.wants > 0) { this.wants--; this.town.finder?.work(WORK); } for (const [mesh, l] of this.spots) if (mesh.instanceMatrix.version !== l.version) { for (const { x, z } of l.list) this.blank(mesh, x, z); l.version = mesh.instanceMatrix.version; } if (this.gone.size && ++this.tick % 6 === 0) this.again();
     if (!this.loose.length) return; const walls = this.walls(), round: Round = { ground: this.ground, trams: dt ? trams() : [], wall: walls && ((x, z, r, low, high) => walls.touch(x, z, r, low, high, (o: unknown) => o instanceof THREE.InstancedMesh || typeof o === 'string')) };
     let moved = false;
     for (const l of [...this.loose]) {
