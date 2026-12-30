@@ -18,7 +18,7 @@ import { color, VIEW, type CarShift, type Menu } from './menu';
 import { onward, part, unseen, type Told } from './progress';
 import { breathe } from './breath';
 import { failed } from './failed';
-import type { Livery } from './livery';
+import { lookedAfter, type Livery } from './livery';
 import { lineFile } from './shop/lines';
 import { Visit, type Offer } from './shop/visit';
 import { aheadOf } from './sim/ahead';
@@ -995,7 +995,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     if (w !== weather) setWeather(w);
     // The MX3000 as one unit or two: six cars only where they fit, and a word when it has to be three (sim/cars.ts).
     const { cars, note } = tram === 'mx3000' && mode.kind !== 'car' ? carsFor(net, mode, wish) : { cars: 3 as const, note: undefined };
-    takeOut(tram, cars);
+    takeOut(mode.kind === 'car' ? lookedAfter(tram) : tram, cars);
     void start(mode).then(() => { if (note && wish === 6 && metroOn(mode)) hud.notice({ text: note, tone: 'info' }); });
   };
   /** Whether a drive is on the metro's own track, where six cars were asked for: on tram tracks the menu says so itself. */

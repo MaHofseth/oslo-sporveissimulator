@@ -46,6 +46,8 @@ export class RailPath implements RailView {
   /** Points the driver has moved stay that way. Kept by the ways on, as several tracks may lead into the same points. */
   private readonly moved = new Map<string, number>();
   private described = new Map<number, PointsOption[]>();
+  /** A tram that never goes out onto the metro's track, whichever way the points lie: see stayInTown. */
+  private town = false;
 
   /** The odometer reads 0 where the first link begins. `front` is where the tram stands on it. */
   constructor(readonly network: Network, start: Link, front: number, private route?: Link[], /** How much further on than its marker the train stops at a platform. */ readonly shift?: (site: StopSite) => number, /** A train of the metro's, which its signals lead another way than a tram where the trams have tracks of their own. */ readonly train = false) { this.place(start, front, route); }
@@ -72,12 +74,16 @@ export class RailPath implements RailView {
   }
 
   private extend(front: number): void {
-    const { network, segs } = this;
+    const { segs } = this;
+    if (this.town) {
+      const out = segs.findIndex(({ link, to }, i) => to > front && i < segs.length - 1 && this.leavesTown(link, segs[i + 1].link));
+      if (out >= 0) { segs.length = out + 1; this.described.clear(); }
+    }
     if (!this.route || this.detour) {
       while (segs[segs.length - 1].to - front < AHEAD) {
-        const at = segs[segs.length - 1].link, exits = network.exits(at);
-        if (!exits.length) break;
-        this.push(exits[this.lie(at)]);
+        const on = this.onward(segs[segs.length - 1].link);
+        if (!on) break;
+        this.push(on);
       }
       while (segs[0].to < front - BEHIND) segs.shift();
     }
@@ -106,8 +112,17 @@ export class RailPath implements RailView {
       if (i < segs.length - 1 && network.exits(link).length > 1) this.facing.push({ s: to, seg: i });
     });
     this.end = segs[segs.length - 1].to;
-    this.deadEnd = !network.exits(segs[segs.length - 1].link).length;
+    this.deadEnd = !this.onward(segs[segs.length - 1].link);
   }
+
+  /** The link after this one as the points lie, or none at the end of the track. In town it takes another way than the metro's, and ends where there is none. */
+  private onward(at: Link): Link | undefined {
+    const exits = this.network.exits(at), on = exits[this.lie(at)];
+    return on && this.town && this.leavesTown(at, on) ? exits.find((l) => !this.leavesTown(at, l)) : on;
+  }
+  private leavesTown(from: Link, to: Link): boolean { return !this.network.edge(from).metro && !!this.network.edge(to).metro; }
+  /** For a tram that is no longer on a line: it keeps to the trams' tracks from here on. One that is on the metro's already may drive back from there. */
+  stayInTown(front: number): void { this.town = true; this.extend(front); }
 
   /** Call as the tram moves, to keep enough path ahead and drop what is far behind. */
   advance(front: number): void {
@@ -137,6 +152,7 @@ export class RailPath implements RailView {
   /** Moves points ahead. Everything beyond them is worked out afresh. */
   choose(f: Facing, option: number, front: number): void {
     const exits = this.network.exits(this.arriving(f)), link = exits[option];
+    if (this.town && this.leavesTown(this.arriving(f), link)) return;
     this.moved.set(pointsKey(exits), option);
     this.described.clear();
     if (this.route) this.detour ??= { s: f.s, rest: this.segs.slice(f.seg + 1).map((seg) => seg.link) };

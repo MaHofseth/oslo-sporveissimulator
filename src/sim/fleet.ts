@@ -280,6 +280,7 @@ export class Fleet {
     s.finished = false;
     if (s.tram.doorsOpen) s.toggleDoors();
     s.leaveLine();
+    if (!s.path.train) s.path.stayInTown(s.tram.s); // only line 13 has any business on the metro's track, and only the player roams there
   }
   /** Held up by one of ours, and not by the player, for whom everybody waits. */
   private behindFleet(r: Runner, me: Service): boolean { return this.room(r.service, me) < 3; }
