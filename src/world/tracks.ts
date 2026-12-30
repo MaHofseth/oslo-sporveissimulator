@@ -1,3 +1,5 @@
+import { What } from './knock/table';
+import { Notes } from './knock/things';
 import { suburban } from '../sim/rules';
 import { platformOf } from '../sim/cars';
 import { Kind } from '../shade/lamps';
@@ -385,8 +387,10 @@ export class Tracks {
     points?: { open: Part; closed: Float32Array; switches: Switch[] };
     /** Lamps in its tunnels, as rows for src/shade/lamps.ts. */
     lamps: number[];
+    /** Its masts, which can be knocked over (knock/things.ts). */
+    masts: number[];
   } {
-    const rails = new Mesher(x0, z0), props = new Mesher(x0, z0), gravel = new Mesher(x0, z0), signs = new Mesher(x0, z0, true), lights = new Mesher(x0, z0), wire: number[] = [], lamps: number[] = [];
+    const rails = new Mesher(x0, z0), props = new Mesher(x0, z0), gravel = new Mesher(x0, z0), signs = new Mesher(x0, z0, true), lights = new Mesher(x0, z0), wire: number[] = [], lamps: number[] = [], notes = new Notes();
     const line = (a: Vec, b: Vec) => wire.push(a[0] - x0, a[1], a[2] - z0, b[0] - x0, b[1], b[2] - z0);
     const runs = this.runs.get(key) ?? [], roof = this.roofs(near.height);
     for (const whole of runs) for (const r of this.drawn(whole)) {
@@ -445,17 +449,19 @@ export class Tracks {
       if (standing.some((_, k) => k % 2 === 0 && Math.hypot(standing[k] - x, standing[k + 1] - z) < 8)) continue;
       standing.push(x, z);
       const foot = Math.min(deckHeight(x, z, p.y) ?? near.height(x, z), p.y) - 0.3;
+      const mast = notes.begin(props);
       props.post(x, foot, z, 0.11, p.y + 6.6 - foot, STEEL);
       // The arm runs from the pole to just past the wire; it is a box lying across the track.
       if (Math.abs(side) < 6) {
         const reach = Math.abs(side) + 0.3, sign = Math.sign(side), [ax, , az] = beside(p, side - (sign * reach) / 2);
         props.box(ax, p.y + 5.95, az, p.dx, p.dz, reach, 0.07, 0.07, STEEL);
       }
+      mast(What.mast, x, foot + 0.3, z, p.y + 6.6 - foot);
       line([x, p.y + 6.5, z], beside(p, 0, 6)); // further away there is only this wire
       line(beside(p, 0, 6), beside(p, 0, WIRE));
     }
 
-    return { rails: rails.part(), props: props.part(), gravel: gravel.part(), signs: signs.part(), lights: lights.part(), signals, lamps, points: this.points(key, x0, z0),
+    return { rails: rails.part(), props: props.part(), gravel: gravel.part(), signs: signs.part(), lights: lights.part(), signals, lamps, masts: notes.rows, points: this.points(key, x0, z0),
       wires: wire.length ? { pos: new Float32Array(wire), sphere: [250, 60, 250, 450] } : undefined };
   }
 

@@ -92,6 +92,8 @@ import { REACHES, Shots } from './world/shots';
 import { REACH as ARM, withinReach } from './hands/press';
 import { Damage, HURT } from './world/damage';
 import { Beneath } from './world/damage/beneath';
+import { Knock } from './world/knock';
+import { fallen } from './shade/posts';
 import { strike } from './world/struck';
 import { Stops } from './world/stops';
 import { BANG, Rockets } from './world/rockets';
@@ -100,7 +102,7 @@ import { stairFloor } from './world/decks';
 import { World } from './world/world';
 import { distances, reachNow, setReach } from './reach';
 import { Ahead } from './ahead';
-import { moving, SL18_AT } from './shade/lamps';
+import { lamps as lights, moving, SL18_AT } from './shade/lamps';
 import { nookMap } from './shade/nooks';
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!;
@@ -286,6 +288,14 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     sound.impact({ what: 'glass', how: 'hit', hard: 5 + 5 * Math.min(1, wide * high * 2), level }, shutIn());
   };
   const floor = (damage.under = new Beneath((x, z, y) => (around ? around.ground.height(x, z, y) : street(world, x, z)))), walking = { walker: { r: 0.4 }, front: { r: 1.1 }, back: { r: 1.1 } };
+  /** Trees, masts and lamp posts that a fast tram knocks over. */
+  const knock = new Knock({ squares: (x, z, r) => world.squares(x, z, r), square: (key) => world.square(key), posts: { near: function* (x, z, r) { for (const p of lights.posts(x, z, r)) yield { ...p, shape: fallen(p.high), turn: Math.atan2(-p.dz, p.dx) }; }, out: (x, z, off) => lights.out(x, z, off), material: world.stuff } }, (x, z, y) => floor.ground(x, z, y), damage.bits);
+  scene.add(knock.group); knock.walls = () => around?.ground.walls;
+  knock.shapes = (m) => damage.shapes(m);
+  knock.onKnock = (t, at, hard, lands) => {
+    const level = 1 / (1 + at.distanceTo(camera.position) / 30), k = Math.min(1, t.weight.kg / 600); sound.impact(t.weight.metal ? { what: 'bike', how: lands ? 'land' : 'hit', hard, level } : { what: 'wall', how: 'hit', hard: hard * (lands ? 0.5 : 0.7), level: level * (0.4 + 0.6 * k) }, shutIn());
+    if (!lands && t.weight.solid) jolt = Math.max(jolt, 0.12 + 0.3 * k);
+  };
   /** Whatever may knock the pieces of a wall aside, or have them on its roof. */
   const strewn = (dt: number): void => {
     if (!damage.bits.count) return; const eye = camera.position, by: Parameters<Beneath['look']>[2][number][] = [];
@@ -308,6 +318,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       const far = at.distanceTo(camera.position); sound.bang(far, hard, shutIn()); jolt = Math.max(jolt, (1.1 * hard) / (1 + (far / 14) ** 2)); if (far < 12) blow.hit(0.7 * hard * (1 - far / 12));
       scare(at.x, at.y, at.z, BANG.fright);
     },
+    fell: (at, r) => { knock.blast(at, r, 10); },
   }, traffic, damage, shots.marks);
   scene.add(rockets.group);
   stops.onLost = (site, counted) => service.lose(site, counted);
@@ -464,7 +475,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     await loadStart(where(mode), told);
     trip = mode;
     service = new Service(network, mode, weather, undefined, vehicle.kind.drive);
-    trams.clear(); shots.clear(); damage.clear(); rockets.clear(); vehicle.mend();
+    trams.clear(); shots.clear(); damage.clear(); knock.clear(); rockets.clear(); vehicle.mend();
     stops.overshoot = jolt = 0; blow.stop();
     attend();
     const line = mode.kind === 'line' ? net.lines.find((l) => l.id === mode.line)!.dirs[mode.dir] : undefined;
@@ -486,7 +497,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     vanSoon();
     sound.start();
     await loadStart(to, told);
-    trams.clear(); shots.clear(); damage.clear(); rockets.clear(); vehicle.mend();
+    trams.clear(); shots.clear(); damage.clear(); knock.clear(); rockets.clear(); vehicle.mend();
     // Over a tunnel it is the street that counts, however deep the train stands.
     intoVan(stop && net.edges[stop.edge].tunnel ? { ...to, y: undefined } : to, stop);
     autoUsed = paused = false;
@@ -549,7 +560,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const keep = [...down], kick = kicked;
     letGo(); auto = false;
     // From the desk at the back it was going backwards. Off the rails it is driven from the cab, and backs if need be.
-    const l = offRails(about.heavy, (back) => path.pose(tram.s - vehicle.behind(back)), home ? home.v : vehicle.rear ? -tram.v : tram.v, weather, vehicle.kind.plan);
+    const l = offRails(knock.solid(about.heavy), (back) => path.pose(tram.s - vehicle.behind(back)), home ? home.v : vehicle.rear ? -tram.v : tram.v, weather, vehicle.kind.plan);
     if (home) l.landed();
     tram.rear = false;
     l.onBump = (speed) => { sound.crash(Math.min(0.9, speed / 14)); crunch(l, speed); };
@@ -617,7 +628,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     h.waits = tram.doors > 0;
     if (walker) h.still = true;
     h.watch(othersNear(h.pose(0)).map((o) => o.body));
-    for (let left = dt; left > 1e-6 && !h.done; left -= 0.05) { h.step(Math.min(0.05, left)); tram.s = h.s; ram(); }
+    for (let left = dt; left > 1e-6 && !h.done; left -= 0.05) { knock.plough(ours(), Math.min(0.05, left), tram.mass); h.step(Math.min(0.05, left)); tram.s = h.s; ram(); }
     const work = Math.max(-1.5, Math.min(1.2, (Math.abs(h.v) - Math.abs(was)) / Math.max(dt, 1e-3) / 4));
     service.drift(dt, Math.abs(h.v), work);
     tram.setNotch(Math.round(work * 4));
@@ -1512,7 +1523,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (tram.doorsOpen && wants.gas) service.toggleDoors();
     const c = tram.doorsOpen || tram.doors > 0 ? STANDING : wants, brakes = c.gas * l.v < 0 || (c.handbrake && !l.helm.drifting);
     surroundings().gather(l.pose(l.v < 0 ? service.tram.type.length : 0), dt);
-    for (let left = dt; left > 1e-6; left -= 0.05) { l.step(Math.min(0.05, left), c); ram(); }
+    for (let left = dt; left > 1e-6; left -= 0.05) { l.v = knock.plough(ours(), Math.min(0.05, left), tram.mass); l.step(Math.min(0.05, left), c); ram(); }
     const end = l.pose(l.v < 0 ? tram.type.length : 0); if (Math.abs(l.v) > 3 && damage.inside(end.x, end.z)) l.v *= Math.exp(-dt * (tram.boost ? HURT.boosted.drag : HURT.drag)); // through rubble
     if (tram.boost && l.v > 0) l.v *= damage.ahead(end, l.v, end.dx, end.dz, surroundings().ground.walls) || 1;
     service.drift(dt, Math.abs(l.v), brakes ? -1.5 : Math.abs(c.gas) * 1.2);
@@ -1799,6 +1810,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     square.update(camera.position);
     areas.update(camera.position, still ? 0 : dt, [...(driving ? [van!] : sweeps()), ...hands.wetting, ...(ride ? rides!.passing : [])]);
     rockets.step(still ? 0 : dt, 1 - 0.88 * moving.dark); sound.rocket(still ? Infinity : rockets.nearest(camera.position)); shots.marks.update(camera.position); shots.fallen.update(still ? 0 : dt, onlookers.sees); strewn(still ? 0 : dt); damage.light = 1 - 0.88 * moving.dark; damage.update(camera.position, still ? 0 : dt);
+    knock.dark = moving.dark > 0.05; knock.update(camera.position, still ? 0 : dt, () => (driving ? othersNear(camera.position) : [ours(), ...othersNear(camera.position)]));
     fallout.update(camera.position, dt, inTram() ? saloon : undefined, shelter.around(camera.position.x, camera.position.z));
     const c = walker ? walker : driving ? { x: van!.x + van!.dx * 25, y: van!.y, z: van!.z + van!.dz * 25 } : service.path.pose(tram.s + 25);
     if (driving) sky.beam({ x: van!.x + van!.dx * 2, y: van!.y, z: van!.z + van!.dz * 2, dx: van!.dx, dz: van!.dz }, 1);
@@ -1903,7 +1915,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     // For checking things from the console: __sim.advance(60) skips a minute, __sim.camera(1) changes camera.
     Object.assign(window, { __sim: {
       get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get body() { return myself; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, swap, rests, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, pixels, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
-      fire, shots, damage, rockets, aimAt, reach, get pushes() { return pushesOf(vehicle.kind); }, look: (yaw: number, pitch: number) => { look = { yaw, pitch }; },
+      fire, shots, damage, knock, rockets, aimAt, reach, get pushes() { return pushesOf(vehicle.kind); }, look: (yaw: number, pitch: number) => { look = { yaw, pitch }; },
       advance: (t: number) => { for (let i = 0; i < t * 10; i++) advance(0.1); }, draw: (dt = 0.016) => draw(dt),
       auto: (on = true) => { auto = on; autoUsed ||= on; }, camera: (i: number) => { cam = i; postAt = -Infinity; }, aim: (from: number[], to: number[]) => { cam = CAMERAS.indexOf('free'); camera.position.set(from[0], from[1], from[2]); camera.lookAt(to[0], to[1], to[2]); fly.setFromQuaternion(camera.quaternion, 'YXZ'); }, orbit: (o: Partial<typeof orbit>) => { orbit = { ...orbit, ...o }; }, round,
     } });

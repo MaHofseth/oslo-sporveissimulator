@@ -14,6 +14,14 @@ function post({ high, arm }: typeof TALL): Part {
 }
 function hanging(): Part { const m = new Mesher(0, 0); m.post(0, 0.04, 0, 0.3, 0.16, IRON, 9); m.box(0, 0.19, 0, 1, 0, 0.4, 0.02, 0.4, IRON); m.post(0, 0.2, 0, 0.05, 0.3, IRON, 5); m.box(0, 0.01, 0, 1, 0, 0.36, 0.03, 0.36, LIT); return m.part()!; }
 
+/** A post with its foot at 0 and its lamp out, for one that has been knocked over. */
+export function fallen(high: number): THREE.BufferGeometry {
+  const of = high > 6 ? TALL : LOW; let g = loose.get(of); if (g) return g; const p = post(of), dull = p.col!.map((c) => (c > 250 ? 150 : c)); for (let i = 3; i < dull.length; i += 4) dull[i] = 255;
+  g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p.pos, 3)).setAttribute('normal', new THREE.BufferAttribute(p.nor!, 4, true)).setAttribute('color', new THREE.BufferAttribute(dull, 4, true)).setIndex(new THREE.BufferAttribute(p.idx!, 1)).translate(of.arm, of.high, 0);
+  loose.set(of, g); return g;
+}
+const loose = new Map<typeof TALL, THREE.BufferGeometry>();
+
 /** The posts and hanging lamps of the streets, near the eye and after dark only: by day the town looks as it always did. */
 export class Posts {
   readonly group = new THREE.Group();

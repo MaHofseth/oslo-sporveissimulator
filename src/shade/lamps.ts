@@ -44,6 +44,19 @@ export class Lamps {
     if (!this.own.has(key)) { this.own.set(key, [x, y, z, kind, power, reach]); this.version++; }
   }
 
+  /** Posts that have been knocked over: they neither shine nor stand there. */
+  private readonly fallen = new Set<string>();
+  out(x: number, z: number, off: boolean): void { const k = `${Math.round(x * 10)} ${Math.round(z * 10)}`; if (off) this.fallen.add(k); else this.fallen.delete(k); this.version++; }
+  /** The posts within `r` metres of a place, as rows: where their foot is, how high their head and how high the street. Those of models are no posts of the street, nor are those they replace. */
+  *posts(x: number, z: number, r: number): Iterable<{ x: number; y: number; z: number; high: number; arm: number; dx: number; dz: number }> {
+    const taken = [...this.own.values()].filter((l) => l[3] === Kind.own && Math.hypot(l[0] - x, l[2] - z) < r + 40), cell = (a: number): number => Math.floor(a / 12);
+    for (const list of this.chunks.values()) for (let i = 0; i < list.length; i += LAMP) {
+      const [ax, y, az, dx, dz, kind, high, arm] = list.subarray(i, i + LAMP), px = ax - dx * arm, pz = az - dz * arm;
+      if (kind !== Kind.post || Math.hypot(px - x, pz - z) > r || taken.some((l) => Math.abs(cell(l[0]) - cell(ax)) < 2 && Math.abs(cell(l[2]) - cell(az)) < 2)) continue;
+      yield { x: px, y: y - high, z: pz, high, arm, dx, dz };
+    }
+  }
+
   /**
    * Fills `pools` and `glows` with what is within `near` and `far` metres, and `posts` and `hung` with the lamps that have to be drawn
    * close by. Where a model has lamps of its own, the street's are left out.
@@ -65,7 +78,7 @@ export class Lamps {
       const ax = list[i], y = list[i + 1], az = list[i + 2], kind = list[i + 5] as Kind, away = Math.hypot(ax - x, az - z);
       if (away > far) continue;
       const lamp = kind === Kind.post || kind === Kind.hung;
-      if (lamp && !free(ax, az)) continue;
+      if (lamp && (!free(ax, az) || (kind === Kind.post && this.fallen.size && this.fallen.has(`${Math.round((ax - list[i + 3] * list[i + 7]) * 10)} ${Math.round((az - list[i + 4] * list[i + 7]) * 10)}`)))) continue;
       const on = kind === Kind.tunnel ? -1 : dusk(ax, az), [wide, strong] = THROW[kind];
       if (away < near) {
         if (kind === Kind.shop) oblong(to.pools, ax, y, az, list[i + 3] * (list[i + 6] + 2.5), list[i + 4] * (list[i + 6] + 2.5), wide, strong, 0, on);
@@ -126,6 +139,8 @@ export class Moving {
     for (const s of [-side, side]) glow(this.glows, x - dx * back - dz * s, y + up, z - dz * back + dx * s, 0.26, WHITE, 1, dx, dz, 0);
     if (beam) oblong(this.pools, x + dx * 11, y + 1, z + dz * 11, dx * 12, dz * 12, 3.6, 0.95, 0.9, 0);
   }
+  /** One small red lamp, facing (dx, dz). */
+  lamp(x: number, y: number, z: number, dx: number, dz: number): void { if (this.dark) glow(this.glows, x, y, z, 0.1, RED, 1, dx, dz, 0); }
   /** Its rear, facing (dx, dz). */
   rear(x: number, y: number, z: number, dx: number, dz: number, [side, up, back = 0]: LampsAt = SL18_AT): void { if (this.dark) for (const s of [-side, side]) glow(this.glows, x - dx * back - dz * s, y + up, z - dz * back + dx * s, 0.2, RED, 0.9, dx, dz, 0); }
 }

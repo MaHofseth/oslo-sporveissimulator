@@ -13,6 +13,7 @@ import type { Touch } from './hands/press';
 import type { Tram } from './sim/tram';
 import { CabControls, type CabControl, type Shown, type Trip } from './vehicle/cab';
 import { takes } from './vehicle/gate';
+import type { DoorLamps } from './vehicle/sl79/doorlamps';
 import { KINDS, type Controls, type Inside, type TramKind } from './vehicle/kinds';
 import { Christmas } from './vehicle/christmas';
 import { crackle, crumbs, looks, partAt, parts, roomOf, same, without, type Shattered } from './vehicle/glazing';
@@ -100,11 +101,13 @@ export class Vehicle {
   private readonly fleet: number;
   private readonly dents: Dents;
 
+  private readonly doorLamps?: DoorLamps;
   constructor(private readonly track: Pick<RailView, 'pose'>, readonly kind: TramKind = KINDS.sl18) {
     const m = kind.model(), { material } = m, { plan } = kind, { sections, eye } = plan, last = sections.length - 1;
     this.sections = sections.map(() => new THREE.Bone()); this.lies = frames(plan); this.wide = m.wide;
     ALL.set(this.group, this);
     this.fleet = kind.numbers[0] + (Vehicle.built++ % kind.numbers[1]);
+    this.doorLamps = kind.doorLamps && new kind.doorLamps(this.sections[last]);
     this.signs = new Signs(this.fleet, kind.ink);
     const sign = new THREE.MeshBasicMaterial({ map: this.signs.texture, transparent: true, depthWrite: false, toneMapped: false });
     const mesh = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, shadow = false) => {
@@ -457,7 +460,7 @@ export class Vehicle {
     // Three seconds, as on the real tram. With a door switch each door opens only when it is wanted (sim/doors.ts).
     const sw = tram.doorSwitch;
     plan.doors.forEach((_, i) => { const g = this.gaps[i] ?? 0, goal = (sw ? sw.open(i, tram.doorsOpen) : tram.doorsOpen) ? 1 : 0; this.gaps[i] = g + Math.max(-dt / 3, Math.min(dt / 3, goal - g)); });
-    this.doorGap = Math.max(0, ...this.gaps);
+    this.doorGap = Math.max(0, ...this.gaps); this.doorLamps?.update(tram, dt);
     this.placeDoors();
 
     if (insideCab && !this.driver) {
@@ -507,6 +510,7 @@ export class Vehicle {
       if (i === 0) { const to = fore * flat - front[1] * rise; moving.front(x + dx * to, y + rise * fore, z + dz * to, dx, dz, !this.driver, front); }
       if (i === sections.length - 1) { const to = aft * flat + rear[1] * rise; moving.rear(x - dx * to, y - rise * aft, z - dz * to, -dx, -dz, rear); }
     });
+    const lamp = this.doorLamps?.lit; if (lamp?.visible) { lamp.updateWorldMatrix(true, false); V.setFromMatrixPosition(lamp.matrixWorld); W.setFromMatrixColumn(lamp.matrixWorld, 2); moving.lamp(V.x, V.y, V.z, W.x, W.z); }
   }
 
   /** Doors first push out clear of the body, then slide apart along it. */

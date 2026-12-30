@@ -21,6 +21,7 @@ export interface Burst {
   many: number; /** The largest, metres. */ big: number; /** Metres a second. */ go: number;
   /** From how far to each side they come, and how far up and down. */ wide: number; high: number;
   /** The colour of the wall, and how much of it is glass and wood, 0 to 1. */ tint: THREE.Color; glass?: number; wood?: number;
+  /** These colours and no others, for what is no wall. */ mix?: readonly THREE.Color[];
   /** A tram goes this way through it. */ along?: THREE.Vector3;
   /** The room behind a hole a tram has made. */ room?: { half: number; deep: number; floor: number };
   /** Cubes of glass; how whatever they fall from moves; and the floor that they are gone on, as others lie there already (vehicle/glazing.ts). */ cubes?: boolean; drift?: THREE.Vector3; gone?: number;
@@ -66,7 +67,8 @@ export class Bits {
       const i = this.slot(); if (i < 0) return; const j = i * 3, kind = roll(), glass = b.glass ?? 0, wood = b.wood ?? 0;
       const size = 0.022 + Math.random() * 0.03 + b.big * roll() ** (n < many * 0.12 ? 1 : 4);
       let c: THREE.Color, sx = size * (0.8 + roll() * 0.7), sy = size * (0.4 + roll() * 0.35), sz = size * (0.6 + roll() * 0.5);
-      if (kind < glass) { c = GLASS; sy = 0.008; sx = Math.min(0.2, sx * 1.3); sz = Math.min(0.14, sz); }
+      if (b.mix) { c = b.mix[Math.floor(roll() * b.mix.length)]; if (roll() < 0.6) { sx *= 1.8; sz *= 0.5; sy = Math.min(sy, sz); } } // long and thin ones, as splinters are
+      else if (kind < glass) { c = GLASS; sy = 0.008; sx = Math.min(0.2, sx * 1.3); sz = Math.min(0.14, sz); }
       else if (kind < glass + wood) { c = WOOD; sx *= 2.2; sz *= 0.45; sy = Math.min(sy, sz); }
       else { const k = roll(); if (k < 0.45) { c = b.tint; sy = Math.min(sy, 0.012 + size * 0.2); } else c = k < 0.75 ? BRICK : k < 0.9 ? STONE : LIME; }
       if (b.cubes) { c = CUBE; sx = sy = sz = 0.011 + 0.013 * roll(); }

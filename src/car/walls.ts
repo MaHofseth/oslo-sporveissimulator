@@ -60,6 +60,9 @@ export class Walls {
   /** Something thin and upright, such as the trunk of a tree. */
   addPost(owner: unknown, x: number, z: number, low: number, high: number): void { this.enter(key(Math.floor(x / CELL), Math.floor(z / CELL)), { ax: x, az: z, bx: x, bz: z, low, high, owner, seen: 0 }); }
 
+  /** Takes away the thin things of an owner that stand at a place. */
+  lose(owner: unknown, x: number, z: number): void { const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = this.cells.get(k); if (l) this.cells.set(k, l.filter((w) => w.owner !== owner || w.ax !== w.bx || w.az !== w.bz || Math.hypot(w.ax - x, w.az - z) > 0.05)); }
+
   remove(owner: unknown): void {
     const used = this.owned.get(owner);
     if (!used) return;

@@ -185,7 +185,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
       road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),
     }),
     texture: (await painter(key)).paint(x0, z0, size, data ? Math.min(res, COARSE) : PLAIN, weather),
-    wires: track.wires, points: track.points, signals: track.signals, lamps,
+    masts: Float32Array.from(track.masts), wires: track.wires, points: track.points, signals: track.signals, lamps,
     nooks: data && nooks([...housesBy(cell).filter((b) => !open(b.p)), ...extra.buildings], shady(forests, x0, z0), x0, z0, size, dug.filter((d) => d.x + d.r > x0 && d.x - d.r < x0 + size && d.z + d.r > z0 && d.z - d.r < z0 + size)),
   };
   post.postMessage(result, transferables(result));
@@ -211,7 +211,7 @@ function transferables(r: ChunkResult): Transferable[] {
   if (r.nooks) out.push(...[r.nooks.hidden, r.nooks.high, r.nooks.under].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : [])));
   if (r.points) out.push(r.points.closed.buffer as ArrayBuffer);
   for (const p of r.parts) part(p.part);
-  out.push(...under(r.walks), r.lamps.buffer as ArrayBuffer);
+  out.push(...under(r.walks), r.lamps.buffer as ArrayBuffer, r.masts.buffer as ArrayBuffer);
   for (const f of r.forests) out.push(f.matrix.buffer as ArrayBuffer, f.color.buffer as ArrayBuffer);
   out.push(r.texture);
   return out;

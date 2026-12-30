@@ -21,6 +21,7 @@ import { nookMap } from '../shade/nooks';
 import { walks, type Spot } from './sidewalks/walks';
 import { MARK_RANGE, street } from './street/look';
 import { RAIL } from './tracks';
+import type { Square } from './knock/things';
 import { plot } from './stops/layout';
 import { calmly } from '../breath';
 import { pave, railsSoon } from './street/bed';
@@ -31,6 +32,7 @@ type GroundMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 const LOST = 'lost';
 interface Chunk {
   key: string; group: THREE.Group; n: number; heights: Float32Array; streets: ChunkResult['streets']; /** Those and the ones without traffic. */ roads: ChunkResult['streets']; mouths?: ChunkResult['mouths']; bikes?: ChunkResult['bikes']; signals: SignalPost[]; solids: THREE.Object3D[];
+  /** What stands there and can be knocked over. */ things: Square;
   /** Not yet in the scene. */
   waiting: number;
   /** The weather its ground was painted for, or LOST once the graphics card no longer has the picture. */
@@ -195,6 +197,9 @@ export class World {
   streets(x: number, z: number): ChunkResult['streets'] { return this.chunks.get(`${Math.floor(x / this.size)}_${Math.floor(z / this.size)}`)?.streets ?? NONE; }
   /** And with them those of the town away from the lines, which have no traffic. */
   roads(x: number, z: number): ChunkResult['streets'] { return this.chunks.get(`${Math.floor(x / this.size)}_${Math.floor(z / this.size)}`)?.roads ?? NONE; }
+  /** What stands in the squares within `r` metres of a place and can be knocked over (knock.ts). */
+  *squares(x: number, z: number, r: number): Iterable<Square> { for (const c of this.chunks.values()) { const { x: a, z: b } = c.things; if (x > a - r && z > b - r && x < a + this.size + r && z < b + this.size + r) yield c.things; } }
+  square(key: string): Square | undefined { return this.chunks.get(key)?.things; }
   /** Zebra crossings and driveways, which a car that waits keeps clear of. */
   mouths(x: number, z: number): NonNullable<ChunkResult['mouths']> { return this.chunks.get(`${Math.floor(x / this.size)}_${Math.floor(z / this.size)}`)?.mouths ?? NONE; }
   /** Where bicycles stand in the chunk at a place. */
@@ -276,6 +281,9 @@ export class World {
     this.chosen.set(node, edge);
     for (const c of this.chunks.values()) if (c.points?.switches.some((s) => s.node === node)) this.layBlades(c, node);
   }
+
+  /** What masts and the like are painted with. */
+  get stuff(): THREE.Material { return this.materials.prop; }
 
   /** Streaming state, for tests and debugging. */
   get stats() { return { chunks: this.chunks.size, tiles: this.tiles.size, queued: this.queue.length, asked: this.asked.size, solids: this.solids.length }; }
@@ -441,7 +449,7 @@ export class World {
     group.position.set(i * this.size, 0, j * this.size);
     // Sharp tiles share the chunk's exact triangles; the offset makes them win cleanly.
     const ground: GroundMesh = new THREE.Mesh(geometry(r.ground), street(paved({ map: this.texture(r.texture), roughness: 1, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 })));
-    const c: Chunk = { key: r.key, group, n: r.n, heights: r.heights, streets: r.streets, roads: r.quiet?.length ? [...r.streets, ...r.quiet] : r.streets, mouths: r.mouths, bikes: r.bikes, signals: r.signals, solids: [], waiting: 0, ground, weather: r.weather, res };
+    const c: Chunk = { key: r.key, group, n: r.n, heights: r.heights, streets: r.streets, roads: r.quiet?.length ? [...r.streets, ...r.quiet] : r.streets, mouths: r.mouths, bikes: r.bikes, signals: r.signals, solids: [], things: { key: r.key, x: i * this.size, z: j * this.size, woods: [], rows: [] }, waiting: 0, ground, weather: r.weather, res };
     if (r.lacks) c.lacks = { keys: r.lacks, after: performance.now() + PAUSE };
     const old = this.chunks.get(r.key);
     if (old) { // it was made while others were missing, and so were its tiles
@@ -457,6 +465,7 @@ export class World {
     for (const { mat, part, solid: wall } of r.parts) {
       const mesh = new THREE.Mesh(geometry(part), this.materials[mat]), solid = mat === 'facade' || mat === 'prop';
       if (part.to) mesh.userData.to = part.to;
+      if (mat === 'prop' && !wall && !c.things.rows.length) c.things.rows.push({ rows: r.masts, shapes: [{ mesh, geometry: mesh.geometry }] });
       this.put(c, mesh, sizeOf(part), solid, mat !== 'light');
       if ((mat === 'facade' && !part.to) || wall) c.solids.push(mesh);
       if (mat === 'walk') c.walk = mesh;
@@ -464,9 +473,9 @@ export class World {
     }
     for (const f of r.forests) if (f.near) { const o = this.forest(f); o.userData.near = f.near; this.put(c, o, f.matrix.byteLength + f.color.byteLength, false, true); } // grass, which throws no shadow
     for (const kind of new Set(r.forests.flatMap((f) => (f.near ? [] : [f.kind])))) {
-      const list = r.forests.filter((f) => f.kind === kind), plant = (f: Forest, range: { from?: number; to?: number }) => { const o = this.forest(f, !!range.from); Object.assign(o.userData, range); this.put(c, o, f.matrix.byteLength + f.color.byteLength, true, false); };
-      for (const f of list) plant(f, list.length > 1 ? { to: WOODS } : {});
-      if (list.length > 1) plant(together(list), { from: WOODS });
+      const list = r.forests.filter((f) => f.kind === kind), plant = (f: Forest, range: { from?: number; to?: number }) => { const o = this.forest(f, !!range.from); Object.assign(o.userData, range); this.put(c, o, f.matrix.byteLength + f.color.byteLength, true, false); return o; };
+      const near = list.map((f) => plant(f, list.length > 1 ? { to: WOODS } : {})), far = list.length > 1 ? plant(together(list), { from: WOODS }) : undefined; let from = 0;
+      list.forEach((f, k) => { const tall = f.tall ?? near[k].count; c.things.woods.push({ mesh: near[k], kind, tall, far, from }); from += tall; });
     }
     if (r.wires) this.put(c, new THREE.LineSegments(geometry(r.wires), this.materials.wire), sizeOf(r.wires), false, false);
     if (r.points) {

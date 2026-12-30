@@ -19,6 +19,7 @@ import { shell } from '../old/shell';
 import { buttons } from './buttons';
 import { LEAF, panel } from './door';
 import { GAP, guard } from './guard';
+import { caps } from './doorlamps';
 import { BOGIES, CEILING, DOORS, FLOOR, HALF, HINGE, LENGTH, SECTIONS, SL79, STEP, TAPER, TOP_STEP, sideAt } from './plan';
 import { DESK } from './desk';
 import { C as INNER, cloth, panes, room, WINDOWS } from './room';
@@ -138,7 +139,7 @@ function section(i: 0 | 1, C: Coat): Parts {
     },
     lining: (_, y) => (y < FLOOR || y > CEILING ? undefined : y < PANE[1] ? INNER.wood : INNER.cove),
   });
-  end(p, on, i === 1, C);
+  end(p, on, i === 1, C); if (i) caps(p.paint);
   // The corners of the windows are round. A gutter runs along the roof, and a rail along the side, broken by the doors.
   const wide = (y: number) => HALF * widthAt(ROWS, y), strip = (side: number, [c, d]: readonly [number, number], y: number, h: number, hex: string, out: number) => p.paint.box(0.03, h, d - c, hex, side * (wide(y) + out - 0.015), y, z((c + d) / 2));
   for (const side of [1, -1]) {
