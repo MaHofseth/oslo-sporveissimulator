@@ -257,7 +257,7 @@ export class Crowd {
     this.mesh.castShadow = true; this.mesh.receiveShadow = true;
     // A shadow is 9 cm to a dot, so there the coarse ones do, a third of the work.
     this.mesh.onBeforeShadow = () => rough(true);
-    this.mesh.onBeforeRender = (renderer) => rough(this.away > (renderer.getRenderTarget() ? 25 : 60));
+    this.mesh.onBeforeRender = (renderer) => { const to = renderer.getRenderTarget() as { isXRRenderTarget?: boolean } | null; rough(this.away > (to && !to.isXRRenderTarget ? 25 : 60)); }; // sooner in a mirror, but not in the picture src/pixels.ts has drawn
     this.mesh.count = 0; this.mesh.visible = false;
     underAll(this.mesh, 0.34, 0.32, 0.42);
     crowds.add(this.mesh);

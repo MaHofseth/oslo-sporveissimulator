@@ -8,6 +8,7 @@ import type { Tram } from '../sim/tram';
 import { canvasTexture } from './signs';
 import { LET, plainSky, sl18 } from './sl18';
 import { Glass } from './cab/glass';
+import { legible } from '../pixels';
 import { CONTROLS, FACES, LIVE, PAGE, SLOW, spot, uv, type CabControl, type Control } from './cab/layout';
 import { LEVER, ZONES, blindGeometry, blocked, cabDetail, cabGlass } from './cab/model';
 import { PRINTED, capRect, paintPage } from './cab/print';
@@ -61,7 +62,7 @@ export class CabControls {
     add(knobs.geometry, this.materials.knobs); add(faces, this.materials.faces);
     add(caps.geometry, new THREE.MeshBasicMaterial({ map: this.page.texture, vertexColors: true, toneMapped: false, fog: false }));
     add(live, this.materials.live); add(slow, this.materials.slow); add(pictures, mirror);
-    add(head, new THREE.MeshBasicMaterial({ map: this.live.texture, toneMapped: false, fog: false, transparent: true, depthWrite: false }), 4);
+    legible(add(head, new THREE.MeshBasicMaterial({ map: this.live.texture, toneMapped: false, fog: false, transparent: true, depthWrite: false }), 4));
     this.group.add(this.hand.wear(indoors(duskOn(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, envMap, envMapIntensity: 0.12 })), ...LET, cabGlass())));
     this.cloth = add(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, transparent: true, opacity: 0.7 }), 5);
     this.cloth.visible = false;

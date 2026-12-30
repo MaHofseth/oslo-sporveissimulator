@@ -12,7 +12,8 @@ import type { Mode, PointsAhead, Pose, StopAhead } from './types';
 
 /** Signal 1088: S, S with a dash (go is next), a bar, and a dash alone (stop is next: pass only if too close to stop). */
 export type Aspect = 'stop' | 'ready' | 'go' | 'ending';
-export interface Notice { text: string; tone: 'good' | 'bad' | 'info' }
+/** Only what went wrong is shown on the screen (src/hud.ts), and what `must` be. */
+export interface Notice { text: string; tone: 'good' | 'bad' | 'info'; must?: true }
 export interface StopResult { name: string; error: number | null; late: number; points: number; /** Passed over by fast travel: neither served nor missed. */ skipped?: true }
 
 const PERIOD = 46, GREEN = 20, READY = 3;

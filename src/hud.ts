@@ -125,7 +125,9 @@ export class Hud {
   /** While the tram comes in by itself there is nothing to press and nothing to read but the notices. */
   arriving(on: boolean): void { this.el.root.classList.toggle('arriving', on); }
 
-  notice({ text: t, tone }: Notice): void {
+  /** No tips and no praise: they are in the way of the view, and the keys are in the menu. */
+  notice({ text: t, tone, must }: Notice): void {
+    if (tone !== 'bad' && !must) return;
     const p = document.createElement('p');
     p.className = tone; p.textContent = t;
     p.addEventListener('animationend', () => p.remove());

@@ -198,7 +198,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   await breathe();
   const visit = new Visit(areas.dipper, {
     notice: (n) => hud.notice(n),
-    say: (line, meaning) => { void sound.say(lineFile(line)); hud.notice({ text: `“${meaning}”`, tone: 'info' }); },
+    say: (line, meaning) => { void sound.say(lineFile(line)); hud.notice({ text: `“${meaning}”`, tone: 'info', must: true }); },
     sound: (what) => sound[what](),
   });
   await calmly(fleshSoon()); await breathe();
@@ -240,7 +240,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     traffic.drivers.walls = ground.walls;
     return rides = new Rider({ ground, walls: ground.walls, rails, drivers: traffic.drivers, people: peopleNear, room: (x, z) => areas.dipper.floor(x, z) !== undefined, rough: (x, z) => ({ cobble: 1, gravel: 0.5 } as Record<string, number>)[ZONES.find((o) => covers(o, x, z))?.kind ?? ''] ?? 0 }, {
       notice: (text, tone) => hud.notice({ text, tone }), bump: (v) => sound.impact({ what: 'bike', how: 'land', hard: v * 0.5, level: 0.8 }), kerb: (h) => sound.thump(h), rail: (how) => sound.rail(how),
-      crash: (v) => { sound.impact({ what: 'bike', how: 'hit', hard: v, level: 1, rider: true }); blow.hit(Math.min(1, v / 9)); hud.notice({ text: 'Over the handlebar! Nobody was hurt, and it can be ridden again', tone: 'bad' }); hud.ride(); },
+      crash: (v) => { sound.impact({ what: 'bike', how: 'hit', hard: v, level: 1, rider: true }); blow.hit(Math.min(1, v / 9)); hud.ride(); },
       changed: (on) => {
         point(); cam = CAMERAS[cam] === 'free' ? cam : 1; hud.ride(on ? rides!.thing!.kind : undefined);
         if (!on || taught === rides!.thing!.kind) return;
@@ -776,7 +776,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** Pauses, on the way to the menu. */
   function rest(): void {
     letGo(); paused = leaving = true;
-    hud.notice({ text: `Paused. Esc again for the menu, P or a click to carry on`, tone: 'info' });
+    hud.notice({ text: `Paused. Esc again for the menu, P or a click to carry on`, tone: 'info', must: true });
   }
   /** The same in the van. Steering, the pedals and the horn are held, and read in `drive`. */
   const carKeys: typeof keys = {
@@ -859,7 +859,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   function boost(on: boolean): void {
     const { tram } = service;
     if (on && !running) return;
-    if (on && paused) { hud.notice({ text: 'Paused. Press P to carry on', tone: 'info' }); return; }
+    if (on && paused) { hud.notice({ text: 'Paused. Press P to carry on', tone: 'info', must: true }); return; }
     kicks.forEach((b) => b.classList.toggle('on', on));
     kicked = on;
     if (driving || walker || arrival || service.loose) return;
@@ -923,7 +923,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!b?.dataset.key) return;
     act(b.dataset.key);
-    if (paused && !ALWAYS.includes(b.dataset.key)) hud.notice({ text: 'Paused. Press P to carry on', tone: 'info' });
+    if (paused && !ALWAYS.includes(b.dataset.key)) hud.notice({ text: 'Paused. Press P to carry on', tone: 'info', must: true });
     b.blur(); // or Space would press it again
   });
 
@@ -1152,7 +1152,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     }
   }
   canvas.addEventListener('wheel', (e) => { if (hands.waving && ownEyes() && handy()) spin(e.deltaY); else if (ridden()) rideView.dist = THREE.MathUtils.clamp(rideView.dist * (1 + e.deltaY * 0.001), 2.6, 12); else if (driving) trail.dist = THREE.MathUtils.clamp(trail.dist * (1 + e.deltaY * 0.001), 4.5, 60); else orbit.dist = THREE.MathUtils.clamp(orbit.dist * (1 + e.deltaY * 0.001), 12, 160); }, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused) { letGo(); paused = true; } else if (!document.hidden && running && paused && !leaving) hud.notice({ text: 'Paused. P or a click to carry on', tone: 'info' }); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && running && !paused) { letGo(); paused = true; } else if (!document.hidden && running && paused && !leaving) hud.notice({ text: 'Paused. P or a click to carry on', tone: 'info', must: true }); });
 
   const pixels = new Pixels(renderer);
   /** How many pictures a second, and how sharp: see frames.ts. */
@@ -1196,7 +1196,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const met = mode.kind === 'car' ? meetAt(mode) : undefined;
     if (met && net.edges[met.edge].third) takeOut('mx3000', sixCall(net, met) ? 6 : 3); // from a metro station the van looks after a train
     else takeOut(mode.kind === 'car' ? lookedAfter(tram) : tram, cars);
-    void start(mode).then(() => { if (note && wish === 6 && metroOn(mode)) hud.notice({ text: note, tone: 'info' }); });
+    void start(mode).then(() => { if (note && wish === 6 && metroOn(mode)) hud.notice({ text: note, tone: 'info', must: true }); });
   };
   /** Whether a drive is on the metro's own track, where six cars were asked for: on tram tracks the menu says so itself. */
   const metroOn = (mode: Mode | CarShift): boolean => mode.kind === 'line' ? metroIds.has(mode.line) : mode.kind === 'free' && mode.site !== undefined && !!net.edges[net.stops.find((q) => q.id === mode.site)?.edge ?? -1]?.third;
@@ -1636,7 +1636,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     // Under the map nothing shows, and in a pause nothing moves unless the player moves it: the last picture stays up meanwhile.
     if (travel.covers) { sound.passes([], true); return sound.update(service.tram, 0, false, true); }
     if (paused && stir.still(1000)) return sound.rest();
-    draw(dt); pixels.apply(); // not in draw(), so that __sim.draw() shows the models as they are
+    pixels.show(camera, () => draw(dt)); // not in draw(), so that __sim.draw() shows the models as they are
   });
   hud.show(false);
   menu.tell(); // what has been chosen so far
@@ -1645,7 +1645,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   if (import.meta.env.DEV) {
     // For checking things from the console: __sim.advance(60) skips a minute, __sim.camera(1) changes camera.
     Object.assign(window, { __sim: {
-      get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
+      get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, pixels, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
       advance: (t: number) => { for (let i = 0; i < t * 10; i++) advance(0.1); }, draw: (dt = 0.016) => draw(dt),
       auto: (on = true) => { auto = on; autoUsed ||= on; }, camera: (i: number) => { cam = i; postAt = -Infinity; }, aim: (from: number[], to: number[]) => { cam = CAMERAS.indexOf('free'); camera.position.set(from[0], from[1], from[2]); camera.lookAt(to[0], to[1], to[2]); fly.setFromQuaternion(camera.quaternion, 'YXZ'); }, orbit: (o: Partial<typeof orbit>) => { orbit = { ...orbit, ...o }; },
     } });
