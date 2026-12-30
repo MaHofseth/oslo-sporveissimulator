@@ -31,15 +31,21 @@ function light(p: DeskPlan): (at: THREE.Vector3, n: THREE.Vector3) => number {
   // The panels, what they stand on, the seat, and the desk itself: solid from the ledge to the floor.
   const solids = [...Object.values(p.faces).map(solid), ...p.stands.map(([w, h, d, , x, y, z]) => block(w, h, d, x, y, z)), block(0.5, 0.2, 0.5, 0.02, 1.42, 0.18), block(1.9, p.ledge - p.floor, 0.4, -p.eye[0], (p.ledge + p.floor) / 2, p.body ? -1.15 : -0.82)];
   const inner = solids.map(({ back, half }) => ({ back, half: half.clone().subScalar(0.012) })), [{ s, y }] = p.panes, eyes = [-0.75, -0.25, 0.25, 0.75].flatMap((a) => [0.25, 0.8].map((b) => within(p, a * s[1], y[0] + b * (y[1] - y[0]))));
-  const from = V(), a = V(), b = V();
-  const free = (to: THREE.Vector3): boolean => !inner.some(({ back, half }) => {
-    a.copy(from).applyMatrix4(back); b.copy(to).applyMatrix4(back).sub(a); let t0 = 0, t1 = 1;
-    for (const k of ['x', 'y', 'z'] as const) { if (Math.abs(b[k]) < 1e-9) { if (Math.abs(a[k]) > half[k]) return false; continue; } const u = (-half[k] - a[k]) / b[k], v = (half[k] - a[k]) / b[k]; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); if (t0 > t1) return false; }
+  // Each line is looked at in the frame of each solid. The windscreen's ends of them are the same for every place, and the last solid in the way is most often in the next one's, too.
+  const from = V(), ends = inner.map(({ back }) => eyes.map((e) => e.clone().applyMatrix4(back))), starts = inner.map(() => V()), order = inner.map((_, i) => i);
+  const across = (i: number, e: number): boolean => {
+    const a = starts[i], to = ends[i][e], { half } = inner[i]; let t0 = 0, t1 = 1;
+    for (let k = 0; k < 3; k++) {
+      const o = k === 0 ? a.x : k === 1 ? a.y : a.z, d = (k === 0 ? to.x : k === 1 ? to.y : to.z) - o, h = k === 0 ? half.x : k === 1 ? half.y : half.z;
+      if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return false; continue; }
+      const u = (-h - o) / d, v = (h - o) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); if (t0 > t1) return false;
+    }
     return true;
-  });
+  };
+  const free = (e: number): boolean => { const n = order.findIndex((i) => across(i, e)); if (n > 0) order.unshift(...order.splice(n, 1)); return n < 0; };
   return (q, n) => {
     from.copy(q).addScaledVector(n, 0.02); let seen = 1;
-    if (q.y < p.ledge + 0.5) { seen = 0; for (const e of eyes) if (free(e)) seen += 1 / eyes.length; }
+    if (q.y < p.ledge + 0.5) { seen = 0; starts.forEach((a, i) => a.copy(from).applyMatrix4(inner[i].back)); for (let e = 0; e < eyes.length; e++) if (free(e)) seen += 1 / eyes.length; }
     return (0.5 + 0.5 * THREE.MathUtils.smoothstep(q.y, p.floor - 0.1, 1.55)) * (0.82 + 0.18 * n.y) * (0.55 + 0.45 * seen) * near(solids, q, n, 0.22, 0.62);
   };
 }

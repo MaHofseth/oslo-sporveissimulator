@@ -1,4 +1,5 @@
 /** The shapes shared by platform construction, shelters and station buildings. */
+import type { Notes } from '../knock/things';
 import * as THREE from 'three';
 import type * as A from './atlas';
 import type { Frame, Item, Platform } from './layout';
@@ -14,6 +15,7 @@ const rgb = (() => { const known = new Map<string, V>(); return (hex: string): V
 export class Builder {
   readonly pos: number[] = []; readonly nor: number[] = []; readonly col: number[] = []; readonly surf: number[] = []; readonly idx: number[] = [];
   constructor(readonly origin: V) {}
+  get count(): number { return this.pos.length / 3; }
 
   /** A quad with corners in order around it; `n` is the side it is seen from. */
   quad(a: V, b: V, c: V, d: V, n: V, color: string, s: Surf = {}, uv?: [number, number][]): void {
@@ -78,8 +80,9 @@ export class Builder {
 
 /** Collects sign faces, which take their picture from the atlas. */
 export class Faces {
-  private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private due: number[] = []; private idx: number[] = [];
+  private pos: number[] = []; private nor: number[] = []; private uv: number[] = []; private due: number[] = []; readonly idx: number[] = [];
   constructor(readonly origin: V, private readonly atlas: A.Atlas) {}
+  get count(): number { return this.pos.length / 3; }
 
   /** `at` is the middle, `n` the way it faces. `due` is minutes to departure at time zero and the interval, for the minute cells; see also PLAIN in build.ts. */
   face(at: V, n: [number, number], w: number, h: number, rect: A.Rect, due: [number, number] = [-1, 1]): void {
@@ -106,7 +109,7 @@ export class Faces {
   }
 }
 
-export interface Area { solid: Builder; glass: Builder; faces: Faces }
+export interface Area { solid: Builder; glass: Builder; faces: Faces; /** What of it can be knocked over (knock/things.ts). */ notes?: Notes }
 
 export const place = (p: Frame, r: number, u: number, f: number): V => [p.x + p.nx * r + p.tx * f, p.y + u, p.z + p.nz * r + p.tz * f];
 

@@ -61,7 +61,12 @@ export class Walls {
   addPost(owner: unknown, x: number, z: number, low: number, high: number): void { this.enter(key(Math.floor(x / CELL), Math.floor(z / CELL)), { ax: x, az: z, bx: x, bz: z, low, high, owner, seen: 0 }); }
 
   /** Takes away the thin things of an owner that stand at a place. */
-  lose(owner: unknown, x: number, z: number): void { const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = this.cells.get(k); if (l) this.cells.set(k, l.filter((w) => w.owner !== owner || w.ax !== w.bx || w.az !== w.bz || Math.hypot(w.ax - x, w.az - z) > 0.05)); }
+  lose(owner: unknown, x: number, z: number, ex = 0, ez = 0): void {
+    const half = Math.hypot(ex, ez); if (half) { // those of something long, with half of it as a vector: all that lies within it
+      for (const w of [...this.around(x - half, z - half, x + half, z + half)]) if (w.owner === owner && [[w.ax, w.az], [w.bx, w.bz]].every(([a, b]) => Math.abs((a - x) * ex + (b - z) * ez) < half * (half + 0.3) && Math.abs((a - x) * ez - (b - z) * ex) < half * 0.7)) this.drop(w);
+      return;
+    }
+    const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = this.cells.get(k); if (l) this.cells.set(k, l.filter((w) => w.owner !== owner || w.ax !== w.bx || w.az !== w.bz || Math.hypot(w.ax - x, w.az - z) > 0.05)); }
 
   remove(owner: unknown): void {
     const used = this.owned.get(owner);

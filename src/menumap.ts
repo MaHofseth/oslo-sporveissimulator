@@ -1,6 +1,7 @@
 import { Backdrop } from './backdrop';
 import type { Base } from './car/bases';
 import type { Link, NetworkData, StopSite } from './map';
+import { yearOf } from './oldlines';
 import { along, lineOf, nearest, siteOf, step, type CarShift } from './pick';
 import type { Place } from './sim/travel';
 import { METRO_PLAN } from './sim/metroplan';
@@ -30,7 +31,7 @@ export function settled(mid: number, from: number, to: number, size: number, pad
 }
 
 /** The edges of the tram network, or of the metro, as drawn: from Jar to Bekkestua, under the trams' wire, both have the same track. */
-const drawn = (net: NetworkData, metro: boolean) => net.edges.filter((e) => !e.depot && (!!e.third === metro || (!metro && !!e.wire))).map((e) => simplify(pairs(e.p), 8));
+const drawn = (net: NetworkData, metro: boolean, old?: boolean) => net.edges.filter((e) => !e.depot && (old === undefined || !!e.old === old) && (!!e.third === metro || (!metro && !!e.wire))).map((e) => simplify(pairs(e.p), 8));
 /** The whole T-bane as public/map/backdrop.json draws it, from Kolsås to Vestli and Frognerseteren to Mortensrud: the metro's map shows all of it, the part still to come grey. */
 export const TBANE = { x0: -12700, z0: -7086, x1: 11282, z1: 7849 } as const;
 /**
@@ -77,6 +78,8 @@ export class NetworkMap {
   private readonly tip: SVGGElement;
   private readonly zooms: HTMLButtonElement[];
   private readonly base: Point[][];
+  /** The old tracks, on the map that has them. */
+  private readonly gone: Point[][];
   /** The metro's own track. */
   private readonly tube: Point[][];
   private readonly sheets: Record<View, Sheet>;
@@ -110,7 +113,7 @@ export class NetworkMap {
     const sheet = (stops: Place[], metro: boolean): Sheet => ({ stops, deep: stops.map(() => metro), lines: stops.map((p) => [...new Set(p.platforms.flatMap((f) => f.lines))].sort()), box: boxOf(net, metro) });
     const tram = sheet(trams, false), metro = sheet(stations, true), a = tram.box, b = metro.box;
     this.sheets = { tram, metro, both: { stops: [...trams, ...stations], deep: [...tram.deep, ...metro.deep], lines: [...tram.lines, ...metro.lines], box: { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1) } } };
-    this.base = drawn(net, false); this.tube = drawn(net, true);
+    this.base = drawn(net, false, false); this.gone = drawn(net, false, true); this.tube = drawn(net, true);
     this.listen();
     new ResizeObserver(() => { const { width, height } = this.svg.getBoundingClientRect(); if (width !== this.size[0] || height !== this.size[1]) this.draw(); }).observe(this.svg);
   }
@@ -267,7 +270,8 @@ export class NetworkMap {
     const marks = this.stops.map((p) => px([p.x, p.z]));
     dir?.stops.forEach((i, n) => { const s = net.stops[i]; marks[this.route[n]] = px(this.at(s, s.s)); }); // on the route exactly, not between the platforms
 
-    const out = [`<path class="base${dir ? '' : view === 'metro' ? ' faint' : ' lit'}" d="${this.base.map(path).join('')}"/>`], rails = (both ? [...this.base, ...this.tube] : metro ? this.tube : this.base).flatMap(dotted);
+    const out = [`<path class="base${dir ? '' : view === 'metro' ? ' faint' : ' lit'}" d="${this.base.map(path).join('')}"/>`], rails = (both ? [...this.base, ...this.gone, ...this.tube] : metro ? this.tube : [...this.base, ...this.gone]).flatMap(dotted), gone = this.gone.length > 0 && view !== 'metro';
+    if (gone) out.unshift(`<path class="base gone${dir ? '' : ' lit'}" d="${this.gone.map(path).join('')}"/>`);
     if (metro) out.push(`<path class="tube${both ? ` own${dir ? ' quiet' : ''}` : ''}"${both ? ` style="--line:${METRO}"` : ''} d="${this.tube.map(path).join('')}"/>`);
     let track: Point[] = [];
     if (dir) {
@@ -364,6 +368,10 @@ export class NetworkMap {
       const { dots, names } = this.land.coming(px, laid, fine ? 10 : 11, clear, taken);
       out.unshift(dots); out.push(names);
     }
+    if (gone) { // a word on what their colour means, beside the scale
+      const x = bar + 92, key: Box = [x - 6, h - 28, x + 130, h - 8];
+      if (clear(key)) { taken.push(key); out.push(`<g class="coming-key gone" transform="translate(${x.toFixed(1)} ${h - 18})"><path d="M0 0h18"/><text x="26" dy=".35em">${say('Closed tracks')}</text></g>`); }
+    }
     // Last of all the words of the land behind, where nothing at all is in their way.
     out.push(this.land.words(px, fine ? 10.5 : 12, clear));
     out.push(`<g class="scale" transform="translate(16 ${h - 14})"><path d="M0-4V0H${bar.toFixed(1)}V-4"/><text x="${(bar + 8).toFixed(1)}">${km < 1 ? `${km * 1000} m` : `${km} km`}</text></g>`);
@@ -434,7 +442,9 @@ export const tight = (w: number, h: number, metro: boolean): boolean => metro &&
 /** The room left round the network when it is fitted to the map. */
 export const pads = (w: number, h: number): Point => (w < 400 || h < 400 ? [30, 22] : [48, 40]);
 
-export const color = (line: string) => COLORS[line] ?? ACCENT;
+/** The old lines, which had no colours: some that today's lines do not have. */
+const AGED = ['#8a5a3c', '#3f6f8c', '#7d6b2f', '#8c4a55', '#4d7358', '#6a5a8c', '#a0622d', '#477a7a', '#77604f', '#9a4f7c'];
+export const color = (line: string) => COLORS[line] ?? (yearOf(line) ? AGED[[...line].reduce((n, c) => (n * 7 + c.charCodeAt(0)) % 997, 0) % AGED.length] : ACCENT);
 /** Dark or white text, whichever reads better on the line colour. */
 export function onColor(hex: string): string {
   const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);

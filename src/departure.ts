@@ -12,6 +12,7 @@ import { nameOf, VEHICLES, vehicleOf, type Choosable, type Livery } from './live
 import type { LineData, NetworkData } from './map';
 import { color, esc, METRO_BASES, NetworkMap, type View } from './menumap';
 import { anyOf, board, CLOSED, lineOf, metroLines, metroLineOf, metroOf, modeOf, onMetro, pickAny, pickStop, railOf, siteOf, startIndex, take, tramLine, tramLines, turn, type CarShift, type Start } from './pick';
+import { numberOf } from './oldlines';
 import { Bar } from './progress';
 import { REACHES, type Reach } from './reach';
 import { carsFor, type Cars } from './sim/cars';
@@ -63,7 +64,9 @@ const TURN = '<path d="M7 20.5V9.8a5 5 0 0 1 10 0v8M12.6 13.6l4.4 4.4 4.4-4.4"/>
 const GO = () => `<b>${say('Go')}</b><i></i><svg viewBox="0 0 24 40" aria-hidden="true"><path d="M0 0h9l15 20L9 40H0l15-20Z"/></svg>`;
 /** What tells a line from the others between the same ends. */
 export const VIA: Record<string, string> = { 11: 'Briskeby', 12: 'Aker brygge', 13: 'Skøyen', 15: 'Nationaltheatret', 17: 'Carl Berners plass', 18: 'Birkelunden', 19: 'Bogstadveien', 1: 'Holmenkollen', 2: 'Røa', 3: 'Jar', 4: 'Nydalen', 5: 'Majorstuen' };
-const RAILS: [View, string][] = [['tram', 'Tram lines'], ['metro', 'Metro lines'], ['both', 'Free roam']];
+/** What there is to drive on: the lines of a network, the old lines where their tracks are, or all of it. */
+type Rail = View | 'old';
+const RAILS: [Rail, string][] = [['tram', 'Tram lines'], ['old', 'Old lines'], ['metro', 'Metro lines'], ['both', 'Free roam']];
 const CARS: [Cars, string][] = [[6, '6 cars'], [3, '3 cars']];
 /** The strip: how far apart the stops are at least, how wide the dot of the chosen one is (`u.at` in the style sheet), and the room for the last name. */
 const GAP = 22, DOT = 18, TAIL = 98;
@@ -138,7 +141,7 @@ export class Departure {
   private readonly worn = new Map<string, Choosable>();
   private readonly bar = new Bar();
   /** The line each network was last on, for coming back to it. */
-  private readonly were: { tram?: string; metro?: string } = {};
+  private readonly were: { tram?: string; old?: string; metro?: string } = {};
   private busyText = '';
   /** The vehicle has left the stage: a drive is being loaded. */
   private away = false;
@@ -151,7 +154,8 @@ export class Departure {
   /** The pictures for the stage that have been asked for. */
   private readonly coming = new Map<string, Promise<void>>();
 
-  constructor(private readonly net: NetworkData) {
+  /** `old`: the map has the old tracks too. */
+  constructor(private readonly net: NetworkData, private readonly old = false) {
     this.root = document.getElementById('depart') ?? document.body.appendChild(Object.assign(document.createElement('main'), { id: 'depart', hidden: true }));
     this.bases = bases(net);
     const network = new Network(net);
@@ -234,6 +238,7 @@ export class Departure {
   private get from(): number { const m = this.mode(); return m.kind === 'line' ? m.from ?? 0 : 0; }
   /** The lines of one network, or no line: then the map has all there is. */
   private get view(): View { return !this.line ? 'both' : this.metro ? 'metro' : 'tram'; }
+  private get rail(): Rail { return this.line?.old ? 'old' : this.view; }
   /** The cars the train will have, and why, if not as many as asked for. */
   private train(): { cars: Cars; note?: string } { const m = this.mode(); return this.vehicle === 'mx3000' && m.kind !== 'car' ? carsFor(this.net, m, this.choice.cars) : { cars: 3 }; }
 
@@ -260,13 +265,14 @@ export class Departure {
   private settled(to: Start): Start {
     if (to.what === 'car') return to;
     const metro = metroOf(this.net, to), line = metro ? metroLineOf(this.net, to) : tramLine(this.net, to.what);
-    if (line) this.were[metro ? 'metro' : 'tram'] = line.id;
+    if (line) this.were[metro ? 'metro' : line.old ? 'old' : 'tram'] = line.id;
     return line ? { ...to, both: false } : { ...to, what: 'free', tbane: 'free', both: true };
   }
   /** On a line of the network it is on: the one it has, or was last on there, or the first that runs. */
-  private lined(to: Start): Start {
-    const { net } = this, metro = metroOf(net, to), id = this.were[metro ? 'metro' : 'tram'] ?? (metro ? metroLines(net) : tramLines(net)).find((l) => !CLOSED.includes(l.id))?.id;
-    return (metro ? metroLineOf(net, to) : tramLine(net, to.what)) || !id ? to : take(net, to, id);
+  private lined(to: Start, old = false): Start {
+    const { net } = this, metro = metroOf(net, to), id = this.were[metro ? 'metro' : old ? 'old' : 'tram'] ?? (metro ? metroLines(net) : tramLines(net)).find((l) => !l.old === !old && !CLOSED.includes(l.id))?.id;
+    const on = metro ? metroLineOf(net, to) : tramLine(net, to.what);
+    return (on && (metro || !on.old === !old)) || !id ? to : take(net, to, id);
   }
   private save(): void { remember(this.net, this.choice); }
 
@@ -301,7 +307,7 @@ export class Departure {
         const at = this.dir && net.stops[this.dir.stops[this.from]].id;
         return this.pick({ ...c, what: 'free', tbane: 'free', ...(at === undefined ? {} : this.metro ? { station: at } : { site: at }) });
       }
-      return this.pick(this.lined({ ...c, metro: value === 'metro' }));
+      return this.pick(this.lined({ ...c, metro: value === 'metro' }, value === 'old'));
     }
     if (name === 'what') return this.pick(take(net, c, value));
     if (name === 'site') return this.pick(this.metro ? { ...c, station: Number(value) } : { ...c, site: Number(value) });
@@ -334,6 +340,7 @@ export class Departure {
       this.open(); now.focus(); this.changed({ name: air.dataset.name === 'paint' ? 'skin' : air.dataset.name!, value: b.value });
     });
     on('.turn', () => this.pick(turn(this.net, this.choice, (1 - (this.metro ? this.choice.tdir : this.choice.dir)) as 0 | 1)));
+    on('.past', () => { this.choice.old = !this.old; this.save(); location.reload(); }); // another map: the page begins anew with it
     on('.big', () => this.widen(!this.where.classList.contains('wide')));
     on('.tongue', () => { speak(language() === 'nb' ? 'en' : 'nb'); this.worded(); });
     on('.fly', () => this.fly(!this.free));
@@ -396,7 +403,7 @@ export class Departure {
 
   private markup(): string {
     const { net } = this, radio = (name: string, value: string | number, inner: string, attrs = '') => `<label ${attrs}><input type="radio" name="${name}" value="${esc(String(value))}">${inner}</label>`;
-    const line = (l: LineData, of: string) => { const c = color(l.id), d = l.dirs[0]; return radio('what', l.id, `<b>${esc(l.id)}</b><span><strong><span>${esc(d.from)} –</span> ${esc(d.to)}</strong><small${CLOSED.includes(l.id) ? ' title="Does not run in real life, but can be driven here"' : ''}>${VIA[l.id] ? `via ${esc(VIA[l.id])}` : ''}${CLOSED.includes(l.id) ? ' (closed)' : ''}</small></span>`, `data-of="${of}" style="--c:${c};--w:${wordsOn(c)}"`); };
+    const line = (l: LineData, of: string) => { const c = color(l.id), d = l.dirs[0]; return radio('what', l.id, `<b>${esc(numberOf(l.id))}</b><span><strong><span>${esc(d.from)} –</span> ${esc(d.to)}</strong><small${CLOSED.includes(l.id) ? ' title="Does not run in real life, but can be driven here"' : ''}>${l.old ? l.old.year : VIA[l.id] ? `via ${esc(VIA[l.id])}` : ''}${CLOSED.includes(l.id) ? ' (closed)' : ''}</small></span>`, `data-of="${of}" style="--c:${c};--w:${wordsOn(c)}"`); };
     const fleet = VEHICLES.map(({ id, name, skins }) => `<div data-for="${id}">${radio('vehicle', id, `${skins.map((s, i) => sideOf(s.id, i ? ' fetchpriority="low"' : '')).join('')}<span>${esc(name)}</span>`, 'class="car"')}</div>`).join('');
     const group = (title: string, choices: string) => `<div class="setting" role="radiogroup" aria-label="${title}"><span aria-hidden="true">${title}</span><div class="seg">${choices}</div></div>`;
     const setting = (title: string, name: string, list: [string, string][]) => group(title, list.map(([v, text]) => radio(name, v, `<span>${text}</span>`)).join(''));
@@ -410,8 +417,8 @@ export class Departure {
           <button type="button" class="fly" aria-pressed="false" hidden>Free camera</button><button type="button" class="set">Settings</button><button type="button" class="keys">Controls</button><button type="button" class="credit">About</button><button type="button" class="tongue"></button></div></header>
         <div class="say"><h1 aria-live="polite"></h1><p><button type="button" class="from under" title="Find a stop"></button><select class="towards" name="site" aria-label="Which way"></select><button type="button" class="turn" title="Turn around" aria-label="Turn around"><svg viewBox="0 0 24 24" aria-hidden="true">${TURN}</svg></button></p></div>
         <p class="fly-how" role="status" hidden>Drag to look, scroll to move nearer. W A S D to fly, Space up, Shift down, W twice to go fast</p></section>
-      <div class="plan"><div class="rail" role="radiogroup" aria-label="Lines or free roam">${RAILS.filter(([v]) => v !== 'metro' || this.stations.length).map(([v, text]) => radio('rail', v, `<span>${text}</span>`)).join('')}</div>
-      <section class="lines" role="radiogroup" aria-label="Line" style="--n:${Math.max(tramLines(net).length, metroLines(net).length)}">${tramLines(net).map((l) => line(l, 'tram')).join('')}${metroLines(net).map((l) => line(l, 'metro')).join('')}</section>
+      <div class="plan"><div class="rail" role="radiogroup" aria-label="Lines or free roam">${RAILS.filter(([v]) => (v !== 'metro' || this.stations.length) && (v !== 'old' || net.lines.some((l) => l.old))).map(([v, text]) => radio('rail', v, `<span>${text}</span>`)).join('')}<button type="button" class="past" aria-pressed="${this.old}" title="Oslo’s closed tram tracks, laid beside today’s">Historical tracks</button></div>
+      <section class="lines" role="radiogroup" aria-label="Line" style="--n:${Math.max(tramLines(net).filter((l) => !l.old).length, metroLines(net).length)}">${tramLines(net).map((l) => line(l, l.old ? 'old' : 'tram')).join('')}${metroLines(net).map((l) => line(l, 'metro')).join('')}</section>
       <section class="where"><div class="how"><button type="button" class="big">Bigger map</button></div>
         <div class="slide"><div class="strip"></div></div><div class="map" style="--line:var(--ink)"></div></section></div>
       <button class="go"></button></div></div>
@@ -426,11 +433,11 @@ export class Departure {
 
   /** Brings the whole page in line with the choice. */
   private refresh(moved: boolean): void {
-    const c = this.choice, { net, root, line, dir, metro, view, vehicle } = this, car = c.what === 'car', mode = this.mode(), { id } = vehicleOf(vehicle), all = <T extends HTMLElement>(of: string) => root.querySelectorAll<T>(of), ground = line ? color(line.id) : PLAIN;
+    const c = this.choice, { net, root, line, dir, metro, view, rail, vehicle } = this, car = c.what === 'car', mode = this.mode(), { id } = vehicleOf(vehicle), all = <T extends HTMLElement>(of: string) => root.querySelectorAll<T>(of), ground = line ? color(line.id) : PLAIN;
     this.worn.set(id, vehicle);
     root.style.setProperty('--line', ground); root.style.setProperty('--on', wordsOn(ground)); root.style.setProperty('--way', line ? ground : '#fff'); // the arrow: the plain ground would not show on the black
     if (!root.hidden) document.body.style.background = this.ground; // under the canvas, for as long as there is nothing on it
-    root.querySelector('h1')!.innerHTML = line && dir ? `<span>${esc(line.id)}</span> ${esc(dir.to)}` : say(car ? 'On call' : 'Free roam');
+    root.querySelector('h1')!.innerHTML = line && dir ? `<span>${esc(numberOf(line.id))}</span> ${esc(dir.to)}` : say(car ? 'On call' : 'Free roam');
     root.querySelector('.from')!.textContent = say('from {}', this.place());
     root.querySelector<HTMLElement>('.turn')!.hidden = !line || line.dirs.length < 2;
     // Which of the platforms to roam from
@@ -438,13 +445,13 @@ export class Departure {
     const leads = ({ site, towards, lines }: Platform) => `<option value="${site.id}">${esc(towards.length ? say('towards {}', listed(towards)) : say('where {} ends', listed(lines)))}</option>`;
     ways.hidden = platforms.length < 2; ways.innerHTML = platforms.map(leads).join(''); ways.value = String(at ?? '');
 
-    for (const [name, value] of Object.entries({ what: line?.id, rail: view, vehicle: id })) for (const input of all<HTMLInputElement>(`input[name="${name}"]`)) input.checked = input.value === String(value);
+    for (const [name, value] of Object.entries({ what: line?.id, rail, vehicle: id })) for (const input of all<HTMLInputElement>(`input[name="${name}"]`)) input.checked = input.value === String(value);
     for (const box of all('.fleet > div')) {
       const own = box.dataset.for!, worn = own === 'mx3000' || own === 'car' ? undefined : this.worn.get(own);
       box.querySelectorAll('img').forEach((p, i) => { p.hidden = worn ? p.dataset.side !== worn : i > 0; });
     }
     root.querySelector<HTMLElement>('.rail')!.hidden = car;
-    root.querySelector<HTMLElement>('.lines')!.hidden = !line; if (line) this.list(view);
+    root.querySelector<HTMLElement>('.lines')!.hidden = !line; if (line) this.list(rail);
 
     this.where.classList.toggle('mapped', !line); if (line) this.widen(false);
     root.querySelector<HTMLElement>('.how')!.hidden = !!line; this.slide.hidden = !line; root.querySelector<HTMLElement>('.map')!.hidden = !!line;
@@ -455,7 +462,7 @@ export class Departure {
   }
 
   /** The lines of one network. */
-  private list(view: View): void { for (const l of this.root.querySelectorAll<HTMLElement>('.lines [data-of]')) l.hidden = l.dataset.of !== view; }
+  private list(view: Rail): void { for (const l of this.root.querySelectorAll<HTMLElement>('.lines [data-of]')) l.hidden = l.dataset.of !== view; }
   /** Puts what is written on the page once in the language chosen. */
   private readonly words: () => void;
   /** The whole page in the language chosen. The button has the name of the other one, in that language. */
@@ -474,9 +481,9 @@ export class Departure {
     if (innerWidth < 800) return; // one above the other there: far too much air under the shorter ones
     const car = rail.hidden, wide = where.classList.contains('wide');
     rail.hidden = lines.hidden = false; where.classList.remove('mapped', 'wide');
-    const high = Math.max(...(['tram', 'metro'] as const).map((v) => { this.list(v); return lines.getBoundingClientRect().height; }));
+    const high = Math.max(...(['tram', 'metro', 'old'] as const).map((v) => { this.list(v); return lines.getBoundingClientRect().height; }));
     lines.style.minHeight = `${high}px`; plan.style.minHeight = `${plan.getBoundingClientRect().height}px`;
-    rail.hidden = car; lines.hidden = !line; where.classList.toggle('mapped', !line); where.classList.toggle('wide', wide); if (line) this.list(this.view);
+    rail.hidden = car; lines.hidden = !line; where.classList.toggle('mapped', !line); where.classList.toggle('wide', wide); if (line) this.list(this.rail);
   }
 
   /** The vehicle on the stage, and what it says and stands on. */
@@ -622,6 +629,6 @@ export class Departure {
     this.go.disabled = !!this.busyText;
     if (this.busyText) return this.go.replaceChildren(this.bar.el);
     this.go.innerHTML = GO();
-    this.go.setAttribute('aria-label', this.line ? say('Go: {}, line {} from {}', nameOf(this.vehicle), this.line.id, this.place()) : say('Go: {} from {}', nameOf(this.vehicle), this.place()));
+    this.go.setAttribute('aria-label', this.line ? say('Go: {}, line {} from {}', nameOf(this.vehicle), numberOf(this.line.id), this.place()) : say('Go: {} from {}', nameOf(this.vehicle), this.place()));
   }
 }

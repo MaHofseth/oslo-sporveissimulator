@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Damage } from '../src/world/damage';
-import { BANG, MOST, Rockets, type Hull } from '../src/world/rockets';
+import { BANG, MOST, Rockets, type Host, type Hull } from '../src/world/rockets';
 import { Flight, ROCKET, type Hit, type Sky } from '../src/world/rockets/flight';
 import { NOSE, rocket, TAIL } from '../src/world/rockets/model';
 import { Scorch, MOST as BLACK } from '../src/world/rockets/scorch';
@@ -37,15 +37,15 @@ describe('the way of a rocket', () => {
 });
 
 /** A house whose front stands at z = -20, on a street with a track in front of it at z = -6, and a wall below a street that lies 6 m up, at x = 100. */
-const scenery = (hulls: Hull[] = []) => {
+const scenery = (hulls: Hull[] = [], tough = Infinity) => {
   const scene = new THREE.Scene(), town = new THREE.Group(), box = (w: number, h: number, d: number, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ roughness: 0.9 })); o.position.set(x, y, z); town.add(o); return o; };
   const house = box(40, 14, 12, 0, 7, -26), road = box(300, 1, 60, 0, -0.5, 0), bank = box(40, 6, 12, 100, 3, -26); scene.add(town); town.updateMatrixWorld(true);
-  const height = (x: number, z: number) => (x > 80 && z < -20 ? 6 : 0), damage = new Damage([town], height), bangs: number[] = [], thrown: THREE.Vector3[] = []; scene.add(damage.group);
+  const height = (x: number, z: number) => (x > 80 && z < -20 ? 6 : 0), damage = new Damage([town], height), bangs: number[] = [], thrown: THREE.Vector3[] = [], blows: { hull: THREE.Object3D; way: THREE.Vector3 }[] = [], panes: THREE.Object3D[] = [], marks: unknown[] = []; scene.add(damage.group);
   const traffic = { bang: () => {}, drivers: { meets: () => ({ far: Infinity }), blast: (p: THREE.Vector3) => { thrown.push(p); } } } as unknown as ConstructorParameters<typeof Rockets>[1];
-  const rockets: Rockets = new Rockets({ scene, height, rails: (_x, z) => (Math.abs(z + 6) < 4 ? Math.abs(z + 6) : Infinity), look: (from, dir, far) => strike(town, from, dir, far), hulls: () => hulls, ground: height, shatter: () => 0, bang: (_at, hard) => { bangs.push(hard); } }, traffic, damage, { add: () => {} });
+  const rockets: Rockets = new Rockets({ scene, height, rails: (_x, z) => (Math.abs(z + 6) < 4 ? Math.abs(z + 6) : Infinity), look: (from, dir, far) => strike(town, from, dir, far), hulls: () => hulls, ground: height, shatter: (hull) => { panes.push(hull); return 0; }, strike: (hull, _at, way) => blows.push({ hull, way }) >= tough, bang: (_at, hard) => { bangs.push(hard); } }, traffic, damage, { add: (m) => { marks.push(m); } });
   const fire = (from: THREE.Vector3, to: THREE.Vector3, within?: THREE.Object3D) => rockets.fire(from, to.clone().sub(from).normalize(), from.clone().add(V(0.2, -0.1, -0.7)), from.clone().add(V(0.2, -0.1, 0.4)), within);
   const run = (seconds = 6) => { for (let t = 0; t < seconds; t += 1 / 60) { rockets.step(1 / 60, 1); damage.settle(); } };
-  return { scene, house, road, bank, damage, rockets, bangs, thrown, fire, run, copy: (o: THREE.Mesh) => Array.from(o.geometry.getAttribute('position').array) };
+  return { scene, house, road, bank, damage, rockets, bangs, thrown, blows, panes, marks, fire, run, copy: (o: THREE.Mesh) => Array.from(o.geometry.getAttribute('position').array) };
 };
 
 describe('where a rocket goes off', () => {
@@ -61,6 +61,20 @@ describe('where a rocket goes off', () => {
   it('only shakes and blackens right in front of one\'s own feet', () => {
     const s = scenery(); s.fire(V(0, 1.7, -19), V(0, 1.7, -20)); s.run(); expect(s.bangs[0]).toBeLessThan(1); expect(s.damage.count).toBe(0); expect(s.thrown).toEqual([]);
     s.fire(V(0, 1.7, 0), V(0, 0, -0.3)); s.run(); expect(s.damage.count).toBe(0); expect(s.thrown).toEqual([]); expect(BANG.face).toBeGreaterThan(1.7);
+  });
+  it('presses in and blackens a tram that it hits, breaks its windows, and takes the cars beside it along', () => {
+    const group = new THREE.Group(), side = new THREE.Mesh(new THREE.BoxGeometry(20, 3, 2.4), new THREE.MeshStandardMaterial({ metalness: 0.3 })); side.position.set(0, 1.9, -6); group.add(side); group.updateMatrixWorld(true);
+    const hull = { group, body: [{ x: 0, y: 0, z: -6 }] }, s = scenery([hull]), was = s.copy(s.house); s.fire(V(0, 1.8, 4), V(0, 1.8, -6)); s.run();
+    expect(s.blows.length).toBe(1); expect(s.blows[0].hull).toBe(group); expect(s.blows[0].way.z).toBeCloseTo(-1, 3); expect(s.panes).toContain(group); expect(s.marks.length).toBeGreaterThan(2); expect(s.thrown.length).toBe(1); expect(s.copy(s.house)).toEqual(was);
+    // One too many: it is gone, and there is nothing left to blacken.
+    const t = scenery([hull], 1); t.fire(V(0, 1.8, 4), V(0, 1.8, -6)); t.run(); expect(t.blows.length).toBe(1); expect(t.marks.length).toBe(0); expect(t.panes.length).toBe(0); expect(t.thrown.length).toBe(1);
+    // Beside it, only the windows go.
+    const u = scenery([hull]); u.fire(V(0, 5, -3.5), V(0, 0, -3.5)); u.run(); expect(u.blows.length).toBe(0); expect(u.panes).toContain(group);
+  });
+  it('breaks the windows of a tram a few at a time, until there are no more', () => {
+    const group = new THREE.Group(), side = new THREE.Mesh(new THREE.BoxGeometry(20, 3, 2.4), new THREE.MeshStandardMaterial()); side.position.set(0, 1.9, -6); group.add(side); group.updateMatrixWorld(true);
+    const s = scenery([{ group, body: [{ x: 0, y: 0, z: -6 }] }]), done: number[] = []; let left = 14; (s.rockets as unknown as { host: Host }).host.shatter = (_hull, _at, _r, most = Infinity) => { const n = Math.min(left, most); left -= n; done.push(n); return n; };
+    s.fire(V(0, 1.8, 4), V(0, 1.8, -6)); s.run(); expect(left).toBe(0); expect(Math.max(...done)).toBeLessThan(5); expect(done.length).toBeLessThan(10);
   });
   it('leaves the cab through the window, and goes off at what is solid', () => {
     const cab = new THREE.Group(), pane = new THREE.Mesh(new THREE.BoxGeometry(3, 2, 0.02), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.2 })), front = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 0.1), new THREE.MeshStandardMaterial()), back = new THREE.Mesh(new THREE.BoxGeometry(3, 1.2, 0.1), new THREE.MeshStandardMaterial());
@@ -83,7 +97,7 @@ describe('trees', () => {
   });
   const forest = () => {
     regrow(); const mesh = wood(), bangs: THREE.Vector3[] = [], fell: THREE.Vector3[] = [], damage = { blast: () => { throw new Error('a tree is no wall'); }, facets: () => new Float32Array() }, traffic = { bang: () => {}, drivers: { meets: () => ({ far: Infinity }), blast: () => {} } } as unknown as ConstructorParameters<typeof Rockets>[1];
-    const rockets = new Rockets({ scene: new THREE.Scene(), height: () => 0, rails: () => Infinity, look: (from, dir, far, leaves) => strike(mesh, from, dir, far, undefined, leaves), hulls: () => [], ground: () => 0, shatter: () => 0, bang: (at) => { bangs.push(at.clone()); }, fell: (at) => { fell.push(at.clone()); } }, traffic, damage, { add: () => {} });
+    const rockets = new Rockets({ scene: new THREE.Scene(), height: () => 0, rails: () => Infinity, look: (from, dir, far, leaves) => strike(mesh, from, dir, far, undefined, leaves), hulls: () => [], ground: () => 0, shatter: () => 0, strike: () => false, bang: (at) => { bangs.push(at.clone()); }, fell: (at) => { fell.push(at.clone()); } }, traffic, damage, { add: () => {} });
     const fire = (from: THREE.Vector3, dir: THREE.Vector3, seconds: number) => { rockets.fire(from, dir, from, from); for (let t = 0; t < seconds; t += 1 / 60) rockets.step(1 / 60, 1); }; return { rockets, bangs, fell, fire };
   };
   it('has a rocket fly through crowns, with a hole in each when it gets there and no sooner', () => {

@@ -2,13 +2,14 @@ import type { Told } from './progress';
 import type { NetworkData } from './map';
 import type { Timetable } from './sim/fleet';
 
-async function mapFile(file: string): Promise<unknown> {
-  const response = await fetch(`${import.meta.env.BASE_URL}map/${file}.json`);
+async function mapFile(file: string, folder = 'map'): Promise<unknown> {
+  const response = await fetch(`${import.meta.env.BASE_URL}${folder}/${file}.json`);
   if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
   return response.json();
 }
 
-export const loadNetwork = () => mapFile('network') as Promise<NetworkData>;
+/** The map of today, or the one with the old tracks too (src/oldlines.ts). */
+export const loadNetwork = (old = false) => mapFile('network', old ? 'old' : 'map') as Promise<NetworkData>;
 
 /** Check the references Fleet.load follows before adding the metro's own departures. */
 function validDay(day: Timetable['days'][number]): boolean {

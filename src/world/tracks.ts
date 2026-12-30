@@ -367,7 +367,7 @@ export class Tracks {
   }
 
   /** A speed sign on its post: yellow and square on suburban track, a yellow triangle pointing down on the metro, a round road sign elsewhere. */
-  private sign(props: Mesher, signs: Mesher, p: Pose, side: number, limit: number, near: Surroundings, metro: boolean): void {
+  private sign(props: Mesher, signs: Mesher, p: Pose, side: number, limit: number, near: Surroundings, metro: boolean): Vec {
     const [x, , z] = beside(p, side), foot = Math.min(p.y, deckHeight(x, z, p.y) ?? near.height(x, z)) - 0.2, up = p.y + 2.5, h = 0.31;
     props.post(x + p.dx * 0.05, foot, z + p.dz * 0.05, 0.035, up + h - foot, STEEL);
     const at = (r: number, u: number): Vec => [x - p.dz * r, up + u, z + p.dx * r];
@@ -380,6 +380,7 @@ export class Tracks {
       const rim = (n: number) => back(-Math.cos((n * Math.PI) / 8) * h * 0.97, Math.sin((n * Math.PI) / 8) * h * 0.97);
       props.quad(back(0, 0), rim(2 * k + 2), rim(2 * k + 1), rim(2 * k), STEEL);
     }
+    return [x + p.dx * 0.05, foot + 0.2, z + p.dz * 0.05];
   }
 
   build(key: string, x0: number, z0: number, near: Surroundings): {
@@ -387,8 +388,8 @@ export class Tracks {
     points?: { open: Part; closed: Float32Array; switches: Switch[] };
     /** Lamps in its tunnels, as rows for src/shade/lamps.ts. */
     lamps: number[];
-    /** Its masts, which can be knocked over (knock/things.ts). */
-    masts: number[];
+    /** Its masts, signs and signals, which can be knocked over (knock/things.ts). */
+    things: number[];
   } {
     const rails = new Mesher(x0, z0), props = new Mesher(x0, z0), gravel = new Mesher(x0, z0), signs = new Mesher(x0, z0, true), lights = new Mesher(x0, z0), wire: number[] = [], lamps: number[] = [], notes = new Notes();
     const line = (a: Vec, b: Vec) => wire.push(a[0] - x0, a[1], a[2] - z0, b[0] - x0, b[1], b[2] - z0);
@@ -408,14 +409,17 @@ export class Tracks {
       const s = this.net.signals[index], own = this.pose(s.edge, s.s, s.dir);
       const { p, side } = this.spot(s.edge, s.s, s.dir, [2.15, 2.6, 3.2, 4, 5, 6, -2.15, -2.8, -3.6], near, taken, { shifts: [0, 1, 2, 4, 6] }) ?? { p: own, side: 2.15 };
       const [x, , z] = beside(p, side), foot = Math.min(p.y, deckHeight(x, z, p.y) ?? near.height(x, z)) - 0.2;
+      const post = notes.begin(props);
       props.post(x + p.dx * 0.12, foot, z + p.dz * 0.12, 0.05, p.y + 2.6 - foot, STEEL);
       props.box(x + p.dx * 0.1, p.y + 2.52, z + p.dz * 0.1, p.dx, p.dz, 0.42, 1.15, 0.2, DARK);
+      post(What.signal, x + p.dx * 0.12, foot + 0.2, z + p.dz * 0.12, p.y + 3.6 - foot);
       signals.push({ index, x, y: p.y + 3.1, z, dx: p.dx, dz: p.dz });
     }
 
     for (const g of this.signs.get(key) ?? []) {
       const at = this.spot(g.edge, g.s, g.dir, [2.2, 2.8, 3.5, 4.5, 5.5, -2.2, -2.8], near, taken, { shifts: [0, -3, 3, -6, 6, -10, 10] });
-      if (at) this.sign(props, signs, at.p, at.side, g.v, near, !!this.net.edges[g.edge].third);
+      if (!at) continue; const post = notes.begin(props, signs), foot = this.sign(props, signs, at.p, at.side, g.v, near, !!this.net.edges[g.edge].third);
+      post(What.sign, ...foot, at.p.y + 2.8 - foot[1]);
     }
 
     this.cutting.draw(props, key, this.net.chunkSize, near.height);
@@ -461,7 +465,7 @@ export class Tracks {
       line(beside(p, 0, 6), beside(p, 0, WIRE));
     }
 
-    return { rails: rails.part(), props: props.part(), gravel: gravel.part(), signs: signs.part(), lights: lights.part(), signals, lamps, masts: notes.rows, points: this.points(key, x0, z0),
+    return { rails: rails.part(), props: props.part(), gravel: gravel.part(), signs: signs.part(), lights: lights.part(), signals, lamps, things: notes.rows, points: this.points(key, x0, z0),
       wires: wire.length ? { pos: new Float32Array(wire), sphere: [250, 60, 250, 450] } : undefined };
   }
 

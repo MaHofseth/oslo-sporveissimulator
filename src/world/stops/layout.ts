@@ -1,5 +1,6 @@
 import type { EdgeData, Link, NetworkData, StopSite } from '../../map';
 import { atOnce, calmly, type Pieces } from '../../breath';
+import { numberOf } from '../../oldlines';
 import { unseen, type Told } from '../../progress';
 import { off, plan, spot, type House, type Plan, type Wall } from './ekeberg';
 import { platformOf, sixCall } from '../../sim/cars';
@@ -293,7 +294,7 @@ function* plots(net: NetworkData): Pieces<Platform[]> {
     const frames = Array.from({ length: count + 1 }, (_, i) => ({ ...at((length * i) / count), q: (length * i) / count }));
     const raw = frames.map((f) => (site.outline ? outlineWidth(site.outline, f) : undefined));
     const known = raw.filter((v): v is number => v !== undefined && v > 2.2).sort((a, b) => a - b);
-    const wall = WALLS[site.name] ?? Infinity, typical = Math.max(3.1, Math.min(7.5, wall, known.length > count * 0.3 ? known[known.length >> 1] : fallback));
+    const wall = site.wall ?? WALLS[site.name] ?? Infinity, typical = Math.max(site.wall ? 2.7 : 3.1, Math.min(7.5, wall, known.length > count * 0.3 ? known[known.length >> 1] : fallback));
     const wish = raw.map((v) => Math.max(typical - 1, Math.min(typical + 1, v ?? typical)));
     const one = ISLANDS.has(site.name), limit: ReturnType<typeof reach>[] = [];
     for (const f of frames) { limit.push(reach(f, one ? 7.5 : Math.min(wall, typical + 1))); if (limit.length % 8 === 0) yield; }
@@ -651,10 +652,12 @@ function standing(p: Platform, at: (q: number) => Frame): Slot[] {
 /** The lines calling at each stop site, and where they go. A line that ends here is left out. */
 function destinations(net: NetworkData): Call[][] {
   const out: Call[][] = net.stops.map(() => []);
+  // An old line is on the signs only where none of today's calls.
   for (const line of net.lines) for (const d of line.dirs) d.stops.forEach((id, i) => {
-    if (i < d.stops.length - 1 && !out[id].some((c) => c.line === line.id && c.to === d.to)) out[id].push({ line: line.id, to: d.to });
+    const number = numberOf(line.id);
+    if (i < d.stops.length - 1 && !(line.old && net.stops[id].lines.length) && !out[id].some((c) => c.line === number && c.to === d.to)) out[id].push({ line: number, to: d.to });
   });
-  for (const c of out) c.sort((a, b) => Number(a.line) - Number(b.line));
+  for (const c of out) c.sort((a, b) => (Number(a.line) || 0) - (Number(b.line) || 0));
   return out;
 }
 

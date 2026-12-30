@@ -4,7 +4,7 @@ import * as THREE from 'three';
 /** A hole through a surface, seen from outside: x to the right, y up and z out of it. The outline runs counter-clockwise round the middle. */
 export interface Hole { frame: THREE.Matrix4; ring: readonly (readonly [number, number])[]; /** How far out of the surface and how far into it things go. */ out: number; inn: number; /** What lies level and lower than this stays: the street. */ street?: number }
 /** A push into a surface: where, which way, how wide and how deep, in the measure of whatever the mesh hangs on. */
-export interface Dent { at: THREE.Vector3; way: THREE.Vector3; r: number; deep: number; seed: number }
+export interface Dent { at: THREE.Vector3; way: THREE.Vector3; r: number; deep: number; seed: number; /** So many folds from its middle to its edge, 10 if not said: the fewer, the less work. */ folds?: number }
 
 /** A corner of a piece: its place, and how much it has of each corner of the triangle it was cut from. */
 type Corner = readonly [x: number, y: number, z: number, a: number, b: number, c: number];
@@ -175,7 +175,7 @@ export function pushed(o: THREE.Vector3, { at, way, r, deep, seed }: Dent): bool
 }
 /** The mesh with a dent in it, or nothing if it is too far off. `place` is where the mesh is in what the dent is measured in. */
 export function dent(g: THREE.BufferGeometry, place: THREE.Matrix4, press: Dent): THREE.BufferGeometry | undefined {
-  const { at, r } = press, back = new THREE.Matrix4().copy(place).invert(), p = g.attributes.position as THREE.BufferAttribute, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), most = Math.max(0.05, r / 10), box = new THREE.Box3(), near = new THREE.Sphere(at, r);
+  const { at, r } = press, back = new THREE.Matrix4().copy(place).invert(), p = g.attributes.position as THREE.BufferAttribute, A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), most = Math.max(0.05, r / (press.folds ?? 10)), box = new THREE.Box3(), near = new THREE.Sphere(at, r);
   const around = new THREE.Box3().setFromCenterAndSize(at, new THREE.Vector3().setScalar(r * 2)).applyMatrix4(back);
   const cut = (t: Piece, into: Piece[], depth: number): void => { // halves its longest side until the pieces are small enough to bend
     let far = 0, k = 0; for (let i = 0; i < 3; i++) { const u = t[i], v = t[(i + 1) % 3], l = Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); if (l > far) { far = l; k = i; } }

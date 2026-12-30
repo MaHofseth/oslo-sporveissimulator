@@ -8,6 +8,7 @@ import { buildPlatform } from './stops/build';
 import { Builder, Faces, type Area } from './stops/geometry';
 import { around } from './stops/ekeberg';
 import { layout, main, surface, type Item, type Platform } from './stops/layout';
+import { Notes, type Square } from './knock/things';
 import { alarmed, fright } from './stops/manners';
 import { Crowd, Folk, wardrobe } from './stops/people';
 import { opens, SL18, type Plan } from '../vehicle/plan';
@@ -86,6 +87,11 @@ export class Stops {
     if (now) atOnce(this.build());
   }
 
+  /** What stands at the stops and can be knocked over. */
+private readonly things: (Square & { reach: number })[] = [];
+  *squares(x: number, z: number, r: number): Iterable<Square> { for (const s of this.things) if (Math.hypot(s.x - x, s.z - z) < r + s.reach) yield s; }
+  square(key: string): Square | undefined { return this.things[+key.slice(5)]; }
+
   private *build(): Pieces<void> {
     const atlas = new Atlas(), solid = this.paving(), glass = this.panes();
     const groups = new Map<string, Platform[]>();
@@ -98,7 +104,7 @@ export class Stops {
     for (const list of groups.values()) {
       yield;
       const c = middle(list[0]), origin = new THREE.Vector3(Math.round(c.x), Math.round(c.y), Math.round(c.z)), o: [number, number, number] = [origin.x, origin.y, origin.z];
-      const area: Area = { solid: new Builder(o), glass: new Builder(o), faces: new Faces(o, atlas) };
+      const area: Area = { solid: new Builder(o), glass: new Builder(o), faces: new Faces(o, atlas), notes: new Notes() };
       for (const p of list) { buildPlatform(p, area, atlas); yield; }
       const group = new THREE.Group();
       built.push({ area, group });
@@ -127,6 +133,8 @@ export class Stops {
       const m = new THREE.Mesh(area.faces.geometry(), signs);
       m.position.copy(group.children[0].position);
       group.add(m);
+      const { x, y, z } = m.position, ball = (group.children[0] as THREE.Mesh).geometry.boundingSphere!, reach = Math.hypot(ball.center.x, ball.center.z) + ball.radius, shape = (mesh?: THREE.Object3D) => (mesh ? { mesh: mesh as THREE.Mesh, geometry: (mesh as THREE.Mesh).geometry } : undefined), n = this.things.length;
+      this.things.push({ key: `stop ${n}`, reach, x, y, z, woods: [], rows: [{ rows: Float32Array.from(area.notes!.rows), shapes: [shape(group.children[0])!, area.glass.idx.length ? shape(group.children[1]) : undefined, shape(m)] }] });
     }
     this.places = byId.filter(Boolean);
     this.walking = new Crowd(this.wardrobe, 150, new THREE.Vector3());
@@ -350,7 +358,7 @@ export class Stops {
     const { car } = this;
     p.walkers = p.walkers.filter((w) => {
       if (w.goal === 'board' && car && !car.open(w.door)) this.send(p, w, 'place'); // the doors are closing
-      if ((w.goal === 'door' || w.goal === 'board') && car) car.hold(w.door); // and press the button at it
+      if ((w.goal === 'door' || w.goal === 'board') && car) car.hold(w.door, true); // and press the button at it
       const [tx, tz] = p.house ? past(p.house, w) : [w.gx, w.gz], dx = tx - w.x, dz = tz - w.z, left = Math.hypot(dx, dz), step = WALK * (w.goal === 'board' ? 1.3 : 1) * dt, slot = p.p.slots[w.slot];
       let face = w.yaw, moving = left > 0.03;
       if (moving) {

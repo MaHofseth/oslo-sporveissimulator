@@ -7,6 +7,7 @@ import { behind } from './vehicle/old/behind';
 import { under } from './shade/under';
 import type { RailView } from './sim/types';
 import { festive, type Livery } from './livery';
+import { numberOf } from './oldlines';
 import type { Service } from './sim/service';
 import { type Arm, placed } from './body/seated';
 import type { Touch } from './hands/press';
@@ -32,6 +33,8 @@ import { Riders } from './vehicle/riders';
 import { slid } from './vehicle/riders/plan';
 
 /** One door leaf, or one panel of a folding one: where the leaf hangs, which way it reaches from its edge, and how. A panel hangs on the frame (0) or on the one before (1). */
+/** How finely a rocket's dent is folded. */
+const FOLDS = 5;
 /** A pane that has been hit. Its room is that in its section, or on its leaf of a door. */
 interface Pane { section: number; box: THREE.Box3; leaf?: Leaf; shots: number; /** The last one. */ by?: object; gone?: boolean; crack?: THREE.Mesh; heap?: THREE.Mesh }
 interface Leaf { /** Of the plan's doors. */ door: number; section: number; x: number; z: number; dir: number; width: number; leaf: number; at: number; joint?: 0 | 1; skew?: { x: number; yaw: number; z: number } }
@@ -111,7 +114,7 @@ export class Vehicle {
     this.sections = sections.map(() => new THREE.Bone()); this.lies = frames(plan); this.wide = m.wide;
     ALL.set(this.group, this);
     this.fleet = kind.numbers[0] + (Vehicle.built++ % kind.numbers[1]);
-    this.doorLamps = kind.doorLamps && new kind.doorLamps(this.sections[last]);
+    this.doorLamps = kind.doorLamps && new kind.doorLamps(this.sections, kind.first);
     this.signs = new Signs(this.fleet, kind.ink);
     const sign = new THREE.MeshBasicMaterial({ map: this.signs.texture, transparent: true, depthWrite: false, toneMapped: false });
     const mesh = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, shadow = false) => {
@@ -175,6 +178,7 @@ export class Vehicle {
 
   /** What the displays on the outside and the radio in the cab show. */
   setDestination(line: string, text: string): void {
+    line = numberOf(line); // an old line has its year in its id
     this.destination = { line, text };
     this.signs.set(line, text);
   }
@@ -341,10 +345,25 @@ export class Vehicle {
     o.updateWorldMatrix(true, false); const back = M.copy(o.matrixWorld).invert(), dent = this.dents.add(this.sections.indexOf(o as THREE.Bone), V.copy(at).applyMatrix4(back), W.copy(dir).transformDirection(back), 0.2 + Math.random() * 0.12, 0.035, BENT.shot);
     return dent && { section: o, dent };
   }
+  /** Something has gone off at a place on it, in the world, that presses it in along `way`: one large dent in large folds, and it rocks on its springs. */
+  blasted(at: THREE.Vector3, way: THREE.Vector3): void {
+    this.group.updateWorldMatrix(true, true); const { sections } = this.kind.plan; let best = 0, off = Infinity;
+    this.sections.forEach((s, i) => { const { from, to, centre } = sections[i], z = s.worldToLocal(V.copy(at)).z + centre, d = Math.max(from - z, z - to); if (d < off) { off = d; best = i; } });
+    const back = M.copy(this.sections[best].matrixWorld).invert(), p = at.clone().applyMatrix4(back), w = way.clone().transformDirection(back);
+    this.dents.add(best, p, w, 1.2, 0.22, BENT.blow, FOLDS);
+    this.rock.v -= w.x * 0.3;
+  }
+  /** How far it leans over to its left after a blow, in radians, and how fast that changes. */
+  private readonly rock = { at: 0, v: 0 };
+  private swing(dt: number): number {
+    const r = this.rock; if (!r.at && !r.v) return 0;
+    for (let left = Math.min(dt, 0.25); left > 0; left -= 0.01) { const h = Math.min(left, 0.01); r.v -= (r.at * 34 + r.v * 2.2) * h; r.at += r.v * h; }
+    if (Math.abs(r.at) < 2e-4 && Math.abs(r.v) < 2e-3) r.at = r.v = 0; return r.at;
+  }
   /** How many dents it has. */ get bent(): number { return this.dents.count; }
   /** As good as new: before another drive, and when it is to be another tram. */
   mend(): void {
-    if (this.drafty) this.wipers(true); this.dents.clear(); this.cabDoor?.lose();
+    if (this.drafty) this.wipers(true); this.dents.clear(); this.cabDoor?.lose(); this.rock.at = this.rock.v = 0;
     for (const p of this.hit.splice(0)) for (const o of [p.crack, p.heap]) if (o) { o.removeFromParent(); o.geometry.dispose(); }
     for (const o of this.halves.values()) if (o) { o.removeFromParent(); o.geometry.dispose(); } this.halves.clear();
   }
@@ -394,15 +413,15 @@ export class Vehicle {
     if (leaf) { pane.crack.matrixAutoUpdate = false; this.group.add(pane.crack); this.placeDoors(); } else this.lying(there.section).add(pane.crack);
     return true;
   }
-  /** Every pane within `r` metres of a place in the world falls out. Gives how many. */
-  shatter(at: THREE.Vector3, r: number): number {
+  /** Every pane within `r` metres of a place in the world falls out, or so many of them at a time. Gives how many. */
+  shatter(at: THREE.Vector3, r: number, most = Infinity): number {
     const all: Pane[] = []; this.group.updateWorldMatrix(true, true);
     this.sections.forEach((s, i) => { const p = V.copy(at).applyMatrix4(M.copy(s.matrixWorld).invert()).clone(); for (const body of s.children) if (!(body as THREE.Mesh).isMesh && !body.userData.flesh) for (const o of body.children) {
       const m = o as THREE.Mesh; if (!m.isMesh || m.userData.pane || Array.isArray(m.material) || solidity(m.material as never) !== 'glass') continue; const { place } = this.placed(m)!;
       for (const { box } of parts(this.dents.whole(m))) { const b = box.clone().applyMatrix4(place); if (b.distanceToPoint(p) <= r) all.push(this.known(i, b)); }
     } });
     for (const d of this.doors) { const m = this.leaves[d.leaf][1]; m.getMatrixAt(d.at, M); if (this.halves.has(d)) M.copy(this.halves.get(d)?.matrix ?? M); if (!M.determinant()) continue; const p = V.copy(at).applyMatrix4(M.premultiply(m.matrixWorld).invert()).clone(); for (const { box } of parts(m.geometry)) if (box.distanceToPoint(p) <= r) all.push(this.known(d.section, box.clone(), d)); }
-    let n = 0; for (const p of all) if (!p.gone) { this.smash(p); n++; } return n;
+    let n = 0; for (const p of all) if (!p.gone && n < most) { this.smash(p); n++; } return n;
   }
   private smash(p: Pane): void {
     p.gone = true; p.crack?.removeFromParent(); p.crack?.geometry.dispose(); p.crack = undefined; const { plan } = this.kind, { leaf } = p, box = p.box.clone();
@@ -446,7 +465,7 @@ export class Vehicle {
   update(tram: Tram, limit: number, insideCab: boolean, dt: number): void {
     this.going = tram.v; const s = this.sections, { plan, arm } = this.kind, rear = this.rear = tram.rear && !!plan.shunt && !!this.kind.shunt; this.turned = rear !== tram.backing;
     lay((back) => this.track.pose(tram.s - this.behind(back)), this.lies, plan);
-    this.lies.forEach((f, i) => { s[i].position.set(f.x, f.y, f.z); s[i].rotation.set(f.pitch, f.yaw, 0, 'YXZ'); });
+    const lean = this.swing(dt); this.lies.forEach((f, i) => { s[i].position.set(f.x, f.y, f.z); s[i].rotation.set(f.pitch, f.yaw, lean, 'YXZ'); });
     if (arm) this.pantograph?.follow(this.track, tram.s - this.behind(arm.head), tram.arm);
 
     // The view swings with the body of the section the driver is in, not with the bare track. At the back it looks the other way.
@@ -460,7 +479,7 @@ export class Vehicle {
     this.cab.position.copy(at.position);
     this.cab.rotation.copy(at.rotation);
     this.cab.translateX(x).translateZ(d - plan.sections[rear ? s.length - 1 : 0].centre);
-    if (rear) this.cab.rotation.set(-at.rotation.x, at.rotation.y + Math.PI, 0);
+    if (rear) this.cab.rotation.set(-at.rotation.x, at.rotation.y + Math.PI, -lean);
 
     const swung = dt / takes(this.kind.plan.gate); this.ajar += Math.max(-swung, Math.min(swung, this.wish - this.ajar));
     this.cabDoor?.set(this.ajar, s[0]); this.dents.keep(insideCab);
@@ -468,17 +487,10 @@ export class Vehicle {
     // Three seconds, as on the real tram. With a door switch each door opens only when it is wanted (sim/doors.ts).
     const sw = tram.doorSwitch;
     plan.doors.forEach((_, i) => { const g = this.gaps[i] ?? 0, goal = (sw ? sw.open(i, tram.doorsOpen) : tram.doorsOpen) ? 1 : 0; this.gaps[i] = g + Math.max(-dt / 3, Math.min(dt / 3, goal - g)); });
-    this.doorGap = Math.max(0, ...this.gaps); this.doorLamps?.update(tram, dt);
+    this.doorGap = Math.max(0, ...this.gaps); this.doorLamps?.update(tram, dt, this.saloon?.visible);
     this.placeDoors();
 
-    if (insideCab && !this.driver) {
-      const mirrors = new Mirrors(s[0], s[s.length - 1], this.kind.view), controls = this.kind.desk?.(mirrors.material) ?? new CabControls(mirrors.material), lights = new Lights(this.skeleton, this.kind.lamps), room = this.kind.room && new RoomMirror(this.kind.room);
-      this.cab.add(controls.group); if (room) controls.group.add(room.glass);
-      this.group.add(lights.group);
-      this.driver = { controls, mirrors, lights, room };
-      this.backView();
-      if (this.dents.any) this.dents.gather(0); if (this.drafty) this.wipers(false);
-    }
+    if (insideCab) this.fitOut();
     // At the back what the desk shows stays as it was when one leaves it; while the tram is driven from the front it is dead.
     const shunt = this.furnished || (this.driver && rear) ? this.atBack() : this.shunt;
     if (shunt) { shunt.group.visible = this.furnished || (insideCab && rear); if (shunt.group.visible && !rear) shunt.rest?.(dt); }
@@ -498,6 +510,17 @@ export class Vehicle {
     }
     this.twinkle(dt);
     if (moving.dark) this.shine();
+  }
+
+  /** Its cab, made when one first sits in it, or ahead of that. */
+  fitOut(): void {
+    if (this.driver) return;
+    const s = this.sections, mirrors = new Mirrors(s[0], s[s.length - 1], this.kind.view), controls = this.kind.desk?.(mirrors.material) ?? new CabControls(mirrors.material), lights = new Lights(this.skeleton, this.kind.lamps), room = this.kind.room && new RoomMirror(this.kind.room);
+    this.cab.add(controls.group); if (room) controls.group.add(room.glass);
+    this.group.add(lights.group);
+    this.driver = { controls, mirrors, lights, room };
+    this.backView();
+    if (this.dents.any) this.dents.gather(0); if (this.drafty) this.wipers(false);
   }
 
   private shown?: Lights;

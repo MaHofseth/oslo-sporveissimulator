@@ -70,7 +70,7 @@ export class PauseMenu {
   private main(at = 'resume'): void {
     const { host } = this, row = (name: string, text: string, key = '', on = true) => `<button type="button" name="${name}"${on ? '' : ' disabled'}><span>${say(text)}</span>${key && `<kbd>${key}</kbd>`}</button>`;
     this.shut(); this.root.className = ''; this.keys = host.keys();
-    const keys = this.keys.map(({ name, key, push }, i) => `<${push ? `button type="button" data-at="${i}"` : 'p'}><span>${name}</span><kbd>${key}</kbd></${push ? 'button' : 'p'}>`).join('');
+    const keys = this.keys.map(({ name, key, push }, i) => `<${push ? `button type="button" data-at="${i}"` : 'p'}><span>${say(name)}</span><kbd>${say(key)}</kbd></${push ? 'button' : 'p'}>`).join('');
     this.root.innerHTML = `<h2>${say('Paused')}</h2><nav>${row('resume', 'Resume', 'Esc')}${row('settings', 'Settings')}${row('teleport', 'Teleport', 'G', host.travels())}${row('trams', 'Change vehicle')}${row('quit', 'Quit', 'Q')}</nav>${keys && `<section><h3>${say('While you play')}</h3>${keys}</section>`}`;
     this.root.setAttribute('aria-label', say('Paused'));
     this.root.querySelector<HTMLElement>(`[name="${at}"]`)?.focus();

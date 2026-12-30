@@ -30,14 +30,20 @@ export interface Host extends Lay {
   /** Trams, trains and the player's van within so many metres. */
   hulls(at: THREE.Vector3, far: number): readonly Hull[];
   ground(x: number, y: number, z: number): number | undefined;
-  /** All windows of a hull within `r` metres break. Says how many. */
-  shatter(hull: THREE.Object3D, at: THREE.Vector3, r: number): number;
+  /** The windows of a hull within `r` metres break, all or so many at a time. Says how many. */
+  shatter(hull: THREE.Object3D, at: THREE.Vector3, r: number, most?: number): number;
+  /** A hull is hit itself, and pressed in along `way`. True if that was too much for it, and it has blown up. */
+  strike(hull: THREE.Object3D, at: THREE.Vector3, way: THREE.Vector3): boolean;
   /** It is heard and felt, and people run. `hard` from 0 to 1: less for one that goes off right in front of one's face, or in the air. */
   bang(at: THREE.Vector3, hard: number): void;
   /** Trees, poles and the like within `r` metres are knocked over. */
   fell?(at: THREE.Vector3, r: number): void;
 }
 const TINT = { trail: new THREE.Color('#c9c5bd'), back: new THREE.Color('#d8d2c6'), dark: new THREE.Color('#4a4642'), dust: new THREE.Color('#a59c8e'), leaf: new THREE.Color('#6a8745'), moss: new THREE.Color('#4a6334'), fire: new THREE.Color('#ffab3d'), hot: new THREE.Color('#fff0b8') };
+/** So many windows of a tram break in one picture. */
+const PANES = 3;
+/** Seconds until a tram that was hit is black. */
+const SOOT = 0.7;
 const some = (v: number) => (Math.random() - 0.5) * 2 * v;
 
 interface Shell { flight: Flight; /** From where it would be to where it is seen: it leaves the tube, and flies where the eyes look. */ aside: THREE.Vector3; /** What it was fired inside of. */ within?: THREE.Object3D; smoked: number; spin: number; /** Leaves on its way: after how many metres, and from where to where. */ crowns: { far: number; from: THREE.Vector3; to: THREE.Vector3 }[]; /** The trees among them, each once. */ known: Set<string> }
@@ -92,7 +98,7 @@ export class Rockets {
 
   /** Every picture: they fly, and what they have done goes on. `light` is how bright it is about, 0 to 1. */
   step(dt: number, light: number): void {
-    const { shells, smoke, mesh } = this; if (dt) this.later.shift()?.();
+    const { shells, smoke, mesh } = this; if (dt) { this.later.shift()?.(); for (const l of this.late) l.left -= dt; if (this.late[0]?.left <= 0) this.late.shift()!.run(); }
     for (let i = shells.length; i-- > 0;) {
       const s = shells[i], { flight } = s, was = B.copy(flight.at), before = flight.gone; let end: Hit | undefined; if (dt) end = flight.step(dt);
       // A piece of trail for every so many metres, wherever it was in between.
@@ -107,6 +113,8 @@ export class Rockets {
     smoke.step(dt, light);
   }
   private warm = false;
+  /** What has to wait a little, the first of them first. */
+  private readonly late: { left: number; run: () => void }[] = [];
 
   private explode(hit: Hit, shell: Shell): void {
     const { at, out, what, on: struck } = hit, { host, traffic, damage, later } = this, face = shell.flight.gone < BANG.face, wet = !!struck && isWater(struck);
@@ -115,10 +123,10 @@ export class Rockets {
       this.smoke.add({ ...spread(at), life: 0.12, from: 1.6, to: 2.6, much: 0.8, glow: 1, tint: TINT.fire });
     } else this.burst(at, out, wet);
     host.bang(at, face ? 0.55 : what === 'air' ? 0.6 : 1); if (what === 'air') return;
-    if (hit.thing && hit.what === 'tram') this.soot(hit); if (wet || face) { if (face && what !== 'tram') later.push(() => this.blacken(at, out, 1.1)); return; }
+    if (hit.thing && what === 'tram') { if (!face && host.strike(hit.thing as THREE.Object3D, at, out.clone().negate())) { traffic.drivers.blast(at, BANG.cars); return; } this.soot(hit); } if (wet || face) { if (face && what !== 'tram') later.push(() => this.blacken(at, out, 1.1)); return; }
     traffic.drivers.blast(at, BANG.cars); host.fell?.(at, BANG.crown);
     const wood = !!struck && !Array.isArray(struck.on.material) && !!struck.on.material.userData.leafy; if (wood) tear(at, at.clone().setY(at.y + 1.5), BANG.crown); // a trunk, which has leaves over it
-    for (const { group, body } of host.hulls(at, BANG.panes + 3)) if (group === hit.thing || body.some((p) => Math.hypot(p.x - at.x, p.z - at.z) < BANG.panes + 1.4 && Math.abs(p.y + 1.5 - at.y) < 4)) later.push(() => host.shatter(group, at, BANG.panes));
+    for (const { group, body } of host.hulls(at, BANG.panes + 3)) if (group === hit.thing || body.some((p) => Math.hypot(p.x - at.x, p.z - at.z) < BANG.panes + 1.4 && Math.abs(p.y + 1.5 - at.y) < 4)) { const some = (): void => { if (host.shatter(group, at, BANG.panes, PANES) >= PANES) later.push(some); }; later.push(some); }
     if (what === 'tram') return;
     const land = host.ground(at.x + out.x * 0.5, at.y + 0.5, at.z + out.z * 0.5), below = land !== undefined && out.y < 0.7 && at.y - land < 2.6;
     if (what === 'town' && !wood && !(struck as Struck & { on: THREE.InstancedMesh }).on.isInstancedMesh && !spared(at, out, host)) damage.blast(at, out, BANG.hole, (broken) => { if (!broken) later.push(() => this.blacken(at, out, 1.7)); }); else later.push(() => this.blacken(at, out, out.y > 0.7 ? 2.6 : 1.7));
@@ -130,17 +138,17 @@ export class Rockets {
     smoke.add({ x, y, z, life: 0.16, from: 9, to: 14, much: 0.9, glow: 1, tint: TINT.fire }); smoke.add({ x, y, z, life: 0.5, from: 7, to: 3, much: 0.35, glow: 1, tint: TINT.fire });
     for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, v = 2 + Math.random() * 7; smoke.add({ ...spread(A, 0.7), vx: out.x * v * 0.8 + Math.cos(a) * v * 0.7, vy: out.y * v * 0.5 + Math.random() * 3, vz: out.z * v * 0.8 + Math.sin(a) * v * 0.7, late: Math.random() * 0.18, life: 1.6 + Math.random() * 2, from: 0.8, to: 3 + Math.random() * 2.4, much: 0.4, tint: i % 3 ? TINT.dust : TINT.dark, drag: 2.6, rise: 0.35 }); }
   }
-  /** A tram is blackened round where it was hit: a few marks close together, each on the very surface that is there. */
-  private soot({ at, out, thing, on: struck }: Hit): void {
-    const group = thing as THREE.Object3D, side = new THREE.Vector3(0, 1, 0).cross(out); if (side.lengthSq() < 0.01) side.set(1, 0, 0); side.normalize(); const up = new THREE.Vector3().crossVectors(out, side), way = out.clone().negate(), own = new THREE.Matrix4().copy(group.matrixWorld).invert(), local = at.clone().applyMatrix4(own);
-    if (struck) this.marks.add({ ...struck, stuff: 'soot', room: 1 }, on(struck, this.host.scene));
-    for (let i = 0; i < 5; i++) { const a = i * 1.257 + some(0.4), far = 0.45 + Math.random() * 0.35, u = Math.cos(a) * far, v = Math.sin(a) * far; this.later.push(() => { // it may have driven on meanwhile
-      const from = local.clone().applyMatrix4(group.matrixWorld).addScaledVector(side, u).addScaledVector(up, v).addScaledVector(out, 0.4), s = strike(group, from, way, 0.8).at(-1); if (s && s.out.dot(out) > 0.8) this.marks.add({ ...s, stuff: 'soot', room: 0.4 + Math.random() * 0.3 }, on(s, this.host.scene)); }); }
+  /** A tram is blackened round where it was hit: small marks close together, each on the very surface that is there. That waits until its glass is out and its side is bent, behind the fire. */
+  private soot({ at, out, thing }: Hit): void {
+    const group = thing as THREE.Object3D, side = new THREE.Vector3(0, 1, 0).cross(out); if (side.lengthSq() < 0.01) side.set(1, 0, 0); side.normalize(); const up = new THREE.Vector3().crossVectors(out, side), own = new THREE.Matrix4().copy(group.matrixWorld).invert(), all = [at.clone().applyMatrix4(own), ...[out, side, up].map((v) => v.clone().transformDirection(own))];
+    for (let i = 0; i < 11; i++) { const a = i * 2.4 + some(0.3), far = 0.31 * Math.sqrt(i) * (0.9 + Math.random() * 0.2); this.late.push({ left: SOOT + i * 0.02, run: () => { // it may have driven on meanwhile
+      const [from, off, u, v] = all.map((p, n) => (n ? p.clone().transformDirection(group.matrixWorld) : p.clone().applyMatrix4(group.matrixWorld))); from.addScaledVector(u, Math.cos(a) * far).addScaledVector(v, Math.sin(a) * far).addScaledVector(off, 0.5);
+      const s = strike(group, from, off.clone().negate(), 1.1).find((h) => h.last); if (s && s.stuff !== 'glass' && s.out.dot(off) > 0.5) this.marks.add({ ...s, at: s.at.addScaledVector(s.out, 0.025), stuff: 'soot', room: 0.55 - far * 0.2 }, on(s, this.host.scene)); } }); }
   }
   private blacken(at: THREE.Vector3, out: THREE.Vector3, r: number): void { this.scorch.add(at, out, r, this.damage.facets(at, out, r, 160)); }
 
   /** All of it is gone, at a new drive. */
-  clear(): void { this.shells.length = this.later.length = this.mesh.count = 0; this.smoke.clear(); this.scorch.clear(); regrow(); }
+  clear(): void { this.shells.length = this.later.length = this.late.length = this.mesh.count = 0; this.smoke.clear(); this.scorch.clear(); regrow(); }
 }
 const spread = (p: THREE.Vector3, by = 0) => ({ x: p.x + some(by), y: p.y + some(by), z: p.z + some(by) });
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), AHEAD = new THREE.Vector3(0, 0, -1), ONE = new THREE.Vector3(1, 1, 1), Q = new THREE.Quaternion(), R = new THREE.Quaternion(), M = new THREE.Matrix4();

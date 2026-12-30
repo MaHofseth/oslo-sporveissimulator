@@ -4,10 +4,10 @@ import { runnerImport, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /** Puts what the start menu needs of the map into the first file the page loads: see src/menunet.ts. */
-function menuNet(): Plugin {
-  const id = 'virtual:menu-net', here = (file: string) => fileURLToPath(new URL(file, import.meta.url)), map = here('./public/map/network.json');
+function menuNet(id = 'virtual:menu-net', from = './public/map/network.json'): Plugin {
+  const here = (file: string) => fileURLToPath(new URL(file, import.meta.url)), map = here(from);
   return {
-    name: 'menu-net',
+    name: id.slice(8),
     resolveId: (asked) => (asked === id ? `\0${id}` : undefined),
     async load(asked) {
       if (asked !== `\0${id}`) return undefined;
@@ -111,7 +111,7 @@ function later(): Plugin {
 /** Relative addresses, so that the built game runs from any folder, as on GitHub Pages. */
 export default defineConfig({
   base: './',
-  plugins: [menuNet(), metroTimes(), townWorker(), later()],
+  plugins: [menuNet(), menuNet('virtual:old-menu-net', './public/old/network.json'), metroTimes(), townWorker(), later()],
   // Keep the large, seldom-changing survey and the renderer cached across game updates.
   build: { rolldownOptions: { output: { codeSplitting: {
     includeDependenciesRecursively: false,

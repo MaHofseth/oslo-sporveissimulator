@@ -74,9 +74,9 @@ export function buildStops({ index, routes }, geo, graph, own = new Map()) {
       if (hit.d > 3) notes.push(`${r.tags.name}: ${q.name} is ${hit.d.toFixed(1)} m from the path`);
       last = hit.s;
       const found = q.outline ? undefined : findPlatform(q.name, q.at, run, hit.s);
-      return add({ name: q.name, ...placeStop(run, hit.s, q.outline ?? found?.p), shelter: q.shelter || found?.e.tags.shelter === 'yes' || undefined }, r.tags.ref);
+      return add({ name: q.name, ...placeStop(run, hit.s, q.outline ?? found?.p), shelter: q.shelter || found?.e.tags.shelter === 'yes' || undefined }, r.old ? undefined : r.tags.ref); // the signs show the lines of today
     });
-    if (!lines.has(r.tags.ref)) lines.set(r.tags.ref, { id: r.tags.ref, dirs: [] });
+    if (!lines.has(r.tags.ref)) lines.set(r.tags.ref, { id: r.tags.ref, dirs: [], old: r.old });
     lines.get(r.tags.ref).dirs.push({ from: r.tags.from, to: r.tags.to, length: r1(run.length), path, stops: ids });
   });
 

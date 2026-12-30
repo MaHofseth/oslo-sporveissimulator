@@ -48,6 +48,33 @@ export function roadHeights() {
   };
   return { add, at, has: (id) => fits.has(id), unknown };
 }
+/** The height of the street that runs along (dx, dz) by a place, up to `most` metres from the middle of it, but for bridges and tunnels: for the old tram tracks. */
+export function streetHeights(index, geo, most = 6.5) {
+  const { roads } = read(), cells = new Map(), ends = [], onBridge = (t) => t?.highway && t.bridge && t.bridge !== 'no';
+  for (const w of index.values()) if (w.type === 'way' && onBridge(w.tags)) { const p = geo.line(w); if (p.length > 1) ends.push(p[0], p.at(-1)); } // by the end of a bridge the survey may have what is under it
+  for (const w of index.values()) {
+    const t = w.tags; if (w.type !== 'way' || !t?.highway || /motorway|trunk|foot|path|steps|cycle|corridor/.test(t.highway) || onBridge(t) || (t.tunnel && t.tunnel !== 'no') || t.covered === 'yes') continue;
+    const h = roads[w.id], p = geo.line(w); if (!h || p.length < 2 || Math.abs(h[0] - lengthOf(p)) > 1) continue;
+    const n = h[1].length - 1, q = even(p, n);
+    // Nor what the survey has of a bridge over the street, or of a hole under it: a hump or a hollow that no street has. Told by the middle one of all heights within 26 m.
+    const w26 = Math.max(3, Math.round(26 / (h[0] / n))), odd = h[1].map((v, i) => {
+      if (v === null || ends.some((e) => Math.hypot(e[0] - q[i][0], e[1] - q[i][1]) < 14)) return true;
+      const r = Math.min(w26, i, n - i), l = h[1].slice(i - r, i + r + 1).filter((u) => u !== null).sort((a, b) => a - b);
+      return Math.abs(v - l[l.length >> 1]) > 60;
+    });
+    for (let i = 1; i <= n; i++) if (!odd[i] && !odd[i - 1]) for (let x = Math.floor((Math.min(q[i][0], q[i - 1][0]) - most) / CELL); x <= Math.floor((Math.max(q[i][0], q[i - 1][0]) + most) / CELL); x++) for (let z = Math.floor((Math.min(q[i][1], q[i - 1][1]) - most) / CELL); z <= Math.floor((Math.max(q[i][1], q[i - 1][1]) + most) / CELL); z++) {
+      const k = `${x},${z}`; (cells.get(k) ?? cells.set(k, []).get(k)).push([q[i - 1], q[i], h[1][i - 1] / 100, h[1][i] / 100]);
+    }
+  }
+  return (x, z, dx, dz) => {
+    let d = most, y;
+    for (const [a, b, ha, hb] of cells.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`) ?? []) {
+      const ux = b[0] - a[0], uz = b[1] - a[1], l = Math.hypot(ux, uz); if (!l || Math.abs(ux * dx + uz * dz) / l < 0.9) continue;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (l * l))), e = Math.hypot(a[0] + ux * t - x, a[1] + uz * t - z); if (e < d) { d = e; y = ha + (hb - ha) * t; }
+    }
+    return y;
+  };
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const lines = JSON.parse(readFileSync(process.argv[2], 'utf8')), known = read(), t0 = Date.now(), most = (+process.argv[3] || 600) * 1000;
   const need = lines.filter(({ id, p }) => { const h = known.roads[id]; return !h || Math.abs(h[0] - lengthOf(p)) > 1; }), jobs = need.map(({ id, p }) => { const l = lengthOf(p); return { id, l, pts: even(p, Math.max(1, Math.ceil(l / EVERY))) }; });

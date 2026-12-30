@@ -32,6 +32,14 @@ describe('dents in a tram', () => {
       const now = [side(back), side(back + 2)]; expect(now[0] - was[0], id).toBeGreaterThan(0.1); expect(now[0] - was[0], id).toBeLessThan(0.3); expect(now[1], id).toBeCloseTo(was[1], 5);
     }
   });
+  it('come from a rocket too, which rocks it on its springs, and it stands straight again afterwards', () => {
+    for (const id of LIVERIES) for (const side of [1, -1]) {
+      const { kind, v, scene, go } = stand(id), lean = () => v.lie.length && scene.getObjectByProperty('isBone', true)!.rotation.z, b = kind.plan.length * 0.6; v.blasted(V(side * kind.plan.half, 1.4, -(100 - b)), V(-side, 0, 0));
+      expect(v.bent, id).toBe(1); let most = 0, least = 0; for (let i = 0; i < 400; i++) { go(); const z = lean(); most = Math.max(most, z * side); least = Math.min(least, z * side); }
+      expect(most, id).toBeGreaterThan(0.015); expect(most, id).toBeLessThan(0.07); expect(-least, id).toBeLessThan(most); expect(lean(), id).toBe(0);
+      v.blasted(V(side * kind.plan.half, 1.4, -(100 - b)), V(-side, 0, 0)); v.mend(); go(); expect(v.bent, id).toBe(0); expect(lean(), id).toBe(0);
+    }
+  });
   it('are on this tram alone, and gone when it is as good as new', () => {
     for (const id of LIVERIES) {
       const { kind, v, go } = stand(id), other = stand(id).v, whole = shapes(v), theirs = shapes(other), sums = theirs.map((g) => (g.attributes.position.array as Float32Array).reduce((s, x) => s + Math.abs(x), 0));

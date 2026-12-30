@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { NetworkData } from '../src/map';
 import { autopilot } from '../src/sim/autopilot';
-import { clash, Fleet, inOslo, shapeOf, type Timetable } from '../src/sim/fleet';
+import { clash, Fleet, HELD, inOslo, shapeOf, TOUGH, type Timetable } from '../src/sim/fleet';
 import { Network } from '../src/sim/network';
 import { Service } from '../src/sim/service';
 import { toStop } from '../src/sim/travel';
@@ -26,6 +26,13 @@ describe.skipIf(!existsSync('public/map/timetable.json'))('other trams', () => {
     expect(fleet.runners.length).toBe(n - 1);
     for (let i = 0; i < 100; i++) fleet.step(0.1, me, p);
     expect(fleet.runners.some((r) => r.trip.key === met.trip.key)).toBe(false);
+  });
+  it('stop where a rocket hits them, drive on after a while, and stand no more than so many', () => {
+    const fleet = new Fleet(network, table, seeded()), me = new Service(network, { kind: 'line', line: '12', dir: 0 }), p = me.path.pose(me.tram.s), go = (seconds: number) => { for (let i = 0; i < seconds * 10; i++) fleet.step(0.1, me, p); };
+    fleet.begin(at(15)); go(5); for (let i = 0; i < 100 && !fleet.runners.some((r) => r.service.tram.v > 5); i++) go(1);
+    const r = fleet.runners.find((o) => o.service.tram.v > 5)!, { tram } = r.service; expect(fleet.struck(r)).toBe(false); go(8); expect(tram.v).toBe(0);
+    const s = tram.s; go(HELD - 9); expect(tram.s).toBe(s); expect(r.stuck).toBe(0); go(60); expect(fleet.runners).toContain(r); expect(tram.s).toBeGreaterThan(s + 5);
+    for (let i = 2; i < TOUGH; i++) expect(fleet.struck(r)).toBe(false); expect(fleet.struck(r)).toBe(true);
   });
   it('leave the departure to whoever drives it, and noon to whoever comes at night', () => {
     const fleet = new Fleet(network, table, seeded());

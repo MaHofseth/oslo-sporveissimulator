@@ -48,6 +48,7 @@ You can also click the buttons in the cab. **N** switches between steering the v
 ## Things to try
 
 - **Free roam:** drive any track in town and choose your own way at every set of points. From Øraker, line 13 carries on through the tunnel to Jar and out to Bekkestua, as it used to.
+- **Historical tracks:** tick the box on the start page, and Oslo's closed tram tracks are back in the streets: Grønland, Vålerenga, Kampen, Sagene, Korsvoll, Rodeløkka, Vippetangen, Simensbråten and more. Drive one of ten old lines, such as line 7 from Ullevål Hageby to Kampen as in 1957, or go anywhere in free roam.
 - **Get out and walk:** press **V** to leave the seat, also on the move (the tram then brakes by itself), and walk through the tram or out onto the street. **E** does whatever the hint on screen says.
 - **The fagleder's van:** start at a depot, a tram stop or a metro station, and drive the streets with **W A S D**. It gets along the tracks too, under the bridges. Press **E** to get out, or to jump out at speed.
 - **Ride a bike or a scooter:** walk up to one and press **E**.
@@ -81,6 +82,8 @@ npm run dev
 ## Credits
 
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL). Terrain, houses and property lines © Kartverket (CC BY 4.0). Timetable from Entur (NLOD).
+
+The courses of the old tram tracks and lines are from [Oslos spor](https://oslospor.no/), traced on OpenStreetMap ([ODbL](https://opendatacommons.org/licenses/odbl/)).
 
 The voice of the loudspeakers is synthetic. It is made with [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) ([Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)), belongs to nobody real, and is not Ruter's own. People in the shop speak with the Piper voice `no_NO-nvcc-medium`, trained on data from the National Library of Norway (CC0).
 

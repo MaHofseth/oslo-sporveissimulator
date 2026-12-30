@@ -7,6 +7,7 @@ import type { Tram } from '../../sim/tram';
 import { spun } from '../old/body';
 import { at, type Mesher } from '../mesh';
 import { NOSE } from './nose';
+import { Openers } from './openers';
 import { LENGTH, SECTIONS } from './plan';
 
 /** Seconds each of them is lit. */
@@ -31,12 +32,17 @@ let shape: THREE.BufferGeometry | undefined, red: THREE.Material | undefined;
 export class DoorLamps {
   readonly lit: THREE.Mesh;
   private seconds = 0;
-  constructor(rear: THREE.Object3D) {
+  /** Those in the buttons at the doors. */
+  readonly openers: Openers;
+  constructor(sections: readonly THREE.Object3D[], first = false) {
+    this.openers = new Openers(sections, first);
     shape ??= new THREE.SphereGeometry(1, 10, 4, 0, 2 * Math.PI, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(R + 0.004, R + 0.004, OUT + 0.005);
     this.lit = new THREE.Mesh(shape, red ??= new THREE.MeshBasicMaterial({ color: '#ff3524', toneMapped: false }));
-    this.lit.matrixAutoUpdate = this.lit.visible = false; rear.add(this.lit);
+    this.lit.matrixAutoUpdate = this.lit.visible = false; sections[sections.length - 1].add(this.lit);
   }
-  update(tram: Pick<Tram, 'doorsOpen' | 'doors'>, dt: number): void {
+  /** `inside` says whether the saloon is drawn. */
+  update(tram: Pick<Tram, 'doorsOpen' | 'doors' | 'doorSwitch'>, dt: number, inside = false): void {
+    this.openers.update(tram, inside);
     const { lit } = this, on = doorsInUse(tram); this.seconds = on && lit.visible ? this.seconds + dt : 0; lit.visible = on;
     if (on) { lit.matrix.copy(PLACES[lampAt(this.seconds)]).multiply(LIFT); lit.matrixWorldNeedsUpdate = true; }
   }

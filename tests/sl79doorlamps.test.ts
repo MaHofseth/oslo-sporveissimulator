@@ -6,7 +6,11 @@ import { moving } from '../src/shade/lamps';
 import { Vehicle } from '../src/vehicle';
 import { drawnAs, KINDS } from '../src/vehicle/kinds';
 import { EACH, lampAt, PLACES } from '../src/vehicle/sl79/doorlamps';
-import { DOORS, LENGTH } from '../src/vehicle/sl79/plan';
+import { POLES, type Openers } from '../src/vehicle/sl79/openers';
+import { pushesOf, type Push } from '../src/vehicle/pushes';
+import { switchFor } from '../src/sim/doors';
+import { SL79 } from '../src/sim/drives';
+import { DOORS, LENGTH, SECTIONS } from '../src/vehicle/sl79/plan';
 
 const P = (s: number): Pose => ({ x: 0, y: 0, z: -s, dx: 0, dz: -1 });
 const flat: RailView = { pose: P, height: () => 0, grade: () => 0, curvature: () => 0, limit: () => 99, limitOver: () => 99, nextLimit: () => undefined, end: 1e9 };
@@ -43,6 +47,19 @@ describe('the four lamps at the rear right of the SL79', () => {
   it('glow in the dark, and only then', () => {
     const { tram, go } = start(), glows = (dark: number, open: boolean) => { moving.dark = dark; moving.clear(); tram.doorsOpen = open; go(open ? 0.1 : 9); return moving.glows.count; };
     glows(1, false); const none = glows(1, false); expect(glows(1, true)).toBe(none + 1); expect(glows(0, true)).toBe(0);
+  });
+  it('are joined by those in the buttons at the doors, lit while the doors are released: outside always, and inside where one sees the saloon', () => {
+    for (const livery of ['sl79', 'original79', 'christmas79'] as const) {
+      const { v, tram, go } = start(livery), { openers } = (v as unknown as { doorLamps: { openers: Openers } }).doorLamps, lit = () => [openers.outer, openers.inner].map((l) => l.map((o) => o.visible));
+      const both = (outer: boolean, inner: boolean) => [[outer, outer], [inner, inner]], sw = tram.doorSwitch = switchFor(SL79)!;
+      go(0.1); expect(lit()).toEqual(both(false, false)); tram.doorsOpen = true; go(0.1); expect(lit()).toEqual(both(true, false)); // released, though no door is open
+      v.furnish(true); go(0.1); expect(lit()).toEqual(both(true, true)); sw.alone = sw.front = true; go(0.1); expect(lit()).toEqual(both(false, false)); // only door 1, by the driver
+      sw.alone = false; go(0.1); expect(lit()).toEqual(both(true, true)); tram.doorsOpen = false; go(0.1); expect(lit()).toEqual(both(false, false));
+      // On each button that the list for passengers has, outside, and inside on every pole but the one behind the front door.
+      const at = (l: readonly THREE.Mesh[], p: Push) => l.some((o) => { const q = o.geometry.getAttribute('position'); let n = 0; for (let i = 0; i < q.count; i++) { const a = new THREE.Vector3().fromBufferAttribute(q, i); a.z += SECTIONS[l.indexOf(o)].centre; if (Math.hypot(a.x - p.x, a.y - p.y, a.z - p.d) < 0.09) n++; } return n > 20; });
+      const list = pushesOf(drawnAs(livery)); for (const p of list.filter((q) => q.outside)) expect(at(openers.outer, p), `${livery} ${p.d}`).toBe(true);
+      const white = list.filter((q) => !q.outside && Math.abs(q.y - 2.12) < 0.01); expect(white.filter((p) => !at(openers.inner, p)).map((p) => p.d)).toEqual([1.82]); expect(white.length).toBe(POLES.length + 1);
+    }
   });
   it('are not on the other trams', () => { for (const k of ['sl18', 'sl95', 'mx3000'] as const) expect(KINDS[k].doorLamps).toBeUndefined(); });
 });

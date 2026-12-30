@@ -1,14 +1,23 @@
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Loose } from '../src/car/loose';
 import { IDLE, type Ground } from '../src/car/physics';
 import { Walls } from '../src/car/walls';
+import { KERBS } from '../src/car/ground';
 import { treeShapes } from '../src/world/materials';
+import { hedges } from '../src/world/gardens';
 import { Mesher } from '../src/world/mesh';
 import { Knock, MANY } from '../src/world/knock';
 import { Flight, formOf } from '../src/world/knock/flight';
 import { keeps, needs, sized, WEIGHTS, What } from '../src/world/knock/table';
-import { Notes, type Square } from '../src/world/knock/things';
+import { Notes, ROW, type Square } from '../src/world/knock/things';
+import type { NetworkData } from '../src/map';
+import { Atlas } from '../src/world/stops/atlas';
+import { buildPlatform, fenced } from '../src/world/stops/build';
+import { Builder, Faces } from '../src/world/stops/geometry';
+import { layout } from '../src/world/stops/layout';
+import { Stops } from '../src/world/stops';
 import { dice } from '../src/world/damage/shell';
 import { Lamps } from '../src/shade/lamps';
 import { streetLamps } from '../src/world/streetlamps';
@@ -119,5 +128,78 @@ describe('lamp posts', () => {
     const all = [...lamps.posts(150, 0, 60)]; expect(all.length).toBeGreaterThan(2); for (const p of all) { expect(p.y).toBeCloseTo(0, 5); expect(Math.abs(p.z)).toBeGreaterThan(4); }
     const count = () => { const r = () => ({ data: new Float32Array(1e4), count: 0, wide: 10, next() { return this.count++ * 10; } }), to = { pools: r(), glows: r(), posts: r(), hung: r() }; lamps.gather(150, 0, 200, 200, 200, to as never); return [to.posts.count, to.glows.count, to.pools.count]; }, was = count();
     lamps.out(all[0].x, all[0].z, true); expect(count()).toEqual(was.map((n) => n - 1)); lamps.out(all[0].x, all[0].z, false); expect(count()).toEqual(was);
+  });
+});
+
+describe('fences and hedges', () => {
+  const round = { height: () => 0, street: () => false, house: () => false, rails: () => 99, platform: () => 99 };
+  /** One across the way of the tram, 60 m long, at x = 600: `k` as in gardens.ts. */
+  function across(k: 1 | 2 | 3 | 4 | undefined, height = (_x: number, _z: number) => 0, off = 0) {
+    const notes = new Notes(), part = hedges([{ p: [600, -430 + off, 600, -370 + off], h: 1.2, k }], 500, -500, 200, { ...round, height }, notes)!;
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(part.pos, 3)).setIndex(new THREE.BufferAttribute(part.idx!, 1)), mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial());
+    const square: Square = { key: '1_-1', x: 500, z: -500, woods: [], rows: [{ rows: Float32Array.from(notes.rows), shapes: [{ mesh, geometry: g }], walls: true }] }, walls = new Walls(), take = () => walls.addShape(mesh, part.pos, part.idx, new THREE.Matrix4().makeTranslation(500, 0, -500).elements); take();
+    const knock = new Knock({ squares: () => [square], square: () => square }, () => 0); knock.walls = () => walls;
+    const ground: Ground = { height: () => 0, touch: (x, z, r, low, high) => walls.touch(x, z, r, low, high) };
+    const go = (v: number, seconds = 2, slant = 0) => { const dx = Math.cos(slant), dz = Math.sin(slant), l = new Loose(knock.solid(ground), (back) => ({ x: 600 - dx * (6 + back), y: 0, z: -400 - dz * (6 + back), dx, dz }), v); l.landed(); const view = () => ({ body: Array.from({ length: 23 }, (_, i) => l.pose(1.2 + i * 1.5)), ahead: [], dx: l.pose(0).dx, dz: l.pose(0).dz, v: l.v });
+      for (let s = 0; s < seconds; s += 1 / 30) { l.v = knock.plough(view(), 1 / 30, SL18); l.step(1 / 30, { ...IDLE, gas: 1 }); knock.update(new THREE.Vector3(600, 2, -400), 1 / 30, () => [view()]); } return l; };
+    return { knock, walls, take, go, pos: part.pos, notes, mesh };
+  }
+  it('give in at a run: only the pieces in the way go, and the way is open', () => {
+    for (const k of [undefined, 2, 3, 4] as const) {
+      const t = across(k), was = t.pos.slice(), shut = (z: number) => !!t.walls.touch(600, z, 1, 0.4, 2); expect(shut(-400)).toBe(true); const l = t.go(5); // 18 km/h
+      expect(l.pose(0).x).toBeGreaterThan(603); expect(t.knock.count).toBeGreaterThanOrEqual(1); expect(t.knock.count).toBeLessThanOrEqual(4); expect(shut(-400)).toBe(false); expect(shut(-407)).toBe(true);
+      t.walls.remove(t.mesh); t.take(); expect(shut(-400)).toBe(false); // also for walls that are taken in anew
+      t.knock.clear(); expect([...t.pos]).toEqual([...was]); expect(t.walls.has(t.mesh)).toBe(false); t.take(); expect(shut(-400)).toBe(true);
+    }
+  });
+  it('give in at a slant too, however the pieces lie; only a slow tram that slides along one is held at last', () => {
+    for (const k of [undefined, 3, 4] as const) for (const v of [3.4, 6, 12, 25]) for (let slant = -1.1; slant < 1.15; slant += 0.2) { if (v < 4 && Math.abs(slant) > 0.5) continue; const t = across(k, () => 0, 1 + (slant * 7) % 1), l = t.go(v, 14 / v + 1, slant); expect(l.pose(0).x, `${k} at ${v} m/s, ${slant.toFixed(1)}`).toBeGreaterThan(602); }
+  });
+  it('need no more than 10 to 12 km/h', () => { for (const w of [What.fence, What.hedge]) { expect(needs(WEIGHTS[w], SL18)).toBeGreaterThan(8 * KMH); expect(needs(WEIGHTS[w], SL18)).toBeLessThan(12 * KMH); } });
+  it('hold where they are of stone, or where the land falls away behind them, as on a quay', () => {
+    expect(across(1).notes.rows).toEqual([]); expect(across(4, (x) => (x > 601 ? -3 : 0)).notes.rows).toEqual([]); expect(across(undefined, (x) => (x > 601 ? -3 : 0)).notes.rows.length).toBeGreaterThan(0);
+    const t = across(1), l = t.go(4, 3); expect(l.pose(0).x).toBeLessThan(600.5); expect(t.knock.count).toBe(0);
+  });
+  it('leave no hole to look into where a hedge is torn, and nothing hanging where more of it goes', () => {
+    const t = across(undefined), panes = () => t.knock.group.children.filter((o) => (o as THREE.Mesh).geometry?.index?.count === 24).length, at = (z: number) => t.knock.knock({ x: 600, y: 0, z }, { x: 9, y: 0, z: 0 });
+    expect(at(-401.2)).toBeDefined(); expect(panes()).toBe(2); expect(at(-398.8)).toBeDefined(); expect(panes()).toBe(2); expect(at(-428.8)).toBeDefined(); expect(panes()).toBe(3); t.knock.clear(); expect(panes()).toBe(0);
+  });
+});
+
+describe('what stands at stops', () => {
+  const net = JSON.parse(readFileSync('public/map/network.json', 'utf8')) as NetworkData, list = layout(net), at = (kind: string, look = (_p: (typeof list)[number]): boolean => true) => list.find((p) => !p.site.own && !p.twin && look(p) && p.items.some((i) => i.kind === kind && !i.plan && !i.style))!;
+  /** One platform drawn as src/world/stops.ts does it. */
+  function drawn(p: (typeof list)[number]) {
+    const o: [number, number, number] = [Math.round(p.items[0].x), Math.round(p.items[0].y), Math.round(p.items[0].z)], atlas = new Atlas(), area = { solid: new Builder(o), glass: new Builder(o), faces: new Faces(o, atlas), notes: new Notes() }; buildPlatform(p, area, atlas);
+    const mesh = (g: THREE.BufferGeometry) => ({ mesh: new THREE.Mesh(g, new THREE.MeshBasicMaterial()), geometry: g }), shapes: [ReturnType<typeof mesh>, ReturnType<typeof mesh>, ReturnType<typeof mesh>] = [mesh(area.solid.geometry()), mesh(area.glass.geometry()), mesh(area.faces.geometry())];
+    const square: Square = { key: 'stop 0', x: o[0], y: o[1], z: o[2], woods: [], rows: [{ rows: Float32Array.from(area.notes.rows), shapes }] }, knock = new Knock({ squares: () => [square], square: () => square }, () => o[1]), walls = new Walls(); knock.walls = () => walls;
+    return { knock, walls, shapes, all: [...knock.around(o[0], o[2], 120)], rows: area.notes.rows, o };
+  }
+  it('is noted with the corners it is drawn with, all of them by its own place', () => {
+    const seen = new Set<What>();
+    for (const p of [at('shelter'), at('shelter', (q) => !!q.design), at('column', (q) => !q.ways), at('bin'), at('pole'), at('advert'), at('display'), at('bench'), at('name'), list.find((q) => fenced(q) && !q.twin)!]) {
+      const { rows, shapes, o } = drawn(p); expect(rows.length % ROW).toBe(0); expect(rows.length).toBeGreaterThan(0);
+      for (let i = 0; i < rows.length; i += ROW) {
+        seen.add(rows[i]); const [, x, y, z, high, ex, ez] = rows.slice(i, i + 7); let n = 0;
+        shapes.forEach(({ geometry: { attributes: { position: a }, index } }, k) => { const [v0, v1, i0, i1] = rows.slice(i + 7 + k * 4, i + 11 + k * 4);
+          for (let v = v0; v < v1; v++, n++) { expect(Math.hypot(a.getX(v) + o[0] - x, a.getZ(v) + o[2] - z)).toBeLessThan(Math.hypot(ex, ez) + 9); expect(a.getY(v) + o[1] - y).toBeGreaterThan(-0.3); expect(a.getY(v) + o[1] - y).toBeLessThan(high + 1.6); }
+          for (let j = i0; j < i1; j++) { expect(index!.getX(j)).toBeGreaterThanOrEqual(v0); expect(index!.getX(j)).toBeLessThan(v1); } });
+        expect(n).toBeGreaterThan(3);
+      }
+    }
+    for (const w of [What.shelter, What.board, What.bin, What.sign, What.bench, What.fence]) expect(seen.has(w)).toBe(true);
+  });
+  it('is found from beside it, however far it stands from the middle of its block of stops', () => {
+    const pen: object = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' || k === 'createImageData' ? (_x: number, _y: number, w = 1, h = 1) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => pen), set: () => true }); vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen, width: 1, height: 1 }) });
+    const stops = new Stops(net), all = [...stops.squares(0, 0, 1e6)]; vi.unstubAllGlobals(); expect(all.length).toBeGreaterThan(50);
+    for (const s of all) { expect(stops.square(s.key)).toBe(s); const { rows } = s.rows[0]; for (let i = 0; i < rows.length; i += ROW) expect([...stops.squares(rows[i + 1], rows[i + 3], 3)].includes(s)).toBe(true); }
+  });
+  it('flies with its glass and its pictures, opens the way for people, and is back at a new drive', () => {
+    const t = drawn(at('shelter')), shelter = t.all.find((o) => o.what === What.shelter)!, was = t.shapes.map((s) => (s.geometry.attributes.position.array as Float32Array).slice()), l = Math.hypot(shelter.ex, shelter.ez);
+    t.walls.add(KERBS + 'shelter', shelter.x - shelter.ex, shelter.z - shelter.ez, shelter.x + shelter.ex, shelter.z + shelter.ez, shelter.y, shelter.y + 2.2); t.walls.add(KERBS, shelter.x - shelter.ex, shelter.z - shelter.ez, shelter.x + shelter.ex, shelter.z + shelter.ez, shelter.y - 0.3, shelter.y + 0.2);
+    const way = [-shelter.ez / l, shelter.ex / l], push = (v: number) => t.knock.knock(shelter, { x: way[0] * v, y: 0, z: way[1] * v }), shut = () => !!t.walls.touch(shelter.x, shelter.z, 0.3, shelter.y + 0.5, shelter.y + 1.8);
+    expect(t.knock.touch(shelter.x, shelter.z, 1.3, shelter.y, shelter.y + 2)).toBeDefined(); expect(push(4)).toBeUndefined(); expect(shut()).toBe(true);
+    expect(push(12)).toBe(shelter); expect(shut()).toBe(false); expect(!!t.walls.touch(shelter.x, shelter.z, 0.3, shelter.y - 0.1, shelter.y + 0.1)).toBe(true); expect(t.knock.group.children.filter((o) => o.children.length > 1).length).toBe(1);
+    t.knock.clear(); expect(shut()).toBe(true); t.shapes.forEach((s, k) => expect([...(s.geometry.attributes.position.array as Float32Array)]).toEqual([...was[k]]));
   });
 });

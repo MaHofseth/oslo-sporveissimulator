@@ -16,6 +16,8 @@ export const PAUSE = 20000;
 export class Terrain {
   readonly size: number;
   private readonly known: Set<string>;
+  /** Chunks that the map with the old tracks has its own of. */
+  private readonly old: Set<string>;
   private readonly files = new Map<string, Promise<Cell>>();
   readonly cells = new Map<string, Cell>();
   /** Until when those that failed to load are left alone. */
@@ -25,6 +27,7 @@ export class Terrain {
   constructor(net: NetworkData, private readonly base: string, private readonly dress?: (key: string, data: ChunkData) => void) {
     this.size = net.chunkSize;
     this.known = new Set(net.chunks);
+    this.old = new Set(net.changed);
   }
 
   /** A cell, from the map or filled in. After a failure it is refused at once for PAUSE ms, so whoever needs it may simply ask again. */
@@ -98,7 +101,7 @@ export class Terrain {
   }
 
   private async fetch(key: string): Promise<Cell> {
-    const res = await fetch(`${this.base}map/chunks/${key}.json`);
+    const res = await fetch(`${this.base}${this.old.has(key) ? 'old' : 'map'}/chunks/${key}.json`);
     if (!res.ok) throw new Error(`chunk ${key}: HTTP ${res.status}`);
     const data: ChunkData = await res.json(), [i, j] = key.split('_').map(Number);
     this.dress?.(key, data);

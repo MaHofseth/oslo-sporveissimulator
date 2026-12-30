@@ -8,6 +8,7 @@
  * before the stop it is said: those are guesses.
  */
 import type { NetworkData } from '../map';
+import { numberOf } from '../oldlines';
 import { lineVoice, voiceFile, type Phrase } from '../voicefile';
 
 /** A recording, and the seconds of quiet before it. */
@@ -21,7 +22,7 @@ export const nextStop = (name: string, { last = false, metro = false, gap = fals
   ...(gap ? [phrase('avstand.m4a', 0.9)] : []),
 ];
 /** To those on the platform, once the doors have opened with their own chime. */
-export const thisIs = (line: string, to: string): Piece[] => [{ file: lineVoice(line), gap: 1.6 }, { file: voiceFile(to), gap: 0.2 }];
+export const thisIs = (line: string, to: string): Piece[] => [{ file: lineVoice(numberOf(line)), gap: 1.6 }, { file: voiceFile(to), gap: 0.2 }];
 /** On the platforms at Majorstuen, where the crowd is told to spread out (Avisa Oslo, 22 May 2025), in words of our own. */
 export const CROWDED = 'Majorstuen', SPREAD: Piece[] = [phrase('hele-plattformen.m4a', 0)];
 

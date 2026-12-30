@@ -25,7 +25,7 @@ import { VIEW, type StartMenu } from './choice';
 import { color } from './menumap';
 import type { CarShift } from './pick';
 import { onward, part, unseen, type Told } from './progress';
-import { breathe, calmly } from './breath';
+import { breathe, calmly, quiet, until } from './breath';
 import { failed } from './failed';
 import { lookedAfter, typeOf, type Choosable, type Livery } from './livery';
 import { lineFile } from './shop/lines';
@@ -92,7 +92,7 @@ import { REACHES, Shots } from './world/shots';
 import { REACH as ARM, withinReach } from './hands/press';
 import { Damage, HURT } from './world/damage';
 import { Beneath } from './world/damage/beneath';
-import { Knock } from './world/knock';
+import { Knock, What } from './world/knock';
 import { fallen } from './shade/posts';
 import { strike } from './world/struck';
 import { compiled } from './dress';
@@ -102,7 +102,7 @@ import { BANG, Rockets } from './world/rockets';
 import { about as peopleNear, scare, watch as onlookers } from './world/stops/manners';
 import { stairFloor } from './world/decks';
 import { World } from './world/world';
-import { distances, reachNow, setReach } from './reach';
+import { distances, reachNow, setReach, type Reach } from './reach';
 import { Ahead } from './ahead';
 import { lamps as lights, moving, SL18_AT } from './shade/lamps';
 import { nookMap } from './shade/nooks';
@@ -149,15 +149,14 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (back) network.returns.set(pointsKey(exits), back === 'left' ? 0 : 1);
   }
   let service = new Service(network, { kind: 'free', depot: net.depots[0].id }); // stands in until the first drive
-  const world = await World.soon(net, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), baseUrl: import.meta.env.BASE_URL }, part(told, 0.02, 0.3));
-  // Fetch streets while the stops and landmarks are built. menu.tell() will pick up any change of plan.
   const places = bases(net);
-  if (!menu.choosing) {
-    const { mode, weather, reach } = menu.streets, first = where(mode);
-    world.setReach(reach);
-    world.setWeather(weather);
-    world.ready(first.x, first.z).catch(failed);
-  }
+  /** Where the drive will begin, as far as one can tell before there are trams: whom the van meets comes later. menu.tell() will pick up any change of plan. */
+  const outset = (): { x: number; z: number; weather: Weather; reach: Reach } => {
+    const { mode, weather, reach } = menu.streets, met = mode.kind === 'car' ? net.stops.find((s) => s.id === mode.site) : undefined;
+    const { x, z } = met ? spotOf(network, met) : mode.kind === 'car' ? places.find((b) => b.id === mode.from) ?? places[0] : where(mode);
+    return { x, z, weather, reach };
+  };
+  const world = await World.soon(net, { anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()), baseUrl: import.meta.env.BASE_URL }, part(told, 0.02, 0.3), outset());
   // When too many pages draw at once, the browser takes the graphics card from the one drawn longest ago and gives it back later.
   renderer.domElement.addEventListener('webglcontextrestored', () => world.restored());
   await breathe(); const stops = await Stops.soon(net); told(0.4);
@@ -290,12 +289,12 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     sound.impact({ what: 'glass', how: 'hit', hard: 5 + 5 * Math.min(1, wide * high * 2), level }, shutIn());
   };
   const floor = (damage.under = new Beneath((x, z, y) => (around ? around.ground.height(x, z, y) : street(world, x, z)))), walking = { walker: { r: 0.4 }, front: { r: 1.1 }, back: { r: 1.1 } };
-  /** Trees, masts and lamp posts that a fast tram knocks over. */
-  const knock = new Knock({ squares: (x, z, r) => world.squares(x, z, r), square: (key) => world.square(key), posts: { near: function* (x, z, r) { for (const p of lights.posts(x, z, r)) yield { ...p, shape: fallen(p.high), turn: Math.atan2(-p.dz, p.dx) }; }, out: (x, z, off) => lights.out(x, z, off), material: world.stuff } }, (x, z, y) => floor.ground(x, z, y), damage.bits);
+  /** Trees, poles, fences and what stands at stops, which a fast tram knocks over. */
+  const knock = new Knock({ squares: function* (x, z, r) { yield* world.squares(x, z, r); yield* stops.squares(x, z, r); }, square: (key) => world.square(key) ?? stops.square(key), dim: (t, off) => lights.dim(t.x, t.z, 1.2 + Math.hypot(t.ex, t.ez), off), signal: (x, z, off) => world.douse(x, z, off), posts: { near: function* (x, z, r) { for (const p of lights.posts(x, z, r)) yield { ...p, shape: fallen(p.high), turn: Math.atan2(-p.dz, p.dx) }; }, out: (x, z, off) => lights.out(x, z, off), material: world.stuff } }, (x, z, y) => floor.ground(x, z, y), damage.bits);
   scene.add(knock.group); knock.walls = () => around?.ground.walls;
   knock.shapes = (m) => damage.shapes(m);
   knock.onKnock = (t, at, hard, lands) => {
-    const level = 1 / (1 + at.distanceTo(camera.position) / 30), k = Math.min(1, t.weight.kg / 600); sound.impact(t.weight.metal ? { what: 'bike', how: lands ? 'land' : 'hit', hard, level } : { what: 'wall', how: 'hit', hard: hard * (lands ? 0.5 : 0.7), level: level * (0.4 + 0.6 * k) }, shutIn());
+    const level = 1 / (1 + at.distanceTo(camera.position) / 30), k = Math.min(1, t.weight.kg / 600); sound.impact({ what: t.weight.sound ?? (t.weight.metal ? 'pole' : 'wood'), how: lands ? 'land' : 'hit', hard, level: level * (0.45 + 0.55 * k), big: t.weight.kg > 300, glass: t.what === What.shelter && !lands }, shutIn());
     if (!lands && t.weight.solid) jolt = Math.max(jolt, 0.12 + 0.3 * k);
   };
   /** Whatever may knock the pieces of a wall aside, or have them on its roof. */
@@ -315,7 +314,11 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     look: (from, dir, far, leaves) => shots.look(from, dir, far, [traffic.group, trams.group, vehicle.group, rockets.group, ...(van ? [van.model.group] : [])], leaves),
     hulls: (at, far) => { const { body } = ours(), near = (p: { x: number; z: number }) => Math.hypot(p.x - at.x, p.z - at.z) < far; return [...(body.some(near) ? [{ group: vehicle.group, body }] : []), ...trams.near(at.x, at.z, far), ...(van && driving && near(van) ? [{ group: van.model.group, body: [van] }] : [])]; },
     ground: (x, y, z) => { const h = indoors() ? undefined : world.height(x, z); return h === undefined ? undefined : support(x, y, z, h); },
-    shatter: (hull, at, r) => Vehicle.of(hull)?.shatter(at, r) ?? 0,
+    shatter: (hull, at, r, most) => Vehicle.of(hull)?.shatter(at, r, most) ?? 0,
+    strike: (hull, at, way) => {
+      const met = hull.userData.who as Runner | undefined; if (met && fleet.struck(met)) { const hit = { x: at.x, y: at.y - 1.5, z: at.z, vx: way.x * 6, vz: way.z * 6 }; fleet.remove(met); traffic.disaster(trams.blowUp(met, hit), hit); return true; }
+      Vehicle.of(hull)?.blasted(at, way); return false;
+    },
     bang: (at, hard) => {
       const far = at.distanceTo(camera.position); sound.bang(far, hard, shutIn()); jolt = Math.max(jolt, (1.1 * hard) / (1 + (far / 14) ** 2)); if (far < 12) blow.hit(0.7 * hard * (1 - far / 12));
       scare(at.x, at.y, at.z, BANG.fright);
@@ -336,12 +339,16 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   const garage = new Map<TramKind, { vehicle: Vehicle; saloon: Aboard }>([[KINDS.sl18, { vehicle, saloon }]]);
   /** The paint of the one that is out. */
   let worn: Livery = 'standard';
+  function garaged(kind: TramKind): { vehicle: Vehicle; saloon: Aboard } {
+    let out = garage.get(kind);
+    if (!out) { const made = drawn(kind); garage.set(kind, out = { vehicle: made, saloon: new Aboard(kind.plan) }); made.group.visible = false; scene.add(made.group); }
+    return out;
+  }
   /** Takes out the tram that was chosen. */
   function takeOut(tram: Livery, cars: Cars = 3): void {
     const kind = drawnAs(tram, cars); worn = tram;
     if (kind !== vehicle.kind) {
-      let out = garage.get(kind);
-      if (!out) { const made = drawn(kind); garage.set(kind, out = { vehicle: made, saloon: new Aboard(kind.plan) }); scene.add(made.group); }
+      const out = garaged(kind);
       vehicle.group.visible = false; vehicle.mend();
       ({ vehicle, saloon } = out);
       vehicle.group.visible = true;
@@ -412,15 +419,16 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (mode.kind === 'car') { const { x, z } = places.find((b) => b.id === mode.from) ?? places[0]; return { x, z, dx: 0, dz: -1 }; }
     return spotOf(network, (net.depots.find((d) => mode.kind === 'free' && d.id === mode.depot) ?? net.depots[0]).start);
   }
-  /** While the menu is open, the streets at the place chosen are fetched, so that there is less to wait for after the click. */
+  /** While the menu is open, the streets and the special places where one will start are put up, so that there is less to wait for after the click. */
   function prepare(): void {
     if (!home || loading || !choice) return;
-    const { x, z } = where(choice);
-    world.ready(x, z).catch(failed);
+    void scout.go(where(choice));
   }
-  /** Compile the shaders already in the scene while the worker builds the streets. reveal() also waits for what arrives later. */
-  async function loadStart({ x, z }: Spot, told: Told): Promise<void> {
-    await Promise.all([world.ready(x, z, part(told, 0, 0.6)), ahead.ready()]);
+  /** Compile the shaders already in the scene, and put up the special places, while the workers build the streets. reveal() also waits for what arrives later. */
+  async function loadStart({ x, y = 0, z }: Spot, told: Told): Promise<void> {
+    const at = new THREE.Vector3(x, y, z); let there = false;
+    const near = async (): Promise<void> => { while (!there) await built(unseen, 1000, at); };
+    await Promise.all([world.ready(x, z, part(told, 0, 0.6)).finally(() => { there = true; }), ahead.ready(), near()]);
   }
   /** Out from behind the menu, once the first picture is there and nothing is missing from it. `comes`: with the tram on its way in to the stop. */
   async function reveal(told: Told, comes = false): Promise<void> {
@@ -543,7 +551,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   }
   async function start(mode: Mode | CarShift): Promise<void> {
     if (loading) return;
-    loading = true; document.getElementById('failed')?.remove();
+    loading = true; document.getElementById('failed')?.remove(); scout.stop();
     const from = menu.loaded, told = onward((share) => menu.busy('Loading the streets…', from + (1 - from) * share)); // on from where the wait for the town got
     menu.busy('Loading the streets…', from); // or a second click would start all over again
     try { await (mode.kind === 'car' ? patrol(mode.from, mode.site, told) : begin(mode, told, watched())); } catch (e) { failed(e); } finally { loading = false; menu.busy(); }
@@ -662,13 +670,13 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     for (let i = 0; i < 2; i++) nookMap.update(camera.position.x, camera.position.z, Infinity); // twice, as it may have been in the middle of another place's
   }
   /** The special places round the camera are finished, while nobody can see the picture anyway. Not for ever: some have parts of their own to fetch. */
-  async function built(told: Told, most = 4000): Promise<void> {
+  async function built(told: Told, most = 4000, at = camera.position): Promise<void> {
     for (const from = performance.now(); performance.now() - from < most;) {
       told((performance.now() - from) / most);
-      areas.update(camera.position, 0, [], 40);
+      areas.update(at, 0, [], 40);
       await new Promise((done) => setTimeout(done, areas.busy ? 0 : 120)); // one that has only just begun to fetch its parts asks for its turn a little later
       if (areas.busy) continue;
-      areas.update(camera.position, 0, [], 40);
+      areas.update(at, 0, [], 40);
       if (!areas.busy) return;
     }
   }
@@ -858,7 +866,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const { tram } = service, there = platform(); if (p.outside && (tram.v > 0 || (there && there !== p.side))) return;
     if (tram.v > 0) { wanted = { push: p, of: service }; return service.request(); }
     const door = doorFor(saloon.plan, p, there); if (!door) return;
-    if (!tram.doorsOpen) push(door); else tram.doorSwitch?.hold(door.index, 3);
+    if (!tram.doorsOpen) push(door); else tram.doorSwitch?.hold(door.index, Math.max(3, tram.doorSwitch.after), p.outside);
   }
   /** Pressed on the way, for when it has stopped. */
   let wanted: { push: Push; of: Service } | undefined;
@@ -1448,9 +1456,19 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   traffic.onSound = (what, level) => sound[what](level);
   traffic.onImpact = (what) => sound.impact(what, shutIn());
   traffic.onBlow = (hard, at) => { if (!driving && (!walker || inTram())) blow.hit(hard); if (!driving && hard > 0.3) dented(at, hard * 0.6); };
-  menu.onVehicle = (id, cars) => showroom.show(id, cars);
+  menu.onVehicle = (id, cars) => { showroom.show(id, cars); void fitOut(id, cars).catch(failed); };
   // The picture behind the menu is only of use while the vehicle is on show; once it has left, the city takes shape out of sight.
   menu.onPage = (page, dark) => { if (page === 'drive') { canvas.style.visibility = 'hidden'; sky.setTime(dark); lamps(); } };
+  /** The vehicle chosen, made with its cab while nobody touches the page: what is not ready in time is made after the click. */
+  let fitting = 0;
+  async function fitOut(id: Choosable, wish: Cars): Promise<void> {
+    const turn = ++fitting, on = () => turn === fitting && home && !loading, calm = () => until(() => !on() || (quiet() && showroom.there));
+    await calm(); if (!on() || !choice) return;
+    if (id === 'car') return vanSoon();
+    const kind = drawnAs(id, id === 'mx3000' && choice.kind !== 'car' ? carsFor(net, choice, wish).cars : 3);
+    await modelSoon(kind, () => quiet() || !on()); await calm(); if (!on()) return;
+    const out = garaged(kind); await calm(); if (on()) out.vehicle.fitOut();
+  }
   const startDrive: StartMenu['onStart'] = (mode, w, tram, wish) => {
     if (w !== weather) setWeather(w);
     // The MX3000 as one unit or two: six cars only where they fit, and a word when it has to be three (sim/cars.ts).
@@ -1487,6 +1505,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       if (company!.step(t, walker ?? van!, fleet.ahead(service))) { tend(); fleet.makeRoom(service); }
       fleet.step(t, service, watch(walker ?? van!));
       const about = [viewOf(service), ...othersNear(walker ?? van!)];
+      { const { car } = van!, v = car.along, left = knock.plough({ body: [2, 0, -2].map((k) => ({ x: car.x + car.dx * k, y: car.y, z: car.z + car.dz * k })), ahead: [], dx: car.dx, dz: car.dz, v }, t, 2500, 0.97) / (v || 1); if (v && left !== 1) { car.vx *= left; car.vz *= left; } }
       van!.step(t, c, ...about);
       stroll(t, about);
     }
@@ -1909,7 +1928,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (!limit.due(now)) return;
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); // the first can be from before now, in a tab that was hidden
     last = now;
-    if (home) { stage.turn(dt); sound.passes([], true); return sound.update(service.tram, 0, false, true); } // until it has died away
+    if (home) { stage.turn(dt); if (quiet() && !loading) ahead.look(); sound.passes([], true); return sound.update(service.tram, 0, false, true); } // until it has died away
     if (running && !paused && !travel.open) advance(dt);
     // Under the map nothing shows, and in a pause nothing moves unless the player moves it: the last picture stays up meanwhile.
     if (travel.covers) { sound.passes([], true); return sound.update(service.tram, 0, false, true); }

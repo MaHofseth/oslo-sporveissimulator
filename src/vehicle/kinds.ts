@@ -97,7 +97,7 @@ export interface TramKind {
   glow?: { front: LampsAt; rear: LampsAt };
   /** Where its headlights are, in metres back from the nose, for a driver who flashes them. The SL18's are known to driver.ts. */
   flash?: () => THREE.Matrix4[];
-  /** Lamps on the outside that run while the doors are in use (sl79/doorlamps.ts). */
+  /** Lamps on the outside that run while the doors are in use, and those in the buttons at the doors (sl79/doorlamps.ts). */
   doorLamps?: typeof DoorLamps;
   /** Doors that fold instead of sliding along the side: where each of a leaf's two panels then is (sl79/door.ts). `leaves` has the outer panels and then the free ones. */
   folds?: typeof folded;

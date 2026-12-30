@@ -18,6 +18,8 @@ export interface NetworkData {
   landmarks?: { id: string; p: number[]; o: number[][]; h: number; /** Ground height at the site. */ y: number }[];
   /** 500 m world chunks that exist, as "i_j" keys. */
   chunks: string[];
+  /** On the map with the old tracks: the chunks that differ from today's, which are in public/old. */
+  changed?: string[];
   chunkSize: number;
   /** Wide streets besides the tracks (PLACES in tools/places.mjs): the line of each, and how many metres to each side the town is mapped. */
   places?: { reach: number; p: number[]; /** One of the lines that cover a part of town that is there all over, and no street. */ all?: 1 }[];
@@ -49,6 +51,8 @@ export interface EdgeData {
   metro?: boolean;
   /** The metro's own track (tools/metro.mjs), with a third rail. Of the trams' lines only 13 comes here, between Øraker and Bekkestua. */
   third?: boolean;
+  /** On the map with the old tracks: one of those. */
+  old?: boolean;
   /** Over the metro's own track: the trams' wire besides the third rail. */
   wire?: boolean;
   /** Samples, as pairs of first and last, where the scenery draws this track itself (see tools/metro.mjs). */
@@ -84,6 +88,8 @@ export interface StopSite {
   /** Mapped platform outline if OSM has one (closed ring, or open line). */
   outline?: number[];
   shelter?: boolean;
+  /** By old track: metres from the middle of the track to the nearest house on the platform's side, where that is close. */
+  wall?: number;
   lines: string[];
   /** On the metro, where the scenery has the platform by hand (Majorstuen, Storo). */
   own?: boolean;
@@ -92,6 +98,8 @@ export interface StopSite {
 /** One line; `dirs` holds both directions. */
 export interface LineData {
   id: string;
+  /** One of the old lines, as it ran in that year (src/oldlines.ts). */
+  old?: { ref: string; year: number };
   dirs: { from: string; to: string; length: number; path: Link[]; /** Indices into stops, in order. */ stops: number[] }[];
 }
 

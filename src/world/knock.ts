@@ -4,12 +4,13 @@
  * or where somebody asks. A thing that is a part of a larger mesh is taken out of that by moving its own corners to one place, and flies as a copy of them.
  */
 import * as THREE from 'three';
+import { KERBS } from '../car/ground';
 import type { Contact, Ground } from '../car/physics';
 import type { Walls } from '../car/walls';
 import type { TramView } from './traffic/drivers';
 import type { Bits } from './damage/bits';
 import { Flight, formOf, type Round } from './knock/flight';
-import { keeps, needs, sized, WEIGHTS, What, type Weight } from './knock/table';
+import { keeps, long, needs, sized, WEIGHTS, What, type Weight } from './knock/table';
 import { ROW, type Row, type Square, type Wood } from './knock/things';
 
 export { What } from './knock/table';
@@ -37,8 +38,12 @@ interface Loose { flight: Flight; thing: Own; scale: THREE.Vector3; born: number
 export interface Town {
   squares(x: number, z: number, r: number): Iterable<Square>; square(key: string): Square | undefined;
   /** Lamp posts, which only stand there after dark. */ posts?: { near(x: number, z: number, r: number): Iterable<{ x: number; y: number; z: number; high: number; shape: THREE.BufferGeometry; turn: number }>; out(x: number, z: number, off: boolean): void; material: THREE.Material };
+  /** The signal whose post stands there goes dark, or all are lit again. */ signal?(x: number, z: number, off: boolean): void;
+  /** The light of a lamp or a shelter at a stop. */ dim?(t: Thing, off: boolean): void;
 }
 
+/** What stands on platforms, but not their edges (car/ground.ts). */
+const stands = (owner: unknown): boolean => typeof owner === 'string' && owner.startsWith(KERBS) && owner !== KERBS;
 const cell = (x: number, z: number): number => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL);
 const listed = (all: Own[]): List => { const cells = new Map<number, Own[]>(); for (const t of all) { const n = Math.ceil(Math.hypot(t.ex, t.ez) / CELL), done = new Set<number>(); for (let k = -n; k <= n; k++) { const c = cell(t.x + (n && (t.ex * k) / n), t.z + (n && (t.ez * k) / n)); if (done.has(c)) continue; done.add(c); const l = cells.get(c); if (l) l.push(t); else cells.set(c, [t]); } } return { all, cells }; };
 const named = (what: What, x: number, z: number): string => `${what} ${Math.round(x * 10)} ${Math.round(z * 10)}`;
@@ -64,6 +69,8 @@ export class Knock {
   private looked = { x: Infinity, z: 0 };
   private readonly gone = new Map<string, Gone>();
   private readonly loose: Loose[] = [];
+  /** Whether people's way has been opened where something stood at a stop. */ private opened = false;
+  private readonly ends = new Map<string, THREE.Mesh>();
   private readonly trees = new Map<string, THREE.InstancedMesh>(); private readonly forms = new Map<THREE.BufferGeometry, Float32Array>();
   private readonly stumps: THREE.InstancedMesh; private readonly feet: THREE.InstancedMesh;
   private turn = 0; private tick = 0; private asked = 0;
@@ -82,9 +89,11 @@ export class Knock {
 
   /** All stands again. */
   clear(): void {
+    if (this.opened) this.walls()?.mend(); this.opened = false;
     for (const { back } of this.gone.values()) back(); this.gone.clear();
     for (const l of this.loose.splice(0)) this.scrap(l);
     for (const m of this.trees.values()) m.count = 0; this.stumps.count = this.feet.count = 0; this.near = []; this.looked.x = Infinity;
+    for (const o of this.ends.values()) { o.removeFromParent(); o.geometry.dispose(); } this.ends.clear();
   }
 
   // ---------- what stands where ----------
@@ -99,7 +108,7 @@ export class Knock {
   }
   private listOfRow(row: Row, square: Square): List {
     let l = this.lists.get(row); if (l) return l; const r = row.rows, all: Own[] = [];
-    for (let i = 0; i + ROW <= r.length; i += ROW) { const what = r[i] as What; all.push({ what, weight: WEIGHTS[what], x: r[i + 1], y: r[i + 2], z: r[i + 3], high: r[i + 4], ex: r[i + 5], ez: r[i + 6], id: named(what, r[i + 1], r[i + 3]), down: false, square, row, at: i }); }
+    for (let i = 0; i + ROW <= r.length; i += ROW) { const what = r[i] as What; all.push({ what, weight: long(WEIGHTS[what], 2 * Math.hypot(r[i + 5], r[i + 6])), x: r[i + 1], y: r[i + 2], z: r[i + 3], high: r[i + 4], ex: r[i + 5], ez: r[i + 6], id: named(what, r[i + 1], r[i + 3]), down: false, square, row, at: i }); }
     this.lists.set(row, (l = listed(all))); return l;
   }
   private lamps(x: number, z: number, r: number): Own[] {
@@ -124,10 +133,10 @@ export class Knock {
       if (from(t, x, z).d < r + t.weight.r) yield t;
     }
   }
-  /** The post deepest inside a circle, and the way out, for a tram that is too slow to break it. Fences and hedges are among the walls of the town anyway. */
+  /** The post deepest inside a circle, and the way out, for a tram that is too slow to break it. Fences and hedges by the way are among the walls of the town anyway. */
   touch(x: number, z: number, r: number, low: number, high: number): Contact | undefined {
     let best: Contact | undefined;
-    for (const t of this.around(x, z, r)) { if (!t.weight.solid || t.ex || t.ez || t.y > high || t.y + t.high < low) continue; const { d, nx, nz } = from(t, x, z), depth = r + t.weight.r - d; if (depth > 0 && !(best && best.depth >= depth)) best = { nx, nz, depth }; }
+    for (const t of this.around(x, z, r)) { if (!t.weight.solid || (t as Own).row?.walls || t.y > high || t.y + t.high < low) continue; const { d, nx, nz } = from(t, x, z), depth = r + t.weight.r - d; if (depth > 0 && !(best && best.depth >= depth)) best = { nx, nz, depth }; }
     return best;
   }
   /** Some ground with all that stands on it. */
@@ -146,8 +155,8 @@ export class Knock {
     for (let i = 1; i < list.length; i++) {
       const a = list[i - 1], b = list[i], l = Math.hypot(a.x - b.x, a.z - b.z); if (l < 1e-3) continue; const ux = (a.x - b.x) / l, uz = (a.z - b.z) / l, reach = l / 2 + half + 0.6;
       for (const t of this.around((a.x + b.x) / 2, (a.z + b.z) / 2, reach)) {
-        if (Math.abs(t.y - a.y) > 2.5) continue; const at = nearest(t, a, b), off = (at.x - b.x) * -uz + (at.z - b.z) * ux, along = (at.x - b.x) * ux + (at.z - b.z) * uz;
-        if (Math.abs(off) > half + t.weight.r + AIR || along < -t.weight.r || along > l + t.weight.r || Math.abs(left) < needs(t.weight, mass)) continue;
+        if (Math.abs(t.y - a.y) > 2.5) continue; const x = t.x - b.x, z = t.z - b.z, r = t.weight.r, off = within(z * ux - x * uz, t.ez * ux - t.ex * uz, half + r + AIR, x * ux + z * uz - l / 2, t.ex * ux + t.ez * uz, l / 2 + r);
+        if (off === undefined || Math.abs(left) < needs(t.weight, mass)) continue;
         const go = left, front = a === nose || b === nose, side = Math.sign(off * way) * Math.min(1, Math.abs(off) / half);
         // Its sides only brush things away.
         left = keeps(t.weight, mass, left); const k = front ? 1 : 0.55; this.fell(t as Own, { x: ux * go * k, y: 0, z: uz * go * k }, side * (front ? 1 : 2.2));
@@ -172,15 +181,26 @@ export class Knock {
   }
 
   private fell(t: Own, push: Push, off: number): void {
-    const hard = Math.hypot(push.x, push.z), made = this.moving < MANY.flying ? this.copy(t) : undefined; this.hide(t);
+    const hard = Math.hypot(push.x, push.z), made = this.moving < MANY.flying ? this.copy(t) : undefined; if (t.what === What.hedge && t.row) this.clip(t); this.hide(t);
     const at = new THREE.Vector3(t.x, t.y, t.z);
     if (made) { made.flight.strike(push.x, push.y, push.z, t.weight.kg, off); this.loose.push(made); if (this.loose.length > MANY.all) { const old = this.loose.find((l) => l.flight.rests && !l.sinks) ?? this.loose[0]; old.sinks ||= 1e-3; } }
     this.remains(t, push, hard); this.onKnock(t, at.setY(t.y + 1), hard, false);
   }
+  /** Closes a hedge on both sides of a piece that goes, which was open there: one saw into it. */
+  private clip(t: Own): void {
+    const { rows, shapes: [{ mesh, geometry }] } = t.row!, v0 = rows[t.at + 7], p = geometry.attributes.position;
+    for (const end of ENDS) {
+      const [l, r] = [end[0], end[5]].map((i) => [p.getX(v0 + i) + t.square!.x, p.getZ(v0 + i) + t.square!.z]), x = (l[0] + r[0]) / 2, z = (l[1] + r[1]) / 2, id = `${Math.round(x * 10)} ${Math.round(z * 10)}`, had = this.ends.get(id);
+      if (had) { had.removeFromParent(); had.geometry.dispose(); this.ends.delete(id); continue; }
+      if (![...this.around(x, z, 0.2)].some((o) => o !== t && o.what === What.hedge && Math.min(Math.hypot(o.x - o.ex - x, o.z - o.ez - z), Math.hypot(o.x + o.ex - x, o.z + o.ez - z)) < 0.3)) continue;
+      const g = new THREE.BufferGeometry(); for (const [name, a] of Object.entries(geometry.attributes) as [string, THREE.BufferAttribute][]) { const n = a.itemSize, to = a.array.slice(0, n * end.length); end.forEach((v, k) => to.set(a.array.subarray((v0 + v) * n, (v0 + v + 1) * n), k * n)); g.setAttribute(name, new THREE.BufferAttribute(to, n, a.normalized)); }
+      g.setIndex(FAN); const o = new THREE.Mesh(g, mesh.material); o.position.set(t.square!.x, 0, t.square!.z); o.castShadow = o.receiveShadow = true; this.group.add(o); this.ends.set(id, o);
+    }
+  }
   /** What is left at the foot, and what comes off it. */
   private remains(t: Own, push: Push, hard: number): void {
     const { metal, r } = t.weight, green = !metal, l = hard || 1, way = new THREE.Vector3(push.x / l, 0, push.z / l), turn = Math.atan2(way.x, way.z);
-    if (!t.ex && !t.ez && t.what !== What.bush) { const m = metal ? this.feet : this.stumps, k = m.count < MANY.all * 2 ? m.count++ : this.turn++ % (MANY.all * 2), s = metal ? r * 1.15 : r / 0.22; Q.setFromEuler(E.set(metal ? 0.5 : 0.08, turn, 0, 'YXZ')); m.setMatrixAt(k, M.compose(P.set(t.x, t.y - 0.04, t.z), Q, S.set(s, metal ? 1 : 0.8 + 0.3 * Math.random(), s))); m.instanceMatrix.needsUpdate = true; }
+    if (!t.ex && !t.ez && t.what !== What.bush && t.what !== What.bin) { const m = metal ? this.feet : this.stumps, k = m.count < MANY.all * 2 ? m.count++ : this.turn++ % (MANY.all * 2), s = metal ? r * 1.15 : r / 0.22; Q.setFromEuler(E.set(metal ? 0.5 : 0.08, turn, 0, 'YXZ')); m.setMatrixAt(k, M.compose(P.set(t.x, t.y - 0.04, t.z), Q, S.set(s, metal ? 1 : 0.8 + 0.3 * Math.random(), s))); m.instanceMatrix.needsUpdate = true; }
     if (!this.bits) return; const size = Math.min(1, t.weight.kg / 500), base = { at: new THREE.Vector3(t.x, t.y + 0.5, t.z), out: way, along: way, wide: r + 0.1, high: 0.4, go: 2 + hard * 0.45, tint: green ? BARK : STEEL };
     this.bits.burst({ ...base, many: green ? 8 + 22 * size : 5, big: green ? 0.16 : 0.05, mix: green ? [BARK, WOOD, WOOD] : [STEEL, RUST] });
     if (green) this.bits.burst({ ...base, at: new THREE.Vector3(t.x, t.y + Math.max(0.6, t.high * 0.45), t.z), many: 10 + 26 * size, big: 0.07, wide: 0.5 + size, high: Math.min(2, t.high * 0.25), go: 1.5 + hard * 0.3, mix: LEAF });
@@ -194,7 +214,7 @@ export class Knock {
       return { flight: new Flight(formOf(at, scale, 0.18), { x: t.x, y: P.y, z: t.z }, Q, 0.12), thing: t, scale, born: ++this.turn, sinks: 0, tree: { kind, color, wood: t.wood } };
     }
     const posts = this.town.posts, parts: { g: THREE.BufferGeometry; m: THREE.Material | THREE.Material[] }[] = []; let turn = 0;
-    if (t.row) { const { rows, shapes } = t.row; shapes.forEach((s, i) => { if (!s) return; const k = t.at + 7 + i * 4, g = part(s.geometry, rows[k], rows[k + 1], rows[k + 2], rows[k + 3], t.square!, t); if (g) parts.push({ g, m: s.mesh.material }); }); }
+    if (t.row) { const { rows, shapes } = t.row; shapes.forEach((s, i) => { if (!s) return; const k = t.at + 7 + i * 4, g = part(s.geometry, rows[k], rows[k + 1], rows[k + 2], rows[k + 3], t.square!, t); if (g && t.what === What.hedge) g.setIndex([...g.index!.array, ...ENDS.flatMap((e) => FAN.map((i) => e[i])), ...UNDER]); if (g) parts.push({ g, m: s.mesh.material }); }); }
     else if (posts) for (const p of posts.near(t.x, t.z, 0.1)) { parts.push({ g: p.shape, m: posts.material }); turn = p.turn; break; }
     if (!parts.length) return undefined;
     const o = new THREE.Group(); for (const { g, m } of parts) { const x = new THREE.Mesh(g, m); x.castShadow = x.receiveShadow = true; x.matrixAutoUpdate = false; x.frustumCulled = false; o.add(x); }
@@ -215,6 +235,10 @@ export class Knock {
     } else if (t.row) {
       const { rows, shapes } = t.row;
       shapes.forEach((s, i) => { if (s) for (const g of new Set([s.geometry, ...this.shapes(s.mesh)])) backs.push(collapse(g, rows[t.at + 7 + i * 4], rows[t.at + 8 + i * 4])); });
+      const walls = this.walls(), { mesh } = shapes[0]; if (walls && t.row.walls) { walls.lose(mesh, t.x, t.z, t.ex, t.ez); backs.push(() => walls.remove(mesh)); }
+      else if (walls && t.square!.y !== undefined) { const l = Math.hypot(t.ex, t.ez), by = t.weight.r + 0.7; walls.open({ x: t.x, z: t.z, ux: l ? t.ex / l : 1, uz: l ? t.ez / l : 0, half: l + 0.3, out: by, inn: by, low: t.y + 0.3, high: t.y + 5, whose: stands }); this.opened = true; }
+      if (t.what === What.lamp || t.what === What.shelter) { this.town.dim?.(t, true); backs.push(() => this.town.dim?.(t, false)); }
+      if (t.what === What.signal) { this.town.signal?.(t.x, t.z, true); backs.push(() => this.town.signal?.(t.x, t.z, false)); }
     } else { this.town.posts?.out(t.x, t.z, true); backs.push(() => this.town.posts?.out(t.x, t.z, false)); }
     this.gone.set(t.id, { thing: t, back: () => { for (const b of backs) b(); } });
   }
@@ -256,13 +280,15 @@ export class Knock {
   private scrap(l: Loose): void { if (l.mesh) { l.mesh.removeFromParent(); if (l.thing.row) for (const c of l.mesh.children) (c as THREE.Mesh).geometry.dispose(); } this.fresh = true; }
 }
 
+/** The corners round either end of a piece of hedge, as gardens.ts draws them, and triangles between those, seen from both sides; and those of its underside. */
+const ENDS = [[0, 3, 8, 11, 6, 5], [1, 2, 9, 10, 7, 4]] as const, FAN = [1, 2, 3, 4].flatMap((i) => [0, i, i + 1, 0, i + 1, i]), UNDER = [0, 4, 1, 0, 5, 4, 0, 1, 4, 0, 4, 5];
 const UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), E = new THREE.Euler();
 const unit = (x: number, z: number): { x: number; z: number } => { const l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l }; };
-/** The place on a thing that is nearest to a line from a to b: only fences and hedges have more than one. */
-function nearest(t: Thing, a: Push, b: Push): { x: number; z: number } {
-  if (!t.ex && !t.ez) return t; let best = t as { x: number; z: number }, least = Infinity; const mx = b.x - a.x, mz = b.z - a.z, l2 = mx * mx + mz * mz || 1;
-  for (let k = -4; k <= 4; k++) { const x = t.x + (t.ex * k) / 4, z = t.z + (t.ez * k) / 4, f = Math.max(0, Math.min(1, ((x - a.x) * mx + (z - a.z) * mz) / l2)), d = Math.hypot(a.x + mx * f - x, a.z + mz * f - z); if (d < least) { least = d; best = { x, z }; } }
-  return best;
+/** How far to the side the part of a thing lies that is within a stretch of a tram, or nothing if none of it is. The middle of the thing and half its length, first to the side and then along, each with how far the tram reaches there. */
+function within(off: number, eo: number, wide: number, along: number, ea: number, far: number): number | undefined {
+  let from = -1, to = 1;
+  for (const [m, e, most] of [[off, eo, wide], [along, ea, far]]) { if (Math.abs(e) < 1e-6) { if (Math.abs(m) > most) return undefined; continue; } const p = (-most - m) / e, q = (most - m) / e; from = Math.max(from, Math.min(p, q)); to = Math.min(to, Math.max(p, q)); }
+  return from > to ? undefined : off + (eo * (from + to)) / 2;
 }
 /** Moves the corners of a thing to one place, so that nothing of it is drawn. What comes back undoes it. */
 function collapse(g: THREE.BufferGeometry, from: number, to: number): () => void {
@@ -274,6 +300,6 @@ function collapse(g: THREE.BufferGeometry, from: number, to: number): () => void
 function part(g: THREE.BufferGeometry, v0: number, v1: number, i0: number, i1: number, square: Square, foot: Thing): THREE.BufferGeometry | undefined {
   if (v1 <= v0 || i1 <= i0) return undefined; const out = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) out.setAttribute(name, new THREE.BufferAttribute(a.array.slice(v0 * a.itemSize, v1 * a.itemSize), a.itemSize, a.normalized));
-  const p = out.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + square.x - foot.x, p.getY(i) - foot.y, p.getZ(i) + square.z - foot.z);
+  const p = out.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + square.x - foot.x, p.getY(i) + (square.y ?? 0) - foot.y, p.getZ(i) + square.z - foot.z);
   out.setIndex(new THREE.BufferAttribute(Uint16Array.from(g.index!.array.subarray(i0, i1), (i) => i - v0), 1)); return out;
 }

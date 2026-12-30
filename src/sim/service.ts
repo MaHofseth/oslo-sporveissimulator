@@ -434,7 +434,7 @@ export class Service {
     const to = !sw.open(0, tram.doorsOpen);
     if (to && tram.v > 0) return;
     if (to && !tram.doorsOpen) { sw.alone = sw.front = true; this.openUp(); return; }
-    sw.front = to; if (!to) sw.calls[0] = 0;
+    sw.front = to; if (!to) { sw.calls[0] = 0; sw.letGo(); }
     if (sw.alone && !to) this.toggleDoors();
   }
   /** The other doors are released, too, after the driver has opened only the front one: by the button, and then what opens stays open, or by the switch. */
@@ -477,10 +477,10 @@ export class Service {
     this.callDoors(this.toBoard, true);
   }
   /** With a door switch, those getting on and off press at the doors (doors.ts). In the middle position the busiest door sets how long the stop takes. */
-  private callDoors(people: number, again = false): void {
+  private callDoors(people: number, again = false, on = people): void {
     const sw = this.tram.doorSwitch;
     if (!sw) return;
-    const longest = sw.ask(people, this.tram.type.boardTime * sw.usable.length, this.random);
+    const longest = sw.ask(people, this.tram.type.boardTime * sw.usable.length, this.random, on);
     if (sw.mode === 'asked' || (!(sw instanceof DoorHandles) && sw.alone)) this.boarding = again ? Math.max(this.boarding, longest) : longest;
   }
   get doorMode(): DoorMode | undefined { const { doorSwitch: sw, doorsOpen } = this.tram; return sw instanceof DoorHandles && (!doorsOpen || sw.alone || sw.forced) ? 'off' : sw?.mode; }
@@ -488,11 +488,12 @@ export class Service {
   setDoorMode(mode: DoorMode): void {
     const { tram } = this, sw = tram.doorSwitch;
     if (!sw || this.doorMode === mode) return;
-    sw.kept = false; // from here on by the switch
+    const all = tram.doorsOpen && sw.mode === 'all'; sw.kept = false; sw.letGo(); // from here on by the switch
     if (sw instanceof DoorHandles) return this.handleDoors(sw, mode);
     sw.mode = mode;
     if (mode === 'off') { if (tram.doorsOpen && !sw.front) this.toggleDoors(); else sw.alone = tram.doorsOpen; } // the front door is the driver's
     else if (sw.alone) this.releaseRest();
+    else if (all) for (const i of sw.usable) sw.hold(i); // they shut a little later, those that nobody uses
     else if (mode === 'all' && !tram.doorsOpen && !this.loose) this.toggleDoors();
   }
   /** The SL95's door handle for the side in use is moved: here the middle position opens, too, as far as anybody wants. */
@@ -545,7 +546,7 @@ export class Service {
     tram.passengers -= off; this.flow.off += off;
     const on = this.boarded = last ? 0 : this.board(id);
     this.boarding = 5 + (on + off) * tram.type.boardTime;
-    this.callDoors(on + off);
+    this.callDoors(on + off, false, on);
 
     const error = this.toStop, late = line ? this.time - (this.timetable[i] ?? this.time) : 0;
     let points = 0;

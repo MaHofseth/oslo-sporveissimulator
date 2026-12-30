@@ -2,7 +2,7 @@
  * The buttons that passengers open the SL79's doors with. Outside, round yellow ones on the side right beside each door: one behind
  * the first door, one before and two behind each of the two in the middle, and two before the last, the upper with a sign for
  * tickets, the lower for prams. Seen so in photographs from 2002 to 2019, and in the same places, but pale, in one from 1982.
- * There is no lamp in them. Inside, a box on the pole by the steps, with a lit sign over a white button: it asks for a stop and
+ * No lamp is seen lit in them; the manual has one, and openers.ts lights it. Inside, a box on the pole by the steps, with a lit sign over a white button: it asks for a stop and
  * opens the door. The doors' switch on the desk (sim/doors.ts) says whether they do anything.
  */
 import * as THREE from 'three';

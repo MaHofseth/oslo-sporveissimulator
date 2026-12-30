@@ -62,6 +62,8 @@ export const READY = 1700;
 /** Chunks let go of at most in one prune, every eighth picture: a jump across town at Very far is done within a second or so. */
 const DROPS = 12, /** Milliseconds of a picture for it. */ DROPPING = 1.2;
 const BYTES_PER_FRAME = 1.5e6, IN_FLIGHT = 3;
+/** Workers besides the first, for while somebody waits for a place. Each knows the whole map, so they are let go of LINGER seconds into the drive. */
+const HELPERS = Math.max(0, Math.min(2, (globalThis.navigator?.hardwareConcurrency ?? 2) - 3)), LINGER = 20;
 /** Seconds. The camera may stay further from the place than one can tell: high above it, or flying freely. */
 const ARRIVE = 5;
 
@@ -78,6 +80,11 @@ export class World {
   /** Meshes of nearby buildings, for keeping cameras out of walls. */
   readonly solids: THREE.Object3D[] = [];
   private readonly worker = new Worker(workerUrl, { type: 'module' });
+  private helpers?: Worker[];
+  /** Who made which chunk, and so knows the ground of its tiles. */
+  private readonly makers = new Map<string, Worker>();
+  private helped = 0;
+  private readonly first: Request;
   private readonly materials: Materials;
   private readonly known: Set<string>;
   private readonly size: number;
@@ -86,7 +93,7 @@ export class World {
   private readonly nearTrack = new Set<string>();
   /** Tiles of the parts of town away from the tracks, sharp only when one is right there. */
   private readonly elsewhere = new Set<string>();
-  private readonly asked = new Map<number, { kind: 'chunk' | 'paint' | 'tile'; key: string; res?: number }>();
+  private readonly asked = new Map<number, { kind: 'chunk' | 'paint' | 'tile'; key: string; res?: number; by?: Worker }>();
   private readonly failed = new Map<string, number>();
   private id = 0;
   private weather: Weather = 'clear';
@@ -123,14 +130,37 @@ export class World {
   private received = 0;
 
   /** Start the worker while the main thread lays out the platforms. Only the road beds need to wait for them. */
-  static async soon(net: NetworkData, opts: Options, told: Told = unseen): Promise<World> {
+  /** The streets round `first` are asked for before anything else. */
+  static async soon(net: NetworkData, opts: Options, told: Told = unseen, first?: { x: number; z: number; weather: Weather; reach: Reach }): Promise<World> {
     const world = new World(net, opts, false);
     try {
+      world.help();
       await calmly(world.materials.finish());
+      if (first) { world.setReach(first.reach); world.setWeather(first.weather); world.ready(first.x, first.z).catch(() => {}); } // whoever waits for them is told
       await plot(net, told);
       await calmly(railsSoon(net)); world.pave(net);
       return world;
     } catch (e) { world.dispose(); throw e; }
+  }
+
+  /** More hands, while a place is got ready. One that fails is let go of, and what it was to make is asked for again. */
+  private help(): void {
+    if (!this.net?.chunks.length) return;
+    this.helped = 0;
+    this.helpers ??= Array.from({ length: HELPERS }, () => {
+      const w = new Worker(workerUrl, { type: 'module' });
+      w.onmessage = (e: MessageEvent<Result>) => { if (e.data.kind === 'broken') this.dismiss(w); else this.worker.onmessage!(e); };
+      w.onerror = w.onmessageerror = () => this.dismiss(w);
+      w.postMessage(this.first);
+      return w;
+    });
+  }
+  private dismiss(...gone: Worker[]): void {
+    if (!gone.length) return;
+    for (const w of gone) w.terminate();
+    this.helpers = this.helpers?.filter((w) => !gone.includes(w));
+    for (const [id, { by }] of this.asked) if (by && gone.includes(by)) this.asked.delete(id);
+    for (const [key, by] of this.makers) if (gone.includes(by)) this.makers.delete(key);
   }
 
   private pave(net: NetworkData): void {
@@ -139,13 +169,13 @@ export class World {
     pave(net, (key) => this.chunks.get(key)?.streets);
   }
 
-  constructor(net: NetworkData, private readonly opts: Options, paveNow = true) {
+  constructor(private readonly net: NetworkData, private readonly opts: Options, paveNow = true) {
     this.size = net.chunkSize;
     this.known = new Set(net.chunks);
     this.worker.onmessage = (e: MessageEvent<Result>) => { const t0 = performance.now(), r = e.data; this.receive(r); this.received += performance.now() - t0; };
     const broken = (why: string): void => this.receive({ kind: 'broken', message: why });
     this.worker.onerror = (e) => broken(e.message || 'the worker did not start'); this.worker.onmessageerror = () => broken('an answer could not be read');
-    this.send({ type: 'init', net, base: new URL(opts.baseUrl, document.baseURI).href });
+    this.send(this.first = { type: 'init', net, base: new URL(opts.baseUrl, document.baseURI).href });
     if (paveNow) this.pave(net);
     walks.open(this.size, (key) => this.send({ type: 'walks', id: 0, key }));
     this.materials = new Materials(opts.anisotropy, paveNow);
@@ -230,6 +260,7 @@ export class World {
       this.forgot.set(camera.x, camera.z);
       this.send({ type: 'forget', x: camera.x, z: camera.z, beyond: this.far.forget });
     }
+    if (this.helpers?.length && !this.anchor && (this.helped += dt) > LINGER) { this.dismiss(...this.helpers); this.helpers = undefined; }
     this.cost = performance.now() - t0 + this.received;
     this.received = 0;
   }
@@ -240,7 +271,7 @@ export class World {
    */
   async ready(x: number, z: number, told: Told = unseen, within = READY - 150): Promise<void> {
     const here: NonNullable<World['anchor']> = { x, z }, call = ++this.calls;
-    this.anchor = here;
+    this.anchor = here; this.help();
     for (;;) {
       if (this.broken) throw this.broken;
       const share = this.share(here, within);
@@ -258,6 +289,9 @@ export class World {
     if (Math.hypot(x - this.forgot.x, z - this.forgot.y) > 400) { this.forgot.set(x, z); this.send({ type: 'forget', x, z, beyond: this.far.forget }); }
   }
 
+  private readonly fallen = new Set<number>();
+  /** The signal whose post stands at a place has been knocked over; or else they all stand again. */
+  douse(x: number, z: number, off: boolean): void { if (!off) return this.fallen.clear(); for (const s of this.posts) if (Math.hypot(s.x - x, s.z - z) < 0.3) this.fallen.add(s.index); }
   /** Lights the symbol each nearby signal shows. Call every frame. */
   setSignals(aspect: (index: number) => Aspect): void {
     let bars = 0, esses = 0;
@@ -266,6 +300,7 @@ export class World {
       .makeBasis(upright ? UP : right.set(-s.dz, 0, s.dx), upright ? right.set(s.dz, 0, -s.dx) : UP, back.set(-s.dx, 0, -s.dz))
       .setPosition(s.x - s.dx * 0.02, s.y + up, s.z - s.dz * 0.02);
     for (const s of this.posts) {
+      if (this.fallen.has(s.index)) continue;
       const a = aspect(s.index);
       if (a === 'stop' || a === 'ready') this.esses.setMatrixAt(esses++, lay(s, 0.36));
       if (a === 'ready' || a === 'ending') this.bars.setMatrixAt(bars++, lay(s, 0));
@@ -289,18 +324,30 @@ export class World {
   get stats() { return { chunks: this.chunks.size, tiles: this.tiles.size, queued: this.queue.length, asked: this.asked.size, solids: this.solids.length }; }
 
   dispose(): void {
-    this.worker.terminate();
+    this.worker.terminate(); this.dismiss(...this.helpers ?? []);
     for (const k of [...this.chunks.keys()]) this.dropChunk(k);
     for (const k of [...this.tiles.keys()]) this.dropTile(k);
   }
 
   // ---------- streaming ----------
 
-  private send(m: Request): void { this.worker.postMessage(m); }
+  private send(m: Request, to = this.worker): void {
+    to.postMessage(m);
+    if (m.type === 'forget') for (const w of this.helpers ?? []) w.postMessage(m);
+  }
+  /** Whoever made the chunk, for what lies on it, or else whoever has least to do. */
+  private hand(kind: 'chunk' | 'paint' | 'tile', key: string): Worker | undefined {
+    if (!this.helpers?.length) return this.worker;
+    const maker = kind !== 'chunk' && this.makers.get(kind === 'tile' ? this.chunkOf(key) : key); if (maker) return maker;
+    const load = (w: Worker): number => { let n = 0; for (const { by } of this.asked.values()) if (by === w) n++; return n; };
+    return [this.worker, ...this.helpers].reduce((a, b) => (load(b) < load(a) ? b : a));
+  }
 
   private ask(kind: 'chunk' | 'paint' | 'tile', key: string, res?: number): void {
-    this.asked.set(++this.id, { kind, key, res });
-    this.send({ type: kind, id: this.id, key, weather: this.weather, res });
+    const by = this.hand(kind, key);
+    this.asked.set(++this.id, { kind, key, res, by });
+    if (kind === 'chunk' && this.helpers?.length) this.makers.set(key, by!);
+    this.send({ type: kind, id: this.id, key, weather: this.weather, res }, by);
   }
 
   private points(): { x: number; z: number }[] { return this.anchor ? [this.anchor, ...this.focus] : this.focus; }
@@ -324,7 +371,8 @@ export class World {
     this.sweep();
     if (this.tick % 4 === 0) this.prune();
     // Looking for what is missing goes through hundreds of squares, so not in every picture.
-    if ((hurry > 1 || this.tick % 4 === 1) && this.asked.size < IN_FLIGHT && this.queue.length < 60) for (const [kind, key] of this.wanted(IN_FLIGHT - this.asked.size)) this.ask(kind, key, kind === 'tile' ? undefined : this.resOf(key));
+    const most = hurry > 1 ? IN_FLIGHT * (1 + (this.helpers?.length ?? 0)) : IN_FLIGHT;
+    if ((hurry > 1 || this.tick % 4 === 1) && this.asked.size < most && this.queue.length < 60) for (const [kind, key] of this.wanted(most - this.asked.size)) this.ask(kind, key, kind === 'tile' ? undefined : this.resOf(key));
   }
 
   /** The most urgent things missing. */
@@ -462,10 +510,11 @@ export class World {
     if (r.nooks) nookMap.set(r.key, i * this.size, j * this.size, r.nooks, (u, v) => bilinear(r.heights, r.n, this.size, u, v));
     this.group.add(group);
     this.put(c, ground, this.known.has(r.key) ? 4e6 * (res / COARSE) ** 2 : 2e5, false, true);
-    for (const { mat, part, solid: wall } of r.parts) {
+    for (const { mat, part, solid: wall, things } of r.parts) {
       const mesh = new THREE.Mesh(geometry(part), this.materials[mat]), solid = mat === 'facade' || mat === 'prop';
       if (part.to) mesh.userData.to = part.to;
-      if (mat === 'prop' && !wall && !c.things.rows.length) c.things.rows.push({ rows: r.masts, shapes: [{ mesh, geometry: mesh.geometry }] });
+      if (things) c.things.rows.push({ rows: things, shapes: [{ mesh, geometry: mesh.geometry }], ...(mat === 'prop' ? { signs: true } : { walls: true }) });
+      if (mat === 'sign') { const row = c.things.rows.find((l) => l.signs); if (row) row.shapes[1] = { mesh, geometry: mesh.geometry }; }
       this.put(c, mesh, sizeOf(part), solid, mat !== 'light');
       if ((mat === 'facade' && !part.to) || wall) c.solids.push(mesh);
       if (mat === 'walk') c.walk = mesh;

@@ -159,8 +159,8 @@ export class Riders {
   open(door: number): boolean { return this.cabin.passable(door); }
   /** With a door switch in the middle, whether somebody has asked for this door (sim/doors.ts). Otherwise all open. */
   called(door: number): boolean { const sw = this.service?.tram.doorSwitch; return !sw || (sw.alone ? sw.open(door, true) : sw.mode !== 'asked' || sw.calls[door] > 0); }
-  /** Somebody waits at a door, or goes through it: it opens, or stays open, while the doors are released. */
-  hold(door: number): void { const tram = this.service?.tram; if (tram?.doorsOpen) tram.doorSwitch?.hold(door); }
+  /** Somebody waits at a door, or goes through it: it opens, or stays open, while the doors are released. `outside` if they press the button there. */
+  hold(door: number, outside = false): void { const tram = this.service?.tram; if (tram?.doorsOpen) tram.doorSwitch?.hold(door, undefined, outside); }
   /** Where one stands outside a door, in the world; `way` is the side of its middle. */
   outside(door: number, way: number, out: THREE.Vector3): THREE.Vector3 { const p = this.ways.doorstep(door, this.cabin.side, way); return this.at(p.x, p.z, out); }
   /** Takes somebody over who stands outside an open door. Says whether there was room. */

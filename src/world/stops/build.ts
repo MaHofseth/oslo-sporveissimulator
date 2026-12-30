@@ -7,6 +7,8 @@ import { EDGE, hash, random, surface, type Frame, type Item, type Platform } fro
 import { lamp as shade } from '../areas/stwest/platform';
 import { shades } from './station';
 import { ascents, backFence, canopy, nameBoard, roundel } from './stationwork';
+import { What } from '../knock/table';
+import type { Notes } from '../knock/things';
 import { floor, railing, SHORT, type Design, type Floor } from './special';
 
 /** Instead of minutes: a board without a lamp behind it, which is as dark at night as what is round it. */
@@ -36,18 +38,20 @@ export function buildPlatform(p: Platform, a: Area, atlas: A.Atlas): void {
   const ground = floor(p.site.name), rail = fenced(p);
   if (!p.twin) {
     slab(p, a.solid, ground);
-    if (p.ways) { ascents(p, a.solid); backFence(p, a.solid); } else if (p.design) climbers(p, p.design, a.solid); else if (rail) fence(p, rail, a.solid);
+    if (p.ways) { ascents(p, a.solid); backFence(p, a.solid); } else if (p.design) climbers(p, p.design, a); else if (rail) fence(p, rail, a);
     lights(p);
   }
   for (const i of p.items) {
     const s = a.solid, r = i.r, at: Site = { p, i, s, g: a.glass, faces: a.faces, atlas,
       front: (r, u, f, w, h, rect, way, plain) => a.faces.face(place(i, r, u, f), [i.tx * way, i.tz * way], w, h, rect, plain ? PLAIN : undefined),
       side: (r, u, f, w, h, rect, way) => a.faces.face(place(i, r, u, f), [i.nx * way, i.nz * way], w, h, rect) };
+    if (i.kind === 'shelter' && !i.style && p.design) sunlit(p.design, i, a); // before the shelter itself, which may be knocked over
+    let done = a.notes?.begin(a.solid, a.glass, a.faces);
     switch (i.kind) {
       case 'shelter': if (i.style) canopy(at); else if (p.design) glassShelter(p, p.design, i, a, atlas); else BUILD[p.look](at); break;
       case 'house': hut(at); break;
       case 'portal':
-        if (p.design) for (const [x, u, dx, du] of [[r + i.across / 2 - 0.1, 1.6, 0.18, 3.2], [r, 3.28, i.across, 0.18]]) s.box(i, x, u, 0, dx, du, 0.16, p.design.steel, 1);
+        if (p.twin && p.design) { frame(i, p.design, s); stands(done, What.board, i, 3.3); } // the others are drawn with what grows on them
         break;
       case 'name': nameBoard(at); break;
       case 'roundel': roundel(at); break;
@@ -78,6 +82,7 @@ export function buildPlatform(p: Platform, a: Area, atlas: A.Atlas): void {
         s.flat(i, [e - 0.004, 0.008, -0.1], [e - 0.004, 0.008, 0.1], [to, 0.008, 0.1], [to, 0.008, -0.1], [0, 1, 0], '#f2c21a', { top: 0.3 });
         s.flat(i, [e - 0.006, 0.008, -0.1], [e - 0.006, 0.008, 0.1], [e - 0.006, -0.16, 0.1], [e - 0.006, -0.16, -0.1], [-1, 0, 0], '#f2c21a');
         if (!sign) break;
+        done = a.notes?.begin(a.solid, a.glass, a.faces);
         s.post(i, r, 0.02, 2.0, 0.025, GREY);
         s.box(i, r, 1.78, 0, 0.35, 0.5, 0.02, GREY); at.front(r, 1.78, -0.03, 0.34, 0.49, A.marker(atlas), -1, true);
         if (shut) { s.box(i, r, 1.42, 0, 0.36, 0.16, 0.02, GREY); at.front(r, 1.42, -0.03, 0.35, 0.147, A.shut(atlas), -1, true); }
@@ -108,8 +113,17 @@ export function buildPlatform(p: Platform, a: Area, atlas: A.Atlas): void {
         break;
       }
     }
+    const gives = GIVES[i.kind]; if (gives && !i.style && !i.plan) stands(done, gives[0], i, i.kind === 'lamp' ? p.design?.lamp ?? 5 : gives[1]);
   }
 }
+
+/** What gives in to a tram, and how high it is. The wooden houses and the roofs over the metro's platforms stay. */
+const GIVES: Partial<Record<Item['kind'], [What, number]>> = { shelter: [What.shelter, 2.7], column: [What.board, 2.7], advert: [What.board, 2.1], pole: [What.sign, 2.9], marker: [What.sign, 2], display: [What.sign, 3], name: [What.board, 2.6], roundel: [What.sign, 2.8], bin: [What.bin, 0.9], bench: [What.bench, 0.9], lamp: [What.lamp, 5] };
+function stands(done: ReturnType<Notes['begin']> | undefined, what: What, i: Item, high: number): void {
+  const [x, y, z] = place(i, i.kind === 'display' ? i.r + i.across / 2 - 0.05 : i.r, 0, 0), post = what === What.sign || what === What.bin || what === What.lamp, long = i.kind === 'name' || i.along > i.across;
+  done?.(what, x, y, z, high, post ? 0 : long ? (i.tx * i.along) / 2 : (i.nx * i.across) / 2, post ? 0 : long ? (i.tz * i.along) / 2 : (i.nz * i.across) / 2);
+}
+function frame(i: Item, d: Design, s: Builder): void { for (const [x, u, dx, du] of [[i.r + i.across / 2 - 0.1, 1.6, 0.18, 3.2], [i.r, 3.28, i.across, 0.18]]) s.box(i, x, u, 0, dx, du, 0.16, d.steel, 1); }
 
 const poster = (p: Platform, atlas: A.Atlas, way: number): A.Rect => A.poster(atlas, (hash(p.site.name) + p.site.id + (way > 0 ? 1 : 0)) % 3);
 /** The blue tram sign, 0.6 m square, seen from both ways along the track. `u` is its lower edge. */
@@ -180,20 +194,29 @@ function slab(p: Platform, b: Builder, g: Floor): void {
 }
 
 /** Posts and three tubes along the back edge, as at stops beside a road. */
-function fence(p: Platform, color: string, s: Builder): void {
+function fence(p: Platform, color: string, { solid: s, notes }: Area): void {
   for (const run of p.runs) for (let i = 1; i < run.length; i++) {
     const a = run[i - 1], b = run[i];
     if (a.q < 1.8 || b.q > p.length - 1.8) continue;
     const gap = (q: number): boolean => p.items.some((o) => o.plan && o.kind === 'shelter' && Math.abs(q - o.q) < o.plan.half + 0.5); // a house stands there
     if (gap((a.q + b.q) / 2)) continue;
     const { f, l } = along(a, b, 0.07), last = i === run.length - 1 || run[i + 1].q > p.length - 1.8 || gap((b.q + run[i + 1].q) / 2);
+    const done = notes?.begin(s);
     for (const u of [0.38, 0.72, 1.06]) s.box(f, 0, u, 0, 0.045, 0.045, l, color, 0.6);
     for (const end of last ? [-l / 2, l / 2] : [-l / 2]) s.box(f, 0, 0.55, end, 0.07, 1.1, 0.07, color, 0.6);
+    done?.(What.fence, f.x, f.y, f.z, 1.1, (f.tx * l) / 2, (f.tz * l) / 2);
   }
 }
 /** Where the sun stands in the game (see src/main.ts), as the way a shadow falls per metre of height. */
 const SHADOW = { x: 90 / 140, z: -120 / 140 };
 
+/** The sun shines through that shelter's wall onto the platform, if it stands on the street side. Only as far as the platform reaches. */
+function sunlit(d: Design, i: Item, a: Area): void {
+  const L = i.along, wall = i.r + i.across / 2 - 0.06, low = 2.78, posts = wall - 0.16;
+  const dr = SHADOW.x * i.nx + SHADOW.z * i.nz, df = SHADOW.x * i.tx + SHADOW.z * i.tz, height = Math.min(low, (posts - EDGE - 0.1) / Math.max(1e-3, -dr));
+  if (dr < -0.1) a.glass.quad(place(i, wall, 0.02, -L / 2), place(i, wall, 0.02, L / 2), place(i, wall + dr * height, 0.02, L / 2 + df * height), place(i, wall + dr * height, 0.02, -L / 2 + df * height),
+    [0, 1, 0], d.glass, { kind: Finish.cast }, [[0, 0], [L, 0], [L, height], [0, height]]);
+}
 /** Bjørvika's shelter: a long wall and a rising roof of striped coloured glass, carried by light posts on the platform side. */
 function glassShelter(p: Platform, d: Design, i: Item, a: Area, atlas: A.Atlas): void {
   const s = a.solid, L = i.along, wall = i.r + i.across / 2 - 0.06, front = i.r - i.across / 2, low = 2.78, high = 3.05, posts = wall - 0.16, n: V = [-i.nx, 0, -i.nz];
@@ -224,14 +247,10 @@ function glassShelter(p: Platform, d: Design, i: Item, a: Area, atlas: A.Atlas):
     for (const u of [0.66, 0.8]) s.box(i, posts - 0.16, u, f, 0.04, 0.1, 1.5, WOOD);
     for (const k of [-0.78, 0, 0.78]) { s.box(i, posts - 0.4, 0.22, f + k, 0.06, 0.44, 0.05, d.steel); s.box(i, posts - 0.4, 0.66, f + k, 0.4, 0.04, 0.05, d.steel); }
   }
-  // The sun shines through the wall onto the platform, if it stands on the street side. Only as far as the platform reaches.
-  const dr = SHADOW.x * i.nx + SHADOW.z * i.nz, df = SHADOW.x * i.tx + SHADOW.z * i.tz, height = Math.min(low, (posts - EDGE - 0.1) / Math.max(1e-3, -dr));
-  if (dr < -0.1) a.glass.quad(place(i, wall, 0.02, -L / 2), place(i, wall, 0.02, L / 2), place(i, wall + dr * height, 0.02, L / 2 + df * height), place(i, wall + dr * height, 0.02, -L / 2 + df * height),
-    [0, 1, 0], d.glass, { kind: Finish.cast }, [[0, 0], [L, 0], [L, height], [0, height]]);
 }
 
 /** Tubes along the street side with climbing plants, and wires between the portals for them to grow on. */
-function climbers(p: Platform, d: Design, s: Builder): void {
+function climbers(p: Platform, d: Design, { solid: s, notes }: Area): void {
   const main = p.items.find((i) => i.kind === 'shelter'), leaves = ['#58743a', '#6e7c3c', '#86502f', '#973c2c'], grow = random(p.site.id + 5);
   /** A cluster of leaves, each facing away from the middle. */
   const bush = (f: Frame, r: number, u: number, along: number, size: number) => {
@@ -248,18 +267,19 @@ function climbers(p: Platform, d: Design, s: Builder): void {
   for (const run of p.runs) for (let i = 1; i < run.length; i++) {
     const a = run[i - 1], b = run[i], q = (a.q + b.q) / 2;
     if (a.q < 1.8 || b.q > p.length - 1.8 || (main && Math.abs(q - main.q) < main.along / 2 + 0.5)) continue;
-    const { f, l } = along(a, b, 0.08);
+    const { f, l } = along(a, b, 0.08), done = notes?.begin(s);
     for (const u of [0.3, 0.6, 0.9]) s.box(f, 0, u, 0, 0.035, 0.035, l, d.steel, 0.6);
     s.box(f, 0, 0.47, -l / 2, 0.06, 0.94, 0.06, d.steel, 0.6);
     for (let k = 0; k < 10; k++) bush(f, (grow() - 0.5) * 0.12, 0.12 + grow() * 0.75, (grow() - 0.5) * l, 0.12 + grow() * 0.14);
+    done?.(What.fence, f.x, f.y, f.z, 1, (f.tx * l) / 2, (f.tz * l) / 2);
   }
   const portals = p.items.filter((i) => i.kind === 'portal').sort((a, b) => a.q - b.q);
   portals.forEach((i, k) => {
-    const back = i.r + i.across / 2 - 0.1;
+    const back = i.r + i.across / 2 - 0.1, done = notes?.begin(s); frame(i, d, s);
     for (let u = 0.3; u < 3.1; u += 0.22) if (grow() < 0.8) bush(i, back + (grow() - 0.5) * 0.16, u, (grow() - 0.5) * 0.26, 0.09 + grow() * 0.1);
     const next = portals[k + 1];
-    if (!next || next.q - i.q > d.portals + 0.2) return;
-    for (const [r, u] of [[0, 1.4], [0, 2], [0, 2.6], [-0.5, 3.3], [-1, 3.3], [-1.5, 3.3]]) if (-r < i.across - 0.1) s.box(i, back + r, u, d.portals / 2, 0.016, 0.016, d.portals, '#7c8284');
+    if (next && next.q - i.q <= d.portals + 0.2) for (const [r, u] of [[0, 1.4], [0, 2], [0, 2.6], [-0.5, 3.3], [-1, 3.3], [-1.5, 3.3]]) if (-r < i.across - 0.1) s.box(i, back + r, u, d.portals / 2, 0.016, 0.016, d.portals, '#7c8284');
+    stands(done, What.board, i, 3.3);
   });
 }
 

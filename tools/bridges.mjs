@@ -224,11 +224,20 @@ async function measure([map, keep, ...had]) {
   writeFileSync(FILE, JSON.stringify({ land, decks: out, left: [] })); console.log(`${out.length} bridges, ${Object.keys(land).length} points of the ground, ${(laser.bytes / 1e6).toFixed(1)} MB fetched`);
 }
 
-/** Puts the ground round the bridges into the chunks. */
-export function bridgeland(chunks, size) {
+/** The surveyed ground round the bridges at a place, if it is known on all sides, and the decks as the game has them: rows of [x, z, y], and how wide they are. */
+export function surveyedGround() {
+  const { land } = read(FILE, { land: {} });
+  return (x, z) => { const i = Math.floor(x / G), j = Math.floor(z / G); let y = 0; for (const [a, b, w] of corners(x / G - i, z / G - j)) { const l = land[`${i + a},${j + b}`]; if (w > 0.02 && !(l?.[1] >= 5)) return undefined; y += w * (l?.[0] ?? 0); } return y / 100; };
+}
+export function townDecks() {
+  return [...readFileSync(PLAN, 'utf8').matchAll(/^  plain\('[^']*', (.*?), \[[\d., ]+\], [01], (\[\[.*\]\])\),?$/gm)].map((m) => { const half = JSON.parse(m[1]); return { half: typeof half === 'number' ? half : Math.min(...half.map((h) => h[1])), line: JSON.parse(m[2]) }; });
+}
+
+/** Puts the ground round the bridges into the chunks. `stays`: whether a point of the grid, at a height, is left as it is. */
+export function bridgeland(chunks, size, stays = () => false) {
   const { land } = read(FILE, { land: {} }), n = size / G; let count = 0;
   for (const [k, [y, w]] of Object.entries(land)) {
-    const [i, j] = k.split(',').map(Number);
+    const [i, j] = k.split(',').map(Number); if (stays(i * G, j * G, y / 100)) continue;
     for (const a of i % n ? [Math.floor(i / n)] : [i / n - 1, i / n]) for (const b of j % n ? [Math.floor(j / n)] : [j / n - 1, j / n]) { const h = chunks.get(`${a}_${b}`)?.terrain.h, q = (j - b * n) * (n + 1) + i - a * n; if (h && h[q] >= 0) { h[q] = Math.floor(h[q] + ((Math.max(20, y) - h[q]) * w) / 100); count++; } } // the sea stays as it is, and a river's bed does not become one
   }
   return count;

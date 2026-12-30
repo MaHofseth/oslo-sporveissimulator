@@ -1,11 +1,11 @@
 /**
- * A car or a bicycle that is hit, as a chain of small sounds: the blow, sheet metal that crumples, glass, and later whatever its tumbling
+ * A car, a bicycle, a tree or a pole that is hit, as a chain of small sounds: the blow, sheet metal that crumples, glass, and later whatever its tumbling
  * brings. What there is, when, how high and how loud is thrown anew each time, so no two are alike. The pieces are in crashgrains.ts.
  */
 import { CRASH_FILE, GRAINS, type Part } from './crashgrains';
 
 /** `hard`: m/s. `level`: 0 to 1, less with the distance. `big`: a van. `rider`: somebody sat on it. `glass`: there is some in the wall. */
-export interface Impact { what: 'car' | 'bike' | 'wall' | /** A pane that falls out. */ 'glass'; glass?: boolean; how: 'hit' | 'land' | 'scrape'; hard: number; level: number; big?: boolean; rider?: boolean }
+export interface Impact { what: 'car' | 'bike' | 'wall' | /** A pane that falls out. */ 'glass' | /** A trunk that cracks, a pole of steel, and leaves with thin twigs. */ 'wood' | 'pole' | 'leaves'; glass?: boolean; how: 'hit' | 'land' | 'scrape'; hard: number; level: number; big?: boolean; rider?: boolean }
 /** One piece: which, seconds from now, how loud, and how fast it is played. */
 export interface Bit { part: Part; n: number; at: number; level: number; rate: number }
 
@@ -56,6 +56,19 @@ export class Crashes {
       if (k > 0.4) put('thump', this.between(0.02, 0.09), 0.2 + 0.25 * k, 0.55, 0.75);
       for (let i = Math.round(this.between(2, 5) + 13 * k); i > 0; i--) { const s = this.random() ** 2, late = this.between(0.22, 0.6 + 1.1 * k); put(s > 0.45 ? 'thump' : this.chance(0.55) ? 'soft' : 'rattle', late, (0.02 + 0.07 * k + 0.05 * s) * this.between(0.4, 1), 1.9 - s, 2.3 - s); }
       if (glass) for (let i = Math.round(1 + 2.5 * k); i > 0; i--) put('glass', this.between(0, 0.1 + 0.7 * k), 0.09 + 0.16 * k, 0.95, 1.3);
+    } else if (what === 'wood') { // it cracks, once and then faster and faster, and gives in with a last thud
+      const land = how === 'land', deep = big ? 0.8 : 1.05;
+      put('thump', 0, (land ? 0.2 : 0.16) + 0.34 * k, 0.55 * deep, 0.75 * deep);
+      if (!land) for (let i = Math.round(3 + 5 * k), t = 0; i > 0; i--) { put(this.chance(0.6) ? 'bang' : 'slam', t, (0.09 + 0.2 * k) * this.between(0.5, 1), 1.5 * deep, 2.1 * deep); t += this.between(0.012, 0.03) + 0.016 * i * this.random(); }
+      for (let i = Math.round(this.between(2, 4) + 3 * k); i > 0; i--) put(this.chance(0.6) ? 'soft' : 'rattle', this.between(0.05, 0.5), 0.03 + 0.07 * k, 0.7, 1.1);
+    } else if (what === 'leaves') {
+      put('soft', 0, 0.12 + 0.16 * k, 0.8, 1); for (let i = Math.round(3 + 3 * k); i > 0; i--) put(this.chance(0.7) ? 'soft' : 'rattle', this.between(0.02, 0.35), 0.03 + 0.05 * k, 1.1, 1.6);
+    } else if (what === 'pole') { // a clang that rings, lower for a heavy one, and once more when it comes down
+      const land = how === 'land', deep = big ? 0.6 : 1, h = land ? Math.min(1, hard / 7) : k;
+      put('bell', 0, (land ? 0.1 : 0.16) + 0.2 * h, 0.72 * deep, 0.95 * deep); put('frame', this.between(0, 0.015), 0.16 + 0.3 * h, 0.7 * deep, 0.95 * deep);
+      if (!land) put('thump', 0, 0.12 + 0.26 * h, 0.8 * deep, deep);
+      for (let i = Math.floor(this.between(0.5, 1.8) + 1.5 * h); i > 0; i--) put(this.chance(0.4) ? 'bell' : 'frame', this.between(0.05, 0.4), (0.05 + 0.12 * h) * this.between(0.5, 1), 0.8 * deep, 1.2 * deep);
+      if (glass) for (let i = Math.round(1 + 3 * h); i > 0; i--) put('glass', this.between(0, 0.35), 0.1 + 0.18 * h, 0.95, 1.3);
     } else if (what === 'car') {
       const h = Math.min(1, hard / 7);
       put('bang', 0, 0.12 + 0.36 * h, low, high);

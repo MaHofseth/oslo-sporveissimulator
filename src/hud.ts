@@ -1,3 +1,4 @@
+import { numberOf } from './oldlines';
 import { suburban } from './sim/rules';
 import type { NetworkData } from './map';
 import { Minimap } from './minimap';
@@ -93,7 +94,7 @@ export class Hud {
     text(e.name, car.near.name);
     text(e.info, paused ? 'Paused' : car.near.away < 45 ? 'At the stop' : `${round(car.near.away)} to the stop`);
     e.next.classList.remove('here');
-    text(line.children[0] as HTMLElement, car.tram.line ? `Line ${car.tram.line}` : 'Your tram'); text(line.children[1] as HTMLElement, car.tram.to && `to ${car.tram.to}`);
+    text(line.children[0] as HTMLElement, car.tram.line ? `Line ${numberOf(car.tram.line)}` : 'Your tram'); text(line.children[1] as HTMLElement, car.tram.to && `to ${car.tram.to}`);
     text(away.children[0] as HTMLElement, car.tram.away ? round(car.tram.away) : 'On board'); text(away.children[1] as HTMLElement, car.tram.note);
   }
 

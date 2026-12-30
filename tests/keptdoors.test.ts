@@ -46,7 +46,7 @@ describe.skipIf(!hasMap)('the doors that the driver opens', () => {
     const { service, sw, open } = start(type, line), but = () => open().filter((i) => type === SL79 || i > 0); // the SL95's front door waits for the driver in any case
     service.toggleDoors(); const first = but(); expect(first.length).toBeGreaterThan(0);
     sw!.away = true; run(service, 60); expect(but()).toEqual(first);
-    sw!.away = false; run(service, LINGER + 0.2); expect(but()).toEqual([]);
+    sw!.away = false; run(service, LINGER + 0.2); expect(but()).toEqual(type === SL79 ? [0] : []); // the SL79: door 1 open, 2, 3 and 4 shut
   });
   it.each(KINDS.filter((k) => k[4]))('of the %s are the passengers\' again once the switch goes to the middle', (_, type, line) => {
     const { service, side, open } = start(type, line); service.workDoors(side); run(service, 60); service.setDoorMode('all'); expect(open()).toHaveLength(4);

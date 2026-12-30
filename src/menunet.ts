@@ -9,7 +9,7 @@ import type { EdgeData, LineData, NetworkData, StopSite } from './map';
 type Edge = Omit<EdgeData, 'y' | 'limits' | 'lines' | 'next' | 'own' | 'cut' | 'bank' | 'between' | 'bridge' | 'tunnel'> & { /** Ways on at a and at b, as key() in sim/network.ts counts them. */ on: [number[], number[]] };
 type Stop = Omit<StopSite, 'outline' | 'shelter' | 'own' | 'from' | 'to'> & Partial<Pick<StopSite, 'from' | 'to'>>;
 type Dir = Omit<LineData['dirs'][number], 'path'> & { path: number[] };
-export interface MenuNet extends Pick<NetworkData, 'nodes' | 'chunkSize'> { lines: { id: string; dirs: Dir[] }[]; edges: Edge[]; stops: Stop[]; depots: Pick<NetworkData['depots'][number], 'id' | 'name' | 'start'>[] }
+export interface MenuNet extends Pick<NetworkData, 'nodes' | 'chunkSize'> { lines: { id: string; old?: LineData['old']; dirs: Dir[] }[]; edges: Edge[]; stops: Stop[]; depots: Pick<NetworkData['depots'][number], 'id' | 'name' | 'start'>[] }
 
 /** The same as the menu reads it. Heights, speed limits and the like are left out: nothing is driven on this. */
 export function unpack(menu: MenuNet): NetworkData {

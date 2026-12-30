@@ -83,7 +83,7 @@ describe.skipIf(!hasMap)('the door switch at a stop', () => {
     expect([service.tram.doorsOpen, open()]).toEqual([false, []]);
   });
 
-  it('middle: only the doors with people at them open, boarding goes by the busiest, and they close by themselves', () => {
+  it('middle: only the doors with people at them open, boarding goes by the busiest, and they close by themselves, all but door 1', () => {
     const { service, sw, open } = start(), flow = { ...service.flow };
     service.toggleDoors();
     const people = service.flow.on - flow.on + service.flow.off - flow.off;
@@ -93,7 +93,7 @@ describe.skipIf(!hasMap)('the door switch at a stop', () => {
     expect(service.boarding).toBeCloseTo(PRESS + LINGER + Math.ceil(people / 4) * 4 * SL79.boardTime, 6);
     const first = open();
     run(service, service.boarding + 0.1);
-    expect([service.tram.doorsOpen, service.boarding, open()]).toEqual([true, 0, []]); // released, but every door shut again
+    expect([service.tram.doorsOpen, service.boarding, open()]).toEqual([true, 0, [0]]); // released, but door 1 open, 2, 3 and 4 shut: it was opened from outside, and waits for the driver
     expect(first.length).toBeGreaterThan(0);
   });
 

@@ -45,6 +45,7 @@ export function heightGrid({ x0, z0, step, nx, nz, grid, track = [] }) {
     return { known, full };
   };
   let { known, full } = grown(grid);
+  const had = full; // as it was before anything was learnt
   const cell = (x, z) => {
     const fx = Math.max(0, Math.min(nx - 1.001, (x - x0) / step)), fz = Math.max(0, Math.min(nz - 1.001, (z - z0) / step));
     return [Math.floor(fx), Math.floor(fz), fx % 1, fz % 1];
@@ -52,7 +53,7 @@ export function heightGrid({ x0, z0, step, nx, nz, grid, track = [] }) {
   return {
     track,
     /** From now on a grid that knows more; what was filled in stays as it was where `keep` says so. */
-    learn(more, keep = () => false) { const had = full; ({ known, full } = grown(more.map((v, i) => (v != null && grid[i] == null && keep(x0 + (i % nx) * step, z0 + Math.floor(i / nx) * step) ? had[i] : v)))); },
+    learn(more, keep = () => false) { ({ known, full } = grown(more.map((v, i) => (v != null && grid[i] == null && keep(x0 + (i % nx) * step, z0 + Math.floor(i / nx) * step) ? had[i] : v)))); },
     at(x, z) { const [a, b, u, v] = cell(x, z), i = b * nx + a; return (full[i] * (1 - u) + full[i + 1] * u) * (1 - v) + (full[i + nx] * (1 - u) + full[i + nx + 1] * u) * v; },
     covered(x, z) { const [a, b] = cell(x, z), i = b * nx + a; return known[i] && known[i + 1] && known[i + nx] && known[i + nx + 1]; },
   };

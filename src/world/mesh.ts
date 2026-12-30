@@ -35,10 +35,8 @@ export interface ChunkResult {
   ground: Part; texture: ImageBitmap;
   /** Raised sidewalks, for standing on. */
   walks: Footing;
-  parts: { mat: MaterialKey; part: Part; /** Walls that stop the van and people, besides those of the houses. */ solid?: 1 }[];
+  parts: { mat: MaterialKey; part: Part; /** Walls that stop the van and people, besides those of the houses. */ solid?: 1; /** What of it can be knocked over: rows of knock/things.ts. Those of the `prop` part may have a picture in the `sign` part. */ things?: Float32Array }[];
   forests: Forest[];
-  /** What of the first `prop` part can be knocked over: rows of knock/things.ts. */
-  masts: Float32Array;
   wires?: Part;
   points?: { open: Part; closed: Float32Array; switches: Switch[] };
   signals: SignalPost[];

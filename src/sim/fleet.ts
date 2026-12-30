@@ -27,6 +27,7 @@ export interface Runner {
   /** Seconds since it reached the end of its trip. */ over: number;
   /** Seconds held up by another tram, at a standstill. */ stuck: number;
   traffic: Traffic; look: number;
+  /** Rockets that have hit it, and seconds that it stands still after the last. */ hits?: number; held?: number;
 }
 interface Eye { x: number; z: number; /** Whether somebody looking from there would notice a tram come or go. */ sees?: (x: number, z: number) => boolean }
 /** Places along a tram, front first, and along the track it is about to take. Triples of x, y, z. */
@@ -42,6 +43,8 @@ const BEHIND = 90; // seconds after another tram has left a stop until the next 
 const CLEAR = 14; // metres before a place where tracks meet that a tram must stop to leave room for another
 const TURN = 1200; // seconds before its next trip back that one may turn into it already
 const THINK = 0.2, REDRAW = 0.1, JAM = 60; // seconds: between looks ahead, between notes of where everybody is, and until a jam is cleared
+/** Rockets a tram stands: the last of them blows it up, and after the others it does not move for so many seconds. */
+export const TOUGH = 3, HELD = 20;
 
 export class Fleet {
   readonly runners: Runner[] = [];
@@ -130,6 +133,7 @@ export class Fleet {
     for (const r of this.runners) {
       const { service: s, trip } = r, { tram } = s, i = s.next - trip.from;
       if (!r.leaving && (r.over || (tram.doorsOpen && i >= trip.at.length - 1))) { r.over += dt; tram.moveDoors(dt); continue; }
+      if (r.held) { r.held = Math.max(0, r.held - dt); r.traffic = { room: 0, wait: true }; r.look = r.stuck = 0; autopilot(s, r.traffic); s.step(dt); continue; }
       r.look -= dt;
       if (r.look <= 0) {
         r.look = THINK;
@@ -154,6 +158,9 @@ export class Fleet {
       return Math.hypot(m.x - f.x, m.z - f.z) < length && apart(bodyOf(r.service), f.x, f.y, f.z) < 1.7;
     });
   }
+
+  /** A rocket has hit it: it brakes as hard as it can and stands there for a while. True if that was one too many. */
+  struck(r: Runner): boolean { r.held = HELD; if (r.service.tram.v > 0) r.service.tram.emergency = true; return (r.hits = (r.hits ?? 0) + 1) >= TOUGH; }
 
   /** Gone for good, and out of everybody's way at once. */
   remove(runner: Runner): void {

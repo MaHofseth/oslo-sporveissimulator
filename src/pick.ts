@@ -18,17 +18,19 @@ export interface Start { what: string; dir: 0 | 1; depot: DepotId; base: string;
 
 /** Lines that do not run in real life, though they can be driven here. */
 export const CLOSED = ['11'];
+/** 0 for a line that runs, 1 for one that does not, and 2 for the old ones. */
+const idle = (l: LineData): number => (l.old ? 2 : CLOSED.includes(l.id) ? 1 : 0);
 /** The running lines first. */
-const byUse = (lines: LineData[]) => [...lines].sort((a, b) => Number(CLOSED.includes(a.id)) - Number(CLOSED.includes(b.id)));
+const byUse = (lines: LineData[]) => [...lines].sort((a, b) => idle(a) - idle(b));
 
 type Dir = LineData['dirs'][number];
 /** A line of the metro's (src/sim/metrolines.ts), on its own track; the trams' lines run in the streets. */
 export const isMetro = (net: NetworkData, l: LineData): boolean => !!net.edges[l.dirs[0]?.path[0]?.edge]?.third;
 /** Any line, tram or metro. */
 export const lineOf = (net: NetworkData, what: string): LineData | undefined => net.lines.find((l) => l.id === what);
-/** A tram line, and the trams' lines. */
+/** A tram line, and the trams' lines: the old ones last, by their numbers. */
 export const tramLine = (net: NetworkData, what: string): LineData | undefined => net.lines.find((l) => l.id === what && !isMetro(net, l));
-export const tramLines = (net: NetworkData): LineData[] => net.lines.filter((l) => !isMetro(net, l));
+export const tramLines = (net: NetworkData): LineData[] => net.lines.filter((l) => !isMetro(net, l)).sort((a, b) => (a.old && b.old ? a.id.localeCompare(b.id, 'nb', { numeric: true }) : Number(!!a.old) - Number(!!b.old)));
 /** A metro line, and the metro's lines. */
 export const metroLine = (net: NetworkData, what: string): LineData | undefined => net.lines.find((l) => l.id === what && isMetro(net, l));
 export const metroLines = (net: NetworkData): LineData[] => net.lines.filter((l) => isMetro(net, l));

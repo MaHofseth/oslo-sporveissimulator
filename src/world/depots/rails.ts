@@ -48,8 +48,16 @@ export class Rails {
 
   /** Distance to the nearest track centreline, or `reach` if none is closer. */
   distance(x: number, z: number, reach = 8, only?: (edge: number, depot: boolean) => boolean): number {
-    let best = reach;
-    this.near(x, z, reach, (s, d) => { if (d < best && (!only || only(s.edge, s.depot))) best = d; });
+    // Asked for many thousand times: only what may be nearer than the best so far is measured to the end.
+    const r = Math.ceil((reach + 2) / CELL), i = Math.floor(x / CELL), j = Math.floor(z / CELL); let best = reach, most = reach * reach * (1 + 1e-9);
+    for (let a = i - r; a <= i + r; a++) for (let b = j - r; b <= j + r; b++) {
+      const list = this.grid.get(cell(a, b)); if (!list) continue;
+      for (const s of list) {
+        const ux = s.bx - s.ax, uz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * ux + (z - s.az) * uz) / (ux * ux + uz * uz || 1))), dx = s.ax + ux * t - x, dz = s.az + uz * t - z;
+        if (dx * dx + dz * dz > most) continue;
+        const d = Math.hypot(dx, dz); if (d < best && (!only || only(s.edge, s.depot))) { best = d; most = d * d * (1 + 1e-9); }
+      }
+    }
     return best;
   }
 

@@ -22,12 +22,16 @@ export const THEMES: [Theme, string][] = [['auto', 'Automatic'], ['dark', 'On'],
 export const TIMES: [Time, string][] = [['day', '15:00'], ['evening', '19:00'], ['night', '23:00']];
 
 /** What is picked now. The vehicle is the tram, unless `what` is the car. `last` is what the tram was to do, for coming back to it from the car. */
-export interface Choice extends Start { weather: Weather; time: Time; tram: Livery; last: string; graphics: Graphics; pixels: Pixelated; fov: number; reach: Reach; theme: Theme; /** The MX3000 as one unit or two: what the player would like, where six fit. */ cars: Cars; /** Which time, where a line calls at the same station twice (atCall in departure.ts). */ call?: number }
+export interface Choice extends Start { weather: Weather; time: Time; tram: Livery; last: string; graphics: Graphics; pixels: Pixelated; fov: number; reach: Reach; theme: Theme; /** The MX3000 as one unit or two: what the player would like, where six fit. */ cars: Cars; /** The map with the old tracks (src/oldlines.ts). */ old: boolean; /** Which time, where a line calls at the same station twice (atCall in departure.ts). */ call?: number }
 /** The cars last chosen, from what was saved with the rest of the choice: six unless it was three, as most of the metro's lines run six. */
 export const savedCars = (saved: { cars?: unknown }): Cars => (saved.cars === 3 ? 3 : 6);
 /** The field of view the player may choose, in degrees from top to bottom of the cab view; the other views widen or narrow with it. */
 export const VIEW = { min: 55, max: 100, normal: 72 } as const;
 
+/** Whether the old tracks were chosen, before there is a map to recall the rest with. */
+export function wantsOld(): boolean {
+  try { return Object(JSON.parse(localStorage.getItem(STORE) ?? '{}')).old === true; } catch { return false; }
+}
 export function recall(net: NetworkData, bases: Base[]): Choice {
   let saved: Record<string, unknown> = {};
   try { saved = Object(JSON.parse(localStorage.getItem(STORE) ?? '{}')) as typeof saved; } catch { /* missing or damaged */ }
@@ -47,6 +51,7 @@ export function recall(net: NetworkData, bases: Base[]): Choice {
     tram: VEHICLES.flatMap((v) => v.skins.map((s) => s.id)).find((id): id is Livery => id !== 'car' && id === saved.tram) ?? 'standard',
     cars: savedCars(saved),
     call: Number.isInteger(saved.call) ? saved.call as number : undefined,
+    old: saved.old === true,
   };
 }
 export function remember(net: NetworkData, c: Choice): void {

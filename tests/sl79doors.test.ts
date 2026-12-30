@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { autopilot } from '../src/sim/autopilot';
+import { switchFor } from '../src/sim/doors';
 import { SL79, SL95 } from '../src/sim/drives';
 import { Service } from '../src/sim/service';
 import { CREEP, Tram } from '../src/sim/tram';
@@ -85,4 +87,32 @@ describe.skipIf(!hasMap)('the SL79 at a stop', () => {
     tram.creeps = false; run(service, 4); expect(tram.v).toBe(0); expect(service.boarding).toBeLessThan(still); // and goes on where it stands
     tram.creeps = true; run(service, 45); expect(left.filter((w) => w === 'departed')).toHaveLength(1); expect([served(service), service.boarding]).toEqual([false, 0]);
   });
+  it('has door 1 stay open once a passenger has opened it from outside, until the driver shuts it in any way', () => {
+    const ways: ((s: Service) => void)[] = [(s) => s.toggleDoors(), (s) => s.workFront(), (s) => s.setDoorMode('off')];
+    for (const shut of ways) {
+      const { service, tram, open } = start(); service.toggleDoors(); expect(open()).toContain(0); run(service, 120); expect([tram.doorsOpen, open()]).toEqual([true, [0]]);
+      shut(service); expect(open()).toEqual([]); run(service, 10); expect(open()).toEqual([]);
+      if (tram.doorsOpen) service.toggleDoors(); service.setDoorMode('asked'); run(service, 5); tram.doorsOpen = true; run(service, 5); expect(open()).toEqual([]); // nothing is left of it the next time
+    }
+  });
+  it('has it shut by itself like the others when it was opened from inside, and has the others shut whoever opened them', () => {
+    const { tram, sw, open } = start(); tram.doorsOpen = true; const go = (s: number) => { for (let t = 0; t < s - 1e-6; t += 0.05) tram.moveDoors(0.05); };
+    for (const i of [0, 1, 2, 3]) sw.hold(i); go(3.9); expect(open()).toEqual([0, 1, 2, 3]); go(0.2); expect(open()).toEqual([]); // four seconds after the last passage
+    for (const i of [0, 1, 2, 3]) sw.hold(i, undefined, true); go(3.9); expect(open()).toEqual([0, 1, 2, 3]); go(0.2); expect(open()).toEqual([0]);
+    sw.hold(2); go(2); sw.hold(2); go(3); expect(open()).toEqual([0, 2]); go(1.1); expect(open()).toEqual([0]); // each new one through it puts it off
+    expect(sw.ask(3, 1, () => 0, 0)).toBeGreaterThan(0); sw.letGo(); go(20); expect(open()).toEqual([]); // nobody of these gets on
+  });
+  it('shuts them four seconds after the door switch is put back from all to the middle', () => {
+    const { service, open } = start(); service.setDoorMode('all'); run(service, 60); service.setDoorMode('asked');
+    run(service, 3.8); expect(open()).toEqual([0, 1, 2, 3]); run(service, 0.4); expect(open()).toEqual([]);
+  });
+  it('has the autopilot shut door 1 by itself before it drives off', () => {
+    const { service, tram, open } = start(); let stood = false, most = 0;
+    for (let t = 0; t < 120 && most < 3; t += 1 / 20) {
+      autopilot(service); service.step(1 / 20); stood ||= open().includes(0); most = Math.max(most, tram.v);
+      if (tram.v > 0) expect([tram.doorsOpen, tram.doors, open()]).toEqual([false, 0, []]);
+    }
+    expect(stood).toBe(true); expect(most).toBeGreaterThanOrEqual(3);
+  });
+  it('leaves the times of the SL95 as they were', () => { const sw = switchFor(SL95)!; expect([sw.linger, sw.after]).toEqual([2, 1]); expect([switchFor(SL79)!.linger, switchFor(SL79)!.after]).toEqual([4, 4]); });
 });

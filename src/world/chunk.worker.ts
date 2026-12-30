@@ -10,6 +10,7 @@ import { dress } from './areas/lokka/dress';
 import { open, owned } from './areas/own';
 import { buildings } from './buildings';
 import { hedges } from './gardens';
+import { Notes } from './knock/things';
 import { strips, tufts, verge, type Row } from './verge';
 import { fences, tramside } from './lineside';
 import { canopyOf } from './greenery';
@@ -131,7 +132,7 @@ async function painter(key: string): Promise<Painter> {
 
 async function chunk(id: number, key: string, weather: Weather, res = COARSE): Promise<void> {
   const cell = await around(key), lacks = terrain.lacks(key), { size } = terrain, x0 = cell.i * size, z0 = cell.j * size, { data } = cell;
-  const parts: ChunkResult['parts'] = [], add = (mat: ChunkResult['parts'][number]['mat'], part?: Part) => { if (part) parts.push({ mat, part }); };
+  const parts: ChunkResult['parts'] = [], add = (mat: ChunkResult['parts'][number]['mat'], part?: Part, things?: number[]) => { if (part) parts.push({ mat, part, ...(things?.length && { things: Float32Array.from(things) }) }); };
   const sea = new Mesher(x0, z0), blue = [255, 255, 255] as const;
   for (const ring of data?.sea ?? []) {
     const pts: THREE.Vector2[] = [];
@@ -151,7 +152,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
   }
   const front = portals.part();
   if (front) parts.push({ mat: 'prop', part: front, solid: 1 });
-  add('rail', track.rails); add('prop', track.props); add('gravel', track.gravel); add('sign', track.signs); add('light', track.lights);
+  add('rail', track.rails); add('prop', track.props, track.things); add('gravel', track.gravel); add('sign', track.signs); add('light', track.lights);
   const extra = scenery.extras(cell, indexOf(key), height);
   const shops: Parameters<typeof shopLight>[0][number][] = [], town = scenery.town(cell);
   const models = new Mesher(x0, z0, true), besides: ChunkData['buildings'] = [];
@@ -168,7 +169,8 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
   const onStreet = (x: number, z: number): boolean => local(x, z).road(x, z, 0.4) || paved.rise(x, z) > 0;
   const sides = { height: drawn, street: onStreet, house: surroundings.building, stones: (x: number, z: number) => stonesOf(cell).has(`${x}_${z}`) };
   const sown = [...(data?.hedges ?? []), ...verges(x0, z0, size), ...fences(tracks, key, data, sides), ...tramside(tracks, key, data, sides)]; // and those along the tracks in Dronning Eufemias gate
-  if (sown.length) add('facade', hedges(sown, x0, z0, size, { height: drawn, street: onStreet, house: surroundings.building, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z) }));
+  const notes = new Notes();
+  if (sown.length) add('facade', hedges(sown, x0, z0, size, { height: drawn, street: onStreet, house: surroundings.building, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z) }, notes), notes.rows);
   // Just behind a tunnel's mouth the land may lie lower than its roof: what grew there would hang in the opening (Berg).
   const shafts = tubes.map(({ q, high }) => ({ p: q.flatMap((c) => [c.x, c.z]), high, x: q[0].x, z: q[0].z }));
   const inTube = (x: number, z: number): boolean => { let y: number | undefined; return shafts.some((t) => Math.abs(t.x - x) < 25 && Math.abs(t.z - z) < 25 && inside(x, z, t.p) && (y ??= height(x, z)) < t.high - 0.3); };
@@ -185,7 +187,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
       road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),
     }),
     texture: (await painter(key)).paint(x0, z0, size, data ? Math.min(res, COARSE) : PLAIN, weather),
-    masts: Float32Array.from(track.masts), wires: track.wires, points: track.points, signals: track.signals, lamps,
+    wires: track.wires, points: track.points, signals: track.signals, lamps,
     nooks: data && nooks([...housesBy(cell).filter((b) => !open(b.p)), ...extra.buildings], shady(forests, x0, z0), x0, z0, size, dug.filter((d) => d.x + d.r > x0 && d.x - d.r < x0 + size && d.z + d.r > z0 && d.z - d.r < z0 + size)),
   };
   post.postMessage(result, transferables(result));
@@ -210,8 +212,8 @@ function transferables(r: ChunkResult): Transferable[] {
   part(r.ground); part(r.wires); part(r.points?.open);
   if (r.nooks) out.push(...[r.nooks.hidden, r.nooks.high, r.nooks.under].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : [])));
   if (r.points) out.push(r.points.closed.buffer as ArrayBuffer);
-  for (const p of r.parts) part(p.part);
-  out.push(...under(r.walks), r.lamps.buffer as ArrayBuffer, r.masts.buffer as ArrayBuffer);
+  for (const p of r.parts) { part(p.part); if (p.things) out.push(p.things.buffer as ArrayBuffer); }
+  out.push(...under(r.walks), r.lamps.buffer as ArrayBuffer);
   for (const f of r.forests) out.push(f.matrix.buffer as ArrayBuffer, f.color.buffer as ArrayBuffer);
   out.push(r.texture);
   return out;

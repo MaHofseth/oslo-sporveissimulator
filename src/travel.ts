@@ -1,6 +1,7 @@
 import './travel.css';
 import type { NetworkData, StopSite } from './map';
 import { color, onColor, pairs } from './menumap';
+import { numberOf } from './oldlines';
 import { Bar, onward, part, type Told } from './progress';
 import type { Network } from './sim/network';
 import type { Service } from './sim/service';
@@ -112,7 +113,7 @@ export class Travel {
         const note = index === next ? (stands ? 'You are here' : 'Next stop') : r ? (r.skipped ? 'Skipped' : r.error === null ? 'Missed' : 'Served') : index === route.length - 1 ? 'End of the line' : '';
         return { name: site.name, ...spotOf(this.network, site), platforms: [], index, note };
       });
-      this.hint = `Line ${line.id} to ${line.to}. The timetable moves with you. Stops you jump over do not count, and going back starts again from there.`;
+      this.hint = `Line ${numberOf(line.id)} to ${line.to}. The timetable moves with you. Stops you jump over do not count, and going back starts again from there.`;
     } else {
       const { x, z } = this.here, far = (p: Place) => Math.min(...(p.depot ? [p] : p.platforms.map((f) => spotOf(this.network, f.site))).map((s) => Math.hypot(s.x - x, s.z - z)));
       // The metro's six cars would not fit a tram stop, as in the start menu.

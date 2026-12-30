@@ -47,6 +47,9 @@ export class Lamps {
   /** Posts that have been knocked over: they neither shine nor stand there. */
   private readonly fallen = new Set<string>();
   out(x: number, z: number, off: boolean): void { const k = `${Math.round(x * 10)} ${Math.round(z * 10)}`; if (off) this.fallen.add(k); else this.fallen.delete(k); this.version++; }
+  /** The lights at stops within `r` metres of a place go out, or all of them shine again. */
+  private readonly dimmed = new Set<unknown>();
+  dim(x: number, z: number, r: number, off: boolean): void { if (!off) this.dimmed.clear(); else for (const l of this.own.values()) if (l[3] === Kind.stop && Math.hypot(l[0] - x, l[2] - z) < r) this.dimmed.add(l); this.version++; }
   /** The posts within `r` metres of a place, as rows: where their foot is, how high their head and how high the street. Those of models are no posts of the street, nor are those they replace. */
   *posts(x: number, z: number, r: number): Iterable<{ x: number; y: number; z: number; high: number; arm: number; dx: number; dz: number }> {
     const taken = [...this.own.values()].filter((l) => l[3] === Kind.own && Math.hypot(l[0] - x, l[2] - z) < r + 40), cell = (a: number): number => Math.floor(a / 12);
@@ -64,7 +67,8 @@ export class Lamps {
   gather(x: number, z: number, near: number, far: number, show: number, to: { pools: Rows; glows: Rows; posts: Rows; hung: Rows }): void {
     for (const r of Object.values(to)) r.count = 0;
     const taken = new Set<number>(), cell = (a: number, b: number): number => Math.floor(a / 12) * 100003 + Math.floor(b / 12);
-    for (const [ax, y, az, kind, power, reach] of this.own.values()) {
+    for (const l of this.own.values()) {
+      const [ax, y, az, kind, power, reach] = l; if (this.dimmed.has(l)) continue;
       const away = Math.hypot(ax - x, az - z);
       if (away > far + 12) continue;
       if (kind === Kind.own) taken.add(cell(ax, az));

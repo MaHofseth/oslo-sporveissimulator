@@ -11,7 +11,7 @@ const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
 
 describe('the sound of a crash', () => {
   it('is never the same twice, and no piece of it comes twice in a row', () => {
-    for (const i of [car(3), car(14), car(5, { how: 'land' }), bike(3), bike(14), bike(3, { how: 'land' }), car(8, { how: 'scrape' })]) {
+    for (const i of [car(3), car(14), car(5, { how: 'land' }), bike(3), bike(14), bike(3, { how: 'land' }), car(8, { how: 'scrape' }), car(9, { what: 'wood' }), car(9, { what: 'pole' }), car(9, { what: 'leaves' })]) {
       const plans = many(i), last = new Map<Part, number>();
       expect(new Set(plans.map((p) => JSON.stringify(p))).size).toBe(plans.length);
       for (const b of plans.flat()) { expect(b.n).not.toBe(last.get(b.part)); expect(GRAINS[b.part][b.n]).toBeDefined(); last.set(b.part, b.n); }
@@ -31,6 +31,14 @@ describe('the sound of a crash', () => {
     expect(mean(lots.map(late))).toBeGreaterThan(mean(few.map(late)) * 2); expect(few.every((p) => late(p) >= 2)).toBe(true);
     for (const p of [...few, ...lots]) { for (const part of ['slam', 'crumple', 'bell', 'frame', 'glass'] as const) expect(has(p, part)).toEqual([]); expect(Math.max(...p.map((b) => b.level))).toBeLessThan(LOUDEST); }
     expect(wall(5, { glass: true }).every((p) => has(p, 'glass').length > 0)).toBe(true);
+  });
+  it('of a tree is one crack after the other with no steel in it, of a pole a clang, lower for a heavy one, and of a hedge a rustle', () => {
+    const of = (what: Impact['what'], more: Partial<Impact> = {}) => many(car(12, { what, ...more })), cracks = (p: Bit[]) => has(p, 'bang').length + has(p, 'slam').length;
+    for (const p of [...of('wood'), ...of('wood', { how: 'land' }), ...of('leaves')]) for (const part of ['bell', 'frame', 'crumple', 'glass'] as const) expect(has(p, part)).toEqual([]);
+    expect(of('wood').every((p) => cracks(p) >= 6)).toBe(true); expect(of('wood', { how: 'land' }).every((p) => !has(p, 'bang').length && has(p, 'thump').length === 1)).toBe(true);
+    const ring = (l: Bit[][]) => mean(l.map((p) => has(p, 'bell')[0].rate)); expect(ring(of('pole', { big: true }))).toBeLessThan(ring(of('pole')) * 0.7); expect(of('pole').every((p) => !has(p, 'glass').length)).toBe(true); expect(of('pole', { glass: true }).every((p) => has(p, 'glass').length)).toBe(true);
+    const loud = (l: Bit[][]) => mean(l.map((p) => p.reduce((n, b) => n + b.level, 0))); expect(loud(of('leaves'))).toBeLessThan(loud(of('wood')) * 0.6);
+    for (const what of ['wood', 'pole', 'leaves'] as const) for (const p of of(what, { hard: 40, big: true, glass: true })) expect(Math.max(...p.map((b) => b.level))).toBeLessThan(LOUDEST);
   });
   it('of a bicycle has nothing of a car in it, and a rider is only a soft bump', () => {
     for (const p of [...many(bike(14, { rider: true })), ...many(bike(4, { how: 'land' }))]) for (const part of ['slam', 'crumple', 'glass', 'bang'] as const) expect(has(p, part)).toEqual([]);

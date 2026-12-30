@@ -10,6 +10,8 @@ import { roomOf, without } from './glazing';
 
 /** So many dents a tram has at the most, and how deep all those in one place are together, metres: from blows, and from shots. */
 export const BENT = { most: 28, blow: 0.5, shot: 0.12 } as const;
+/** Milliseconds for that in one picture: a rocket bends much at once. */
+const BUDGET = 2.5;
 interface Bent { now?: THREE.BufferGeometry; done: number }
 interface Panel { section: number; /** Where it is in that. */ place: THREE.Matrix4; mesh: THREE.Mesh; /** What it is without dents: the door of the cab gives it other shapes as it opens. */ base: THREE.BufferGeometry; kinds: Map<THREE.BufferGeometry, Bent>; /** A pane goes from it, and a dent does nothing to it, as with rain on the glass. */ glass: boolean; flat?: boolean }
 /** Some more glass that hangs in a section, but not in its own shapes: in the cab. */
@@ -24,11 +26,11 @@ export class Dents {
   /** Whether there is anything to see to. */ get any(): boolean { return !!this.list.length; }
 
   /** Presses it in at a place in the measure of a section. Gives what has been done, or nothing if that place cannot take more. */
-  add(section: number, at: THREE.Vector3, way: THREE.Vector3, r: number, deep: number, most: number = BENT.blow): Dent | undefined {
+  add(section: number, at: THREE.Vector3, way: THREE.Vector3, r: number, deep: number, most: number = BENT.blow, folds?: number): Dent | undefined {
     if (this.dents >= BENT.most) return undefined;
     const there = this.list.reduce((s, o) => { const d = o.dent && o.section === section ? o.dent.at.distanceTo(at) : Infinity; return o.dent && d < o.dent.r + r * 0.5 ? s + o.dent.deep * (1 - d / (o.dent.r + r * 0.5)) : s; }, 0), left = Math.min(deep, most - there); if (left < 0.012) return undefined;
     this.gather(section);
-    const one: Dent = { at: at.clone(), way: way.clone().normalize(), r, deep: left, seed: Math.random() }; this.list.push({ section, dent: one }); this.dents++; return one;
+    const one: Dent = { at: at.clone(), way: way.clone().normalize(), r, deep: left, seed: Math.random(), folds }; this.list.push({ section, dent: one }); this.dents++; return one;
   }
   /** A pane has fallen out: whatever is drawn of it goes, there and in the cab. */
   open(section: number, pane: THREE.Box3): void { this.list.push({ section, room: roomOf(pane) }); this.gather(section); }
@@ -49,14 +51,14 @@ export class Dents {
     P.set(x, y, z); let any = false; for (const o of this.list) if (o.dent && o.section === section) any = pushed(P, o.dent) || any;
     if (any) move.makeTranslation(P.x - x, 0, P.z - z); return any;
   }
-  /** Before every picture: bends one shape at most, and sees to it that the bent ones are shown. From the driver's seat the cab's own shell is shown whole, or it would lie in the desk. */
+  /** Before every picture: bends one shape at most, no longer than BUDGET at a time, and sees to it that the bent ones are shown. From the driver's seat the cab's own shell is shown whole, or it would lie in the desk. */
   keep(seated = false, all = false): void {
-    if (!this.list.length) return; let busy = false;
+    if (!this.list.length) return; let busy = false; const began = performance.now(), late = (): boolean => !all && performance.now() - began > BUDGET;
     for (const p of this.panels) {
       const shown = p.mesh.geometry; if (![...p.kinds.values()].some((k) => k.now === shown)) p.base = shown;
       let k = p.kinds.get(p.base); if (!k) p.kinds.set(p.base, (k = { done: 0 }));
-      if (k.done < this.list.length && (!busy || all)) {
-        for (; k.done < this.list.length; k.done++) { const { section, dent: d, room } = this.list[k.done]; if (section !== p.section || (room ? !p.glass : p.flat)) continue; const g = room ? without(k.now ?? p.base, p.place, room) : dent(k.now ?? p.base, p.place, d); if (g) { k.now?.dispose(); k.now = g; if (d) busy = true; } }
+      if (k.done < this.list.length && (!busy || all) && !late()) {
+        for (let first = true; k.done < this.list.length && (first || !late()); k.done++, first = false) { const { section, dent: d, room } = this.list[k.done]; if (section !== p.section || (room ? !p.glass : p.flat)) continue; const g = room ? without(k.now ?? p.base, p.place, room) : dent(k.now ?? p.base, p.place, d); if (g) { k.now?.dispose(); k.now = g; if (d) busy = true; } }
       }
       p.mesh.geometry = seated && p.mesh === this.trim.mesh ? p.base : k.now ?? p.base;
     }
