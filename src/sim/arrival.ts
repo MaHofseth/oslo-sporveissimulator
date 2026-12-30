@@ -6,9 +6,9 @@ import type { Service } from './service';
 import { SHUNTING } from './tram';
 
 /** How fast it comes in where the limit allows it, m/s, and how it brakes, m/s2. */
-const TOP = 9, BRAKE = 1.4;
+const TOP = 6, BRAKE = 2;
 /** Seconds: the least it is on its way, and how long it is seen standing before the player is in the cab. */
-const ROLLS = 6, STANDS = 0.7;
+const ROLLS = 3, STANDS = 0.4;
 /** No tram comes from further off than this, metres. */
 const REACH = 30;
 

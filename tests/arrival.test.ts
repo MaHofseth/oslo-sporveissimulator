@@ -40,7 +40,7 @@ describe('coming in to the first stop', () => {
     const service = new Service(toyNetwork(), { kind: 'line', line: '1', dir: 1, from: 2 }, 'clear', () => 0.5);
     const asked: string[] = []; service.onStopRequest = () => asked.push(service.current!.site.name);
     const { t, far } = play(service);
-    expect(t).toBeGreaterThan(5); expect(t).toBeLessThan(8); expect(far).toBeGreaterThan(8);
+    expect(t).toBeGreaterThan(3); expect(t).toBeLessThan(4); expect(far).toBeGreaterThan(8);
     expect(asked).toEqual(['East']); // those who get off here have asked on the way in, and not once it stands
     expect(service.atStop).toBe(true);
     expect(drive(service, () => service.finished)).toEqual([]);
@@ -58,8 +58,8 @@ describe.skipIf(!hasMap)('coming in to a stop in Oslo', () => {
     for (const kind of metro ? [KINDS.mx3000, ...(carsOn(net, id).cars === 6 ? [MX6_KIND] : [])] : [KINDS.sl18, KINDS.sl95, KINDS.sl79]) line.dirs.forEach(({ stops }, dir) => {
       for (let from = 0; from < stops.length - 1; from++) {
         const { t, far, way, turned } = play(start(id, dir as 0 | 1, from, kind), kind.plan.oneWay), at = `${net.stops[stops[from]].name}, ${kind.kind}`;
-        expect(t, at).toBeGreaterThan(6); expect(t, at).toBeLessThan(7.5);
-        expect(far, at).toBeGreaterThan(12);
+        expect(t, at).toBeGreaterThan(3); expect(t, at).toBeLessThan(4);
+        expect(far, at).toBeGreaterThan(5);
         if (from) expect(way, at).toBe(1); // only at the end of a line are there buffers in the way
         expect(turned, at).toBe(way < 0 && !kind.plan.oneWay);
       }
@@ -67,8 +67,9 @@ describe.skipIf(!hasMap)('coming in to a stop in Oslo', () => {
   });
   it('comes in from the line where the track ends behind the stop', () => {
     expect(play(start('13', 0, 0, KINDS.sl18))).toMatchObject({ way: -1, turned: true });
-    expect(play(start('13', 0, 0, KINDS.sl79), true)).toMatchObject({ way: -1, turned: false }); // one cab only: backed in
-    expect(play(start('4', 1, 0, MX6_KIND))).toMatchObject({ way: -1, turned: true });
+    expect(play(start('13', 0, 0, KINDS.sl79), true)).toMatchObject({ way: 1, turned: false }); // short enough for the track behind the stop
+    expect(play(start('13', 0, 0, KINDS.sl18), true)).toMatchObject({ way: -1, turned: false }); // with one cab only it would be backed in
+    expect(play(start('4', 1, 0, MX6_KIND))).toMatchObject({ way: 1, turned: false }); // it has room behind it too
     expect(play(start('13', 1, 0, KINDS.sl18))).toMatchObject({ way: 1, turned: false }); // round the loop at Ljabru
   });
   it('lets the drive go on from there without a penalty', () => {
