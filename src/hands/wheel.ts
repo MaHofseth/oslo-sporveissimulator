@@ -20,7 +20,7 @@ export function pressed(code: string, driving: boolean, shift = false): number |
   if (/^(Backspace|Delete)$/.test(code)) return 'middle';
   if (/^Arrow(Right|Down)$/.test(code) || (code === 'Tab' && !shift)) return 'on';
   if (/^Arrow(Left|Up)$/.test(code) || code === 'Tab') return 'back';
-  return /^Key[EVGPCFRJ]$/.test(code) ? 'leave' : undefined;
+  return /^Key[EVGCFRJ]$/.test(code) ? 'leave' : undefined;
 }
 /** How long Q is held before letting go of it picks what is pointed at; a shorter press leaves the wheel open. */
 export const HOLD = 280;

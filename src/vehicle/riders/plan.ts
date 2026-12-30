@@ -150,7 +150,9 @@ export interface Rider {
   /** In `PLACES`, or -1 for somebody who has given theirs up. */
   place: number;
   /** At their place; on the way to it; on the way out. */
-  state: 'there' | 'in' | 'out';
+  state: 'there' | 'in' | 'out' | 'fallen';
+  /** Hit by a shot: seconds since then, which way they fall along the car, and where from. */
+  fell?: { age: number; way: 1 | -1; x: number };
   x: number; z: number; yaw: number;
   /** 0 standing to 1 seated, 0 to 1 settled with their luggage off, and how high the hand is. */
   sit: number; down: number; hold: number;
@@ -166,6 +168,8 @@ export interface Rider {
   /** Stops since they got on. */
   stops: number;
 }
+/** Of somebody hit by a shot: seconds the fall takes, and how long they lie there at least. */
+export const FALLS = 0.55, STAYS = 25;
 const SPEED = 1.35, HURRY = 1.75, SIT = 0.85, ROOM = 0.6;
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -196,8 +200,10 @@ export class Cabin {
   private get most(): number { return this.ways.places.length; }
 
   /** How many are in and mean to stay. */
-  get staying(): number { let n = 0; for (const r of this.riders) if (r.state !== 'out') n++; return n; }
-  private get leaving(): number { return this.riders.length - this.staying; }
+  get staying(): number { let n = 0; for (const r of this.riders) if (r.state !== 'out' && r.state !== 'fallen') n++; return n; }
+  private get leaving(): number { let n = 0; for (const r of this.riders) if (r.state === 'out') n++; return n; }
+  /** All on board but those who lie there. */
+  private get up(): number { return this.staying + this.leaving; }
 
   /** People sitting and standing as if they had been there all along. */
   fill(count: number): void { while (this.staying < Math.min(this.most, count) && this.seat()); }
@@ -262,7 +268,7 @@ export class Cabin {
     for (const r of this.riders) r.stops++;
     this.due = on;
     // More than there is room for are not shown. Then people change places, so that everybody who walks in finds one.
-    this.ready(Math.max(0, Math.min(this.riders.length, this.riders.length + on - Math.min(this.most, then))));
+    this.ready(Math.max(0, Math.min(this.up, this.up + on - Math.min(this.most, then))));
     for (const r of this.riders) if (r.state === 'out') r.off = true;
   }
   /** The doors close with some left outside. */
@@ -271,7 +277,7 @@ export class Cabin {
   /** Somebody gets up to leave: any of them, but rather not those who have only just sat down. */
   private rise(): boolean {
     let who: Rider | undefined, best = -1;
-    for (const r of this.riders) if (r.state !== 'out') { const k = this.random() + (r.stops ? 1 : 0) + (r.state === 'there' ? 1 : 0); if (k > best) { best = k; who = r; } }
+    for (const r of this.riders) if (r.state === 'there' || r.state === 'in') { const k = this.random() + (r.stops ? 1 : 0) + (r.state === 'there' ? 1 : 0); if (k > best) { best = k; who = r; } }
     if (!who) return false;
     const { plan, doors: D, out: OUT } = this.ways, crowd = D.map((_, i) => this.riders.reduce((n, r) => n + Number(r.state === 'out' && r.door === i), 0));
     const unit = unitOf(plan, who.z), here = (i: number) => opens(plan.doors[i], this.side) && unitOf(plan, D[i].z) === unit; // out of the unit one is in
@@ -326,14 +332,14 @@ export class Cabin {
   /** Makes the number of people right, where nobody looks: more got on or fewer got off than was seen. */
   settle(count: number, sees?: (p: { x: number; z: number }) => boolean): void {
     const want = Math.min(this.most, count);
-    while (this.riders.length < want && this.seat(sees && ((p) => !sees(p)))) { /* one more */ }
-    for (let i = this.riders.length; this.riders.length > want && i-- > 0;) { const r = this.riders[i]; if (r.state !== 'in' && !sees?.(r)) this.remove(r); }
+    while (this.up < want && this.seat(sees && ((p) => !sees(p)))) { /* one more */ }
+    for (let i = this.riders.length; i-- > 0 && this.up > want;) { const r = this.riders[i]; if (r.state !== 'in' && r.state !== 'fallen' && !sees?.(r)) this.remove(r); }
   }
   /** The tram is suddenly elsewhere: everybody is where they were going. */
   jump(): void {
     for (const r of [...this.riders]) {
       if (r.state === 'out' && !r.off) this.back(r);
-      if (r.state === 'out') this.remove(r); else this.put(r);
+      if (r.state === 'out' || r.state === 'fallen') this.remove(r); else this.put(r);
     }
     this.due = 0;
   }
@@ -344,17 +350,36 @@ export class Cabin {
     this.side = -this.side;
     for (const r of this.riders) {
       r.x = -r.x; r.z = plan.length - r.z; r.yaw = turned(r.yaw + Math.PI);
+      if (r.fell) { r.fell.x = -r.fell.x; r.fell.way = r.fell.way < 0 ? 1 : -1; }
     }
     this.taken.fill(0);
     for (const r of this.riders) if (r.place >= 0) { r.place = other[r.place]; this.taken[r.place] = 1; }
     for (const r of this.riders) {
       r.door = doors.length - 1 - r.door; r.way = -r.way;
-      if (r.state === 'there') continue;
+      if (r.state === 'there' || r.state === 'fallen') continue;
       let start = 0;
       nodes.forEach((n, i) => { if (Math.abs(n.x) < OUTSIDE && Math.hypot(n.x - r.x, n.z - r.z) < Math.hypot(nodes[start].x - r.x, nodes[start].z - r.z)) start = i; });
       this.go(r, start, r.state === 'in' ? ends[r.place] : out[r.door][Number(this.side > 0)][Number(r.way > 0)]);
     }
     this.moved = true;
+  }
+
+  // --- a shot ---
+
+  /** Somebody is hit, falls towards `way` along the car and lies in the aisle, in nobody's way. Says whether they were still counted as on board. */
+  fall(r: Rider, way: 1 | -1): boolean {
+    const counted = !(r.state === 'out' && r.off); this.leave(r);
+    Object.assign(r, { state: 'fallen', off: false, stride: 0, dodge: 0, hold: 0, down: 1, path: [], leg: 0, held: 0, fell: { age: 0, way, x: r.x } });
+    this.moved = true; return counted;
+  }
+  /** Off the platform's side of the doorway: somebody else draws them from now on. */
+  take(r: Rider): boolean { const counted = !(r.state === 'out' && r.off); this.remove(r); return counted; }
+  /** Those who lie there, and are gone once they have for long enough and nobody sees it. */
+  clean(sees?: (p: { x: number; z: number }) => boolean): void { for (const r of [...this.riders]) if (r.fell && r.fell.age > STAYS && !sees?.(r)) this.remove(r); }
+  tumble(r: Rider, dt: number): void {
+    const f = r.fell!, was = f.age; f.age += dt; if (was > FALLS * 3) return;
+    const t = Math.min(1, f.age / FALLS), { plan } = this.ways, to = plan.aisle?.(r.z) ?? 0;
+    r.sit = Math.max(0, r.sit - dt / (FALLS * 0.7)); r.x = f.x + (to - f.x) * t * t * (3 - 2 * t); this.moved = true;
   }
 
   // --- walking ---
@@ -368,6 +393,7 @@ export class Cabin {
     const shut = gap === 0 || (this.closing && gap < PASS);
     for (let i = this.riders.length; i-- > 0;) {
       const r = this.riders[i];
+      if (r.state === 'fallen') { this.tumble(r, dt); continue; }
       if (r.state === 'there') { this.rest(r, dt); continue; }
       this.moved = true;
       if (shut && r.state === 'out' && r.off && Math.abs(r.x) <= this.ways.plan.inside + 0.02) { this.back(r); continue; } // too slow: perhaps at the next stop
@@ -426,7 +452,7 @@ export class Cabin {
     const near = (x: number, z: number, room: number) => { const dx = x - r.x, dz = z - r.z, f = dx * ux + dz * uz; return f > 0.02 && f < room && Math.abs(dx * uz - dz * ux) < 0.34; };
     if (me && near(me.x, me.z, ROOM + 0.1)) return 'wait';
     for (const o of this.riders) {
-      if (o === r || o.state === 'there' || o.sit > 0.5 || Math.abs(o.z - r.z) > 1.3) continue;
+      if (o === r || o.state === 'there' || o.state === 'fallen' || o.sit > 0.5 || Math.abs(o.z - r.z) > 1.3) continue;
       const m = this.ways.nodes[o.path[Math.min(o.leg, o.path.length - 1)]], l = Math.hypot(m.x - o.x, m.z - o.z) || 1, same = ((m.x - o.x) * ux + (m.z - o.z) * uz) / l;
       if (same < -0.4 && o.stride) { if (near(o.x, o.z, 1.2)) return 'pass'; } else if (near(o.x, o.z, ROOM) && !(o.held > 0 && o.slot > r.slot)) return 'wait';
     }

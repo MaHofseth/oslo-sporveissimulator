@@ -157,3 +157,5 @@ th { text-align: left; color: var(--dim); font-weight: 500; } td, th { padding: 
 #wheel > p { background: var(--panel); border-radius: 8px; padding: 7px 14px; min-height: 37px; max-width: 92vw; text-align: center; }
 @keyframes wheel-in { from { opacity: 0; scale: .96; } }
 @media (prefers-reduced-motion: reduce) { #wheel { animation: none; } #wheel path { transition: none; } }
+/* With a mouse and keys the picture is left alone: the pause menu lists these instead (`keys` in src/pause.ts), by what is laid out here. On a touch screen they are how one plays. */
+@media (hover: hover) and (pointer: fine) { #hud > :is(#buttons, #car-buttons, #loose-buttons, #foot-buttons, #ride-buttons) { visibility: hidden; } }

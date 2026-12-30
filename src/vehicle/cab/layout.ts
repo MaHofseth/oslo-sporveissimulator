@@ -74,7 +74,7 @@ export const CONTROLS: Control[] = [
   knob('blind', 'left', 0.565, 0.4, 'cab:blind', 'Solskjerm: sun blind down or up'),
   cap('power', 'left', 0.11, 0.765, 'green', 'cab:power', 'Høyspent: takes the pantograph down, and the power with it, or up again'),
   knob('saloon', 'left', 0.2, 0.765, 'cab:saloon', 'Kupélys: passenger light'),
-  cap('shutdown', 'left', 0.29, 0.765, 'red', 'KeyP', 'Nedstenging: pause (P)'),
+  cap('shutdown', 'left', 0.29, 0.765, 'red', 'Escape', 'Nedstenging: pause (Esc)'),
   knob('dim', 'left', 0.382, 0.765, 'cab:dim', 'Dimmer: brightness of the screens'),
   knob('side', 'left', 0.478, 0.765, 'cab:side', 'Sidevelger dører: the side the doors open on'),
   cap('defrost', 'left', 0.572, 0.765, 'yellow', 'cab:defrost', 'Defrost: heats the windscreen and the cameras'),
@@ -132,7 +132,7 @@ export const SCREENS = {
 /** Touch keys along the bottom of the main screen: action, legend, tooltip. */
 export const KEYS: [action: string, legend: string, label: string][] = [
   ['cab:view', 'KJØRING', 'Kjøring / holdeplass: changes the picture'], ['KeyD', 'DØRER', 'Dører: open or close doors (D)'], ['KeyC', 'CCTV', 'CCTV: next camera (C)'],
-  ['KeyT', 'DASEM', 'DASEM: autopilot on or off (T)'], ['KeyM', 'LYD', 'Lyd: sound on or off (M)'], ['KeyP', 'PAUSE', 'Pause (P)'],
+  ['KeyT', 'DASEM', 'DASEM: autopilot on or off (T)'], ['KeyM', 'LYD', 'Lyd: sound on or off (M)'], ['Escape', 'PAUSE', 'Pause (Esc)'],
 ];
 /** Height of that row as a share of the screen. */
 export const KEY_ROW = 0.13;

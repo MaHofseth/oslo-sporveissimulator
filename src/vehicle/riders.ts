@@ -5,10 +5,10 @@ import { underAll } from '../shade/under';
 import { STOP_MARGIN, type Service } from '../sim/service';
 import type { Weather } from '../sim/tram';
 import { METRO } from '../world/stops/numbers';
-import { crowds } from '../world/stops/manners';
+import { alarmed, crowds, fright, watch } from '../world/stops/manners';
 import { dress, FIELDS, LOOK, wardrobe } from '../world/stops/people';
 import { CUSHION, RAIL, SL18, type Plan } from './plan';
-import { Cabin, OUTSIDE, waysOf, type Rider, type Ways } from './riders/plan';
+import { Cabin, FALLS, OUTSIDE, waysOf, type Rider, type Ways } from './riders/plan';
 
 /** Somebody who has got off, as they stand outside the door. */
 export interface Alighted { looks: Float32Array; tall: number; x: number; y: number; z: number; yaw: number }
@@ -16,7 +16,7 @@ export interface Alighted { looks: Float32Array; tall: number; x: number; y: num
 const DAY: Record<Weather, number> = { clear: 1.05, rain: 0.62, snow: 0.78 };
 /** Height of a platform above the rail, and how near and slow the tram is when those who get off here get up. */
 const STEP = 0.21, NEAR = 45, SLOW = 9.5, UP = 20;
-const FAR = 150;
+const FAR = 150, LIES = 1.75; // metres a person takes up on the floor
 
 export class Riders {
   readonly mesh: THREE.InstancedMesh;
@@ -39,7 +39,12 @@ export class Riders {
   private readonly seen = { on: 0, off: 0 };
   private readonly ends = [new THREE.Vector3(Infinity), new THREE.Vector3(Infinity)];
   private born = 0;
+  /** How many have been shot on this trip. */
+  private lost = 0;
+  private clock = 0;
   private under?: THREE.Object3D;
+  /** Somebody ducks. */
+  private hiding = false;
   /** At the metro's high platforms, as high as the floor: no steps down in the doorways, and only a little drop out. */
   private high = false;
 
@@ -64,6 +69,7 @@ export class Riders {
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Math.max(21, plan.length / 2 + 4)); // round the middle: six cars are 109 m
     this.mesh.count = 0; this.mesh.visible = false; this.mesh.matrixAutoUpdate = false;
     crowds.add(this.mesh);
+    this.mesh.userData.fell = (n: number, dir: THREE.Vector3) => this.fell(n, dir);
     this.matrices = this.mesh.instanceMatrix.array as Float32Array;
   }
 
@@ -92,6 +98,7 @@ export class Riders {
       this.look(camera);
       cabin.settle(tram.passengers, cab || EYE.distanceToSquared(a) > FAR * FAR ? undefined : this.sees);
     }
+    if (this.lost) cabin.clean(this.noticed);
     if (tram.barred) cabin.step(dt, 0, cab ? undefined : this.me(camera)); // the doors stand open, but nobody goes through them while it rolls
     else cabin.step(dt, gap, cab ? undefined : this.me(camera), gaps);
     for (let i = 0; i < this.ways.doors.length; i++) if (cabin.using(i)) this.hold(i); // a door switch opens the doors they make for
@@ -101,12 +108,29 @@ export class Riders {
   }
   /** Another tram: some of its passengers sit in it and stay there. */
   sit(service: Service): void {
-    const count = Math.min(this.ways.seated, service.tram.passengers);
-    if (service !== this.service) { this.service = service; this.weather = service.tram.weather; this.cabin.clear(); }
-    this.cabin.settle(count);
+    if (service !== this.service) { this.lost = 0; this.service = service; this.weather = service.tram.weather; this.cabin.clear(); }
+    this.cabin.settle(Math.min(this.ways.seated - this.lost, service.tram.passengers)); // nobody new sits down before the player's eyes
+    const now = wardrobe().time.value; if (this.lost) { for (const r of this.cabin.riders) if (r.fell) this.cabin.tumble(r, Math.max(0, Math.min(0.1, now - this.clock))); this.cabin.clean(this.noticed); } this.clock = now;
     this.draw();
   }
-  hide(): void { this.mesh.visible = false; }
+  hide(): void { this.mesh.visible = false; if (this.lost) this.cabin.clean(); }
+  /** One of them is hit. In a doorway outside the car they fall on the platform, where others draw them; in here along the aisle. */
+  private fell(n: number, dir: THREE.Vector3): (Alighted & { stride: number }) | undefined {
+    const { cabin, plan } = this, r = this.order[n]; if (!r || r.state === 'fallen') return undefined;
+    const tram = this.service?.tram, outside = Math.abs(r.x) > plan.half - 0.15;
+    this.at(r.x, r.z, P); const who = { looks: this.looks.slice(r.slot * LOOK, (r.slot + 1) * LOOK), tall: this.tall[r.slot], x: P.x, y: P.y, z: P.z, yaw: r.yaw + this.sections[this.nearest(r.z)].rotation.y, stride: r.stride };
+    this.lost++; let counted: boolean;
+    if (outside) counted = cabin.take(r);
+    else {
+      this.frame(r.z); const q = plan.sections[this.nearest(r.z)], along = E[8] * dir.x + E[10] * dir.z; let way: 1 | -1 = along < 0 ? -1 : 1;
+      // Not over a step in the floor, nor through the wall at the end, if the other way is clear.
+      const clear = (w: number) => { const z = r.z + w * LIES; return z > Math.max(q.from, plan.cab) && z < q.to && Math.abs(plan.floor(0, z) - plan.floor(0, r.z)) < 0.12; };
+      if (!clear(way) && clear(-way)) way = way < 0 ? 1 : -1;
+      counted = cabin.fall(r, way);
+    }
+    if (counted && tram && tram.passengers > 0) tram.passengers--;
+    return outside ? who : undefined;
+  }
   /** The mirrors see the first section too. */
   whole(on: boolean): void { this.mesh.count = this.hideFront && !on ? this.back : this.order.length; }
 
@@ -115,7 +139,7 @@ export class Riders {
     const { cabin } = this, { tram, flow, boarding } = service;
     this.service = service; this.weather = tram.weather;
     Object.assign(this.seen, flow);
-    cabin.clear(); this.off.length = 0;
+    cabin.clear(); this.off.length = this.lost = 0;
     const due = tram.doorsOpen ? Math.ceil(Math.min(flow.on, Math.ceil(boarding / 0.5)) / 2) : 0;
     cabin.fill(tram.passengers - due);
     cabin.due = due;
@@ -175,6 +199,7 @@ export class Riders {
   }
   private look(camera: THREE.Camera): void { const e = camera.matrixWorld.elements; EYE.set(e[12], e[13], e[14]); LOOKING.set(-e[8], -e[9], -e[10]); }
   private readonly sees = (p: { x: number; z: number }): boolean => { this.at(p.x, p.z, P); P.y += 1; P.sub(EYE); return P.dot(LOOKING) > P.length() * 0.35; };
+  private readonly noticed = (p: { x: number; z: number }): boolean => { this.at(p.x, p.z, P); return watch.sees(P.x, P.y, P.z); };
   /** The camera as a place in the car, if it is in there: nobody walks into the player's face. */
   private me(camera: THREE.Camera): { x: number; z: number } | undefined {
     const e = camera.matrixWorld.elements;
@@ -188,7 +213,7 @@ export class Riders {
 
   private draw(): void {
     const { cabin, order, mesh } = this;
-    if (cabin.moved) this.arrange();
+    if (cabin.moved || alarmed() || this.hiding) this.arrange();
     const n = order.length, m = this.matrices;
     for (let i = 0; i < n; i++) {
       const r = order[i], s = this.tall[r.slot], w = 0.5 * s + 0.5, yaw = r.yaw - r.dodge * 0.9, c = Math.cos(yaw), d = Math.sin(yaw);
@@ -199,6 +224,13 @@ export class Riders {
         m[k + 4 + j] = E[4 + j] * s;
         m[k + 8 + j] = (E[j] * d + E[8 + j] * c) * w;
         m[k + 12 + j] = E[j] * x + E[4 + j] * y + E[8 + j] * ZA + E[12 + j];
+      }
+      if (r.fell) { // over they go, about their feet and along the car
+        const a = tipped(r.fell.age), t = a * 1.5708 * r.fell.way, co = Math.cos(t), si = Math.sin(t);
+        for (let j = 0; j < 3; j++) {
+          const right = E[j], up = E[4 + j] * co + E[8 + j] * si, back = E[8 + j] * co - E[4 + j] * si;
+          m[k + j] = (right * c - back * d) * w; m[k + 4 + j] = up * s; m[k + 8 + j] = (right * d + back * c) * w; m[k + 12 + j] += E[4 + j] * 0.14 * a;
+        }
       }
       m[k + 15] = 1;
     }
@@ -211,7 +243,7 @@ export class Riders {
   /** Clothes and poses, when somebody has moved. */
   private arrange(): void {
     const { cabin, order, fields, pose, glow } = this, { places } = this.ways, front = this.plan.sections[0].to, day = DAY[this.weather];
-    cabin.moved = false;
+    cabin.moved = this.hiding = false; const m = this.matrices;
     order.length = 0;
     for (const r of cabin.riders) if (r.z > front) order.push(r);
     this.back = order.length;
@@ -221,7 +253,8 @@ export class Riders {
       const r = order[i], tight = r.place >= 0 && places[r.place].tight;
       let at = r.slot * LOOK;
       for (let f = 0; f < fields.length; f++) { const a = fields[f].array, k = fields[f].itemSize; for (let j = 0; j < k; j++) a[i * k + j] = this.looks[at + j]; at += k; }
-      look[i * 4 + 1] = r.stride;
+      const scared = alarmed() && !r.stride && !r.fell ? fright(m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14]).much : 0; if (scared) this.hiding = true;
+      look[i * 4 + 1] = scared ? -scared : r.stride;
       p[i * 4] = r.sit; p[i * 4 + 1] = CUSHION / this.tall[r.slot]; p[i * 4 + 2] = r.hold; p[i * 4 + 3] = tight ? -r.down : r.down;
       const out = Math.min(1, Math.max(0, (Math.abs(r.x) - 0.9) / (OUTSIDE - 0.9)));
       g[i] = 1 + (day - 1) * out;
@@ -230,6 +263,8 @@ export class Riders {
     pose.needsUpdate = glow.needsUpdate = true;
   }
 }
+/** How far over somebody is at a moment of a fall, 0 to 1: slowly at first, and with a small bounce at the end. */
+export const tipped = (age: number): number => { const t = age / FALLS; return t < 1 ? t * t * (1.25 - 0.25 * t) : 1 - 0.045 * Math.max(0, Math.sin((t - 1) * 5)) * Math.exp(-(t - 1) * 3); };
 /** One for each light there is on board. */
 const materials = new Map<THREE.Color | undefined, THREE.Material>();
 const P = new THREE.Vector3(), EYE = new THREE.Vector3(), LOOKING = new THREE.Vector3(), INV = new THREE.Matrix4(), E = new Float64Array(16), ME = { x: 0, z: 0 };

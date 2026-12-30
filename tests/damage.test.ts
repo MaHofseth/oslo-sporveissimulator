@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Loose } from '../src/car/loose';
+import { Train } from '../src/car/train';
+import { TRAM } from '../src/sim/tram';
+import { MX6 } from '../src/vehicle/mx3000/plan';
 import { IDLE, type Ground } from '../src/car/physics';
 import { Walls } from '../src/car/walls';
 import { Damage, HURT, MOST } from '../src/world/damage';
@@ -74,7 +77,7 @@ describe('a tram that runs into a house', () => {
   const drive = (v: number, turn = 0) => {
     const s = street(), ground: Ground = { height: () => 0, touch: (...a) => s.walls.touch(...a) }, dx = Math.sin(turn), dz = -Math.cos(turn), l = new Loose(ground, (back) => ({ x: -dx * (8 + back), y: 0, z: -dz * (8 + back), dx, dz }), v); let bumps = 0;
     l.landed(); l.onBump = () => bumps++; l.breaks = (w, speed) => { const p = l.pose(0); return s.damage.ram(w, speed, p.dx, p.dz, s.walls) ? l.v * HURT.keeps : undefined; };
-    const go = (gas: number, seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) l.step(1 / 60, { ...IDLE, gas }); }; return { ...s, l, go, bumps: () => bumps };
+    const go = (gas: number, seconds: number) => { for (let t = 0; t < seconds; t += 1 / 60) { l.step(1 / 60, { ...IDLE, gas }); const p = l.pose(l.v < 0 ? TRAM.length : 0); if (Math.abs(l.v) > 3 && s.damage.inside(p.x, p.z)) l.v *= Math.exp(-HURT.drag / 60); } }; return { ...s, l, go, bumps: () => bumps };
   };
   it('goes in when it is fast, stops in the room, and can back out again', () => {
     for (const [v, turn] of [[12, 0], [25, 0], [14, 0.6], [14, -0.6]]) {
@@ -134,5 +137,52 @@ describe('what breaks off', () => {
     expect(all.some((p) => p.z < -1)).toBe(true); expect(all.some((p) => p.z > 0.5)).toBe(true); expect(all.every((p) => p.z > -15.9)).toBe(true); expect(s.damage.bits.moving).toBe(0);
     const by = (l: typeof all) => l.filter((p) => Math.abs(p.x) < 0.8 && p.z > 0 && p.z < 4).length, before = by(all); expect(before).toBeGreaterThan(4);
     for (let z = 6; z > -1; z -= 0.1) { s.damage.under = { ground: () => 0, movers: [0, 0, z, 1.4, 0, -6], many: 1 }; s.damage.update(V(0, 2, 12), 1 / 60); } s.damage.under = { ground: () => 0 }; rest(s, 5); expect(by([...s.damage.bits.each()])).toBeLessThan(before / 2);
+  });
+});
+
+describe('a tram with the boost on', () => {
+  /** Houses in a row, one behind the other, whose fronts stand at these z and are so deep. */
+  const row = (...houses: [number, number][]) => {
+    const town = new THREE.Group(), walls = new Walls(), scene = new THREE.Scene(), all = houses.map(([z, deep]) => box(30, 12, deep, 0, 6, z - deep / 2)); town.add(...all); scene.add(town);
+    for (const h of all) walls.addShape(h, h.geometry.attributes.position.array, h.geometry.index!.array, h.matrixWorld.elements); const damage = new Damage([town], () => 0); scene.add(damage.group); return { scene, walls, damage, all };
+  };
+  const drive = (s: ReturnType<typeof row>, v: number, turn = 0, train = false) => {
+    const ground = { height: () => 0, touch: (...a: Parameters<Ground['touch']>) => s.walls.touch(...a) }, dx = Math.sin(turn), dz = -Math.cos(turn), from = (back: number) => ({ x: -dx * (8 + back), y: 0, z: -dz * (8 + back), dx, dz }), l = train ? new Train(ground, from, v, 'clear', MX6) : new Loose(ground, from, v); let boost = true;
+    l.landed(); l.breaks = (w, speed) => { const way = l.v < 0 ? -1 : 1, p = l.pose(way > 0 ? 0 : TRAM.length), hard = boost && way > 0 ? Math.abs(l.v) : undefined, left = s.damage.ram(w, speed, p.dx * way, p.dz * way, s.walls, hard); return left ? Math.max(Math.abs(l.v) * left, hard === undefined ? 0 : HURT.boosted.least) : undefined; };
+    const go = (gas: number, seconds: number, on = false, steer = 0) => { boost = on; let least = Infinity; for (let t = 0; t < seconds; t += 1 / 60) { l.step(1 / 60, { ...IDLE, gas, boost: on, turn: steer }); const p = l.pose(0); if (Math.abs(l.v) > 3 && s.damage.inside(p.x, p.z)) l.v *= Math.exp(-(on ? HURT.boosted.drag : HURT.drag) / 60); if (on && l.v > 0) l.v *= s.damage.ahead(p, l.v, p.dx, p.dz, s.walls) || 1; least = Math.min(least, l.v); } return least; };
+    return { l, go };
+  };
+  it('goes in at the front, through the house and out at the back, and through one house after the other', () => {
+    for (const train of [false, true]) for (const [v, turn] of [[12, 0], [50, 0], [25, 0.4], [30, -0.5]]) {
+      const s = row([0, 16], [-16, 12], [-40, 14], [-55, 30]), d = drive(s, v, turn, train), where = `${train} ${v} ${turn}`; const least = d.go(1, 6, true); expect(least, where).toBeGreaterThan(5); expect(d.l.pose(0).z, where).toBeLessThan(-90);
+      s.damage.settle(); s.scene.updateMatrixWorld(true); if (!turn) for (const y of [1, 2.5]) expect(strike(s.scene, V(0, y, 10), V(0, 0, -1), 105).map((h) => `${h.at.z.toFixed(2)} ${s.damage.group.children.indexOf(h.on)}`), where).toEqual([]); // one looks right through all of them
+    }
+  });
+  it('gets out again after it has stopped in there, however it is steered', () => {
+    for (const steer of [0, 1, -1]) for (const wait of [0.8, 1.5]) {
+      const s = row([0, 40]), d = drive(s, 14); d.go(0.3, wait); d.go(0, 4); expect(Math.abs(d.l.v)).toBeLessThan(1); expect(s.damage.inside(d.l.pose(0).x, d.l.pose(0).z)).toBe(true);
+      d.go(1, 7, true, steer); const p = d.l.pose(0); expect(p.z < -40 || Math.abs(p.x) > 15 || p.z > 0, `${steer} ${wait}: ${p.x.toFixed(1)} ${p.z.toFixed(1)}`).toBe(true);
+    }
+  });
+  it('without it the tram may stay in there, and backs out', () => {
+    const s = row([0, 40]), d = drive(s, 14); d.go(0.3, 4); expect(d.l.pose(0).z).toBeGreaterThan(-40); d.go(-1, 7); expect(d.l.pose(0).z).toBeGreaterThan(5);
+  });
+  it('slides on along a front, and does not break all of it', () => {
+    const s = row([0, 16]), l = drive(s, 20, Math.PI / 2 - 0.12); l.go(1, 0.6, true); expect(s.damage.count).toBeLessThanOrEqual(1);
+  });
+  it('leaves all houses open on a long way, and they are whole again afterwards', () => {
+    const s = row(...Array.from({ length: 14 }, (_, i): [number, number] => [-i * 26, 18])), d = drive(s, 40), whole = s.all.map((h) => area(h.geometry)); d.go(1, 12, true); expect(d.l.pose(0).z).toBeLessThan(-14 * 26);
+    s.damage.settle(); s.scene.updateMatrixWorld(true); expect(strike(s.scene, V(0, 2, 10), V(0, 0, -1), 370)).toHaveLength(0); s.damage.clear(); s.all.forEach((h, i) => expect(area(h.geometry)).toBeCloseTo(whole[i], 3)); expect(s.walls.clear(0, 5, 0, -400, 2)).toBeLessThan(0.02);
+  });
+  it('is held by a hill, also in a house', () => {
+    const s = row([0, 40]), damage = new Damage([s.scene.children[0]], (_x, z) => (z < -12 ? 6 : 0)); expect(damage.ram({ x: 0, y: 0, z: 0, nx: 0, nz: 1 }, 14, 0, -1, s.walls, 14)).toBeGreaterThan(0);
+    expect(damage.ram({ x: 0, y: 0, z: -12, nx: 0, nz: 1 }, 14, 0, -1, s.walls, 14)).toBe(0);
+  });
+  it('is held by a tunnel or a bridge that runs through a house', () => {
+    for (const z of [0, -9]) { const s = row([0, 40]); s.walls.add('bridge', -20, z + 0.05, 20, z + 0.05, -2, 8); const d = drive(s, 30); d.go(1, 5, true); expect(d.l.pose(0).z).toBeGreaterThan(z - 0.2); expect(s.walls.clear(0, z + 1, 0, z - 0.2, 2)).toBeLessThan(1); }
+  });
+  it('goes in round the corner from a room that is open already', () => {
+    const s = row([0, 16]); s.damage.open({ x: 11, y: 0, z: 0, nx: 0, nz: 1 }, 20, 0, -1, s.walls, 0.3); expect(s.damage.inside(14, -6)).toBe(true);
+    const side = { x: 15, y: 0, z: -6, nx: 1, nz: 0 }; expect(s.damage.ram(side, 6, -1, 0, s.walls)).toBe(0); expect(s.damage.ram(side, 0.2, -1, 0, s.walls, 0.2)).toBeGreaterThan(0);
   });
 });

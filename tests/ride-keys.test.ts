@@ -15,7 +15,7 @@ describe('the keys while riding', () => {
     expect(ride.filter((k) => held.test(k))).toEqual([]);
     expect(ride).not.toContain('ShiftLeft');
   });
-  it('get off, ring and wave, as elsewhere', () => { for (const k of ['KeyE', 'KeyB', 'KeyC', 'KeyQ', 'KeyU', 'KeyY', 'KeyG', 'KeyP', 'Escape']) expect(ride).toContain(k); });
+  it('get off, ring and wave, as elsewhere', () => { for (const k of ['KeyE', 'KeyB', 'KeyC', 'KeyQ', 'KeyU', 'KeyY', 'KeyG', 'Escape']) expect(ride).toContain(k); });
   it('are what the buttons on the screen stand for', () => {
     const nav = page.slice(page.indexOf('id="ride-buttons"'), page.indexOf('</nav>', page.indexOf('id="ride-buttons"')));
     const taps = [...nav.matchAll(/data-key="(\w+)"/g)].map((m) => m[1]), holds = [...nav.matchAll(/data-hold="(\w+)"/g)].map((m) => m[1]);

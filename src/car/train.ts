@@ -122,9 +122,9 @@ export class Train {
   /** The first car goes on as it is steered, or as the walls turn it. If it can't, it stops: it can always go back the way it came. */
   private ahead(ds: number, dt: number, turn: number, swing: number): void {
     const was = this.lead, before = this.depths(was), least = 1 / TRAIN.radius, { bend, tail } = this.helm;
-    if (this.breaks && this.v > 3) {
+    if (this.breaks && this.v > 0) {
       const to = this.roll(was, bend, ds, 0, 0), at = this.feelers[0], hit = this.feel(to, at), fx = -Math.sin(to.yaw), fz = -Math.cos(to.yaw), into = hit ? -(fx * hit.nx + fz * hit.nz) * this.v : 0;
-      const left = hit && hit.depth > 0.12 ? this.breaks({ x: to.x + fx * at - hit.nx * (HALF - hit.depth), y: this.y[0], z: to.z + fz * at - hit.nz * (HALF - hit.depth), nx: hit.nx, nz: hit.nz }, into) : undefined;
+      const left = hit && (hit.depth > 0.12 || into > HEAD_ON * this.v) ? this.breaks({ x: to.x + fx * at - hit.nx * (HALF - hit.depth), y: this.y[0], z: to.z + fz * at - hit.nz * (HALF - hit.depth), nx: hit.nx, nz: hit.nz }, into) : undefined;
       if (left !== undefined) { this.v = left; return; }
     }
     for (const [way, slip] of [[bend, tail], [bend, 0], [0, 0], [-bend, 0], [least, 0], [-least, 0]]) {

@@ -10,10 +10,8 @@ type Listed = readonly (readonly [keys: string, does: string, norwegian: string]
 const LOOK = ['[N]', 'First person, where the mouse looks around and a click uses what is in the middle, or mouse mode, with a free cursor and dragging to look',
   'Førsteperson, der musa ser seg rundt og et klikk bruker det som er i midten, eller musemodus, med fri peker og dra for å se deg rundt'] as const;
 const STOP: Listed = [
-  ['[Esc]', 'Pause, with a menu: settings, teleport, another tram. [Esc] again quits',
-    'Pause, med en meny: innstillinger, teleportering, en annen trikk. [Esc] igjen avslutter'],
-  ['[P]', 'Pause, and carry on',
-    'Pause, og kjør videre'],
+  ['[Esc]', 'Pause, with a menu: settings, teleport, another tram. [Esc] again carries on, [Q] quits',
+    'Pause, med en meny: innstillinger, teleportering, en annen trikk. [Esc] igjen kjører videre, [Q] avslutter'],
 ];
 const RIDE = ['[E]', 'On foot: ride a bicycle or an e-scooter, wherever one stands. [W] [S] [A] [D] to ride, [Shift] for speed, [Space] to brake hard, [B] or [H] for the bell, [C] for the view from behind, [E] to get off',
   'Til fots: ta en sykkel eller elsparkesykkel der det står en. [W] [S] [A] [D] for å kjøre, [Shift] for fart, [Mellomrom] for å bråbremse, [B] eller [H] for bjella, [C] for å se bakfra, [E] for å gå av'] as const;

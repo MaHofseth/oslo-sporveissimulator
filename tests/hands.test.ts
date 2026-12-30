@@ -40,7 +40,7 @@ describe('at the controls', () => {
   const main = readFileSync('src/main.ts', 'utf8');
   it('leaves power, brakes, steering, points, bell and the rest to the vehicle while the wheel is open', () => {
     for (const code of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyX', 'KeyB', 'KeyH', 'KeyZ', 'KeyO', 'KeyL', 'KeyT', 'KeyM', 'ShiftLeft', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) expect(pressed(code, true), code).toBeUndefined();
-    for (const code of ['KeyV', 'KeyG', 'KeyP']) expect(pressed(code, true)).toBe('leave');
+    for (const code of ['KeyV', 'KeyG', 'KeyR']) expect(pressed(code, true)).toBe('leave');
     expect([1, 6, 0, 7].map((n) => pressed(`Digit${n}`, true))).toEqual([0, 5, 'middle', 'none']); expect(pressed('Numpad2', true)).toBe(1);
     expect([pressed('Enter', true), pressed('KeyQ', true), pressed('Tab', true), pressed('Tab', true, true)]).toEqual(['choose', 'close', 'on', 'back']);
     expect([pressed('Space', false), pressed('ArrowRight', false), pressed('ArrowUp', false), pressed('KeyW', false)]).toEqual(['choose', 'on', 'back', undefined]);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Weather } from '../../../sim/tram';
+import { alarmed, fright, watch } from '../../stops/manners';
 import { Crowd, Folk, wardrobe } from '../../stops/people';
 import type { Height } from './houses';
 import { along } from './line';
@@ -11,8 +12,9 @@ import { STRETCHES, WALK } from './paving';
 export interface Passing { x: number; z: number; dx: number; dz: number; back?: number; ahead?: number; room?: number }
 /** A round of points half a metre apart, walked for ever: up one side and back on the other. Nobody crosses a tram track. */
 interface Round { x: Float32Array; y: Float32Array; z: Float32Array; n: number; from: number }
-interface Walker { round: Round; at: number; v: number; who: number; px: number; pz: number }
+interface Walker { round: Round; at: number; v: number; who: number; px: number; pz: number; /** Seconds since they were hit by a shot. Somebody else comes for them once nobody looks. */ gone?: number }
 
+const BACK = 45; // seconds until somebody takes the place of one who was hit
 const STEP = 0.5, SIGHT = 110, ROOM = 1.3, MANY = 230, SKATERS = 14;
 
 function lap(line: [number, number][], y: Height): Round {
@@ -56,20 +58,28 @@ export class Strollers {
     const rounds = (lines ?? ROUNDS.map((r) => roundOf(...r))).map((r) => lap(r, y)), total = rounds.reduce((s, r) => s + r.n, 0);
     let who = 0, seed = 7; const dice = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     rounds.forEach((round, i) => { const n = Math.round((many * round.n) / total); for (let k = 0; k < n && who < MANY; k++) this.list.push({ round, at: ((k + dice() * 0.7) / n) * round.n, v: (i % 2 ? 1.35 : 1.15) + dice() * 0.35, who: who++, px: 0, pz: 0 }); });
+    this.crowd.onFell = (_, __, i) => { const p = this.list.find((o) => o.who === i); if (p) p.gone = 0; };
     if (lines) return;
     const [w] = levels(y), ice = lap(Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return pool(19.3 + Math.cos(a) * 15, 8.8 + Math.sin(a) * 6); }), () => w - 0.04);
     for (let k = 0; k < SKATERS; k++) this.list.push({ round: ice, at: ((k + dice() * 0.8) / SKATERS) * ice.n, v: 2.6 + dice() * 0.5, who: MANY + k, px: 0, pz: 0 });
   }
   dress(w: Weather): void { this.folk.dress(w); this.share = { clear: 1, rain: 0.5, snow: 0.7 }[w]; this.snow = w === 'snow'; this.far = w === 'snow' ? Math.min(90, this.reach) : this.reach; }
 
+  /** How frightened one of them is, and which way along the round leads away from it. */
+  private fear({ round: r, at }: Walker): { much: number; way: 1 | -1 } | undefined {
+    const i = Math.floor(at) % r.n, j = (i + 1) % r.n, f = fright(r.x[i], r.y[i], r.z[i]);
+    return f.much ? { much: f.much, way: (r.x[j] - r.x[i]) * f.x + (r.z[j] - r.z[i]) * f.z < 0 ? -1 : 1 } : undefined;
+  }
   update(camera: THREE.Vector3, dt: number, passing: readonly Passing[] = []): void {
     this.crowd.begin();
     for (const p of this.list) {
       const { round: r } = p, skating = p.who >= MANY;
-      p.at = (p.at + (p.v * dt) / STEP) % r.n;
+      const f = alarmed() ? this.fear(p) : undefined, pace = !f ? 1 : p.who % 2 && !skating ? f.way * (1 + f.much * 1.5) : 1 - f.much; // every other one runs, and the rest duck
+      p.at = (p.at + (p.v * pace * dt) / STEP + r.n) % r.n;
       if (skating ? !this.snow : p.who % 10 >= this.share * 10) continue;
       const i = Math.floor(p.at), j = (i + 1) % r.n, k = p.at - i, x = r.x[i] + (r.x[j] - r.x[i]) * k, z = r.z[i] + (r.z[j] - r.z[i]) * k;
       if ((x - camera.x) ** 2 + (z - camera.z) ** 2 > this.far ** 2) { p.px = p.pz = 0; continue; }
+      if (p.gone !== undefined) { p.gone += dt; if (p.gone < BACK || watch.sees(x, r.y[i], z)) continue; p.gone = undefined; this.folk.renew(p.who); }
       // They step aside: from whoever looks, and further from the van or a tram off its rails, along all of its length and some way ahead.
       wx = wz = 0;
       if (camera.y - r.y[i] < 3) aside(x - camera.x, z - camera.z, ROOM, 1, 0);
@@ -79,8 +89,8 @@ export class Strollers {
         if (Math.hypot(wx, wz) < Math.hypot(ox, oz)) { wx = ox; wz = oz; } // the nearest one counts, not all of them together
       }
       const ease = Math.min(1, dt * 5); p.px += (wx - p.px) * ease; p.pz += (wz - p.pz) * ease;
-      const a = Math.floor(p.at + 2) % r.n, yaw = Math.atan2(-(r.x[a] - r.x[i]), -(r.z[a] - r.z[i]));
-      this.crowd.add(this.folk, p.who, x + p.px, r.y[i], z + p.pz, yaw, skating ? 0.2 + Math.sin(p.at * 0.45) * 0.15 : p.at * STEP * 5.6 + 0.001);
+      const a = Math.floor(p.at + 2) % r.n, yaw = (pace < 0 ? Math.PI : 0) + Math.atan2(-(r.x[a] - r.x[i]), -(r.z[a] - r.z[i]));
+      this.crowd.add(this.folk, p.who, x + p.px, r.y[i], z + p.pz, yaw, skating ? 0.2 + Math.sin(p.at * 0.45) * 0.15 : Math.abs(pace) < 0.4 ? 0 : p.at * STEP * 5.6 + 0.001);
     }
     this.crowd.end();
   }

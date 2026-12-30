@@ -10,7 +10,7 @@ const key = (i: number, j: number) => i * 65536 + j;
 interface Line { ax: number; az: number; bx: number; bz: number; low: number; high: number }
 interface Wall extends Line { owner: unknown; /** Counts questions, as one wall lies in several cells. */ seen: number }
 /** A hole broken in the walls: a box seen from above, with its middle, the way along the wall, half its width, how far it goes to either side of the wall, and from what height to what height it is open. */
-export interface Gap { x: number; z: number; ux: number; uz: number; half: number; out: number; inn: number; low: number; high: number }
+export interface Gap { x: number; z: number; ux: number; uz: number; half: number; out: number; inn: number; low: number; high: number; /** Goes through those of the rooms behind other gaps, too, as they are now. */ rooms?: boolean; /** Whose walls it opens, or else all. */ whose?: (owner: unknown) => boolean }
 
 export class Walls {
   private readonly cells = new Map<number, Wall[]>();
@@ -71,11 +71,11 @@ export class Walls {
     }
   }
 
-  /** Opens a gap in all walls there are and all that come, but for those of the rooms behind the gaps. */
+  /** Opens a gap in all walls there are and all that come, but for those of the rooms behind the gaps, unless it says so. */
   open(gap: Gap): void {
     this.gaps.push(gap);
     const far = gap.half + gap.out + gap.inn, hit = [...this.around(gap.x - far, gap.z - far, gap.x + far, gap.z + far)];
-    for (const w of hit) { const left = w.owner === ROOM ? undefined : beyond(w, gap); if (left) { this.drop(w); this.leave(w, left); } }
+    for (const w of hit) { const left = (w.owner === ROOM && !gap.rooms) || (gap.whose && !gap.whose(w.owner)) ? undefined : beyond(w, gap); if (left) { this.drop(w); this.leave(w, left); } }
   }
   /** Shuts all gaps again. */
   mend(): void {
@@ -94,7 +94,7 @@ export class Walls {
   private put(owner: unknown, w: Line): void {
     const wall: Wall = { ...w, owner, seen: 0 };
     let left: Line[] | undefined;
-    if (owner !== ROOM) for (const g of this.gaps) left = left ? left.flatMap((l) => beyond(l, g) ?? [l]) : beyond(wall, g);
+    if (owner !== ROOM) for (const g of this.gaps) if (!g.whose || g.whose(owner)) left = left ? left.flatMap((l) => beyond(l, g) ?? [l]) : beyond(wall, g);
     if (!left) return this.lay(wall);
     if (!this.owned.has(owner)) this.owned.set(owner, []);
     this.leave(wall, left);
@@ -141,14 +141,14 @@ export class Walls {
     return best;
   }
 
-  /** The walls on the way from a to b at height y, nearest first: how far that is, 0 to 1, and which way each of them faces, towards a. */
-  meet(ax: number, az: number, bx: number, bz: number, y: number): { t: number; nx: number; nz: number }[] {
-    const out: { t: number; nx: number; nz: number }[] = [], dx = bx - ax, dz = bz - az;
+  /** The walls on the way from a to b at height y, nearest first: how far that is, 0 to 1, and which way each of them faces, towards a. Those of `skip` do not count. */
+  meet(ax: number, az: number, bx: number, bz: number, y: number, skip?: unknown): { t: number; nx: number; nz: number; owner: unknown }[] {
+    const out: { t: number; nx: number; nz: number; owner: unknown }[] = [], dx = bx - ax, dz = bz - az;
     for (const w of this.around(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))) {
-      if (w.low > y || w.high < y) continue;
+      if (w.low > y || w.high < y || (skip && w.owner === skip)) continue;
       const ux = w.bx - w.ax, uz = w.bz - w.az, det = dx * uz - dz * ux, l = Math.hypot(ux, uz); if (Math.abs(det) < 1e-9) continue;
       const ox = w.ax - ax, oz = w.az - az, t = (ox * uz - oz * ux) / det, s = (ox * dz - oz * dx) / det, k = det > 0 ? -1 / l : 1 / l;
-      if (t >= 0 && t <= 1 && s >= 0 && s <= 1) out.push({ t, nx: uz * k, nz: -ux * k });
+      if (t >= 0 && t <= 1 && s >= 0 && s <= 1) out.push({ t, nx: uz * k, nz: -ux * k, owner: w.owner });
     }
     return out.sort((p, q) => p.t - q.t);
   }

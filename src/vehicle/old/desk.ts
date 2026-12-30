@@ -109,7 +109,7 @@ export interface DeskPlan {
 
 /** Everything there is to do, by id. The plans pick a place and a colour for each. */
 const DOES: Record<string, [action: string, label: string, more?: Partial<Item>]> = {
-  power: ['cab:power', 'Høyspent: takes the power off, pantograph down, or on again'], shutdown: ['KeyP', 'Nedstenging: pause (P)'], test: ['cab:test', 'Lampetest: lights every lamp while held', { hold: true }],
+  power: ['cab:power', 'Høyspent: takes the power off, pantograph down, or on again'], shutdown: ['Escape', 'Nedstenging: pause (Esc)'], test: ['cab:test', 'Lampetest: lights every lamp while held', { hold: true }],
   fan: ['cab:fan', 'Varmevifte førerrom: cab heater'], defrost: ['cab:defrost', 'Defrost: heats the windscreen'], light: ['cab:light', 'Lys førerrom: cab light'],
   traction: ['cab:traction', 'Traksjonssløyfe: lit when there can be power', { text: 'KLAR' }], brake: ['cab:brake', 'Bremsesløyfe: lit while a brake is on'], stop: ['cab:stop', 'Stoppanmodning: somebody wants to get off'],
   tcu: ['cab:tcu', 'Hjulslipp: flashes when the wheels slip', { text: 'SLIPP' }], doorsLit: ['cab:doorsLit', 'Dører: lit while any door is open', { text: 'DØR' }], pointsLit: ['cab:pointsLit', 'Veksel: lit while the points ahead can be set', { text: 'VEKS' }],

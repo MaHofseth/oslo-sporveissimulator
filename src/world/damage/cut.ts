@@ -182,11 +182,11 @@ export function dent(g: THREE.BufferGeometry, place: THREE.Matrix4, press: Dent)
   });
 }
 
-/** What a hole would go through: how much of it is wall that faces whoever made it, how much the back of something thin, from 0 to 1, and how high that wall goes over its middle. */
-export function measure(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4; material: THREE.Material | THREE.Material[] }>, hole: Hole): { front: number; back: number; top: number; /** The colour of the wall. */ tint: THREE.Color } {
+/** What a hole would go through: how much of it is wall that faces whoever made it, how much the back of something thin, from 0 to 1, how far out each of them is, and how high that wall goes over its middle. */
+export function measure(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrixWorld: THREE.Matrix4; material: THREE.Material | THREE.Material[] }>, hole: Hole): { front: number; back: number; near: number; far: number; top: number; /** The colour of the wall. */ tint: THREE.Color } {
   const xs = hole.ring.map((p) => p[0]), ys = hole.ring.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), inv = new THREE.Matrix4().copy(hole.frame).invert(), M = new THREE.Matrix4(), q = new Float64Array(9);
   const all = hole.ring.reduce((s, [x, y], i) => { const [u, v] = hole.ring[(i + 1) % hole.ring.length]; return s + (x * v - y * u) / 2; }, 0);
-  let front = 0, back = 0, top = -Infinity; const tint = new THREE.Color(0, 0, 0);
+  let front = 0, back = 0, near = 0, far = 0, top = -Infinity; const tint = new THREE.Color(0, 0, 0);
   for (const mesh of meshes) {
     const { geometry: g, matrixWorld, material } = mesh, paint = (Array.isArray(material) ? material[0] : material) as THREE.MeshStandardMaterial, hue = paint.vertexColors ? g.attributes.color as THREE.BufferAttribute | undefined : undefined;
     const e = M.multiplyMatrices(inv, matrixWorld).elements, p = g.attributes.position, index = g.index?.array;
@@ -197,11 +197,11 @@ export function measure(meshes: Iterable<{ geometry: THREE.BufferGeometry; matri
       if (N.z > 0 && !apart(q, 0, -0.5, 0.5)) top = Math.max(top, q[1], q[4], q[7]);
       if (apart(q, 1, y0, y1)) continue;
       const t: Piece = [[q[0], q[1], q[2], 1, 0, 0], [q[3], q[4], q[5], 0, 1, 0], [q[6], q[7], q[8], 0, 0, 1]], inside = (size(t) - outside(t, hole).reduce((s, o) => s + size(o), 0)) * Math.abs(N.z);
-      if (N.z <= 0) { back += inside; continue; }
+      const z = (q[2] + q[5] + q[8]) / 3; if (N.z <= 0) { back += inside; far += inside * z; continue; } near += inside * z;
       const v = index ? index[i] : i, own = paint.color, dull = paint.map && !hue ? 0.6 : 1; front += inside; tint.r += inside * dull * (own?.r ?? 1) * (hue ? hue.getX(v) : 1); tint.g += inside * dull * (own?.g ?? 1) * (hue ? hue.getY(v) : 1); tint.b += inside * dull * (own?.b ?? 1) * (hue ? hue.getZ(v) : 1);
     }
   }
-  return { front: front / all, back: back / all, top, tint: front ? tint.multiplyScalar(1 / front) : tint.setScalar(0.6) };
+  return { front: front / all, back: back / all, near: front ? near / front : 0, far: back ? far / back : 0, top, tint: front ? tint.multiplyScalar(1 / front) : tint.setScalar(0.6) };
 }
 
 /** How far the wall round a place goes on without a break: to the left, to the right, down and up, no further than `far`. */

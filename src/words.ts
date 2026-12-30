@@ -5,7 +5,7 @@
 export type Language = 'en' | 'nb';
 
 const NORWEGIAN: Record<string, string> = {
-  Paused: 'Pause', Resume: 'Fortsett', Teleport: 'Teleporter', 'Change vehicle': 'Bytt kjøretøy', Quit: 'Avslutt', Back: 'Tilbake', 'Getting the {}…': 'Henter {}…', 'Getting the van…': 'Henter bilen…', // src/pause.ts
+  Paused: 'Pause', Resume: 'Fortsett', Teleport: 'Teleporter', 'Change vehicle': 'Bytt kjøretøy', Quit: 'Avslutt', 'While you play': 'Mens du spiller', Back: 'Tilbake', 'Getting the {}…': 'Henter {}…', 'Getting the van…': 'Henter bilen…', // src/pause.ts
   Settings: 'Innstillinger', Controls: 'Kontroller', About: 'Om spillet', Done: 'Ferdig', Close: 'Lukk', 'Free camera': 'Fritt kamera',
   'Drag to look, scroll to move nearer. W A S D to fly, Space up, Shift down, W twice to go fast': 'Dra for å se deg rundt, rull for å komme nærmere. Fly med W A S D, mellomrom går opp og Shift ned, W to ganger går fort',
   Vehicle: 'Kjøretøy', Paint: 'Lakkering', Cars: 'Vogner', '6 cars': '6 vogner', '3 cars': '3 vogner',

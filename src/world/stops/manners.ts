@@ -17,6 +17,7 @@ vec3 look(vec3 p, float seed, float time) {
     return far > 20. ? p : vec3(.2 + o * cos(up) + l * sin(up), 1.4 - l * cos(up) + o * sin(up), p.z);
   }
 #endif
+  if (iLook.y < 0. || normalize(instanceMatrix[1].xyz).y < .8) return p; // ducking, or lying down
   if (p.y < 1.36 || (part.y > 6.5 && part.y < 8.5) || part.y > 9.5) return p;
   mat4 own = modelMatrix * instanceMatrix; vec3 to = uStare.xyz - own[3].xyz; float far = length(to);
   float end = mix(14., 20., uKind);
@@ -36,8 +37,33 @@ vec3 look(vec3 p, float seed, float time) { return p; }
 vec3 hop(vec3 p) { return p; }
 #endif`;
 
+/** Seconds of fright, and metres round whoever was hit within which people feel it, unless it is something larger. */
+const SHOCK = 5, CALMS = 0.7, NEAR = 12;
+const scares: { x: number; y: number; z: number; near: number; age: number }[] = [];
+/** Somebody falls here, or something else frightens everybody within `near` metres. It hurts nobody. */
+export function scare(x: number, y: number, z: number, near = NEAR): void { if (scares.length > 5) scares.shift(); scares.push({ x, y, z, near, age: 0 }); }
+/** Whether anybody anywhere is frightened right now. */
+export const alarmed = (): boolean => scares.length > 0;
+const FRIGHT = { much: 0, x: 0, z: 0 };
+/** How frightened somebody at a place is, 0 to 1, and which way is away from it. Those further off notice a little later. */
+export function fright(x: number, y: number, z: number): Readonly<typeof FRIGHT> {
+  FRIGHT.much = 0;
+  for (const s of scares) {
+    const dx = x - s.x, dz = z - s.z, d = Math.hypot(dx, dz); if (d > s.near || Math.abs(y - s.y) > Math.max(4, s.near / 3)) continue;
+    const much = Math.min(1, Math.max(0, (s.age - 0.08 - d * 0.03) / 0.22)) * Math.min(1, Math.max(0, (SHOCK + CALMS - s.age) / CALMS));
+    if (much > FRIGHT.much) { FRIGHT.much = much; FRIGHT.x = dx / (d || 1); FRIGHT.z = dz / (d || 1); }
+  }
+  return FRIGHT;
+}
+/** Time goes by, and they calm down again. */
+export function soothe(dt: number): void { for (let i = scares.length; i-- > 0;) if ((scares[i].age += dt) > SHOCK + CALMS) scares.splice(i, 1); }
+/** Whether the player would see it if somebody at a place came or went. Set by whoever has the camera. */
+export const watch = { sees: (_x: number, _y: number, _z: number): boolean => true };
+
 /** Every crowd there is, to find who stands where. */
 export const crowds = new Set<THREE.InstancedMesh>();
+/** Those who sit at tables: nobody rides into them, but a shot may hit them. */
+export const sitting = new Set<THREE.InstancedMesh>();
 const hops = Array.from({ length: HOPS }, () => ({ age: Infinity }));
 let stared = Infinity;
 

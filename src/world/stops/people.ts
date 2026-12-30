@@ -3,7 +3,7 @@ import type { Weather } from '../../sim/tram';
 import { around } from '../../lean';
 import { underAll } from '../../shade/under';
 import { random } from './numbers';
-import { crowds, MANNERS, uniforms } from './manners';
+import { alarmed, crowds, fright, MANNERS, uniforms } from './manners';
 
 /**
  * One low-poly person with every garment in it. Each copy switches garments off and picks its colours,
@@ -92,7 +92,7 @@ function person(): THREE.BufferGeometry {
 }
 
 const HEAD = `
-attribute vec3 part; attribute vec3 iSkin, iCoat, iLegs, iHair, iExtra; attribute vec4 iLook; // iLook: garments, stride, seed, bare arms
+attribute vec3 part; attribute vec3 iSkin, iCoat, iLegs, iHair, iExtra; attribute vec4 iLook; // iLook: garments, stride (below 0: how far they duck), seed, bare arms
 uniform float uTime; varying vec3 vCloth;
 bool worn(float w) { return w < .5 || mod(floor((iLook.x + .5) / exp2(w)), 2.) > .5; }
 #ifdef ABOARD
@@ -139,6 +139,13 @@ vec3 settle(vec3 p) {
 }
 #endif
 ${MANNERS}
+/** In a fright: down on their knees or bent over in the seat, with the arms over the head. */
+vec3 duck(vec3 p, float much, float hip, float sit) {
+  float low = .4 * much * (1. - sit), a = (.75 + .25 * sit) * much, limb = part.z;
+  if (limb > 2.5 && limb < 5.5) { float l = 1.4 + hip - .88 - p.y, f = -p.z, up = 2.35 * much; p.x *= 1. - .3 * much; p.yz = vec2(1.4 + hip - .88 - l * cos(up) + f * sin(up), -(l * sin(up) + f * cos(up))); }
+  if (p.y < hip) { float k = max(p.y, 0.) / hip; p.z -= sin(k * 3.1416) * .3 * much * (1. - sit); p.y -= low * k; return p; }
+  float u = p.y - hip, f = -p.z; return vec3(p.x, hip - low + u * cos(a) - f * sin(a), -(u * sin(a) + f * cos(a)));
+}
 vec3 dress(vec3 p) {
   if (!worn(part.y)) return vec3(0.);
   p = look(p, iLook.z, uTime);
@@ -152,6 +159,12 @@ vec3 dress(vec3 p) {
   float t = uTime * .6 + iLook.z * 40., still = 1.; // standing still is never quite still
 #ifdef ABOARD
   p = settle(p); still = 1. - .6 * iPose.x;
+  if (iLook.y < 0.) p = duck(p, -iLook.y, mix(.88, iPose.y + .075, 1. - cos(iPose.x * 1.5708)), iPose.x);
+#else
+  if (iLook.y < 0.) p = duck(p, -iLook.y, .88, 0.);
+#endif
+#ifdef USE_INSTANCING
+  still *= step(.8, normalize(instanceMatrix[1].xyz).y); // whoever lies there lies still
 #endif
   p.x += sin(t) * .012 * p.y * p.y * still; p.z += sin(t * .73 + 1.) * .008 * p.y * p.y * still;
   return hop(p);
@@ -244,6 +257,10 @@ export class Crowd {
   /** Metres from whoever looks to the nearest of them: far off nobody has a face, and sooner in the small pictures of the mirrors. */
   away = 0;
   private fields: THREE.InstancedBufferAttribute[];
+  /** Whom every copy shows. */
+  private readonly who: { of: Pick<Folk, 'looks' | 'tall'>; i: number }[] = [];
+  /** One of them is hit by a shot and no longer here: whoever counts them sees to that. */
+  onFell?: (copy: number, of: Pick<Folk, 'looks' | 'tall'>, i: number) => void;
 
   constructor(wardrobe: Wardrobe, size: number, private readonly origin: THREE.Vector3, sphere?: THREE.Sphere) {
     const g = new THREE.BufferGeometry(), src = wardrobe.geometry;
@@ -261,6 +278,11 @@ export class Crowd {
     this.mesh.count = 0; this.mesh.visible = false;
     underAll(this.mesh, 0.34, 0.32, 0.42);
     crowds.add(this.mesh);
+    this.mesh.userData.fell = (n: number) => {
+      const { of, i } = this.who[n], m = this.mesh.instanceMatrix.array, k = n * 16;
+      const gone = { looks: of.looks.slice(i * LOOK, (i + 1) * LOOK), tall: of.tall[i], x: m[k + 12] + origin.x, y: m[k + 13] + origin.y, z: m[k + 14] + origin.z, yaw: Math.atan2(m[k + 8], m[k + 10]), stride: Math.max(0, this.fields[5].array[n * 4 + 1]) };
+      m.fill(0, k, k + 16); this.mesh.instanceMatrix.needsUpdate = true; this.onFell?.(n, of, i); return gone; // and cannot be hit again before the rest are drawn anew
+    };
     if (sphere) this.mesh.boundingSphere = sphere; else this.mesh.frustumCulled = false;
   }
 
@@ -272,6 +294,8 @@ export class Crowd {
     M.compose(V.set(x - o.x, y - o.y, z - o.z), Q.setFromAxisAngle(UP, yaw), S.set(0.5 * s + 0.5, s, 0.5 * s + 0.5)).toArray(this.mesh.instanceMatrix.array, n * 16);
     let at = i * LOOK;
     FIELDS.forEach(([, k], f) => { (this.fields[f].array as Float32Array).set(who.looks.subarray(at, at + k), n * k); at += k; });
+    this.who[n] = { of: who, i };
+    if (!stride && alarmed()) stride = -fright(x, y, z).much;
     if (stride) (this.fields[5].array as Float32Array)[n * 4 + 1] = stride;
     this.mesh.count = n + 1;
   }

@@ -1,0 +1,211 @@
+/**
+ * What lies over the roads and tracks, or is missing under them, as the game draws it: for clearways.test.ts and for looking at a place by hand.
+ * Everything drawn that is land or stands in for it is put together chunk by chunk: the ground's own triangles with their holes (ground.ts), the
+ * raised sidewalks, tubes, portals and the earth heaped over them (tracks.ts), bridges (decks), cuttings with their lids and walls (cuts) and the
+ * metro's structures. Then every road and every track in the open is followed, some places abreast over its whole width.
+ */
+import { readFileSync } from 'node:fs';
+import type { ChunkData, NetworkData } from '../src/map';
+import { drawCut } from '../src/world/cuts/model';
+import { DECKS, deckHeight, streetHeight } from '../src/world/decks';
+import { drawDeck, Works } from '../src/world/decks/model';
+import { HOLES as SHORES } from '../src/world/areas/tjuvholmen/land';
+import { cutAway, patch } from '../src/world/ground';
+import { Index2d, Near } from '../src/world/index2d';
+import { digging, land, SITES } from '../src/world/land';
+import { Mesher, type Part } from '../src/world/mesh';
+import { MetroStructures } from '../src/world/metro/structures';
+import { mouthsOf, portal } from '../src/world/mouths';
+import { plainOf } from '../src/world/plain';
+import { Scenery } from '../src/world/scenery';
+import { plots, sidewalks } from '../src/world/sidewalks';
+import { mesh } from '../src/world/sidewalks/walks';
+import { withMetro } from '../src/sim/metrolines';
+import { layout, Tracks as Rails } from '../src/world/stops/layout';
+import { pave } from '../src/world/street/bed';
+import { driven } from '../src/world/street/roads';
+import { drawMouth } from '../src/world/structures/town/mouths';
+import { PORTALS } from '../src/world/structures/town/portals';
+import { Terrain, type Cell } from '../src/world/terrain';
+import { Tracks } from '../src/world/tracks';
+
+/** Something in the way at a place: `over` lies over it, `hole` where nothing is under it, `step` where its surface breaks, `wall` stands across it, `gone` where the road's own ground is cut away and something else lies there. `by` is how many metres. */
+export interface Fault { kind: 'over' | 'hole' | 'step' | 'wall' | 'gone'; what: string; way: 'road' | 'lane' | 'quiet' | 'tram' | 'metro'; x: number; z: number; y: number; by: number }
+export interface Survey { looked: Record<Fault['way'], number>; faults: Fault[] }
+
+/** Metres between the places looked at along a way. */
+const STRIDE = 2;
+/** What may lie over a road: a kerb, a manhole. And how high the room over it is, and over a track. */
+const BUMP = 0.25, ROOM = 3, TRACK = 0.13, TRAIN = 3.3;
+/** A surface further under a road than this is not its own. */
+const GAP = 0.4;
+/** So far inside the edge of a bridge its kerb and railing begin. */
+const RIM = 0.5;
+/** A road breaks where its slope changes by more than KINK from one place to the next, or it goes up or down by more than STEEP for each metre: on a hillside it may lean, but evenly. */
+const KINK = 0.2, STEEP = 0.45;
+/** Half the width of what runs on rails, low down. */
+const HALF = 1.2;
+const C = 5;
+
+/** Triangles by squares of C metres, each with what it is. */
+class Pile {
+  readonly names: string[] = []; readonly pos: number[] = []; readonly kind: number[] = [];
+  private readonly cells = new Map<number, number[]>();
+  constructor(private readonly box: readonly [number, number, number, number]) {}
+  private key(i: number, j: number): number { return (i + 5000) * 20000 + j + 5000; }
+  put(name: string, p: Part | undefined, x0: number, z0: number): void {
+    if (!p) return;
+    let tag = this.names.indexOf(name); if (tag < 0) tag = this.names.push(name) - 1;
+    const { pos, idx } = p, [bx0, bz0, bx1, bz1] = this.box, n = idx ? idx.length : pos.length / 3;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const v = [0, 1, 2].map((c) => (idx ? idx[i + c] : i + c) * 3), xs = v.map((k) => pos[k] + x0), ys = v.map((k) => pos[k + 1]), zs = v.map((k) => pos[k + 2] + z0);
+      const lx = Math.min(...xs), hx = Math.max(...xs), lz = Math.min(...zs), hz = Math.max(...zs); if (hx < bx0 || lx > bx1 || hz < bz0 || lz > bz1) continue;
+      const t = this.kind.push(tag) - 1; this.pos.push(xs[0], ys[0], zs[0], xs[1], ys[1], zs[1], xs[2], ys[2], zs[2]);
+      for (let a = Math.floor(lx / C); a <= Math.floor(hx / C); a++) for (let b = Math.floor(lz / C); b <= Math.floor(hz / C); b++) { const k = this.key(a, b), l = this.cells.get(k); if (l) l.push(t); else this.cells.set(k, [t]); }
+    }
+  }
+  /** Every surface over or under a place: how high, and what. */
+  through(x: number, z: number, out: { y: number; what: string }[] = []): { y: number; what: string }[] {
+    out.length = 0; const P = this.pos;
+    for (const t of this.cells.get(this.key(Math.floor(x / C), Math.floor(z / C))) ?? []) {
+      const o = t * 9, ax = P[o], az = P[o + 2], ux = P[o + 3] - ax, uz = P[o + 5] - az, vx = P[o + 6] - ax, vz = P[o + 8] - az, d = ux * vz - uz * vx; if (d < 1e-7 && d > -1e-7) continue;
+      const px = x - ax, pz = z - az, u = (px * vz - pz * vx) / d, v = (ux * pz - uz * px) / d; if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+      out.push({ y: P[o + 1] + (P[o + 4] - P[o + 1]) * u + (P[o + 7] - P[o + 1]) * v, what: this.names[this.kind[t]] });
+    }
+    return out;
+  }
+  /** What stands between two places close to each other, if anything. */
+  across(ax: number, ay: number, az: number, bx: number, by: number, bz: number): string | undefined {
+    const P = this.pos, dx = bx - ax, dy = by - ay, dz = bz - az;
+    const k0 = this.key(Math.floor(ax / C), Math.floor(az / C)), k1 = this.key(Math.floor(bx / C), Math.floor(bz / C));
+    for (const k of k0 === k1 ? [k0] : [k0, k1]) for (const t of this.cells.get(k) ?? []) {
+      const o = t * 9, ex = P[o + 3] - P[o], ey = P[o + 4] - P[o + 1], ez = P[o + 5] - P[o + 2], fx = P[o + 6] - P[o], fy = P[o + 7] - P[o + 1], fz = P[o + 8] - P[o + 2];
+      const px = dy * fz - dz * fy, py = dz * fx - dx * fz, pz = dx * fy - dy * fx, det = ex * px + ey * py + ez * pz; if (det < 1e-9 && det > -1e-9) continue;
+      const sx = ax - P[o], sy = ay - P[o + 1], sz = az - P[o + 2], u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue;
+      const qx = sy * ez - sz * ey, qy = sz * ex - sx * ez, qz = sx * ey - sy * ex, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue;
+      const w = (fx * qx + fy * qy + fz * qz) / det; if (w > 0 && w < 1) return this.names[this.kind[t]];
+    }
+    return undefined;
+  }
+}
+
+const holds = (x: number, z: number, p: readonly number[]): boolean => { let on = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) on = !on; return on; };
+
+/** What a tube is called among the faults, and the earth heaped on it. */
+export const TUBE = 'a tube or the earth on it';
+/** The town, loaded: what the chunk worker knows. */
+export async function town(): Promise<{ net: NetworkData; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean } }> {
+  const net: NetworkData = withMetro(JSON.parse(readFileSync('public/map/network.json', 'utf8'))), /* as the game has it: without its lines the metro has no platforms, nor the land round them */ terrain = new Terrain(net, ''), size = net.chunkSize, real = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
+  try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
+  const platforms = layout(net), tracks = new Tracks(net), scenery = new Scenery(net, terrain);
+  digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z));
+  pave(net, (k) => terrain.cells.get(k)?.data?.roads, platforms);
+  const fixed = { ...plots(net, platforms), rails: new Rails(net.edges) }, halls = new Near([...net.depots.flatMap((d) => d.buildings.map((b) => b.p)), ...(net.landmarks ?? []).map((l) => l.p)], -1e6, -1e6, 2e6);
+  const height = (x: number, z: number): number => land(x, z, terrain.height(x, z) ?? 0), drawn = (x: number, z: number): number => land(x, z, terrain.drawn(x, z) ?? 0);
+  const plans = new Map<string, Index2d>(), local = (x: number, z: number): Index2d => { const k = `${Math.floor(x / size)}_${Math.floor(z / size)}`; let i = plans.get(k); if (!i) { const c = terrain.cells.get(k); plans.set(k, i = new Index2d(c?.data, c && plainOf(c.data, c.i * size, c.j * size))); } return i; };
+  const near = { road: (x: number, z: number, margin?: number) => local(x, z).road(x, z, margin), building: (x: number, z: number, least = 0) => local(x, z).building(x, z, least) || halls.has(x, z), height, drawn };
+  // What stands all over the map, made once.
+  const fixtures: { name: string; part: Part; x0: number; z0: number }[] = [];
+  const works = (name: string, to: Works, inner?: Mesher): void => { for (const m of [to.stone, to.road, to.steel, inner]) { const part = m?.part(); if (part) fixtures.push({ name, part, x0: to.x0, z0: to.z0 }); } };
+  for (const d of DECKS) { const q = d.stations[0], to = new Works(Math.round(q.x), Math.round(q.z)); drawDeck(to, d, drawn); works(`the bridge ${d.plan.name}`, to); }
+  for (const s of SITES) for (const c of s.cuts) { const q = c.deck.stations[0], to = new Works(Math.round(q.x), Math.round(q.z)), inner = new Mesher(to.x0, to.z0); drawCut(to, inner, c); works(`the cutting ${c.plan.name}`, to, inner); }
+  for (const p of PORTALS) { const to = new Works(Math.round(p.x), Math.round(p.z)); drawMouth(to, p); works('a portal', to); }
+  for (const s of (new MetroStructures(net) as unknown as { sites: { x: number; z: number; r: number; draw(to: Works, ground: typeof height, inner: Mesher): void }[] }).sites) { const to = new Works(Math.round(s.x), Math.round(s.z)), inner = new Mesher(to.x0, to.z0); s.draw(to, drawn, inner); works('a structure of the metro', to, inner); }
+  const mouths = mouthsOf(net.mouths), props = new Map<string, Part | undefined>();
+  const tubes = (key: string): Part | undefined => { if (!props.has(key)) { const [i, j] = key.split('_').map(Number); props.set(key, tracks.runs.has(key) ? tracks.build(key, i * size, j * size, near).props : undefined); } return props.get(key); };
+
+  const pile = (key: string): { pile: Pile; cut: (x: number, z: number) => boolean } => {
+    const cell = terrain.cells.get(key)! as Cell, x0 = cell.i * size, z0 = cell.j * size, M = 6, pile = new Pile([x0 - M, z0 - M, x0 + size + M, z0 + size + M]);
+    pile.put('the ground', patch(terrain, cell, x0, z0, size), x0, z0);
+    pile.put('a sidewalk', mesh(sidewalks(key, { ...fixed, size, cells: terrain.cells, tracks, density: scenery.mass50(cell), height: drawn }).strips, x0, z0, drawn), x0, z0);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) pile.put(TUBE, tubes(`${cell.i + a}_${cell.j + b}`), x0 + a * size, z0 + b * size);
+    const front = new Mesher(x0, z0), busy = scenery.town(cell);
+    for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) portal(front, m, { height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => near.building(x, z) || tracks.distance(x, z) < 4, town: busy });
+    pile.put('a portal', front.part(), x0, z0);
+    for (const f of fixtures) { const [x, , z, r] = f.part.sphere, px = f.x0 + x, pz = f.z0 + z; if (px + r > x0 - M && px - r < x0 + size + M && pz + r > z0 - M && pz - r < z0 + size + M) pile.put(f.name, f.part, f.x0, f.z0); }
+    const { holes, kept } = cutAway(tracks, key, height, near.road), boxed = holes.map((p) => { const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1); return { p, b: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] }; }).filter(({ b }) => b[2] > x0 && b[0] < x0 + size && b[3] > z0 && b[1] < z0 + size);
+    return { pile, cut: (x, z) => (boxed.some(({ p, b }) => x > b[0] && x < b[2] && z > b[1] && z < b[3] && holds(x, z, p)) || SHORES.some((p) => holds(x, z, p))) && !kept.some((p) => holds(x, z, p)) };
+  };
+
+  /** What of the tracks' own building stands at a place: a tube with the earth on it, a bridge of theirs, or what lies along an open track. */
+  const points = new Map<string, number[]>(); net.edges.forEach((e, q) => { for (let k = 0; k < e.y.length; k++) { const c = `${Math.floor(e.p[2 * k] / 10)},${Math.floor(e.p[2 * k + 1] / 10)}`, l = points.get(c); if (l) l.push(q, k); else points.set(c, [q, k]); } });
+  const whose = (what: string, x: number, z: number): string => {
+    if (what !== TUBE) return what; let near = 8, edge = -1;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = points.get(`${Math.floor(x / 10) + a},${Math.floor(z / 10) + b}`) ?? []; for (let i = 0; i < l.length; i += 2) { const e = net.edges[l[i]], d = Math.hypot(e.p[2 * l[i + 1]] - x, e.p[2 * l[i + 1] + 1] - z) + (e.tunnel || e.bridge ? 0 : 2); if (d < near) { near = d; edge = l[i]; } } }
+    const e = net.edges[edge]; return !e || e.tunnel ? what : e.bridge ? 'a bridge of the tracks' : 'something along a track';
+  };
+
+  const survey = (keys: readonly string[], /** Which ways to follow, or all. */ only = (_way: Fault['way']): boolean => true): Survey => {
+    const out: Survey = { looked: { road: 0, lane: 0, quiet: 0, tram: 0, metro: 0 }, faults: [] };
+    for (const key of keys) {
+      const cell = terrain.cells.get(key)!, x0 = cell.i * size, z0 = cell.j * size, here = (x: number, z: number): boolean => x >= x0 && z >= z0 && x < x0 + size && z < z0 + size, { pile: all, cut } = pile(key), hits: { y: number; what: string }[] = [];
+      const ways: [Fault['way'], Pick<ChunkData['roads'][number], 'w' | 'p'>][] = [...(cell.data?.roads ?? []).filter((r) => r.t === 'r').map((r): [Fault['way'], typeof r] => [driven(r) ? 'road' : 'lane', r]), ...plainOf(cell.data, x0, z0).roads.filter((r) => r.t === 'r').map((r): [Fault['way'], typeof r] => ['quiet', r])].filter(([way]) => only(way as Fault['way'])) as [Fault['way'], Pick<ChunkData['roads'][number], 'w' | 'p'>][];
+      for (const [way, r] of ways) {
+        const at: { x: number; z: number; dx: number; dz: number }[] = [];
+        for (let i = 2; i < r.p.length; i += 2) { const ux = r.p[i] - r.p[i - 2], uz = r.p[i + 1] - r.p[i - 1], l = Math.hypot(ux, uz); if (l < 0.01) continue; const n = Math.max(1, Math.round(l / STRIDE)); for (let k = at.length ? 1 : 0; k <= n; k++) at.push({ x: r.p[i - 2] + (ux * k) / n, z: r.p[i - 1] + (uz * k) / n, dx: ux / l, dz: uz / l }); }
+        const edge = r.w / 2 - 0.4, sides = r.w > 6 ? [-edge, -edge / 2, 0, edge / 2, edge] : [-edge, 0, edge];
+        let last: (number | undefined)[] = [], prior: (number | undefined)[] = [];
+        // The height of the road's own profile, where it has one: which of several bridges, or the ground, is its.
+        const h = 'h' in r ? (r as { h?: number[] }).h : undefined, along = [0]; for (let i = 1; i < at.length; i++) along.push(along[i - 1] + Math.hypot(at[i].x - at[i - 1].x, at[i].z - at[i - 1].z));
+        const profile = (d: number): number | undefined => { if (!h) return undefined; const t = d * 10; let q = 0; while (q + 4 < h.length && h[q + 2] < t) q += 2; const a = h[q], b = h[q + 2] ?? a; return (h[q + 1] + ((h[q + 3] ?? h[q + 1]) - h[q + 1]) * (b > a ? Math.max(0, Math.min(1, (t - a) / (b - a))) : 0)) / 100; };
+        at.forEach((q, i) => {
+          if (!here(q.x, q.z)) { last = []; prior = []; return; }
+          const now: (number | undefined)[] = [], want = profile(along[i]), deck = streetHeight(q.x, q.z, q.dx, q.dz) ?? (want === undefined ? undefined : deckHeight(q.x, q.z, want)), span = deck === undefined ? undefined : DECKS.find((d) => { const b = d.box; if (q.x < b[0] || q.z < b[1] || q.x > b[2] || q.z > b[3]) return false; const f = d.find(q.x, q.z); return !!f && Math.abs(f.y - deck) < 0.02 && Math.abs(f.dx * q.dx + f.dz * q.dz) > 0.85; }); out.looked[way]++;
+          sides.forEach((o, s) => {
+            const x = q.x - q.dz * o, z = q.z + q.dx * o; if (!here(x, z)) { now.push(undefined); return; }
+            // On a bridge the road is as wide as that, whatever the map says: past its kerb stands the railing.
+            const past = o + Math.sign(o) * RIM; if (o && span && !span.find(q.x - q.dz * past, q.z + q.dx * past)) { now.push(undefined); return; }
+            const put = (kind: Fault['kind'], what: string, y: number, by: number): void => { out.faults.push({ kind, what: whose(what, x, z), way, x, z, y, by }); };
+            const y = (deck === undefined ? undefined : streetHeight(x, z, q.dx, q.dz) ?? deckHeight(x, z, deck) ?? deck) ?? drawn(x, z); now.push(y);
+            all.through(x, z, hits); const open = cut(x, z);
+            let over: { y: number; what: string } | undefined, under = false;
+            for (const h of hits) { if (h.what === 'the ground' && open) continue; if (h.y > y + BUMP && h.y < y + ROOM && (!over || h.y > over.y)) over = h; if (Math.abs(h.y - y) < GAP) under = true; }
+            if (over) put('over', over.what, y, over.y - y); else if (!under) put('hole', 'nothing', y, GAP); else if (open && deck === undefined) put('gone', hits.filter((h) => h.what !== 'the ground').sort((a, b) => b.y - a.y)[0]?.what ?? 'nothing', y, 0.1);
+            const before = last[s], p = at[i - 1]; if (before !== undefined && p) {
+              const d = Math.hypot(q.x - p.x, q.z - p.z); const was = prior[s], o0 = at[i - 2]; if (Math.abs(y - before) > STEEP * d + 0.05 || (was !== undefined && o0 && d > 0.5 && Math.abs((y - before) / d - (before - was) / Math.max(0.5, Math.hypot(p.x - o0.x, p.z - o0.z))) > KINK)) put('step', 'along', y, Math.abs(y - before));
+              if (!over) { const bx = p.x - p.dz * o, bz = p.z + p.dx * o; for (const up of [0.6, 1.6]) { const w = all.across(bx, before + up, bz, x, y + up, z); if (w && !(w === 'the ground' && (open || cut(bx, bz)))) { put('wall', w, y, up); break; } } }
+            }
+            const beside = now[s - 1], next = now[s - 2], g = sides[s] - sides[s - 1]; if (beside !== undefined && (Math.abs(y - beside) > STEEP * g + 0.05 || (next !== undefined && Math.abs(y - 2 * beside + next) / g > KINK))) put('step', 'across', y, Math.abs(y - beside));
+          });
+          prior = last; last = now;
+        });
+      }
+      for (const run of tracks.runs.get(key) ?? []) {
+        const e = net.edges[run.edge], way = e.third ? 'metro' : 'tram'; if (e.tunnel || !only(way)) continue;
+        const n = e.y.length - 1; let last: { x: number; y: number; z: number }[] = [];
+        for (let k = run.from; k <= run.to; k++) {
+          if (!here(e.p[k * 2], e.p[k * 2 + 1])) { last = []; continue; }
+          const a = Math.max(0, k - 1) * 2, b = Math.min(n, k + 1) * 2, dx = e.p[b] - e.p[a], dz = e.p[b + 1] - e.p[a + 1], l = Math.hypot(dx, dz) || 1, y = e.y[k], now: typeof last = []; out.looked[way]++;
+          // An end lies on the seam to what goes on from there: just inside it.
+          const on = k === 0 ? 0.3 : k === n ? -0.3 : 0;
+          for (const o of [-HALF, -0.6, 0, 0.6, HALF]) {
+            const x = e.p[k * 2] - (dz / l) * o + (dx / l) * on, z = e.p[k * 2 + 1] + (dx / l) * o + (dz / l) * on, put = (kind: Fault['kind'], what: string, by: number): void => { out.faults.push({ kind, what: whose(what, x, z), way, x, z, y, by }); };
+            if (!here(x, z)) { now.push({ x, y, z }); continue; }
+            all.through(x, z, hits); const open = cut(x, z); let over: { y: number; what: string } | undefined, under = false;
+            for (const h of hits) { if (h.what === 'the ground' && open) continue; if (h.y > y + TRACK && h.y < y + TRAIN && (!over || h.y > over.y)) over = h; if (h.y <= y + TRACK && h.y > y - 0.8) under = true; }
+            if (over) put('over', over.what, over.y - y); else if (!under) put('hole', 'nothing', 0.8);
+            const before = last[now.length]; if (before && !over && k > 1 && k < n) for (const up of [0.6, 1.6, 2.8]) { const w = all.across(before.x, before.y + up, before.z, x, y + up, z); if (w && !(w === 'the ground' && open)) { put('wall', w, up); break; } }
+            now.push({ x, y, z });
+          }
+          last = now;
+        }
+      }
+    }
+    return out;
+  };
+  return { net, survey, pile };
+}
+
+/** Faults close to each other as one place, the worst first. */
+export function places(faults: readonly Fault[], within = 15): { x: number; z: number; n: number; by: number; ways: string; what: string }[] {
+  const cells = new Map<string, number[]>(), key = (x: number, z: number, a = 0, b = 0): string => `${Math.floor(x / within) + a},${Math.floor(z / within) + b}`, seen = new Uint8Array(faults.length), out: ReturnType<typeof places> = [];
+  faults.forEach((f, i) => { const k = key(f.x, f.z), l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]); });
+  for (let i = 0; i < faults.length; i++) {
+    if (seen[i]) continue; seen[i] = 1; const group = [i];
+    for (let g = 0; g < group.length; g++) { const f = faults[group[g]]; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of cells.get(key(f.x, f.z, a, b)) ?? []) if (!seen[j] && Math.hypot(faults[j].x - f.x, faults[j].z - f.z) < within) { seen[j] = 1; group.push(j); } }
+    const l = group.map((g) => faults[g]).sort((a, b) => b.by - a.by), count = new Map<string, number>(); for (const f of l) { const k = `${f.kind}: ${f.what}`; count.set(k, (count.get(k) ?? 0) + 1); }
+    out.push({ x: l[0].x, z: l[0].z, n: l.length, by: l[0].by, ways: [...new Set(l.map((f) => f.way))].join(' '), what: [...count].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} x${n}`).join(', ') });
+  }
+  return out.sort((a, b) => b.n * b.by - a.n * a.by);
+}

@@ -79,7 +79,7 @@ function indexOf(key: string): Index2d {
 /** Looks in the right chunk for each point, as long as that chunk has been loaded. */
 const local = (x: number, z: number) => indexOf(`${Math.floor(x / terrain.size)}_${Math.floor(z / terrain.size)}`);
 const surroundings = {
-  road: (x: number, z: number) => local(x, z).road(x, z),
+  road: (x: number, z: number, margin?: number) => local(x, z).road(x, z, margin),
   building: (x: number, z: number, least = 0) => local(x, z).building(x, z, least) || hall.has(x, z),
   height,
   drawn: (x: number, z: number): number => drawn(x, z),
@@ -125,7 +125,7 @@ async function around(key: string): Promise<Cell> {
 async function painter(key: string): Promise<Painter> {
   const c = await around(key);
   let p = painters.get(key);
-  if (!p) painters.set(key, p = new Painter(c, tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s))));
+  if (!p) painters.set(key, p = new Painter(c, tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road));
   return p;
 }
 

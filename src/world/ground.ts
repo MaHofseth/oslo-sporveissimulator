@@ -76,6 +76,10 @@ function beside(p: number[], o: number): number[] {
   return Array.from({ length: n }, (_, i) => { const a = Math.max(0, i - 1) * 2, b = Math.min(n - 1, i + 1) * 2, dx = p[b] - p[a], dz = p[b + 1] - p[a + 1], l = Math.hypot(dx, dz) || 1; return [p[i * 2] - (dz / l) * o, p[i * 2 + 1] + (dx / l) * o]; }).flat();
 }
 
+/** What is cut out of the ground of a chunk, as outlines (but for the shores of Tjuvholmen), and what of that is left after all: the bridges over the metro's cuttings. */
+export const cutAway = (tracks: Tracks, key: string, height: (x: number, z: number) => number, road?: Parameters<Tracks['holes']>[2]): { holes: number[][]; kept: number[][] } =>
+  ({ holes: [...tracks.holes(key, height, road), HOLE.flat(), STATION, ...CUTOUT, ...UP_HOLES], kept: tracks.cutting.kept(key, tracks.net.chunkSize) }); // CLEAN2: and the steps at Bjørvika
+
 /** Streets, parks, water and track beds of one chunk, painted onto its terrain. */
 export class Painter {
   private shapes: Shape[] = [];
@@ -84,12 +88,12 @@ export class Painter {
   private readonly kept: ReturnType<typeof toPath>[];
   private readonly size: number;
 
-  constructor(private readonly cell: Cell, tracks: Tracks, private readonly density: Float32Array, onRoad: (x: number, z: number) => boolean, height: (x: number, z: number) => number, laid?: Laid, /** Rings of high grass beside the rails (verge.ts), the widest first. */ banks: readonly number[][][] = []) {
+  constructor(private readonly cell: Cell, tracks: Tracks, private readonly density: Float32Array, onRoad: (x: number, z: number) => boolean, height: (x: number, z: number) => number, laid?: Laid, /** Rings of high grass beside the rails (verge.ts), the widest first. */ banks: readonly number[][][] = [], /** Where streets lie, as Tracks asks for them. */ road?: Parameters<Tracks['holes']>[2]) {
     const { data } = cell;
     this.size = tracks.net.chunkSize;
     // Round Pipervika the sea has its exact edge, and the 10 m grid must not stick out of it as a bank: see areas/vestbanen/quay.ts.
-    this.holes = [...tracks.holes(cell.key, height), HOLE.flat(), STATION, ...CUTOUT, ...UP_HOLES].map((h) => toPath([h], true)); this.holes.push(toPath(SHORES, true)); // CLEAN2: and the steps at Bjørvika
-    this.kept = tracks.cutting.kept(cell.key, this.size).map((h) => toPath([h], true));
+    const gone = cutAway(tracks, cell.key, height, road); this.holes = gone.holes.map((h) => toPath([h], true)); this.holes.push(toPath(SHORES, true));
+    this.kept = gone.kept.map((h) => toPath([h], true));
     if (!data) return;
     const fill = (rings: number[][], color: keyof Palette) =>
       this.shapes.push({ ...toPath(rings, true), draw: (c, p, pal) => { c.fillStyle = pal[color]; c.fill(p, 'evenodd'); } });

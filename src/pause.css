@@ -11,6 +11,10 @@
     &:hover { background: var(--hover); } &:disabled { opacity: .4; background: none; cursor: default; } &:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; } }
   nav > button { border-top: 1px solid var(--rule); &:last-child { border-bottom: 1px solid var(--rule); } }
   kbd { flex: none; min-width: 28px; height: 28px; margin: 0; padding: 0 7px; border: 1.5px solid var(--ink); background: none; color: inherit; text-align: center; font: 700 14px/25px 'Schibsted Grotesk', 'Avenir Next', 'Segoe UI', sans-serif; }
+  h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; opacity: .65; }
+  section { flex: 0 1 auto; overflow-y: auto; margin-top: 24px; padding: 0 28px; display: grid; gap: 2px 0; font-size: 15px;
+    :is(button, p) { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin: 0 -8px; width: auto; padding: 2px 8px; } kbd { height: 24px; border-width: 1px; font-size: 12px; line-height: 21px; } }
+  @media (pointer: coarse) { section { display: none; } }
   &.trams { width: min(440px, 100vw); font-size: clamp(16px, 2.4vh, 19px);
     nav { flex: 0 1 auto; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; }
     nav > button { flex-direction: column; align-items: stretch; gap: 0; padding: 0; border: 0; border-top: 1px solid var(--rule); &:nth-child(odd) { border-right: 1px solid var(--rule); } &:hover { background: var(--hover); } &[aria-current] { background: var(--ink); color: var(--paper); font-weight: 800; }

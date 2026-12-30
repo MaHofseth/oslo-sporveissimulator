@@ -100,6 +100,8 @@ export const EARTH = rgb('#6f9350');
 /** The earth over a tube, which lies in the middle of the land: as that comes out with its grain (ground.ts). */
 export const TURF = rgb('#869663');
 const HEAP = 80;
+/** So far past its edges a street's pavement lies on the land too: neither that land nor the street may be cut away over a tube. */
+const PAVED = 2.5;
 /** A hall over a metro platform underground: the side of the track it lies on, and from where to where along the edge (from node a). */
 interface Hall { from: number; to: number; side: 1 | -1; w: number; end: boolean }
 
@@ -111,7 +113,7 @@ interface Sign { edge: number; s: number; dir: 1 | -1; v: number }
 const NYBRUA = [1724, 60, 1762, 98];
 /** On Geitabru over the railway the street lies beside the tracks on the same bridge: see areas/oslos/plan.ts. */
 const GEITABRU = [2155, 1580, 2205, 1645];
-export interface Surroundings { road(x: number, z: number): boolean; /** `least` leaves out lower ones. */ building(x: number, z: number, least?: number): boolean; height(x: number, z: number): number; /** The land as its triangles lie, where that differs from `height`: up to a metre on a steep bank. */ drawn?(x: number, z: number): number; /** Whether a point of a track lies in ballast painted on the ground, and not in a street or a lawn. */ stones?(x: number, z: number): boolean }
+export interface Surroundings { /** Whether a street lies there, or within `margin` metres of its edge. */ road(x: number, z: number, margin?: number): boolean; /** `least` leaves out lower ones. */ building(x: number, z: number, least?: number): boolean; height(x: number, z: number): number; /** The land as its triangles lie, where that differs from `height`: up to a metre on a steep bank. */ drawn?(x: number, z: number): number; /** Whether a point of a track lies in ballast painted on the ground, and not in a street or a lawn. */ stones?(x: number, z: number): boolean }
 
 /** Points all over the platforms as they get built, for the constructor below: x, z, the height of the rails, and 1 for the metro's underground. */
 export const platformPoints = (platforms: Platform[]): number[] => platforms.flatMap((p) => p.runs.flat().map((s) => ({ ...s, deep: p.deep ? 1 : 0 }))).flatMap((s) => {
@@ -644,28 +646,39 @@ export class Tracks {
 
   /** The height of a metro tube's roof over the rails at a sample of an edge. */
   private roofs(height: Height): (edge: number, i: number) => number {
-    const memo = new Map<number, number>(), done = new Map<number, number>();
+    const memo = new Map<number, number>(), done = new Map<number, number>(), /** Where the land covers that much roof, or nearly. */ hidden = new Set<number>();
     const want = (edge: number, j: number): number => {
       const key = edge * 1e5 + j; let v = memo.get(key);
       if (v === undefined) {
         const p = this.at(edge, j), left = this.edgeOf(p, -1, edge, 2.6).w, right = this.edgeOf(p, 1, edge, 2.6).w;
-        const q = inward(p), g = Math.min(...[-left, 0, right].map((o) => { const [x, , z] = beside(q, o); return height(x, z) - p.y; }));
+        const q = inward(p), least = (...at: number[]): number => Math.min(...at.map((o) => { const [x, , z] = beside(q, o); return height(x, z) - p.y; }));
+        // From wall to wall as uncovered() looks at it, but for beside a mouth, where the land falls right outside them.
+        const all = least(-left - 0.4, -left / 2, 0, right / 2, right + 0.4), g = all >= LOWEST - 0.4 ? all : least(-left, 0, right);
         // CLEAN2: and LOWEST where the lid on that would stick out no more than a metre, as between the tracks at Hasle, rather than a high heap.
         v = g >= LOWEST - 0.4 ? Math.max(LOWEST, Math.min(CEILING, g - 1.1)) : CEILING;
         v = squeezed(g) ?? v;
         // Under another track the lid lies under its ballast, or a train there would drive through it.
         for (const o of this.passing(p, 5)) v = Math.max(LOWEST, Math.min(v, o.up - 1.15));
-        memo.set(key, v);
+        memo.set(key, v); if (g >= LOWEST - 0.4) hidden.add(key);
       }
       return v;
     };
+    /** The samples `d` from one of an edge to either side, in the tubes it goes on into as well, or the roof would have a step between two of them. */
+    const off = (edge: number, i: number, d: number): [number, number][] => {
+      const e = this.net.edges[edge], n = e.y.length - 1, out: [number, number][] = [];
+      if (i >= d) out.push([edge, i - d]); if (d && i + d <= n) out.push([edge, i + d]);
+      for (const [end, past] of [['a', d - i], ['b', i + d - n]] as const) if (past > 0) for (const l of e.next[end]) { const f = this.net.edges[l.edge], m = f.y.length - 1; if (f.tunnel && f.third && past <= m) out.push([l.edge, l.dir > 0 ? past : m - past]); }
+      return out;
+    };
     return (edge, i) => {
-      const e = this.net.edges[edge], key = edge * 1e5 + i, n = e.y.length - 1;
+      const e = this.net.edges[edge], key = edge * 1e5 + i;
       if (!e.third) return this.low.get(edge) ?? CEILING;
       let roof = done.get(key);
       if (roof === undefined) {
         for (const by of [0, 0.5, -0.5]) roof ??= cover(this.net, edge, (i + by) * this.step[edge])?.shell.ceiling; // STNW2: a station with its own hall says how high it is, where its first and last piece end as well
-        if (roof === undefined) { roof = want(edge, i); for (let d = 1; d <= 7; d++) for (const j of [i - d, i + d]) if (j >= 0 && j <= n) roof = Math.max(roof, want(edge, j) - 0.3 * d); }
+        if (roof === undefined) { roof = want(edge, i); for (let d = 1; d <= 7; d++) for (const [f, j] of off(edge, i, d)) roof = Math.max(roof, want(f, j) - 0.3 * d);
+          // Where the land covers it, it stays under that whatever the land does further on, and rises from there as slowly: no street over it is cut open for its lid.
+          for (let d = 0; d <= 7; d++) for (const [f, j] of off(edge, i, d)) if (want(f, j) + 0.3 * d < roof && hidden.has(f * 1e5 + j)) roof = want(f, j) + 0.3 * d; }
         done.set(key, roof);
       }
       return roof;
@@ -807,13 +820,25 @@ export class Tracks {
     for (const [a, b] of inner) { lit.shade(out, a, b, 0.3); for (let i = a; i < b; i++) out.col[i * 4 + 3] = 0; }
   }
 
+  /** Whether a street or its pavement lies over a tube at a section, from wall to wall. */
+  private street({ p, left, right }: Pick<Section, 'p' | 'left' | 'right'>, road: Road): boolean {
+    const a = -left.w - 0.4, b = right.w + 0.4, n = Math.ceil((b - a) / 1.5);
+    for (let k = 0; k <= n; k++) { const [x, , z] = beside(p, a + ((b - a) * k) / n); if (road(x, z, PAVED)) return true; }
+    return false;
+  }
+  /** Whether a piece of a tube between two sections lies whole under a street: its land is not cut away there (holes), nor earth heaped on it (heap), though it is thin. */
+  private beneath(edge: number, a: Section, b: Section, height: Height, road: Road): boolean {
+    const lies = (c: Section): boolean => this.uncovered(edge, c, (o) => { const [x, , z] = beside(inward(c.p), o); return height(x, z) - c.p.y; }, 0.02) <= 0;
+    return (this.street(a, road) || this.street(b, road)) && lies(a) && lies(b);
+  }
+
   /**
    * How much the land lacks to cover a tube's lid at a section: over 0 it is cut away (holes) and earth heaped there instead (heap). Half a
    * metre over the middle is enough, and so is a hand's breadth from wall to wall, as under Vækerøveien at Røa; over a low tram tube only that is, or a bank there would come and go in patches.
    */
-  private uncovered(edge: number, c: Section, land: (o: number) => number): number {
-    const thin = OVER(c) + 0.12 - Math.min(...[-c.left.w - 0.4, -c.left.w / 2, 0, c.right.w / 2, c.right.w + 0.4].map(land));
-    return this.low.has(edge) ? thin : Math.min(thin, OVER(c) + 0.5 - land(0));
+  private uncovered(edge: number, c: Section, land: (o: number) => number, /** Under a street: at least so much from wall to wall, and no more over the middle. */ least?: number): number {
+    const thin = OVER(c) + (least ?? 0.12) - Math.min(...[-c.left.w - 0.4, -c.left.w / 2, 0, c.right.w / 2, c.right.w + 0.4].map(land));
+    return least !== undefined || this.low.has(edge) ? thin : Math.min(thin, OVER(c) + 0.5 - land(0));
   }
 
   /**
@@ -846,11 +871,12 @@ export class Tracks {
       for (const { d, up } of this.passing(c.p, 14, 2.3)) if (d * side > 0 && up - 0.4 < top - (d * side - 1.6 - o) / 1.5) k = Math.min(k, d * side - CLEAR - o);
       return k < 0.5 ? undefined : [o + k, ground(c.p, side * (o + k)) - 0.3];
     };
-    // As holes() does, a piece is heaped over where the land is low at either end of it.
+    // As holes() does, a piece (from section k - 1 to k) is heaped over where the land is low at either end of it, but not under a street.
+    const heaped = sections.map((c, k) => k > 0 && (bare[k - 1] || bare[k]) && !this.beneath(r.edge, sections[k - 1], c, near.height, near.road));
     const beside_ = (k: number): boolean => bare[k] || bare[k - 1] === true || bare[k + 1] === true;
     const slopes = sections.map((c, k) => (beside_(k) ? ([slope(c, -1, high[k][0]), slope(c, 1, high[k][1])] as const) : ([undefined, undefined] as const)));
     for (let k = 1; k < sections.length; k++) {
-      if (!bare[k - 1] && !bare[k]) continue;
+      if (!heaped[k]) continue;
       const a = sections[k - 1], b = sections[k];
       const edge = (c: Section, q: number, side: 1 | -1): Vec => { const w = side > 0 ? c.right : c.left, lap = q === 0 ? -0.02 : q === sections.length - 1 ? 0.02 : 0, v = beside(c.p, side * (w.w + (w.end ? 0.4 : 0)), high[q][side > 0 ? 1 : 0]); return [v[0] + c.p.dx * lap, v[1], v[2] + c.p.dz * lap]; }; // a hair over the next edge's
       out.quad(edge(a, k - 1, -1), edge(a, k - 1, 1), edge(b, k, 1), edge(b, k, -1), TURF);
@@ -872,12 +898,11 @@ export class Tracks {
         out.quad(beside(from.p, side * wf, hf), beside(from.p, side * f[0], f[1]), beside(to.p, side * t[0], t[1]), beside(to.p, side * wt, ht), TURF);
       }
     }
-    // Where it ends partway along, as the land rises over the tube again, the land's cut edge across the track is closed down to it too, with a lip of turf.
-    const heaped = (k: number): boolean => bare[k - 1] || bare[k];
+    // Where it ends partway along, as the land rises over the tube again, the land's cut edge across the track is closed down to it too, with a lip of turf; and before a street the earth ends with a face down to the pavement, and no lip.
     for (let k = 1; k < sections.length - 1; k++) {
-      if (heaped(k) === heaped(k + 1)) continue;
-      const c = sections[k], w0 = -(c.left.w + (c.left.end ? 0.42 : 0)), w1 = c.right.w + (c.right.end ? 0.42 : 0), N = 12;
-      const posts = Array.from({ length: N + 1 }, (_, i) => { const o = w0 + ((w1 - w0) * i) / N, low = high[k][o > 0 ? 1 : 0] - 0.05; return [beside(c.p, o, low), beside(c.p, o, Math.max(low + 0.05, rim(c.p, o) + 0.25))] as const; });
+      if (heaped[k] === heaped[k + 1]) continue;
+      const c = sections[k], w0 = -(c.left.w + (c.left.end ? 0.42 : 0)), w1 = c.right.w + (c.right.end ? 0.42 : 0), N = 12, paved = this.street(c, near.road);
+      const posts = Array.from({ length: N + 1 }, (_, i) => { const o = w0 + ((w1 - w0) * i) / N, top = high[k][o > 0 ? 1 : 0], land = rim(c.p, o); return [beside(c.p, o, Math.max(OVER(c), Math.min(top - 0.05, land - 0.05))), beside(c.p, o, Math.max(top, land + (paved ? 0.02 : 0.25)))] as const; });
       for (let i = 0; i < N; i++) { const [A, D] = posts[i], [B, C] = posts[i + 1]; out.quad(A, B, C, D, TURF); out.quad(D, C, B, A, TURF); }
     }
     // Close the heap where it meets a portal, with a wing wall that slopes down with it, both ways round, as one may look at it from in front or from the slope.
@@ -921,7 +946,7 @@ export class Tracks {
   }
 
   /** Outlines of ground to cut away so trams can enter tunnels, where the coarse terrain would cover a bridge deck, and over the metro's cuttings and the ways down to its stations. */
-  holes(key: string, height: (x: number, z: number) => number): number[][] {
+  holes(key: string, height: Height, /** Where streets lie: a tube under one leaves its ground whole. */ road: Road = NOWHERE): number[][] {
     const out: number[][] = this.cutting.holes(key, this.net.chunkSize), size = this.net.chunkSize, [i, j] = key.split('_').map(Number), roof = this.roofs(height);
     for (const p of this.wells) { const xs = p.filter((_, k) => k % 2 === 0), zs = p.filter((_, k) => k % 2 === 1); if (Math.max(...xs) > i * size && Math.min(...xs) < (i + 1) * size && Math.max(...zs) > j * size && Math.min(...zs) < (j + 1) * size) out.push(p); }
     for (const r of this.touching.get(key) ?? []) {
@@ -939,7 +964,7 @@ export class Tracks {
       };
       for (let k = 1; k < s.length; k++) {
         const a = s[k - 1], b = s[k], ra = rise(a), rb = rise(b);
-        if (ra <= 0 && rb <= 0) continue;
+        if ((ra <= 0 && rb <= 0) || (tunnel && this.beneath(r.edge, a, b, height, road))) continue;
         const w = (q: Section['left']) => q.w + (q.end ? more : 0.1); // no strip of grass between two decks
         const corners = [beside(a.p, -w(a.left)), beside(a.p, w(a.right)), beside(b.p, w(b.right)), beside(b.p, -w(b.left))];
         // CLEAN2, no see-through gaps at an abutment: where the land falls away from the end of a bridge, as it does in front of its
@@ -961,6 +986,8 @@ interface Reach { w: number; end: boolean; air?: true }
 /** `roof` is the underside of a tube's roof over the rails there (CEILING, or lower where the land lies shallow). */
 interface Section { p: Pose; left: Reach; right: Reach; roof: number }
 type Height = (x: number, z: number) => number;
+type Road = Surroundings['road'];
+const NOWHERE: Road = () => false;
 /** A piece of tunnel between two samples: its ends, the lit hall it is in, and the station that draws a hall of its own over it. */
 interface Piece { a: Section; b: Section; lit?: Hall; own?: Shell }
 /** A tunnel edge: its cross-sections, and its pieces, which up to a station's own hall are narrower than those over a platform. */

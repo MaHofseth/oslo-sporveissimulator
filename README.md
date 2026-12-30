@@ -32,10 +32,9 @@ Drag the vehicle to turn it and see it from all sides. The page remembers your c
 | **B** | Bell (a horn on the metro train) |
 | **C** | Change camera |
 | **T** | Autopilot |
-| **P** | Pause |
 | **M** | Sound on or off |
 | **0** | Pixelated picture on or off (also under **Settings**) |
-| **Esc** | Back to the menu |
+| **Esc** | Pause, with a menu; there **Q** takes you back to the start |
 
 **How to score:**
 - Stop at each stop with the doors by the platform, press **D**, and wait while people get on and off.

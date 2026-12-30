@@ -17,11 +17,13 @@ export interface PauseHost {
   travels(): boolean;
   /** What is driven now. It can be changed for any other at any time. */
   out(): Choosable;
+  /** What the keys do just now, for the list under the menu. Without `push` it is held down, so it can only be told of. */
+  keys(): readonly { name: string; key: string; push?: () => void }[];
   /** Any other key: the cameras work in a pause, too. True if the menu is in their way. */
   key(code: string): boolean;
 }
 
-/** An Esc this soon after the menu came is the one that brought it, ms. */
+/** An Esc this soon after the menu came is the one that brought it, ms: the browser may tell of it twice, as it takes the mouse from the picture, too. */
 const SAME = 300;
 const ALL = VEHICLES.flatMap((v) => v.skins);
 
@@ -39,11 +41,12 @@ export class PauseMenu {
     root.addEventListener('click', (e) => {
       const b = (e.target as Element).closest('button');
       if (!b || this.busy) return;
-      if (b.value) void this.swap(b.value as Choosable); else this.does[b.name]?.();
+      if (b.dataset.at) { const { push } = this.keys[Number(b.dataset.at)]; this.host.resume(); push?.(); } else if (b.value) void this.swap(b.value as Choosable); else this.does[b.name]?.();
     });
   }
 
   private shown = false;
+  private keys: ReturnType<PauseHost['keys']> = [];
   /** Also while the settings lie over it. */
   get open(): boolean { return this.shown; }
 
@@ -66,8 +69,9 @@ export class PauseMenu {
   /** `at`: the row to begin on. */
   private main(at = 'resume'): void {
     const { host } = this, row = (name: string, text: string, key = '', on = true) => `<button type="button" name="${name}"${on ? '' : ' disabled'}><span>${say(text)}</span>${key && `<kbd>${key}</kbd>`}</button>`;
-    this.shut(); this.root.className = '';
-    this.root.innerHTML = `<h2>${say('Paused')}</h2><nav>${row('resume', 'Resume', 'P')}${row('settings', 'Settings')}${row('teleport', 'Teleport', 'G', host.travels())}${row('trams', 'Change vehicle')}${row('quit', 'Quit', 'Esc')}</nav>`;
+    this.shut(); this.root.className = ''; this.keys = host.keys();
+    const keys = this.keys.map(({ name, key, push }, i) => `<${push ? `button type="button" data-at="${i}"` : 'p'}><span>${name}</span><kbd>${key}</kbd></${push ? 'button' : 'p'}>`).join('');
+    this.root.innerHTML = `<h2>${say('Paused')}</h2><nav>${row('resume', 'Resume', 'Esc')}${row('settings', 'Settings')}${row('teleport', 'Teleport', 'G', host.travels())}${row('trams', 'Change vehicle')}${row('quit', 'Quit', 'Q')}</nav>${keys && `<section><h3>${say('While you play')}</h3>${keys}</section>`}`;
     this.root.setAttribute('aria-label', say('Paused'));
     this.root.querySelector<HTMLElement>(`[name="${at}"]`)?.focus();
   }
@@ -92,12 +96,12 @@ export class PauseMenu {
     if (e.key === 'Escape') {
       e.preventDefault();
       if (e.repeat || this.busy || performance.now() - this.since < SAME) return;
-      this.does[this.root.className === 'trams' ? 'back' : 'quit']();
+      this.does[this.root.className === 'trams' ? 'back' : 'resume']();
     } else if (this.busy || e.repeat && !by) return;
     else if (by) {
       const all = [...this.root.querySelectorAll<HTMLElement>('button:enabled')], i = all.indexOf(document.activeElement as HTMLElement);
       all[(i + by + all.length) % all.length].focus(); e.preventDefault();
-    } else if (e.code === 'KeyP') this.does.resume();
+    } else if (e.code === 'KeyQ') this.does.quit();
     else if (e.code === 'KeyG') this.does.teleport();
     else if (this.host.key(e.code)) this.hide();
     e.stopPropagation();

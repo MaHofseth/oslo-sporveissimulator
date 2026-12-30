@@ -195,6 +195,15 @@ export class Service {
     return Math.min(w.full, w.left + Math.floor((this.time - w.since) / 20));
   }
 
+  /** One of those at a stop is gone: from those who wait, or from those of them who have been counted as on board as the doors are open. */
+  lose(site: number, counted = false): void {
+    const { tram } = this;
+    if (counted && tram.passengers > 0) {
+      tram.passengers--; this.flow.on--;
+      if (this.toBoard > 0) { this.boarded--; this.boarding = Math.max(0, this.boarding - 2 * tram.type.boardTime); }
+    } else { const left = Math.max(0, this.waiting(site) - 1); Object.assign(this.crowds.get(site)!, { left, since: this.time }); }
+  }
+
   // --- points ---
 
   /** A standing tram can still have them moved, like a driver who gets out with a points iron, until it is on them. */

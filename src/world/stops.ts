@@ -8,6 +8,7 @@ import { buildPlatform } from './stops/build';
 import { Builder, Faces, type Area } from './stops/geometry';
 import { around } from './stops/ekeberg';
 import { layout, main, surface, type Item, type Platform } from './stops/layout';
+import { alarmed, fright } from './stops/manners';
 import { Crowd, Folk, wardrobe } from './stops/people';
 import { opens, SL18, type Plan } from '../vehicle/plan';
 import type { Alighted, Riders } from '../vehicle/riders';
@@ -21,7 +22,7 @@ const LEAD = 3, APART = 0.5;
 /** Someone on the move: to the doors, or to their place on the platform. `way` is the side of the middle of the door. */
 interface Walker { slot: number; x: number; y: number; z: number; yaw: number; stride: number; gx: number; gz: number; goal: 'door' | 'board' | 'place'; door: number; way: number; /** Comes from the street, and is not on the platform yet. */ street?: boolean }
 /** Someone who has got off and walks away along a platform, `r` from the middle of the track. */
-interface Leaver extends Alighted { p: Platform; q: number; r: number; far: number; dir: number; stride: number; speed: number }
+interface Leaver extends Alighted { /** Which copy shows them. */ copy?: number; p: Platform; q: number; r: number; far: number; dir: number; stride: number; speed: number }
 interface Place {
   p: Platform;
   folk: Folk;
@@ -52,6 +53,11 @@ export class Stops {
   overshoot = 0;
   /** The street beyond the ends of the platforms, for somebody at about height y. */
   ground: (x: number, z: number, y: number) => number | undefined = () => undefined;
+
+  /** Somebody at a stop is shot. `counted`: they were among those who have been counted as on board already. */
+  onLost: (site: number, counted: boolean) => void = () => {};
+  /** Some hide still, or have only just got up again. */
+  private shaken = false;
 
   private places!: Place[];
   private blocks: Block[] = [];
@@ -125,6 +131,8 @@ export class Stops {
     this.places = byId.filter(Boolean);
     this.walking = new Crowd(this.wardrobe, 150, new THREE.Vector3());
     this.group.add(this.walking.mesh);
+    this.walking.onFell = (n, who, i) => { if (who === ONE) this.leavers = this.leavers.filter((l) => l.copy !== n); else this.lose(who, i); };
+    for (const b of this.blocks) b.crowd.onFell = (_, who, i) => this.lose(who, i);
     for (const b of this.blocks) for (const m of b.group.children) { m.updateMatrix(); m.matrixAutoUpdate = false; }
     this.setWeather('clear');
   }
@@ -197,6 +205,7 @@ export class Stops {
     this.leavers = this.leavers.filter((l) => this.walkAway(l, dt));
     this.walking.end();
 
+    if (alarmed() || this.shaken) { this.shaken = alarmed(); for (const b of this.blocks) if (b.crowd.away < 60) b.stale = true; }
     for (const b of this.blocks) if (b.stale && b.group.visible) {
       b.stale = false;
       b.crowd.begin();
@@ -224,6 +233,7 @@ export class Stops {
     const crowd = new Crowd(this.wardrobe, kept.length, origin, sphere), group = new THREE.Group();
     group.add(crowd.mesh);
     crowd.mesh.updateMatrix(); crowd.mesh.matrixAutoUpdate = false;
+    crowd.onFell = (_, who, k) => this.lose(who, k);
     const block: Block = { group, sphere: new THREE.Sphere(sphere.center.clone().add(origin), sphere.radius), crowd, places: [], stale: true };
     const place: Place = { p: q, folk: new Folk(kept, p.site.id), area: block, x: m.x, z: m.z, here: new Uint8Array(kept.length), walkers: [], boarding: false, shown: -1 };
     place.folk.dress(this.weather);
@@ -253,6 +263,13 @@ export class Stops {
     }
   }
 
+  /** One of those who wait here or are on their way to a door is gone, and somebody new may come in their place by and by. */
+  private lose(who: Pick<Folk, 'looks'>, i: number): void {
+    const p = this.places.find((q) => q.folk === who); if (!p) return;
+    const goes = p.walkers.filter((w) => w.goal !== 'place'), one = p.walkers.find((w) => w.slot === i);
+    this.onLost(p.p.site.id, !!one && goes.includes(one) && goes.length <= (this.car?.due ?? 0)); // with more here than there is room for, another one gets on instead
+    p.walkers = p.walkers.filter((w) => w !== one); p.here[i] = 0; p.folk.renew(i); p.shown--; p.area.stale = true;
+  }
   /** The doors open: everyone heads for the nearest one. */
   private board(p: Place): void {
     p.boarding = true; p.area.stale = true;
@@ -307,7 +324,8 @@ export class Stops {
   private walkAway(l: Leaver, dt: number): boolean {
     const end = l.dir > 0 ? l.p.length + 7 : -7;
     if ((end - l.q) * l.dir < 0) return false;
-    const a = point(l.p, l.q), near = Math.max(a.e, 1.45) + 0.35, step = l.speed * dt;
+    const scared = alarmed() ? fright(l.x, l.y, l.z) : undefined, a = point(l.p, l.q), near = Math.max(a.e, 1.45) + 0.35, step = l.speed * (1 + (scared?.much ?? 0) * 1.6) * dt;
+    if (scared && scared.much > 0.5) l.dir = scared.x * a.tx + scared.z * a.tz < 0 ? -1 : 1; // they run
     let want = near + l.far;
     // Round whoever stands at the doors, waiting to get on.
     for (const w of this.served?.p === l.p ? this.served.walkers : []) {
@@ -323,7 +341,7 @@ export class Stops {
     const dx = x - l.x, dz = z - l.z;
     if (dt) { if (dx * dx + dz * dz > 1e-8) l.yaw += turned(Math.atan2(-dx, -dz) - l.yaw) * Math.min(1, dt * 7); l.stride = (l.stride + dt * 8) % 628.3185 + 0.001; }
     l.x = x; l.z = z; l.y += (this.tread(l.p, l.q, x, z) - l.y) * Math.min(1, dt * 9);
-    ONE.looks = l.looks; ONE.tall[0] = l.tall;
+    ONE.looks = l.looks; ONE.tall[0] = l.tall; l.copy = this.walking.mesh.count;
     this.walking.add(ONE, 0, l.x, l.y, l.z, l.yaw, l.stride);
     return true;
   }
