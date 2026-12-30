@@ -19,6 +19,7 @@ The contract is in code: `src/map.ts` (map file formats) and `src/sim/types.ts` 
 | `src/progress.ts`, `src/download.ts` | The loading bars: `Bar` draws one, and a `Told` is how slow work says how much of it is done. `later()` lists the files still to come, with their sizes, as `vite.config.ts` writes them into the built page | `Bar`, `Told`, `part`, `onward`, `download`, `later` |
 | `src/menunet.ts`, `src/menupack.ts`, `vite.config.ts` | The menu's own small map, made from `network.json` when the game is built and put into the first file as `virtual:menu-net` | `unpack`, `pack` |
 | `src/showroom.ts`, `src/camera/showroom.ts` | The vehicles on the first page of the start menu, live and as pictures on their cards; zooming, and the free camera there | `Showroom` |
+| `src/camera/wings.ts` | Flying the free camera with the keys, the same in the game and on the start menu | `Wings`, `FLY` |
 | `src/backdrop.ts`, `tools/backdrop.mjs`, `public/map/backdrop.json` | Oslo behind the network on the start page: SVG paths in whole metres of the local frame, made once and then only moved and scaled. Fetched after the menu is up, and everything works without it. It fades out over `FADE` metres inside its box: if the network grows, make it anew and let `tests/backdrop.test.ts` say whether `BOX` is still large enough. |
 | `src/world/landmarks.ts` | Hand-made landmark models (Rådhuset, Stortinget, Nationaltheatret) | `Landmarks` |
 | `src/world/jernbanetorget.ts` | The square at Jernbanetorget, same interface as `Landmarks` | `Jernbanetorget` |

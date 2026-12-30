@@ -8,7 +8,8 @@ import type { NetworkData } from '../src/map';
 import { anyOf, along, board, drive, HOME, metroOf, bothOf, metroLineOf, metroLines, modeOf, nearest, onMetro, pickAny, pickStop, railOf, restore, roam, siteOf, startIndex, startsOf, step, take, tramLines, turn, type Start } from '../src/pick';
 import { festive, nameOf, typeOf, vehicleOf, VEHICLES } from '../src/livery';
 import { farther } from '../src/camera/outside';
-import { Flight, FLY, rolled, ZOOM, zoomed } from '../src/camera/showroom';
+import { Flight, rolled, ZOOM, zoomed } from '../src/camera/showroom';
+import { FLY } from '../src/camera/wings';
 import { Menu } from '../src/menu';
 import { frame } from '../src/showroom';
 import { MX3000, MX6, SL79, SL95 } from '../src/sim/drives';
@@ -395,14 +396,19 @@ describe('the camera in the showroom', () => {
     const to = new THREE.Vector3(0.5, -0.3, 0.8).normalize(), ahead = new THREE.Vector3(0, 0, -1).applyEuler(new Flight(new THREE.Vector3(0, 5, 0), to).look);
     expect(ahead.distanceTo(to)).toBeLessThan(1e-6);
   });
-  it('flies with the keys of the game, no faster across, and faster with Shift', () => {
-    const go = (...keys: string[]) => { const f = flight(); expect(keys.every((k) => FLY.test(k))).toBe(true); f.step(1, new Set(keys)); return f.at.sub(new THREE.Vector3(0, 5, 50)); };
-    expect(go('KeyW').z).toBeLessThan(0); expect(go('KeyD').x).toBeGreaterThan(0); expect(go('KeyE').y).toBeGreaterThan(0);
-    expect(go('KeyW', 'KeyD').length()).toBeCloseTo(go('KeyW').length()); expect(go('KeyW', 'ShiftLeft').length()).toBeGreaterThan(go('KeyW').length() * 2);
+  it('flies as in Minecraft: Space up, Shift down, no faster across, and fast after two taps', () => {
+    const go = (...keys: string[]) => { const f = flight(); f.look.x = -1; expect(keys.every((k) => FLY.test(k))).toBe(true); f.step(1, new Set(keys)); return f.at.sub(new THREE.Vector3(0, 5, 50)); };
+    expect(go('KeyW').z).toBeLessThan(0); expect(go('KeyD').x).toBeGreaterThan(0); expect(go('Space').y).toBeGreaterThan(0); expect(go('ShiftLeft').y).toBeLessThan(0);
+    expect(go('KeyW').y).toBe(0); // level, though it looks down
+    expect(go('KeyE').length() + go('KeyQ').length()).toBe(0);
+    expect(go('KeyW', 'KeyD').length()).toBeCloseTo(go('KeyW').length());
+    const tapped = (...at: number[]) => { const f = flight(), w = new Set(['KeyW']); for (const t of at) f.wings.press('KeyW', t); f.step(1, w); return { f, far: 50 - f.at.z }; }, once = tapped(0), twice = tapped(0, 200);
+    expect(twice.far).toBeGreaterThan(once.far * 2); expect(tapped(0, 900).far).toBeCloseTo(once.far);
+    twice.f.step(1, new Set()); const z = twice.f.at.z; twice.f.step(1, new Set(['KeyW'])); expect(z - twice.f.at.z).toBeCloseTo(once.far); // let go of, it is slow again
   });
   it('stays over the floor and near the vehicle, and never tips over', () => {
     const f = flight();
-    for (let i = 0; i < 60; i++) f.step(1, new Set(['KeyS', 'KeyQ', 'ShiftLeft']));
+    for (let i = 0; i < 60; i++) f.step(1, new Set(['KeyS', 'ShiftLeft']));
     expect(f.at.y).toBeGreaterThan(0); expect(Math.hypot(f.at.x, f.at.z)).toBeLessThan(71);
     f.swing(0, -1e5); expect(f.look.x).toBeGreaterThan(-Math.PI / 2);
   });

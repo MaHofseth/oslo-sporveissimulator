@@ -65,7 +65,7 @@ export class Menu {
     ['U, click', 'Use what is in your hand. On foot Space does it, too'],
     ['Y', 'Wave at once, to a tram that passes for example. Each wave is another one; hold Y, or scroll with the wave in your hand, to choose'],
     ['C', 'Change camera'],
-    ['F', 'Free camera: fly with W, A, S, D, Q, E and Shift'],
+    ['F', 'Free camera: fly with W, A, S, D, Space for up and Shift for down. Tap W twice and hold it to go fast'],
     ['G', 'Fast travel: jump to any stop'],
     ['B, H, Z', 'Bell, horn while held, sand'],
     ['M, P, T', 'Mute, pause, autopilot'],
@@ -89,7 +89,7 @@ export class Menu {
     ['G', 'Fast travel: jump to any stop'],
     ['C', 'Inside, behind or free camera'],
     LOOK,
-    ['F', 'Free camera: fly with W, A, S, D, Q, E and Shift'],
+    ['F', 'Free camera: fly with W, A, S, D, Space for up and Shift for down. Tap W twice and hold it to go fast'],
     ['M, P', 'Mute, pause'],
     ['Esc', 'Pause, then Esc again for the menu'],
   ];
@@ -359,7 +359,7 @@ export class Menu {
     return `<form class="garage">
       <header><h1>Oslo Sporveissimulator</h1><div class="tools"><button type="button" class="fly quiet" aria-pressed="false">Free camera</button>${open}</div></header>
       <div class="stage"></div>
-      <div class="about"><h2></h2><p class="fly-how" role="status" hidden>Drag to look, scroll to move nearer. W A S D to fly, Q and E down and up, Shift faster</p></div>
+      <div class="about"><h2></h2><p class="fly-how" role="status" hidden>Drag to look, scroll to move nearer. W A S D to fly, Space up, Shift down, W twice to go fast</p></div>
       <div class="cards" role="radiogroup" aria-label="Vehicle">${cards.join('')}</div>
       <div class="skins" role="radiogroup" aria-label="Paint">${skins.join('')}</div>
       <div class="skins cars" role="radiogroup" aria-label="Cars" hidden>${CARS.map(([n, text]) => `<label class="card"><input type="radio" name="cars" value="${n}"><span>${text}</span></label>`).join('')}</div>

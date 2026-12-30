@@ -175,7 +175,6 @@ export class Hud {
       service.results.forEach((r, i) => { if (e.line.children[i]) e.line.children[i].className = r.skipped ? 'skipped' : r.error === null ? 'missed' : 'done'; });
     }
     this.drawPoints(service, free);
-    this.map.drawTram(service);
   }
 
   /** The next points, with one button per way they can lie. On a line they matter less, so they show up later. */

@@ -3,7 +3,8 @@
  * live, and a picture of each for its card. It borrows the game's renderer while the menu is up.
  */
 import * as THREE from 'three';
-import { Flight, FLY, rolled, zoomed } from './camera/showroom';
+import { Flight, rolled, zoomed } from './camera/showroom';
+import { FLY } from './camera/wings';
 import { CarModel } from './car/model';
 import type { Choosable, Livery } from './livery';
 import type { Cars } from './sim/cars';
@@ -102,6 +103,8 @@ export class Showroom {
     addEventListener('keydown', (e) => {
       if (!this.free || !FLY.test(e.code) || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
       if (e.code.startsWith('Arrow') && e.target instanceof HTMLInputElement) return; // they choose among the cards
+      if (e.code === 'Space' && e.target instanceof Element && e.target.matches(':focus-visible')) return; // it presses what Tab has led to
+      if (!e.repeat) this.flight?.wings.press(e.code, e.timeStamp);
       held.add(e.code); e.preventDefault();
     });
     addEventListener('keyup', (e) => { held.delete(e.code); });
@@ -111,6 +114,7 @@ export class Showroom {
   fly(free: boolean): void {
     if (free === this.free) return;
     this.free = free; this.land();
+    if (free && document.activeElement instanceof HTMLElement) document.activeElement.blur(); // or Space would press the button for it again
   }
   /** Back to where the whole vehicle is seen. While the free camera is on, it takes off from there. */
   private land(): void { this.flight = undefined; this.held.clear(); if (!this.free) this.zoom = 1; }

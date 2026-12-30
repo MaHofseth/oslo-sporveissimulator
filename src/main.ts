@@ -31,6 +31,7 @@ import { dark, falling, Sky } from './shade';
 import { hidden, lens, support } from './world/land';
 import { Tubes } from './camera/tunnel';
 import { farther } from './camera/outside';
+import { FLY, Wings } from './camera/wings';
 import { LIT } from './ride/model';
 import { Rails, type Wants } from './ride/physics';
 import { Rider } from './ride/rider';
@@ -80,6 +81,8 @@ const CAMERAS = ['cab', 'orbit', 'lineside', 'free'] as const;
 const CAR_MIDDLE = 9;
 /** How high the free camera may fly over the ground below it, in metres. */
 const FLY_CEILING = 800;
+/** And how fast it goes, in metres a second. */
+const FLY_SPEED = { slow: 18, fast: 90 };
 /** Vertical field of view, degrees. Wider in the cab, so that the panels and the platform edge are in sight. */
 const FOV = { cab: 72, orbit: 62, lineside: 62, free: 62 };
 /** The middle of the view, and then a little to each side. */
@@ -263,7 +266,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   }
   const post = new THREE.Vector3(); let postAt = -Infinity;
   /** Free camera: where it looks, and the keys held down. */
-  const fly = new THREE.Euler(0, 0, 0, 'YXZ'), held = new Set<string>();
+  const fly = new THREE.Euler(0, 0, 0, 'YXZ'), held = new Set<string>(), wings = new Wings();
 
   function lamps(): void { LIT.value = weather === 'clear' && !dark.value ? 0.25 : 1.3; }
   function setWeather(w: Weather): void {
@@ -690,15 +693,12 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     // Take off from wherever the last camera was.
     fly.setFromQuaternion(camera.quaternion, 'YXZ');
     fly.z = 0;
-    hud.notice({ text: `Free camera: WASD to fly, Q and E down and up, Shift faster, ${gaze.how} to look. F goes back`, tone: 'info' });
+    hud.notice({ text: `Free camera: WASD to fly, Space up, Shift down, W twice to go fast, ${gaze.how} to look. F goes back`, tone: 'info' });
   }
   /** Flies the free camera by the keys held down. Works while paused too. */
   function flyCamera(dt: number): void {
-    const on = (code: string) => (held.has(code) ? 1 : 0), speed = (held.has('ShiftLeft') || held.has('ShiftRight') ? 90 : 18) * dt;
     camera.quaternion.setFromEuler(fly);
-    eye.set(on('KeyD') + on('ArrowRight') - on('KeyA') - on('ArrowLeft'), 0, on('KeyS') + on('ArrowDown') - on('KeyW') - on('ArrowUp'));
-    if (eye.lengthSq()) camera.position.addScaledVector(eye.normalize().applyQuaternion(camera.quaternion), speed);
-    camera.position.y += (on('KeyE') - on('KeyQ')) * speed;
+    wings.step(camera.position, fly.y, held, dt, FLY_SPEED);
     // Up to FLY_CEILING over the ground below, not over the sea: Frognerseteren alone stands some 470 m up.
     const { x, z } = camera.position, ground = world.height(x, z) ?? 0;
     camera.position.y = Math.min(ground + FLY_CEILING, held.size ? clearOf(0.5) : camera.position.y);
@@ -750,7 +750,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
   clamps.forEach((b) => holdable(b, clamp));
   for (const b of document.querySelectorAll<HTMLElement>('[data-hold]')) holdable(b, (on) => { const code = b.dataset.hold!; if (code === 'KeyH') horn(on); else if (on) held.add(code); else held.delete(code); });
 
-  const FLY = /^(Key[WASDQE]|Arrow\w+|Shift\w+)$/, STROLL = /^(Key[WASD]|Arrow\w+)$/, DRIVE = /^(Key[WASD]|Arrow\w+|Space)$/;
+  const STROLL = /^(Key[WASD]|Arrow\w+)$/, DRIVE = /^(Key[WASD]|Arrow\w+|Space)$/;
   function letGo(): void { held.clear(); down.clear(); using = waving = false; clamp(false); boost(false); horn(false); sound.pling(false); loosen(); }
   addEventListener('keyup', (e) => {
     held.delete(e.code); down.delete(e.code);
@@ -767,7 +767,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
     if (e.code === 'Space' && e.target instanceof Element && e.target.matches('button:focus-visible')) return; // it presses the button that Tab has led to
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
     if (plain) down.add(e.code);
-    if (running && plain && (CAMERAS[cam] === 'free' ? FLY : walker ? (ridden() ? DRIVE : STROLL) : driving || loose() ? DRIVE : /^$/).test(e.code)) { held.add(e.code); e.preventDefault(); return; }
+    if (running && plain && (CAMERAS[cam] === 'free' ? FLY : walker ? (ridden() ? DRIVE : STROLL) : driving || loose() ? DRIVE : /^$/).test(e.code)) { if (!e.repeat) wings.press(e.code, e.timeStamp); held.add(e.code); e.preventDefault(); return; }
     if (plain && e.key === 'Shift' && !e.repeat) { boost(true); return; } // not on the way to a screenshot
     if (!running || !plain) return;
     if (e.code === 'KeyH') { if (!e.repeat) { horn(true); vehicle.press('horn', true); } return; }
@@ -1238,8 +1238,15 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
       hud.updateWalk(paused ? '' : visit.inside ? 'Record shop, Møllergata 1' : '', paused || travel.open ? undefined : o?.label, visit.sale);
       if (!hovering) visit.point(o);
     }
-    hud.map.drawCar(who, [-400, 0, 400].flatMap((x) => [-400, 0, 400].map((z) => world.roads(who.x + x, who.z + z))).filter((l, i, all) => l.length && all.indexOf(l) === i), { p: body, color: '#5aa9e6' });
+    const up = flown();
+    hud.map.drawCar(up ?? who, streetsBy(up ?? who), { p: body, color: '#5aa9e6' }, up && who);
   }
+  /** The free camera as a place on the map: up there the player is where it is, and not with the vehicle. */
+  function flown(): { x: number; z: number; dx: number; dz: number } | undefined {
+    return CAMERAS[cam] === 'free' ? { x: camera.position.x, z: camera.position.z, dx: -Math.sin(fly.y), dz: -Math.cos(fly.y) } : undefined;
+  }
+  /** The streets for the map, around a place. */
+  const streetsBy = ({ x, z }: { x: number; z: number }) => [-400, 0, 400].flatMap((dx) => [-400, 0, 400].map((dz) => world.roads(x + dx, z + dz))).filter((l, i, all) => l.length && all.indexOf(l) === i);
   const beaconButton = $('#car-buttons [data-key=KeyL]');
 
   /** The sections of our tram when it is off its rails, for people to get out of its way. */
@@ -1331,7 +1338,7 @@ export async function play(menu: Menu, stage: Stage, net: NetworkData, timetable
       hud.ready(false, CAMERAS[cam] === 'cab');
     } else {
       sound.update(tram, service.path.curvature(tram.s), weather === 'rain', !running || still, !!service.loose, service.loose ? 0 : [0, 0.5, 1].filter((k) => net.edges[service.path.locate(tram.s - k * tram.type.length).edge].tunnel).length / 3, !service.loose && !!net.edges[service.path.locate(tram.s).edge].third, heard);
-      if (running || service.finished) { hud.update(service, auto, paused); $('#hud').classList.toggle('cab', CAMERAS[cam] === 'cab'); $('#hud').classList.toggle('told', vehicle.tells && !service.loose); }
+      if (running || service.finished) { const up = flown(); hud.update(service, auto, paused); hud.map.drawTram(service, up, up && streetsBy(up)); $('#hud').classList.toggle('cab', CAMERAS[cam] === 'cab'); $('#hud').classList.toggle('told', vehicle.tells && !service.loose); }
       const ahead = service.points?.s! - tram.s < 200 ? service.points : undefined;
       vehicle.setPoints(ahead && { right: ahead.chosen > 0, locked: ahead.locked });
       vehicle.setStopRequest(service.stopRequested);

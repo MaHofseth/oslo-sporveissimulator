@@ -3,7 +3,7 @@
 Everything in the game, every key, and how it is built. For a short start, see the [README](../README.md).
 
 
-Drive an SL18, an SL95 or an SL79 tram, or the MX3000 metro train, through Oslo in the browser, on real track geometry, terrain and buildings. First choose a vehicle: one of the trams, the metro train with three or six cars, or the fagleder's van. Drag to turn it and scroll or pinch to zoom. On a computer, press Free camera at the top to fly round it with W, A, S, D, Q, E and Shift. The SL18 also comes as Juletrikken, and the SL79 as Juletrikken or in the blue, cream and grey that the first of them wore when new in 1982. Then pick a tram line (11, 12, 13, 15, 17, 18 or 19) or a metro line (1 to 5), either way, or roam the whole network, and start at any stop or station, from the list or the map. The buttons above the lines show the trams, the metro or both. Settings, at the top of both pages, has the time of day, the weather, the graphics, how far the city is drawn and how wide the view is. Points can be moved everywhere; taking another way than your line turns the trip into free roam. The van goes on any street in the city, from a base or any stop.
+Drive an SL18, an SL95 or an SL79 tram, or the MX3000 metro train, through Oslo in the browser, on real track geometry, terrain and buildings. First choose a vehicle: one of the trams, the metro train with three or six cars, or the fagleder's van. Drag to turn it and scroll or pinch to zoom. On a computer, press Free camera at the top to fly round it with W, A, S, D, Space for up and Shift for down. The SL18 also comes as Juletrikken, and the SL79 as Juletrikken or in the blue, cream and grey that the first of them wore when new in 1982. Then pick a tram line (11, 12, 13, 15, 17, 18 or 19) or a metro line (1 to 5), either way, or roam the whole network, and start at any stop or station, from the list or the map. The buttons above the lines show the trams, the metro or both. Settings, at the top of both pages, has the time of day, the weather, the graphics, how far the city is drawn and how wide the view is. Points can be moved everywhere; taking another way than your line turns the trip into free roam. The van goes on any street in the city, from a base or any stop.
 
 | Key | Does |
 |---|---|
@@ -14,7 +14,7 @@ Drive an SL18, an SL95 or an SL79 tram, or the MX3000 metro train, through Oslo 
 | I, K | The SL79's door switch, up and down |
 | ← → | Set the points ahead |
 | R | Change ends (free roam, standing still) |
-| C, F | Next camera, free camera (W, A, S, D, Q, E, Shift to fly) |
+| C, F | Next camera, free camera. There W, A, S, D fly level, Space is up and Shift down, as in Minecraft; tap W twice and hold it to go fast. The small map follows the camera |
 | G | Fast travel: pick a stop or depot on the map |
 | B | Bell. On the metro train a horn in two tones, for as long as you hold it |
 | H, Z | Horn while held, sand |

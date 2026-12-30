@@ -3,6 +3,8 @@ import type { Service } from './sim/service';
 import type { Street } from './world/traffic/drivers';
 
 const CELL = 250, RANGE = 420; // metres
+/** The colour of the player's own tram, and of its way. */
+const OWN = '#5aa9e6';
 interface Place { x: number; z: number; dx: number; dz: number }
 interface Dot { x: number; z: number; r: number; color: string }
 
@@ -40,18 +42,20 @@ export class Minimap {
   /** So small a picture need not be made anew for every one of the game's. */
   private get due(): boolean { const now = performance.now(); if (now - this.drawn < EVERY) return false; this.drawn = now; return true; }
 
-  /** The tram being driven, with the way its points are set. */
-  drawTram(service: Service): void {
+  /** The tram being driven, with the way its points are set. With `eye` the map is around that instead, with the streets there, and the tram is a dot. */
+  drawTram(service: Service, eye?: Place, streets: readonly (readonly Street[])[] = []): void {
     if (!this.due) return;
-    const { path, tram } = service, at = path.pose(tram.s), ahead: number[] = [at.x, at.z], dots: Dot[] = [];
+    const { path, tram } = service, at = path.pose(tram.s), ahead: number[] = [at.x, at.z], dots: Dot[] = eye ? [{ x: at.x, z: at.z, r: 12, color: OWN }] : [];
     if (!service.loose) for (let s = tram.s + 8; s < Math.min(path.end, tram.s + RANGE); s += 8) { const p = path.pose(s); ahead.push(p.x, p.z); }
     if (service.points) { const p = path.pose(service.points.s); dots.push({ x: p.x, z: p.z, r: 9, color: '#ffc53d' }); }
     if (service.current && service.toStop < RANGE) { const p = path.pose(service.current.s); dots.push({ x: p.x, z: p.z, r: 8, color: '#f2f5f6' }); }
-    this.draw(at, [], { p: ahead, color: '#5aa9e6' }, dots);
+    this.draw(eye ?? at, streets, { p: ahead, color: OWN }, dots);
   }
 
-  /** The van, with the streets around it and the tram it looks after. */
-  drawCar(at: Place, streets: readonly (readonly Street[])[], tram: { p: number[]; color: string }): void { if (this.due) this.draw(at, streets, tram, this.marks); }
+  /** The van, with the streets around it and the tram it looks after. `left` is where the van or the walker stays while the camera flies. */
+  drawCar(at: Place, streets: readonly (readonly Street[])[], tram: { p: number[]; color: string }, left?: { x: number; z: number }): void {
+    if (this.due) this.draw(at, streets, tram, left ? [...this.marks, { x: left.x, z: left.z, r: 9, color: '#f2f5f6' }] : this.marks);
+  }
 
   private streets(list: readonly Street[]): Path2D {
     let path = this.known.get(list);
