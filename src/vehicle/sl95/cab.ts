@@ -84,7 +84,7 @@ export function body(to: Mesher, p: DeskPlan): void {
 }
 
 /** A rounded pad lying in the plane of `m`, `w` by `h` and `d` thick, softer at the edges. */
-const pad = (to: Mesher, w: number, h: number, d: number, r: number, hex: string, m: THREE.Matrix4, soft = 0.008) => {
+export const pad = (to: Mesher, w: number, h: number, d: number, r: number, hex: string, m: THREE.Matrix4, soft = 0.008) => {
   const a = w / 2 - soft, b = h / 2 - soft, q = r - soft, s = new THREE.Shape(); s.moveTo(-a + q, -b); s.lineTo(a - q, -b); s.quadraticCurveTo(a, -b, a, -b + q); s.lineTo(a, b - q); s.quadraticCurveTo(a, b, a - q, b); s.lineTo(-a + q, b); s.quadraticCurveTo(-a, b, -a, b - q); s.lineTo(-a, -b + q); s.quadraticCurveTo(-a, -b, -a + q, -b);
   to.add(new THREE.ExtrudeGeometry(s, { depth: Math.max(0.0005, d - soft), bevelThickness: soft, bevelSize: soft, bevelSegments: 3, curveSegments: 5 }), hex, m);
 };

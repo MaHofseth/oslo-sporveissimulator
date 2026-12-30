@@ -33,6 +33,7 @@ import { SL79_FIRST_INSIDE, SL79_INSIDE } from './sl79/inside';
 import * as sl79 from './sl79/model';
 import { SL79 as SL79_PLAN } from './sl79/plan';
 import { DESK as SL79_DESK } from './sl79/desk';
+import { ROOM as SL79_ROOM } from './sl79/mirror';
 import { RearDesk, SHUNT_DESK, SHUNT_DESK_FIRST } from './sl79/rear';
 import { MX3000, MX6, SL79, SL95 } from '../sim/drives';
 import * as mx3000 from './mx3000/model';
@@ -114,7 +115,7 @@ export const KINDS: Record<Kind, TramKind> = {
   },
   sl79: {
     kind: 'sl79', plan: SL79_PLAN, drive: SL79, numbers: [101, 40], model: sl79.build, soon: sl79.soon, lamps: sl79.LAMPS, flash: sl79.flash, glow: { front: [0.625, 1.1], rear: [0.8, 1.1] }, folds: folded, light: sl79.LIGHT, christmas: sl79Dress, arm: armOver(0, SL79_PLAN.sections[0].centre, 4.1), ink: AMBER,
-    view: { x: 1.42, y: 2.3, d: 0.45, down: 0.1, out: 0.05, angle: 42, sections: SL79_PLAN.sections }, desk: (mirror) => new Desk(SL79_DESK, mirror), inside: (sections) => new Cosy(SL79_INSIDE, sections, sl79.build().parts),
+    view: { x: 1.42, y: 2.3, d: 0.45, down: 0.1, out: 0.05, angle: 42, sections: SL79_PLAN.sections }, desk: (mirror) => new Desk(SL79_DESK, mirror), room: SL79_ROOM, inside: (sections) => new Cosy(SL79_INSIDE, sections, sl79.build().parts),
     shunt: (mirror) => new RearDesk(SHUNT_DESK, mirror),
   },
   // Oslo's metro train, one unit of three cars, here on the trams' tracks; numbered as its front car, 31xx.

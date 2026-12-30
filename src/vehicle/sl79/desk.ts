@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { at } from '../mesh';
 import { WAYS, lamp, plate, put, turn, type DeskPlan, type Partition } from '../old/desk';
+import { mirror } from './mirror';
 import { BESIDE, MIRROR, NOSE, SCREEN } from './nose';
 import { CEILING, DOORS, FLOOR, SL79 } from './plan';
 import { SHADE, cabSide } from './screen';
@@ -59,6 +60,7 @@ export const DESK: DeskPlan = {
     }
   },
   furnish(to, p) {
+    mirror(to);
     const round = (w: number, h: number, d: number, hex: string, m: THREE.Matrix4, r = 0.012) => to.add(new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2.1, h / 2.1, d / 2.1)), hex, m), main = p.faces.main.m;
     // Under the shelf a cupboard of grey metal, with two locks; on the shelf small knobs, and over it a sheet of paper on the wall.
     to.box(0.004, SHELF - 0.2 - FLOOR, 0.004, BLACK, -0.449, (SHELF - 0.2 + FLOOR) / 2, -0.12);
