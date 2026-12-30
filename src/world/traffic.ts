@@ -12,12 +12,13 @@ import { Herd, seat, sit, stand } from '../ride/model';
 import { DOCKS, PITCH, type Stands } from '../ride/stands';
 import { CARS, Drivers, PARKED, ROLLING, small, type Mover, type Spot, type Street, type Thing, type TramView, type VanView, type Wreck } from './traffic/drivers';
 import { car, parachute, van } from './traffic/models';
+import { SHAPES } from './traffic/tumble';
 
 const PAINTS = ['#e9ebea', '#e9ebea', '#16181a', '#16181a', '#6f777c', '#a9b0b3', '#23426b', '#8f1d1d', '#2f4a3c', '#c9c2b0'].map((c) => new THREE.Color(c));
 const RENTAL = ['#ff5a4a', '#28c7a0', '#2d6bff', '#f2d21f'].map((c) => new THREE.Color(c));
 /** City bikes are all alike, the others are not. */
 const CITY = new THREE.Color('#2f8f7c'), FRAMES = ['#23262b', '#b8433a', '#34506b', '#e9e6dc', '#7d8f5c', '#d9a52e', '#6d7a86', '#5a2f4c'].map((c) => new THREE.Color(c));
-const FLAME = ['#fff6c8', '#ffd23a', '#ff8a1c', '#d8380e', '#3a2f2b'].map((c) => new THREE.Color(c)), SMOKE = ['#2a2727', '#4a4747', '#77787a'].map((c) => new THREE.Color(c));
+const FLAME = ['#fff6c8', '#ffd23a', '#ff8a1c', '#d8380e', '#3a2f2b'].map((c) => new THREE.Color(c)), SMOKE = ['#2a2727', '#4a4747', '#77787a'].map((c) => new THREE.Color(c)), DUST = new THREE.Color('#a39c90'), GLASS = new THREE.Color('#cfe3e6');
 const TRAM_BLUE = new THREE.Color('#2b7fc4');
 const MOST = 1600;
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; kind: 'flash' | 'fire' | 'smoke' | 'bit'; color?: THREE.Color }
@@ -31,7 +32,9 @@ const DRIVER = 4.5 / 7 / 7;
 export class Traffic {
   readonly group = new THREE.Group();
   /** How loud a crash or an explosion is where the camera is, 0 to 1. */
-  onSound: (what: 'crash' | 'boom', level: number) => void = () => {};
+  onSound: (what: 'crash' | 'boom' | 'thud' | 'clatter', level: number) => void = () => {};
+  /** The player's tram has hit something. How much of it is felt on board, 0 to 1: next to nothing of a bicycle. */
+  onBlow: (hard: number) => void = () => {};
   readonly drivers: Drivers;
   private readonly meshes: Record<'car' | 'van', THREE.InstancedMesh[]>;
   private readonly herds = { scooter: new Herd('scooter', ROLLING + PARKED + 40), bike: new Herd('bike', 240), rider: new Herd('rider', ROLLING + 40), rack: new Herd('rack', 12, [DOCKS, PITCH]) };
@@ -73,7 +76,19 @@ export class Traffic {
     this.chutes = make(parachute(), paint, 20);
     this.fx = make(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ toneMapped: false }), MOST, false);
     for (const m of [...Object.values(this.meshes).map((l) => l[0]), this.chutes, this.fx]) m.setColorAt(0, white); // makes room for colours before the first draw
-    this.drivers.onCrash = (w) => { this.onSound('crash', this.level(w)); this.sparks(w); };
+    this.drivers.onCrash = (w) => {
+      const { blow } = w, k = blow ? Math.min(1, blow.hard / 14) : 1, light = small(w.kind);
+      this.onSound('crash', this.level(w) * (0.35 + 0.65 * k)); this.sparks(w);
+      if (!blow) return;
+      if (!light) this.onSound('thud', this.level(w) * (0.4 + 0.6 * k));
+      this.shatter(w, k * (light ? 0.35 : 1));
+      if (blow.own) this.onBlow((0.25 + 0.75 * k) * (light ? 0.15 : 1));
+    };
+    this.drivers.onLand = (w, hard) => {
+      const light = small(w.kind), k = Math.min(1, hard / 6) * (light ? 0.3 : 1);
+      if (light) this.onSound('clatter', this.level(w) * k); else this.onSound('thud', this.level(w) * k);
+      this.dust(w, k);
+    };
     this.drivers.onExplode = (w) => { this.onSound('boom', this.level(w) * (small(w.kind) ? 0.6 : 1)); this.explode(w); };
   }
 
@@ -93,13 +108,15 @@ export class Traffic {
       if (i >= list[0].instanceMatrix.count) return;
       count[o.kind]++;
       at.makeRotationFromEuler(turn.set(o.pitch, o.yaw, o.roll, 'YXZ')).setPosition(o.x, o.y + lift, o.z);
+      const { blow, age } = o as Partial<Wreck>;
+      if (blow) { const f = Math.min(1, age! / 0.07); at.scale(stretch.set(1 + (blow.wide - 1) * f, 1, 1 + (blow.long - 1) * f)); } // bent out of shape, but not in no time
       if (lift) at.multiply(down.makeTranslation(0, -lift, 0)); // tumbles about its middle
       for (const m of list) m.setMatrixAt(i, at);
       list[0].setColorAt(i, o.wet ? mixed.copy(colorOf(o)).multiplyScalar(1 - 0.45 * o.wet) : colorOf(o));
     };
     for (const o of movers) { put(o, 0); if (moving.dark) { const dx = -Math.sin(o.yaw), dz = -Math.cos(o.yaw); if (small(o.kind)) moving.bike(o.x, o.y, o.z, dx, dz); else moving.car(o.x, o.y, o.z, dx, dz, o.kind === 'van' ? 5.2 : 4.2, 0.68); } }
     for (const o of parked) put(o, 0);
-    for (const o of wrecks) put(o, o.rests ? 0 : small(o.kind) ? 0.5 : 0.7);
+    for (const o of wrecks) { put(o, SHAPES[o.kind].lift * (o.rests ? o.air ?? 0 : 1)); if (dt > 0 && o.body && o.body.slides > 2.5) this.scrape(o); }
     for (const r of this.drivers.racks) if (!this.faint(r)) herds.rack.add(at.makeRotationY(Math.atan2(-r.dz, r.dx)).setPosition(r.x, r.y, r.z), NONE, WHITE);
     this.crowd();
     for (const h of Object.values(herds)) h.end();
@@ -157,6 +174,19 @@ export class Traffic {
   private puff(p: Puff): void { if (this.puffs.length < MOST) this.puffs.push(p); }
   private sparks({ x, y, z, vx, vz }: Wreck): void {
     for (let i = 0; i < 10; i++) this.puff({ x, y: y + 0.5, z, vx: vx * 0.7 + spread(5), vy: Math.random() * 5, vz: vz * 0.7 + spread(5), age: 0, life: 0.5, size: 0.05, kind: 'bit', color: FLAME[1] });
+  }
+  /** Pieces of glass and paint from where the tram hit it, and the dust of the road. `k` from 0 to 1. */
+  private shatter(w: Wreck, k: number): void {
+    const { x, y, z, vx, vz } = w, paint = colorOf(w);
+    for (let i = 0; i < 6 + 26 * k; i++) this.puff({ x: x + spread(0.8), y: y + 0.5 + Math.random() * 0.6, z: z + spread(0.8), vx: vx * (0.6 + Math.random() * 0.6) + spread(3 + 3 * k), vy: 1 + Math.random() * (2 + 3 * k), vz: vz * (0.6 + Math.random() * 0.6) + spread(3 + 3 * k), age: 0, life: 0.7 + Math.random() * 0.5, size: i % 3 ? 0.012 + Math.random() * 0.022 : 0.03 + Math.random() * (0.02 + 0.06 * k), kind: 'bit', color: i % 3 ? GLASS : paint });
+    this.dust(w, k);
+  }
+  private dust({ x, y, z, vx, vz }: Wreck, k: number): void {
+    for (let i = 0; i < 9 * k; i++) this.puff({ x: x + spread(1), y: y + 0.15, z: z + spread(1), vx: vx * 0.3 + spread(2.5), vy: 0.4 + Math.random() * 0.8, vz: vz * 0.3 + spread(2.5), age: -Math.random() * 0.05, life: 0.5 + Math.random() * 0.4, size: 0.16 + Math.random() * 0.3 * k, kind: 'smoke', color: DUST });
+  }
+  /** Bare metal along the road. */
+  private scrape({ x, y, z, vx, vz }: Wreck): void {
+    for (let i = 0; i < 2; i++) this.puff({ x: x + spread(0.8), y: y + 0.1, z: z + spread(0.8), vx: vx * 0.5 + spread(1.5), vy: 0.5 + Math.random() * 1.8, vz: vz * 0.5 + spread(1.5), age: 0, life: 0.25 + Math.random() * 0.2, size: 0.035, kind: 'bit', color: FLAME[1] });
   }
   private explode(w: Wreck): void { this.blast({ ...w, y: w.y + 0.6 }, small(w.kind) ? 0.45 : w.kind === 'van' ? 1.2 : 1, colorOf(w)); }
   /** Something as big as a tram goes up: at once where it was hit, with everybody on board out by parachute. */

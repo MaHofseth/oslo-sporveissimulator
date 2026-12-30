@@ -66,6 +66,7 @@ import { Jernbanetorget } from './world/jernbanetorget';
 import { Landmarks } from './world/landmarks';
 import { LineSignals, lineSignalsSoon } from './world/linesignals';
 import { realPoints } from './world/pointnumbers';
+import { Blow } from './camera/blow';
 import { Traffic } from './world/traffic';
 import { idle } from './lean';
 import { Limit, SETTINGS, sharpness, Stir, type Graphics } from './frames';
@@ -239,7 +240,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     traffic.drivers.walls = ground.walls;
     return rides = new Rider({ ground, walls: ground.walls, rails, drivers: traffic.drivers, people: peopleNear, room: (x, z) => areas.dipper.floor(x, z) !== undefined, rough: (x, z) => ({ cobble: 1, gravel: 0.5 } as Record<string, number>)[ZONES.find((o) => covers(o, x, z))?.kind ?? ''] ?? 0 }, {
       notice: (text, tone) => hud.notice({ text, tone }), bump: (v) => sound.crash(Math.min(0.3, v / 26)), kerb: (h) => sound.thump(h), rail: (how) => sound.rail(how),
-      crash: (v) => { sound.crash(Math.min(0.8, v / 12)); hud.notice({ text: 'Over the handlebar! Nobody was hurt, and it can be ridden again', tone: 'bad' }); hud.ride(); },
+      crash: (v) => { sound.crash(Math.min(0.8, v / 12)); blow.hit(Math.min(1, v / 9)); hud.notice({ text: 'Over the handlebar! Nobody was hurt, and it can be ridden again', tone: 'bad' }); hud.ride(); },
       changed: (on) => {
         point(); cam = CAMERAS[cam] === 'free' ? cam : 1; hud.ride(on ? rides!.thing!.kind : undefined);
         if (!on || taught === rides!.thing!.kind) return;
@@ -381,7 +382,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     trip = mode;
     service = new Service(network, mode, weather, undefined, vehicle.kind.drive);
     trams.clear();
-    stops.overshoot = jolt = 0;
+    stops.overshoot = jolt = 0; blow.stop();
     vehicle.update(service.tram, service.limit, false, 3); // whatever its doors did last
     service.onNotice = (n) => hud.notice(n);
     void sound.ready(vehicle.kind.drive);
@@ -417,7 +418,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     await loadStart(to, told);
     van.setWeather(weather);
     trams.clear();
-    stops.overshoot = jolt = 0;
+    stops.overshoot = jolt = 0; blow.stop();
     company = new Company(network, to, weather, Math.random, (line) => fleet.runs(line), vehicle.kind.drive, stop);
     tend();
     auto = autoUsed = paused = leaving = false; cam = 1; look = { yaw: 0, pitch: 0 };
@@ -1139,6 +1140,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   };
   menu.onChoice = (mode) => { choice = mode; prepare(); };
   traffic.onSound = (what, level) => sound[what](level);
+  traffic.onBlow = (hard) => { if (!driving && (!walker || inTram())) blow.hit(hard); };
   menu.onVehicle = (id, cars) => showroom.show(id, cars);
   // The picture behind the menu is only of use while the vehicle is on show; once it has left, the city takes shape out of sight.
   menu.onPage = (page, dark) => { if (page === 'drive') { canvas.style.visibility = 'hidden'; sky.setTime(dark); lamps(); } };
@@ -1243,6 +1245,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   }
   /** How much the picture still shakes after an explosion. */
   let jolt = 0;
+  /** The nod when the tram hits a car. */
+  const blow = new Blow();
 
   function advance(dt: number): void {
     if (!walker) hands.step(dt, using && ownEyes(), waving);
@@ -1443,6 +1447,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       const k = CAMERAS[cam] === 'cab' ? 0.05 : 0.02;
       camera.rotateX((Math.random() - 0.5) * k * jolt); camera.rotateZ((Math.random() - 0.5) * k * jolt);
     }
+    if (!still) blow.step(dt);
+    if (blow.at && CAMERAS[cam] !== 'free') { const eyes = ownEyes(); camera.rotateX(blow.at * (eyes ? -0.022 : -0.006)); if (eyes) camera.translateZ(blow.at * -0.05); }
     areas.dipper.tick(still ? 0 : dt, walker);
     if (hands.wheel.open && !handy()) hands.wheel.close();
     visit.hands.visible = hands.group.visible = false;

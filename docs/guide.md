@@ -119,6 +119,8 @@ Off the tracks, W and S drive and brake or back, A and D steer, Space is the han
 
 Run into another tram, on the rails or off, and it blows up without slowing yours. Everybody on board comes down by parachute.
 
+A car has weight, and what becomes of it depends on how fast you were. At a walking pace it is shoved off the track. In town speed it is carried along by the front, tips over and rolls, scrapes along the road and then goes up in flames. A bicycle is thrown, bounces and stays where it lies. You feel a car as one nod in the cab, and a bicycle hardly at all; the tram does not slow down.
+
 The door marked "kun ansatte" in Big Dipper is not locked.
 
 Q opens the inventory, at the controls as well as on foot: a wheel with a wave, the middle finger, a gun, a water gun, a cigarette and a beer. Pick with the mouse or the keys 1 to 6, or hold Q, point and let go; on foot the arrow keys work, too. U or a click uses what you hold, and driving goes on meanwhile. Y waves at once, in one of 16 ways and never the same twice in a row; hold it, or scroll with the wave in your hand, to choose. People in the street may wave back, and so may the drivers of other trams. Only the gun does any damage, and only to vehicles: three shots for a car, one for a scooter, and its rider lands by parachute. Guns and smoking are not allowed in the shop or the saloon of the tram, water not in the shop, and beer not on board. With records under the arm the hand is full.

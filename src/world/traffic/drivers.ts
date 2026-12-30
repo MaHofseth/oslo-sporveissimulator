@@ -5,6 +5,7 @@
  */
 import { HULL, type Car, type Contact } from '../../car/physics';
 import type { Rack, Stand, Stands } from '../../ride/stands';
+import { sideOf, Tumble } from './tumble';
 
 export interface Street { w: number; /** x, z, x, z... */ p: number[]; /** One way, in the order of the points. */ o?: 1; /** In a cutting or a tunnel, under whatever else is there. */ low?: 1; /** The middles of its lanes, see src/map.ts. */ l?: number[][] }
 export interface Spot { x: number; y: number; z: number }
@@ -64,7 +65,13 @@ export interface Mover extends Thing {
 }
 interface Parked extends Thing { group: number; /** Its place in the map, for a bicycle that nobody has moved. */ home?: Stand }
 /** What has been hit, on its way through the air. `rests`: it does not go up in flames but stays where it falls, to be picked up again. */
-export interface Wreck extends Thing { vx: number; vy: number; vz: number; spin: number; tumble: number; age: number; rests?: boolean; down?: boolean }
+export interface Wreck extends Thing { vx: number; vy: number; vz: number; spin: number; tumble: number; age: number; rests?: boolean; down?: boolean;
+  /** Hit by a tram: how hard, m/s, whether it was the player's, and how much is left of its width and its length. */
+  blow?: { hard: number; own: boolean; wide: number; long: number };
+  /** The weight of one that a tram has hit and that will go up in flames. */
+  body?: Tumble;
+  /** Of one that rests: 1 while it turns about its middle in the air, 0 when it lies on the road. */
+  air?: number }
 /** Somebody's vehicle that a ride has touched: the way out, how far ahead of its middle, and how fast the other one goes. */
 export interface Met extends Contact { what: Thing; at: number; vx: number; vz: number; moves: boolean }
 
@@ -81,6 +88,8 @@ const HALF_TRAM = 1.33, BASE = 2.6;
 const SIZE: Record<Kind, { reach: number[]; r: number }> = { car: { reach: [-1.4, 0, 1.4], r: 0.85 }, van: { reach: [-1.9, 0, 1.9], r: 0.95 }, scooter: { reach: [0], r: 0.35 }, bike: { reach: [-0.45, 0.45], r: 0.35 } };
 const CHUTE = 0.6, STAND = 8; // seconds until it opens, and on the ground before they are gone
 const GRAVITY = 9.8, FUSE = 1.25;
+/** The same for what a tram has hit: at the earliest, once it lies still, and at the latest. */
+const SOON = 1.5, LATE = 2.4;
 /** Hit by the van faster than this, m/s, a car goes the way of those the tram meets. Below it there is only a dent. */
 const WRECKED = 12, KNOCKED = 1.2;
 const TOUGH = 3; // shots a car takes
@@ -95,6 +104,8 @@ export class Drivers {
   readonly riders: Rider[] = [];
   onCrash: (what: Wreck) => void = () => {};
   onExplode: (what: Wreck) => void = () => {};
+  /** It lands on the road again, this hard, m/s. */
+  onLand: (what: Wreck, hard: number) => void = () => {};
   private filled = false;
   private others: readonly TramView[] = [];
   /** Somebody on foot: cars stop for them. */
@@ -126,11 +137,12 @@ export class Drivers {
     this.populate(eye, tram, van);
     if ((this.looked -= dt) <= 0) { this.looked = 0.5; this.setOut(eye); }
     for (const m of this.movers) this.drive(m, dt, tram, van);
-    for (const t of [tram, ...others]) this.collide(t);
+    for (const t of [tram, ...others]) this.collide(t, t === tram);
     if (van) this.bump(van);
     this.fall(dt);
     for (const w of this.wrecks) {
-      if (w.rests) { this.roll(w, dt); continue; }
+      if (w.rests) { if (w.blow) this.aside(w, dt, [tram, ...others]); this.roll(w, dt); continue; }
+      if (w.body) { w.age += dt; w.body.step(dt, (x, z, y) => this.env.height(x, z, y), [tram, ...others], (hard) => this.onLand(w, hard)); w.body.tell(w); continue; }
       w.age += dt; w.vy -= GRAVITY * dt;
       w.x += w.vx * dt; w.y += w.vy * dt; w.z += w.vz * dt;
       w.yaw += w.spin * dt; w.pitch += w.tumble * dt; w.roll += w.spin * 0.7 * dt;
@@ -138,7 +150,7 @@ export class Drivers {
     for (let i = this.wrecks.length - 1; i >= 0; i--) {
       const w = this.wrecks[i], ground = this.env.height(w.x, w.z, w.y) ?? -Infinity;
       if (w.rests) { if (w.down && w.age > 0.6 && Math.hypot(w.vx, w.vz) < 0.25) { this.wrecks.splice(i, 1); this.lay(w); } continue; }
-      if (w.age < FUSE && (w.age < 0.4 || w.y > ground)) continue;
+      if (w.body ? w.age < LATE && (w.age < SOON || !w.body.landed || w.body.speed > 1.2) : w.age < FUSE && (w.age < 0.4 || w.y > ground)) continue;
       w.y = Math.max(w.y, ground + 0.3);
       this.wrecks.splice(i, 1);
       this.onExplode(w);
@@ -266,6 +278,16 @@ export class Drivers {
   toss(what: Thing, vx: number, vy: number, vz: number): void {
     this.wrecks.push({ ...what, vx, vy, vz, age: 0, spin: (this.random() - 0.5) * 5, tumble: (this.random() < 0.5 ? -1 : 1) * (2 + this.random() * 3), rests: true });
   }
+  /** What is still against the tram that hit it is shoved out of its way. */
+  private aside(w: Wreck, dt: number, trams: readonly TramView[]): void {
+    for (const t of trams) {
+      const s = sideOf(t, w.x, w.y + 0.4, w.z), deep = s ? HALF_TRAM + SIZE[w.kind].r - s.gap : 0;
+      if (!s || deep <= 0) continue;
+      const out = Math.min(deep, (Math.abs(t.v) + 5) * dt), into = (s.vx - w.vx) * s.nx + (s.vz - w.vz) * s.nz;
+      w.x += s.nx * out; w.z += s.nz * out;
+      if (into > 0) { w.vx += s.nx * into; w.vz += s.nz * into; }
+    }
+  }
   private roll(w: Wreck, dt: number): void {
     w.age += dt;
     const nx = w.x + w.vx * dt, nz = w.z + w.vz * dt, h = this.env.height(nx, nz, w.y);
@@ -274,7 +296,13 @@ export class Drivers {
     if (hit) { const into = w.vx * hit.nx + w.vz * hit.nz; w.x += hit.nx * hit.depth; w.z += hit.nz * hit.depth; if (into < 0) { w.vx -= hit.nx * into * 1.3; w.vz -= hit.nz * into * 1.3; } }
     w.vy -= GRAVITY * dt; w.y += w.vy * dt;
     const floor = (this.env.height(w.x, w.z, w.y) ?? w.y) + FLAT;
-    if (w.y <= floor) { w.y = floor; w.vy = w.vy < -1.5 ? w.vy * -0.3 : 0; w.down = true; w.spin *= 0.6; }
+    w.y = Math.max(w.y, floor);
+    if (w.y === floor && w.vy <= 0) { // it bounces, loses some of its way each time, and then lies down
+      const hard = -w.vy;
+      if (hard > 1.5) { w.vy = hard * 0.3; if (!w.down) { w.vx *= 0.8; w.vz *= 0.8; w.tumble *= 0.6; this.onLand(w, hard); } } else { w.vy = 0; w.down = true; }
+      w.spin *= 0.6;
+    }
+    w.air = w.down ? (w.air ?? 0) * Math.exp(-dt * 9) : Math.min(1, (w.air ?? 0) + dt * 10);
     if (!w.down) { w.yaw += w.spin * dt; w.pitch += w.tumble * dt; w.roll += w.spin * 0.7 * dt; return; }
     // Down, it slides to rest on the side it falls to.
     const k = Math.exp(-dt * 4), soft = 1 - Math.exp(-dt * 9), over = wrap(w.roll);
@@ -468,7 +496,8 @@ export class Drivers {
 
   // ---------- crashes ----------
 
-  private collide(tram: TramView): void {
+  /** A tram against everybody. It weighs so much more than any of them that it does not notice: all of the blow goes to the other one. */
+  private collide(tram: TramView, own: boolean): void {
     const hit = (o: Thing): boolean => {
       const { reach, r } = SIZE[o.kind], hx = -Math.sin(o.yaw), hz = -Math.cos(o.yaw), b = tram.body[0];
       if (Math.abs(o.x - b.x) > 130 || Math.abs(o.z - b.z) > 130) return false; // six cars are 109 m
@@ -478,9 +507,21 @@ export class Drivers {
       if (!hit(list[i])) continue;
       const o = list[i], f = tram.body[0];
       const over = (o.z - f.z) * tram.dx - (o.x - f.x) * tram.dz, side = Math.abs(over) > 0.15 ? Math.sign(over) : this.random() < 0.5 ? 1 : -1;
-      const along = (o.x - f.x) * tram.dx + (o.z - f.z) * tram.dz > -3 ? tram.v * 1.1 + 12 : tram.v * 0.6, out = side * (3 + this.random() * 3);
-      const on = along < 8 ? along : tram.v + 12, push = side * (4.5 + this.random() * 1.5);
-      this.wreck(list, i, tram.dx * along - tram.dz * out, 7 + this.random() * 3 + Math.min(4, tram.v * 0.25), tram.dz * along + tram.dx * out, tram.dx * on - tram.dz * push, tram.dz * on + tram.dx * push);
+      const { v } = tram, fast = Math.abs(v), ahead = (o.x - f.x) * tram.dx + (o.z - f.z) * tram.dz > -3;
+      const along = ahead ? v * 1.25 + 1.5 : v * 0.6, out = side * (2.4 + this.random() * 1.4 + Math.min(2.4, fast * 0.12));
+      const on = ahead ? v + Math.min(12, 3 + fast * 1.5) : v * 0.6, push = side * (4.5 + this.random() * 1.5), m = list === this.movers ? (o as Mover) : undefined;
+      this.wreck(list, i, tram.dx * along - tram.dz * out, 1.8 + Math.min(3.4, fast * 0.2), tram.dz * along + tram.dx * out, tram.dx * on - tram.dz * push, tram.dz * on + tram.dx * push, Math.min(1.2, 0.35 + fast * 0.06), (w) => {
+        w.y = o.y; w.air = Math.abs(o.roll) < 1 ? 1 : 0;
+        w.blow = { hard: fast, own, wide: 1, long: 1 };
+        if (w.rests) return;
+        const s = sideOf(tram, w.x, w.y + 0.5, w.z);
+        if (!s) return;
+        w.body = new Tumble({ ...w, vx: m ? m.hx * m.v : 0, vy: 0, vz: m ? m.hz * m.v : 0 });
+        w.blow.hard = w.body.hit(s);
+        // The side that was hit gives way.
+        const dent = 1 - Math.min(0.2, 0.02 + w.blow.hard * 0.009), end = Math.abs(s.nx * Math.sin(o.yaw) + s.nz * Math.cos(o.yaw)) > 0.7;
+        if (end) w.blow.long = dent; else w.blow.wide = dent;
+      });
     }
   }
 
@@ -546,10 +587,11 @@ export class Drivers {
   }
 
   /** Off into the air with it, and down by parachute with whoever was on it. */
-  private wreck(list: Thing[], i: number, vx: number, vy: number, vz: number, riderX: number, riderZ: number, turns = 1): void {
+  private wreck(list: Thing[], i: number, vx: number, vy: number, vz: number, riderX: number, riderZ: number, turns = 1, before?: (w: Wreck) => void): void {
     const { kind, color, city, keep, x, y, z, yaw, pitch, roll } = list[i], upright = Math.abs(roll) < 1;
     list.splice(i, 1);
     const w: Wreck = { kind, color, city, keep, rests: kind === 'bike' || keep, x, y: y + 0.3, z, yaw, pitch, roll, age: 0, vx, vy, vz, spin: (this.random() - 0.5) * 9 * turns, tumble: (this.random() < 0.5 ? -1 : 1) * (3 + this.random() * 5) * turns };
+    before?.(w);
     this.wrecks.push(w);
     if (list === this.movers && small(kind) && upright) this.riders.push({ x, y: y + 0.5, z, yaw, color, vx: riderX, vz: riderZ, vy: 7.5, age: 0, landed: false });
     this.onCrash(w);
