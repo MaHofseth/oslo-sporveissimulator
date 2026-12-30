@@ -30,9 +30,11 @@ function masonry(mortar: string, tones: string[], courses: number, blotch: [stri
     for (let i = 0; i < 26; i++) {
       const x = noise(i + 0.3) * 1024, y = noise(i + 7.7) * 1024, r = 70 + noise(i + 3.1) * 130;
       for (const a of [-1024, 0, 1024]) for (const b of [-1024, 0, 1024]) {
+        // Only the square round it: outside it there is nothing to see, and all of the sheet, 234 times over, took the graphics card up to a second.
+        const u = Math.max(0, Math.floor(x + a - r)), v = Math.max(0, Math.floor(y + b - r)), w = Math.min(1024, Math.ceil(x + a + r)) - u, h = Math.min(1024, Math.ceil(y + b + r)) - v; if (w <= 0 || h <= 0) continue;
         const g = c.createRadialGradient(x + a, y + b, 0, x + a, y + b, r);
         g.addColorStop(0, blotch[i % 2 ? 0 : 1]); g.addColorStop(1, blotch[2]);
-        c.fillStyle = g; c.fillRect(0, 0, 1024, 1024);
+        c.fillStyle = g; c.fillRect(u, v, w, h);
       }
     }
   }, true);

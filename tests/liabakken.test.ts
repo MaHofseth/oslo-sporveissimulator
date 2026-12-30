@@ -48,7 +48,7 @@ describe('the terrace blocks at Liabakken', () => {
     console.log(`Liabakken: ${lamps.length} lamps, ${fences} lengths of fence, ${bushes} bushes, ${hedges} lengths of hedge, ${paved} doors with paving, ${set.wall.idx.length / 3} triangles`);
     expect(lamps.length).toBeGreaterThan(25); expect(fences).toBeGreaterThan(20); expect(bushes).toBeGreaterThan(80); expect(hedges).toBeGreaterThan(20); expect(paved).toBeGreaterThan(40); expect(set.wall.idx.length / 3).toBeLessThan(60_000);
     for (const [x, z] of lamps) { for (const b of BLOCKS) expect(inside(x, z, flatOf(b))).toBe(false); for (const w of ways) expect(from(x, z, w.p)).toBeGreaterThan(w.w / 2); }
-    const p = set.wall.pos; for (let i = 0; i < p.length; i += 3) { expect(Number.isFinite(p[i + 1])).toBe(true); if (i % 30 === 0) { const y = p[i + 1] - land(p[i] - 4700, p[i + 2] - 5450); expect(y).toBeGreaterThan(-2.5); expect(y).toBeLessThan(5); } }
+    const p = set.wall.pos; for (let i = 0; i < p.length; i += 3) { expect(Number.isFinite(p.at(i + 1))).toBe(true); if (i % 30 === 0) { const y = p.at(i + 1) - land(p.at(i) - 4700, p.at(i + 2) - 5450); expect(y).toBeGreaterThan(-2.5); expect(y).toBeLessThan(5); } }
   });
   it.skipIf(!existsSync('public/map/chunks/-10_-11.json'))('take the place of the houses of the map, one each', () => {
     const near = [-10, -9].flatMap((i) => [-12, -11, -10].flatMap((j) => { const f = `public/map/chunks/${i}_${j}.json`; if (!existsSync(f)) return []; const c = JSON.parse(readFileSync(f, 'utf8')) as ChunkData; return [...c.buildings, ...plainOf(c, i * 500, j * 500).buildings]; }));

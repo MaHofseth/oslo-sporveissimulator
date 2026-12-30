@@ -4,7 +4,7 @@ import { fault } from './blackbox';
 import { compiled, worn } from './dress';
 import { lean } from './phone';
 import { unseen, type Told } from './progress';
-import { keep, putAway, tend, there, wear } from './world/shapes';
+import { FAR, keep, NEAR, onCard, putAway, slim, tend, there, wear } from './world/shapes';
 import { afar } from './reach';
 import { awake, rest, rests, wake } from './world/drawn';
 
@@ -25,15 +25,19 @@ THREE.Object3D.prototype.add = function (...things) {
 const PICTURE = 3, LAYERS = 4;
 /** The same for each go behind the menu or the curtain, where no picture waits. */
 const BEHIND = 20;
+/** Shaders in the making at a time. Any question to the graphics waits for all that are in line, so with the whole town's in it a phone's page would stand still for seconds. */
+const AT_ONCE = lean ? 3 : Infinity;
 type Drawn = THREE.Object3D & { material?: THREE.Material | THREE.Material[]; geometry?: THREE.BufferGeometry; instanceColor?: unknown; isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
 /** Something in the town: the ball round it, in its own measure, and from how many metres it is seen. */
 interface Spot { ball: THREE.Sphere; seen: number }
-interface One { o: Drawn; mask: number; /** Only of a place of the town: the pictures of all else stay for good. */ spot?: Spot }
+interface One { /** It rests because it is hidden, though not far away. */ off?: boolean; o: Drawn; mask: number; /** Only of a place of the town: the pictures of all else stay for good. */ spot?: Spot }
 interface Dressed extends One { wears: THREE.Texture[]; /** Those not looked at yet. */ left: THREE.Texture[] }
 /** Metres from which places are seen, where they do not say so themselves (`userData.seen`): to where the fog ends, and a little. */
 const SEEN = 1000;
 /** So much before that their pictures are sent to the graphics card, and so far beyond it they are let go of again. */
-const SOON = 250, LATER = lean ? 400 : 550;
+const [SOON, LATER] = lean ? [120, 240] : [250, 550]; // five seconds at the most any tram does are enough to have them back
+/** Whether it can be seen at all just now, wherever the camera looks. */
+const shown = (o: THREE.Object3D): boolean => { for (let at: THREE.Object3D | null = o; at; at = at.parent) if (!at.visible) return false; return true; };
 /** How many are looked at in each picture, of those that are there and of those that rest. */
 const LOOKS = 40;
 /** What decides which shader a thing gets, apart from the material itself. */
@@ -68,12 +72,13 @@ export class Ahead {
     for (const root of roots) root.traverse((o: Drawn) => {
       if (!o.material || this.met.has(o)) return;
       this.met.add(o);
+      const spot = this.spotOf(o);
+      if (lean && spot) slim(o.geometry!, !Array.isArray(o.material) && !o.isInstancedMesh && o.material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile); // a shader of somebody's own may ask what the fourth number is
       const kind = kindOf(o); let fits = true;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         let known = this.kinds.get(m); if (!known) this.kinds.set(m, (known = new Set()));
         if (!known.has(kind)) { known.add(kind); fits = false; }
       }
-      const spot = this.spotOf(o);
       if (!fits || (spot && !this.shaded(o))) fresh.push(o);
       else if (spot) { const wears = worn(this.renderer, o); this.dress({ o, mask: o.layers.mask, spot, wears, left: wears.filter((t) => !this.there(t)) }); } // its shader is there, but its pictures may rest
       else if (this.places.length) { for (const t of worn(this.renderer, o)) this.stay.add(t); keep(o.geometry); }
@@ -132,8 +137,10 @@ export class Ahead {
     const { near, resting } = this, take = (all: Dressed[], i: number): Dressed => { const one = all[i], last = all.pop()!; if (last !== one) all[i] = last; return one; };
     // From the end, as the last one fills the place of one that is taken out.
     const some = (all: Dressed[], look: (i: number) => void): void => { const n = Math.min(most, all.length), from = n < all.length ? (this.turn += n) % all.length : n; for (let k = 1; k <= n; k++) { const i = (from - k + all.length) % all.length; if (i < all.length) look(i); } };
-    some(resting, (i) => { if (this.far(resting[i], SOON)) return; let packed = false; for (const t of resting[i].wears) packed = !wake(t) || packed; packed = !there(resting[i].o.geometry!) || packed; if (packed) { waits++; return; } const one = take(resting, i); one.left = [...one.wears]; this.dress(one); });
-    some(near, (i) => { const one = near[i]; if (this.far(one, LATER)) this.lay(take(near, i)); else tend(one.o.geometry!, this.metres(one.o, one.spot!)); });
+    some(resting, (i) => { const it = resting[i]; if (it.off && !shown(it.o) && this.metres(it.o, it.spot!) > NEAR) return; it.off = false; if (this.far(it, SOON)) return; let packed = false; for (const t of resting[i].wears) packed = !wake(t) || packed; packed = !there(resting[i].o.geometry!) || packed; if (packed) { waits++; return; } const one = take(resting, i); one.left = [...one.wears]; this.dress(one); });
+    some(near, (i) => { const one = near[i]; if (this.far(one, LATER)) this.lay(take(near, i));
+      else if (lean && !this.blind() && !onCard(one.o.geometry!) && !shown(one.o) && this.metres(one.o, one.spot!) > FAR) { one.off = true; this.lay(take(near, i)); } // the finer or the coarser twin of what one sees
+      else tend(one.o.geometry!, this.metres(one.o, one.spot!)); });
     return waits;
   }
   /** When everything there is now has its shader and its pictures. */
@@ -147,7 +154,7 @@ export class Ahead {
       const dressed = new Set(this.dressing.map(({ o }) => o)), left = mine.reduce((n, o) => n + (this.hidden.has(o) ? dressed.has(o) ? 1 : 2 : 0), 0);
       if (!left) return told(1);
       told(1 - left / all);
-      if (this.queue.length || this.dressing.length) await breathe(); else await Promise.race(this.making);
+      if ((this.queue.length && this.making.size < AT_ONCE) || this.dressing.length) await breathe(); else await Promise.race(this.making);
     }
   }
 
@@ -162,11 +169,11 @@ export class Ahead {
 
   private work(ms: number): void {
     const until = performance.now() + ms;
-    if (this.queue.length) {
+    if (this.queue.length && this.making.size < AT_ONCE) {
       const { scene } = this, lights: THREE.Object3D[] = [];
       scene.traverseVisible((o) => { if ((o as THREE.Light).isLight) lights.push(o); });
       scene.traverseVisible = (f) => lights.forEach(f); // it would look for them all over town again for each
-      try { do this.make(this.queue.shift()!); while (this.queue.length && performance.now() < until); }
+      try { do this.make(this.queue.shift()!); while (this.queue.length && performance.now() < until && this.making.size < AT_ONCE); }
       finally { delete (scene as Partial<THREE.Scene>).traverseVisible; }
     }
     while (this.dressing.length && performance.now() < until) {
@@ -186,11 +193,12 @@ export class Ahead {
     if (from === undefined && there()) return true;
     if (awake(t)) return false; // painting it was enough for one go
     if ((t.image as { width?: number } | null)?.width === 0) return true; // let go of meanwhile, with what wore it
-    if (!stack.isDataArrayTexture || (whole && from === undefined)) { renderer.initTexture(t); return true; }
+    if (!stack.isDataArrayTexture || (whole && from === undefined)) { renderer.initTexture(t); (t.userData.sent as (() => void) | undefined)?.(); return true; }
     const { depth } = stack.image, start = from ?? 0, end = whole ? depth : Math.min(depth, start + LAYERS);
     if (start >= depth) return true;
     for (let i = start; i < end; i++) stack.addLayerUpdate(i);
     stack.needsUpdate = true; renderer.initTexture(stack); this.sent.set(t, end);
+    if (end >= depth) (t.userData.sent as (() => void) | undefined)?.(); // the page need not keep it
     return end >= depth;
   }
 

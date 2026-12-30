@@ -1,7 +1,7 @@
 /** Nothing is drawn over a road that does not belong there: the measure is in clearways.ts, which follows every road over its whole width.
  * The two longest measures have files of their own, so that they run beside this one: clearways.wheels.test.ts and clearways.small.test.ts. */
 import { describe, expect, it } from 'vitest';
-import { borders, cracks, hanging, heaps, KERB, ledge, ledges, places, town, TUBE, splinters } from './clearways';
+import { borders, cracks, hanging, heaps, KERB, ledge, ledges, places, town, TUBE, splinters, teeth } from './clearways';
 
 /**
  * Where a tube still comes up through a street, by the station closest to it: the place, how many metres round it, how many of the places looked at
@@ -61,6 +61,12 @@ describe('the land', () => {
     const { looked, off } = borders(await the);
     expect(looked).toBeGreaterThan(80_000);
     expect(off.length / looked).toBeLessThan(1 / 5000); // those by rails and walls right on the edge. It was 1 in 48 while two places that overlap each had their own land there
+  }, 600_000);
+
+  it('stands as clean walls between roads at different heights, without teeth', async () => {
+    const t = await the, { looked, off } = teeth(t, t.net.chunks.filter((_, i) => i % 3 === 0));
+    expect(looked).toBeGreaterThan(6000);
+    expect(off.length / looked).toBeLessThan(1 / 50); // more than 0.3 m off: 274 of 22,500 on the whole map, by the mouths of tunnels and cuttings, and 1,114 before the ground was cut along such walls exactly
   }, 600_000);
 
   it('has no cracks along the lines of the map\'s squares', async () => {

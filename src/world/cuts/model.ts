@@ -13,12 +13,14 @@ const WALL = 0.35; // thickness of what shows on top of a wall
 /** The land of the place there alone, going over into the height `y` along its edges: what closes a floor is no higher than that, or it would stand across a track that goes on in a tunnel there, or beside it in another. */
 const own = (x: number, z: number, y: number): number => placeAt(x, z)?.surface(x, z, y) ?? y;
 /** Metres the land beside a wall may bend between two places on its line before there is one more between them, and how close together they may come. */
-const BEND = 0.12, CLOSE = 0.6;
+const BEND = 0.12, CLOSE = 0.6, /** But where it steps, as at the edge of the place's own land, so close. */ STEPS = 0.08;
+/** Metres past the end of a floor at which the land there is asked for: up to 5 cm on it is still the floor (Deck.find). */
+const PAST = 0.12;
 /** Those places, and more where the land beside the wall bends: else its top would run straight from one to the next, and leave a gap under the land. */
 function followed(deck: Deck, l: readonly Station[], land: (q: Station) => number): Station[] {
   const all: Station[] = [l[0]], ys = new Map<Station, number>(), y = (q: Station): number => { let v = ys.get(q); if (v === undefined) ys.set(q, v = land(q)); return v; };
   const fill = (a: Station, b: Station): void => {
-    if (b.s - a.s > CLOSE * 2) { let far = BEND, at: Station | undefined; for (const t of [0.25, 0.5, 0.75]) { const q = deck.at(a.s + (b.s - a.s) * t), off = Math.abs(y(q) - y(a) - (y(b) - y(a)) * t); if (off > far) { far = off; at = q; } } if (at) { fill(a, at); fill(at, b); return; } }
+    if (b.s - a.s > CLOSE * 2 || (b.s - a.s > STEPS * 2 && Math.abs(y(b) - y(a)) > b.s - a.s)) { let far = BEND, at: Station | undefined; for (const t of [0.25, 0.5, 0.75]) { const q = deck.at(a.s + (b.s - a.s) * t), off = Math.abs(y(q) - y(a) - (y(b) - y(a)) * t); if (off > far) { far = off; at = q; } } if (at) { fill(a, at); fill(at, b); return; } }
     all.push(b);
   };
   for (let i = 1; i < l.length; i++) fill(l[i - 1], l[i]); return all;
@@ -80,7 +82,7 @@ export function sills(to: Works, cut: Cut): void {
   const { deck, plan } = cut;
   for (const [s, way] of [[0, -1], [deck.length, 1]]) {
     const q = deck.at(s), at = (k: number): readonly [number, number, number] => {
-      const o = -q.l + ((q.l + q.r) * k) / 6, p = out(q, o), up = cut.lean(s, o), past = land(p[0] + q.dx * way * 0.05, p[2] + q.dz * way * 0.05, q.y + up) - q.y; const top = Math.min(past, own(p[0], p[2], q.y + up) - q.y);
+      const o = -q.l + ((q.l + q.r) * k) / 6, p = out(q, o), up = cut.lean(s, o), past = land(p[0] + q.dx * way * PAST, p[2] + q.dz * way * PAST, q.y + up) - q.y; const top = plan.shut || plan.kind === 'path' ? past : Math.min(past, own(p[0], p[2], q.y + up) - q.y);
       return [o, Math.min(up, past) - 0.1, Math.min(Math.max(up - (plan.lean ? 0.01 : 0), top), (plan.low?.(p[0], p[2]) ?? Infinity) - q.y)]; // as high as the higher of the two, or one sees the sky through the crack between them
     };
     if (way > 0 && plan.on) { // but for the tubes that go on there, which are higher than this one

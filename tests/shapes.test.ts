@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { nearby, sorted } from '../src/world/damage/cut';
-import { allBack, away, FAR, keep, NEAR, putAway, tend, there, wear } from '../src/world/shapes';
+import { allBack, away, FAR, keep, NEAR, putAway, slim, tend, there, wear } from '../src/world/shapes';
 
 const shape = (n = 600): THREE.BufferGeometry => {
   const g = new THREE.BufferGeometry(), row = (k: number) => Float32Array.from({ length: n * k }, (_, i) => i % 97);
@@ -36,6 +36,13 @@ describe('shapes of places far away', () => {
   it('are all back before anything is drawn on graphics that were lost', async () => {
     const all = [shape(), shape(700)], was = all.map(numbers); for (const g of all) { wear(g); putAway(g); } expect(all.every(away)).toBe(true);
     await allBack(); expect(all.some(away)).toBe(false); expect(all.map(numbers)).toEqual(was);
+  });
+  it('have directions and colours in bytes that say the same', () => {
+    const g = new THREE.SphereGeometry(3, 12, 8), n = g.attributes.normal.clone(), css = new THREE.Color('#7a4b2c'); g.setAttribute('color', new THREE.BufferAttribute(Float32Array.from({ length: n.count * 3 }, (_, i) => css.toArray()[i % 3]), 3));
+    slim(g, true); const { normal, color } = g.attributes;
+    expect(normal.array).toBeInstanceOf(Int8Array); expect(color.array).toBeInstanceOf(Uint8Array); expect(normal.count).toBe(n.count);
+    for (let i = 0; i < n.count; i++) { expect(Math.abs(normal.getX(i) - n.getX(i)) + Math.abs(normal.getY(i) - n.getY(i)) + Math.abs(normal.getZ(i) - n.getZ(i))).toBeLessThan(0.013); expect(Math.abs(color.getX(i) - css.r)).toBeLessThan(0.0021); expect(color.getW(i)).toBe(1); }
+    const bright = new THREE.PlaneGeometry(); bright.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12).fill(5.5), 3)); slim(bright, true); expect(bright.attributes.color.array).toBeInstanceOf(Float32Array); // lighter than white, as snow on a roof
   });
   it('stay if they are needed wherever the player is', () => { const g = shape(); keep(g); wear(g); putAway(g); expect(away(g)).toBe(false); });
   it('and small ones only leave the card', () => { const g = shape(20); wear(g); putAway(g); expect(away(g)).toBe(false); });

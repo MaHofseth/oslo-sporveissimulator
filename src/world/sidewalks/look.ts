@@ -1,13 +1,19 @@
+import { lean } from '../../phone';
+import { once } from '../drawn';
 import * as THREE from 'three';
 import type { Weather } from '../../sim/tram';
 import { TILE } from './walks';
 
 /** Paving seen across the sidewalk from top to bottom: kerb stones of granite, a row of setts, then slabs to the houses. In snow only hints of them show where people walk. */
 function paving(snow: boolean): THREE.CanvasTexture {
-  const W = 512, H = 1024, el = document.createElement('canvas'), c = el.getContext('2d')!, px = W / TILE.along, py = H / TILE.across; let seed = 11;
+  const el = document.createElement('canvas'), paint = (c: CanvasRenderingContext2D): void => pave(c, snow); el.width = W; el.height = H; paint(el.getContext('2d')!);
+  const t = new THREE.CanvasTexture(el); t.wrapS = THREE.RepeatWrapping; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return lean ? once(t, paint) : t;
+}
+const W = 512, H = 1024;
+function pave(c: CanvasRenderingContext2D, snow: boolean): void {
+  const px = W / TILE.along, py = H / TILE.across; let seed = 11;
   const dice = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const box = (x: number, y: number, w: number, h: number, l: number, warm = 0): void => { c.fillStyle = `rgb(${l + warm},${l},${l - warm * 1.4})`; c.fillRect(x * px, y * py, w * px, h * py); };
-  el.width = W; el.height = H;
   if (snow) {
     box(0, 0, TILE.along, TILE.across, 250); box(0, 0, TILE.along, TILE.kerb, 238);
     // Trodden down the middle, whiter by the kerb and along the walls.
@@ -22,13 +28,14 @@ function paving(snow: boolean): THREE.CanvasTexture {
     for (let i = 0; i < 5200; i++) { const l = dice() > 0.5 ? 255 : 60; c.fillStyle = `rgba(${l},${l},${l},.13)`; c.fillRect(dice() * W, dice() * H, 1 + dice() * 2, 1 + dice() * 2); }
     for (let i = 0; i < 26; i++) { const x = dice() * W, y = dice() * H, r = 20 + dice() * 60, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(70,64,58,.1)'); g.addColorStop(1, 'rgba(70,64,58,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); }
   }
-  const t = new THREE.CanvasTexture(el); t.wrapS = THREE.RepeatWrapping; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 /** The material of all sidewalks. Puddles lie on it in the rain, as on the streets. */
 export class Paving {
   readonly material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  private readonly dry = paving(false); private readonly white = paving(true);
-  constructor(anisotropy: number) { this.dry.anisotropy = this.white.anisotropy = anisotropy; this.material.map = this.dry; this.material.defines = { ...this.material.defines, AIR_PUDDLES: '' }; }
+  private readonly dry = paving(false); private snow = lean ? undefined : paving(true);
+  /** On a phone only made when it snows. */
+  private get white(): THREE.CanvasTexture { return this.snow ??= Object.assign(paving(true), { anisotropy: this.dry.anisotropy }); }
+  constructor(anisotropy: number) { this.dry.anisotropy = anisotropy; if (this.snow) this.snow.anisotropy = anisotropy; this.material.map = this.dry; this.material.defines = { ...this.material.defines, AIR_PUDDLES: '' }; }
   setWeather(w: Weather): void { const m = this.material; m.map = w === 'snow' ? this.white : this.dry; m.color.set({ clear: '#c6c0b6', rain: '#918d87', snow: '#dbdfe5' }[w]); m.roughness = w === 'rain' ? 0.5 : 0.95; }
 }

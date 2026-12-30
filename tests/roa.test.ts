@@ -87,7 +87,7 @@ describe('Røa station', () => {
   it('is drawn clear of the trains, inside its own land, and says no shop\'s name', () => {
     const b: Built = make(); for (const _ of station(b, height)); for (const _ of houses(b));
     const all = [b.works.road, b.works.stone, b.works.steel, b.works.paint, b.works.lamp, b.top, b.glass, b.clear, b.leaf, b.inner]; let corners = 0; const in_: string[] = [];
-    for (const m of all) { corners += m.count; for (let i = 0; i < m.pos.length; i += 3) { const x = m.pos[i] + m.x0, y = m.pos[i + 1], z = m.pos[i + 2] + m.z0; expect(Number.isFinite(x + y + z)).toBe(true); if (y < RAILS + 0.3 || y > RAILS + 3.9) continue; const [s, d] = place(x, z); if (s > 0.5 && s < 117 && [-2.45, 2.45].some((t) => Math.abs(d - t) < 1.6)) in_.push(`${s.toFixed(1)}, ${d.toFixed(1)}, ${y.toFixed(1)}`); } }
+    for (const m of all) { corners += m.count; for (let i = 0; i < m.pos.length; i += 3) { const x = m.pos.at(i) + m.x0, y = m.pos.at(i + 1), z = m.pos.at(i + 2) + m.z0; expect(Number.isFinite(x + y + z)).toBe(true); if (y < RAILS + 0.3 || y > RAILS + 3.9) continue; const [s, d] = place(x, z); if (s > 0.5 && s < 117 && [-2.45, 2.45].some((t) => Math.abs(d - t) < 1.6)) in_.push(`${s.toFixed(1)}, ${d.toFixed(1)}, ${y.toFixed(1)}`); } }
     expect(in_).toEqual([]); expect(corners).toBeGreaterThan(20000); expect(corners).toBeLessThan(260000); expect(b.signs.length).toBeGreaterThan(5);
     expect([...readFileSync('src/world/areas/roa.ts', 'utf8').matchAll(/\['([^']+)', '#/g)].map((m) => m[1])).toEqual(['Røa', 'Velkommen til Røa', 'SAMFUNNSHUS VEST']);
   });

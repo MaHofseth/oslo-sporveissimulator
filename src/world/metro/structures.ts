@@ -15,7 +15,7 @@ import type { Area } from '../areas';
 import { drawCut, lampsIn } from '../cuts/model';
 import { DeckLook, Works, drawDeck, geometry } from '../decks/model';
 import { inside } from '../index2d';
-import { land } from '../land';
+import { chartingToo, land } from '../land';
 import { Mesher, rgb, type RGB, type Vec } from '../mesh';
 import { lend } from '../street/bed';
 import { Terrain } from '../terrain';
@@ -272,7 +272,7 @@ export class MetroStructures implements Area {
 
   constructor(private readonly net: NetworkData, ends = abutments(net)) {
     this.terrain = new Terrain(net, import.meta.env.BASE_URL);
-    lend((key) => this.terrain.cells.get(key)?.data?.roads); // these are drawn before the world has the roads beside them, which lift the land by the walls
+    chartingToo((x, z) => this.terrain.drawn(x, z)); lend((key) => this.terrain.cells.get(key)?.data?.roads); // these are drawn before the world has the roads beside them, which lift the land by the walls
     // The abutments a chunk at a time, the houses one by one.
     const chunks = new Map<string, Abutment[]>();
     for (const b of ends) { const k = `${Math.floor(b.x / net.chunkSize)}_${Math.floor(b.z / net.chunkSize)}`; chunks.set(k, [...(chunks.get(k) ?? []), b]); }

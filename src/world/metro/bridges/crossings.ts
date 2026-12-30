@@ -272,6 +272,19 @@ export function meet(d: Deck, x: number, z: number, coarse: number): number {
   return coarse;
 }
 
+/** Past the open end of a way under a bridge the land is kept down for so many metres, rising no more than so much a metre; and how near a rail on the ground it is left alone. */
+const ONWARD = 14, CLIMB = 0.15;
+export const PAST_RAIL = 3.5;
+/** How high the land may be past the open ends of these ways, where they go on; no matter how high elsewhere. */
+export function onward(cuts: readonly Cut[], x: number, z: number): number {
+  let y = Infinity;
+  for (const { deck } of cuts) for (const [q, out] of [[deck.at(0), -1], [deck.at(deck.length), 1]] as const) {
+    const ahead = ((x - q.x) * q.dx + (z - q.z) * q.dz) * out, side = Math.abs((z - q.z) * q.dx - (x - q.x) * q.dz) - Math.max(q.l, q.r);
+    if (ahead > 0 && ahead < ONWARD && side < FINE_STEP) y = Math.min(y, q.y + ahead * CLIMB + Math.max(0, ahead - ONWARD / 2) + Math.max(0, side));
+  }
+  return y;
+}
+
 /** One path under the track: its land and its cutting with the tunnel in it. */
 export interface UnderPlace { under: Under; site: Site; cut: Cut }
 
@@ -321,7 +334,7 @@ function underpass(u: Under, deeper = 0): UnderPlace | undefined {
   const shape = (x: number, z: number, h: number): number => {
     // Level with a street over the path, out past its sidewalks and the lid's ends.
     if (above) { const q = street(above, x, z), out = q.d - above.half - LID; if (out < BLEND) h = q.y + (h - q.y) * Math.max(0, out / BLEND); }
-    const r = level(rails, x, z); if (!r) return h;
+    const r = level(rails, x, z); if (!stairs && (!r || r.d > PAST_RAIL)) h = Math.min(h, onward([probe], x, z)); if (!r) return h;
     const y = r.y - FLOOR; return r.d < LEVEL ? y : y + ((h - y) * (r.d - LEVEL)) / BLEND;
   };
   // The tunnel: as far either way from the track as the land over it lies high enough over its roof.

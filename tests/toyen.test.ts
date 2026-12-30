@@ -15,7 +15,7 @@ const all: ChunkData[] = []; for (let i = Math.floor(BOX[0] / SIZE); i <= Math.f
 const roads = all.flatMap((c) => c.roads), streets = roads.filter((r) => r.t === 'r');
 const pairs = (p: number[]): [number, number][] => Array.from({ length: p.length / 2 }, (_, i): [number, number] => [p[2 * i], p[2 * i + 1]]);
 const off = (x: number, z: number): number => Math.min(...streets.map((r) => near(pairs(r.p), x, z).d - r.w / 2));
-const verts = (m: Mesher): [number, number, number][] => Array.from({ length: m.count }, (_, i) => [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]);
+const verts = (m: Mesher): [number, number, number][] => Array.from({ length: m.count }, (_, i) => [m.pos.at(i * 3), m.pos.at(i * 3 + 1), m.pos.at(i * 3 + 2)]);
 const houses = all.flatMap((c) => c.buildings).filter((b) => b.k !== 2);
 
 describe('Tøyen torg', () => {

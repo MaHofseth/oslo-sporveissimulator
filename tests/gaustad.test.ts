@@ -57,9 +57,9 @@ describe('the bridge over Gaustadalléen', () => {
   });
   it('is drawn with its faces outwards and with few triangles', () => {
     const g = build(net, land); let r = g.next(); while (!r.done) r = g.next();
-    const b: Built = r.value, up = (m: Mesher, least: number): void => { for (let i = 0; i < m.nor.length; i += 4) expect(m.nor[i + 1]).toBeGreaterThan(least); };
+    const b: Built = r.value, up = (m: Mesher, least: number): void => { for (let i = 0; i < m.nor.length; i += 4) expect(m.nor.at(i + 1)).toBeGreaterThan(least); };
     up(b.grass, 0); up(b.cobbles, 60); up(b.works.paint, 100); up(b.works.road, 100);
-    const { idx, pos } = b.cobbles, y = (k: number, l: number): number => (pos[idx[k + 1] * 3 + 2] - pos[idx[k] * 3 + 2]) * (pos[idx[l] * 3] - pos[idx[k] * 3]) - (pos[idx[k + 1] * 3] - pos[idx[k] * 3]) * (pos[idx[l] * 3 + 2] - pos[idx[k] * 3 + 2]);
+    const { idx, pos } = b.cobbles, y = (k: number, l: number): number => (pos.at(idx.at(k + 1) * 3 + 2) - pos.at(idx.at(k) * 3 + 2)) * (pos.at(idx.at(l) * 3) - pos.at(idx.at(k) * 3)) - (pos.at(idx.at(k + 1) * 3) - pos.at(idx.at(k) * 3)) * (pos.at(idx.at(l) * 3 + 2) - pos.at(idx.at(k) * 3 + 2));
     for (let i = 0; i < idx.length; i += 3) expect(y(i, i + 2)).toBeGreaterThan(0);
     const count = Object.values(b.works).concat(b.grass, b.cobbles, b.fence).reduce((n, m) => n + ((m as Mesher).idx?.length ?? 0) / 3, 0);
     expect(count).toBeLessThan(60000); console.log('triangles', count, Object.entries(b.works).map(([k, m]) => `${k} ${((m as Mesher).idx?.length ?? 0) / 3}`).join(' '), 'grass', b.grass.idx.length / 3);

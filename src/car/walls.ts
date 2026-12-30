@@ -2,9 +2,10 @@
  * Walls seen from above, as line segments in a grid. Testing triangles from every building for every step of the car
  * would be slow, and only walls matter to a car. No graphics here: shapes come in as plain arrays.
  */
+import { Filed } from '../filed';
 import type { Contact } from './physics';
 
-const CELL = 8;
+const CELL = 8, BLOCK = 16;
 const key = (i: number, j: number) => i * 65536 + j;
 
 interface Line { ax: number; az: number; bx: number; bz: number; low: number; high: number; /** Which side of a to b its front is on, if it is known: 1 for (dz, -dx). */ front?: 1 | -1 }
@@ -16,6 +17,25 @@ export class Walls {
   private readonly cells = new Map<number, Wall[]>();
   private readonly owned = new Map<unknown, number[]>();
   private turn = 0;
+  /**
+   * Walls that are there but have not been asked for: those of the whole town are twenty megabytes as things of their own. As plain numbers, seven each with
+   * the owner's last, they take one. The first question about a block of BLOCK by BLOCK cells makes real walls of what touches it.
+   */
+  private asleep?: { rows: Float64Array; owners: unknown[]; blocks: Filed; up: Uint8Array; seen: Set<number> };
+  private going?: { rows: number[]; owners: unknown[] };
+  /** All walls added from now on sleep, until `settle`. */
+  rest(): void { this.going = { rows: [], owners: [] }; }
+  settle(): void {
+    const g = this.going; if (!g) return; this.going = undefined;
+    const rows = Float64Array.from(g.rows), blocks = new Filed(), n = rows.length / 7, size = CELL * BLOCK, b = (v: number): number => Math.floor(v / size);
+    for (let k = 0; k < n; k++) { const [ax, az, bx, bz] = rows.subarray(k * 7, k * 7 + 4); for (let i = b(Math.min(ax, bx) - 1); i <= b(Math.max(ax, bx) + 1); i++) for (let j = b(Math.min(az, bz) - 1); j <= b(Math.max(az, bz) + 1); j++) blocks.add(key(i, j), k); }
+    blocks.close(); this.asleep = { rows, owners: g.owners, blocks, up: new Uint8Array(n), seen: new Set() };
+  }
+  /** Somebody asks about a cell. */
+  private wake(i: number, j: number): void {
+    const a = this.asleep; if (!a) return; const k = key(Math.floor(i / BLOCK), Math.floor(j / BLOCK)); if (a.seen.has(k)) return; a.seen.add(k);
+    for (let e = a.blocks.from(k); e >= 0; e = a.blocks.after(e)) { const n = a.blocks.thing(e); if (a.up[n]) continue; a.up[n] = 1; const [ax, az, bx, bz, low, high, o] = a.rows.subarray(n * 7, n * 7 + 7); this.put(a.owners[o], { ax, az, bx, bz, low, high }); }
+  }
   private readonly gaps: Gap[] = [];
   /** The walls that gaps go through as they were, what is left of each, and by which gaps, in their order. */
   private readonly broken = new Map<Wall, { left: Wall[]; by: Gap[] }>();
@@ -55,7 +75,10 @@ export class Walls {
     }
   }
 
-  add(owner: unknown, ax: number, az: number, bx: number, bz: number, low: number, high: number): void { this.raise(owner, ax, az, bx, bz, low, high); }
+  add(owner: unknown, ax: number, az: number, bx: number, bz: number, low: number, high: number): void {
+    const g = this.going; if (!g) { this.raise(owner, ax, az, bx, bz, low, high); return; }
+    let o = g.owners.indexOf(owner); if (o < 0) o = g.owners.push(owner) - 1; g.rows.push(ax, az, bx, bz, low, high, o);
+  }
   /** The same for one that is to be taken away again by itself (`take`). */
   raise(owner: unknown, ax: number, az: number, bx: number, bz: number, low: number, high: number): Wall { return this.put(owner, { ax, az, bx, bz, low, high }); }
 
@@ -68,7 +91,7 @@ export class Walls {
       for (const w of [...this.around(x - half, z - half, x + half, z + half)]) if (w.owner === owner && [[w.ax, w.az], [w.bx, w.bz]].every(([a, b]) => Math.abs((a - x) * ex + (b - z) * ez) < half * (half + 0.3) && Math.abs((a - x) * ez - (b - z) * ex) < half * 0.7)) this.drop(w);
       return;
     }
-    const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = this.cells.get(k); if (l) this.cells.set(k, l.filter((w) => w.owner !== owner || w.ax !== w.bx || w.az !== w.bz || Math.hypot(w.ax - x, w.az - z) > 0.05)); }
+    this.wake(Math.floor(x / CELL), Math.floor(z / CELL)); const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = this.cells.get(k); if (l) this.cells.set(k, l.filter((w) => w.owner !== owner || w.ax !== w.bx || w.az !== w.bz || Math.hypot(w.ax - x, w.az - z) > 0.05)); }
 
   remove(owner: unknown): void {
     const used = this.owned.get(owner);
@@ -149,7 +172,7 @@ export class Walls {
   private *around(x0: number, z0: number, x1: number, z1: number): Iterable<Wall> {
     const turn = ++this.turn;
     for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
-      for (const w of this.cells.get(key(i, j)) ?? []) if (w.seen !== turn) { w.seen = turn; yield w; }
+      this.wake(i, j); for (const w of this.cells.get(key(i, j)) ?? []) if (w.seen !== turn) { w.seen = turn; yield w; }
     }
   }
 

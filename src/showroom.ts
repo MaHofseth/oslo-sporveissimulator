@@ -21,6 +21,8 @@ import { Vehicle } from './vehicle';
 import { drawnAs, modelSoon, type TramKind } from './vehicle/kinds';
 import { RAIL } from './vehicle/plan';
 import { crests, haze, Outing, SUN } from './outing';
+import { lean } from './phone';
+import { rest } from './world/drawn';
 import { lenses, lensesSoon, PROFILE, Surroundings, type Lens } from './studio';
 import { skin } from './vehicle/cab/shape';
 import type { Time } from './choice';
@@ -178,7 +180,7 @@ export class Showroom {
   /** Puts another one on the floor; the MX3000 with as many cars as are asked for. */
   show(id: Choosable, cars: Cars = 3): void {
     this.told = false;
-    if (id === this.shown && (cars === this.cars || id !== 'mx3000') && this.ready) { this.cars = cars; return; }
+    if (id === this.shown && (cars === this.cars || id !== 'mx3000') && this.ready && (!lean || this.there)) { this.cars = cars; return; }
     const same = id !== 'car' && this.shown !== 'car' && drawnAs(id, cars) === drawnAs(this.shown, this.cars);
     this.cars = cars; this.shown = id;
     if (this.flight && same) return; // another paint, seen from the same place
@@ -201,7 +203,15 @@ export class Showroom {
   /** What was on the canvas is gone: it has got another size, or something else was drawn on it. */
   again(): void { this.drawn = this.cast = ''; }
   /** While the player drives, its shadows need no room on the graphics card. */
-  rest(): void { this.light.rest(); this.again(); }
+  rest(): void { this.light.rest(); this.again(); if (lean) this.empty(); }
+  /** A phone has no room for what stands in the menu while one drives. It is made again when the menu is up, and its picture stands in until then. */
+  private empty(): void {
+    for (const { group } of this.made.values()) {
+      group.removeFromParent();
+      group.traverse((o) => { const m = o as THREE.Mesh; if (!m.material) return; for (const t of worn(this.renderer, m)) rest(t); m.geometry.dispose(); this.dressed.delete(m); });
+    }
+    this.made.clear(); this.fit.clear(); this.coming.clear();
+  }
   private now(): string {
     const { left, top, width, height } = this.stage.getBoundingClientRect(), { domElement: c } = this.renderer;
     return [this.shown, this.cars, this.turned, this.tilt, this.ground, this.sign, this.mood, left, top, width, height, c.width, c.height].join();

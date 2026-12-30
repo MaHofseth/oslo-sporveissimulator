@@ -1,7 +1,7 @@
 /** Pictures for the stations underground: the small repeating ones on walls, ceilings and floors, and one sheet with all signs, screens, maps and made-up adverts. */
 import * as THREE from 'three';
 import { Mesher, type Vec } from '../../mesh';
-import { Atlas, type Rect } from '../../stops/atlas';
+import { Atlas, GRAIN, type Rect } from '../../stops/atlas';
 import { drawn } from '../../drawn';
 
 type C = CanvasRenderingContext2D;
@@ -144,10 +144,10 @@ export class Faces {
 
   mesh(): THREE.Mesh | undefined {
     const part = this.m.part(); if (!part) return undefined;
-    const e = document.createElement('canvas'); e.width = this.atlas.width; e.height = this.atlas.height; this.sheet = e.getContext('2d')!;
+    const e = document.createElement('canvas'); e.width = this.atlas.width * GRAIN; e.height = this.atlas.height * GRAIN; this.sheet = e.getContext('2d')!; if (GRAIN !== 1) this.sheet.scale(GRAIN, GRAIN);
     this.map = new THREE.CanvasTexture(e); this.map.colorSpace = THREE.SRGBColorSpace; this.map.anisotropy = 8; this.map.flipY = false;
     this.paint(() => true);
-    const uv = part.uv!; for (let i = 0; i < uv.length; i += 2) { uv[i] /= e.width; uv[i + 1] /= e.height; }
+    const uv = part.uv!; for (let i = 0; i < uv.length; i += 2) { uv[i] /= this.atlas.width; uv[i + 1] /= this.atlas.height; }
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(part.pos, 3)).setAttribute('normal', new THREE.BufferAttribute(part.nor!, 4, true)).setAttribute('uv', new THREE.BufferAttribute(uv, 2)).setIndex(new THREE.BufferAttribute(part.idx!, 1));
     const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.map, alphaTest: 0.4, roughness: 0.5, emissive: '#ffffff', emissiveMap: this.map, emissiveIntensity: 0.55 }));
     mesh.position.set(this.x0, 0, this.z0); mesh.updateMatrix(); mesh.matrixAutoUpdate = false; return mesh;

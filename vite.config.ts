@@ -124,10 +124,23 @@ function later(): Plugin {
   };
 }
 
+/**
+ * Letters beyond Latin-1, such as arrows and long dashes, written as their numbers. A browser keeps a file with a single one of them in two bytes a
+ * letter: some eight megabytes for ours, in the page and its worker. Before the files are measured (`later`).
+ */
+function plainLetters(): Plugin {
+  return {
+    name: 'plain-letters', apply: 'build',
+    generateBundle: { order: 'post', handler(_, bundle) {
+      for (const file of Object.values(bundle)) if (file.type === 'chunk') file.code = file.code.replace(/[^\x00-\xff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+    } },
+  };
+}
+
 /** Relative addresses, so that the built game runs from any folder, as on GitHub Pages. */
 export default defineConfig({
   base: './',
-  plugins: [menuNet(), menuNet('virtual:old-menu-net', './public/old/network.json'), metroTimes(), platformRooms(), townWorker(), later()],
+  plugins: [menuNet(), menuNet('virtual:old-menu-net', './public/old/network.json'), metroTimes(), platformRooms(), townWorker(), plainLetters(), later()],
   // Keep the large, seldom-changing survey and the renderer cached across game updates.
   build: { rolldownOptions: { output: { codeSplitting: {
     includeDependenciesRecursively: false,

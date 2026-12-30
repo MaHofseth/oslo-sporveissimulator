@@ -87,6 +87,7 @@ import { touching } from './vehicle/dents';
 import { inSwing, looksAt } from './vehicle/gate';
 import { opens } from './vehicle/plan';
 import { aimedAt, doorFor, pushesOf, type Aim, type Push } from './vehicle/pushes';
+import { plainSky } from './vehicle/sl18';
 import { drawnAs, KINDS, modelSoon, MX6_KIND, oldTimes, type TramKind } from './vehicle/kinds';
 import { carsFor, metroDrive, sixCall, type Cars } from './sim/cars';
 import { isMX } from './sim/drives';
@@ -136,7 +137,7 @@ import { about as peopleNear, scare, watch as onlookers } from './world/stops/ma
 import { stairFloor } from './world/decks';
 import { finished } from './world/turns';
 import { World } from './world/world';
-import { allBack, keep } from './world/shapes';
+import { allBack, keep, packed } from './world/shapes';
 import { distances, reachNow, setReach, type Reach } from './reach';
 import { Ahead } from './ahead';
 import { lamps as lights, moving, SL18_AT } from './shade/lamps';
@@ -179,6 +180,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   let widen = 0;
 
   const sky = new Sky(scene), ahead = new Ahead(renderer, scene, camera);
+  // What the desks mirror is drawn once, by shaders of its own that the page has to wait for. Later there would be the whole town's in line before them, some seconds of it.
+  { const mirror = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ envMap: plainSky() })); renderer.compile(mirror, camera); mirror.geometry.dispose(); }
 
   for (const edge of net.edges.keys()) for (const dir of [1, -1] as const) {
     const at = { edge, dir }, exits = network.exits(at);
@@ -478,7 +481,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     riders.onBolt = (who) => { folk.jump(who, own); if (cries < 0) { cries = 0.35 + Math.random() * 0.7; sound.shout(1 / (1 + Math.hypot(who.x - camera.position.x, who.z - camera.position.z) / 14)); } };
     const last = folk.flung.list.at(-1), flies = (folk.flung.moving || last?.dazed) && last, armed = hands.held === 'bazooka' || rockets.count > 0;
     if (!driving && !loose() && !walker && (flies || (armed && (around ?? laid)))) surroundings().gather(flies ? flies.p : rockets.ahead ?? ours().body[0], dt, flies || rockets.count ? CLOSE : CLOSE * 2, 3); // with the bazooka in hand it is ready before the bang
-    folk.update(dt, onlookers.sees); if (dt && !around && (armed || (!lean && !world.laying))) layOn(armed ? 6 : 2);
+    folk.update(dt, onlookers.sees); if (dt && !around && (armed || !world.laying)) layOn(armed ? 6 : 2);
   };
   stops.onLost = (site, counted) => service.lose(site, counted);
   const frustum = new THREE.Frustum(), onto = new THREE.Matrix4(), body = new THREE.Sphere(undefined, 1.8);
@@ -611,7 +614,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   async function loadStart({ x, y = 0, z }: Spot, told: Told): Promise<void> {
     const at = new THREE.Vector3(x, y, z); let there = false;
     if (lean) { // one after the other: what each leaves behind is cleared away before the next begins, and the most that is held at a time is less
-      await others(); await world.ready(x, z, part(told, 0, 0.5), world.enough); await built(unseen, 2000, at); await ahead.ready(part(told, 0.5, 0.6)); return reached('streets there');
+      await others(); await world.ready(x, z, part(told, 0, 0.5), world.enough); await built(unseen, 2000, at); await ahead.ready(part(told, 0.5, 0.6)); await packed(); return reached('streets there');
     }
     const near = async (): Promise<void> => { while (!there) { await built(unseen, 1000, at); if (!there) await new Promise((done) => setTimeout(done, 30)); } };
     await Promise.all([world.ready(x, z, part(told, 0, 0.6), world.enough).finally(() => { there = true; }), ahead.ready(), near(), others()]); reached('streets there');
@@ -672,7 +675,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     running = driving = false; arrival = undefined;
     boost(false); board(); hands.drop();
     sound.start(); // must happen inside the click that got us here
-    vehicle.fitOut(); // its shaders are made while the streets come
+    if (lean) await calmly(vehicle.cabSoon()); else vehicle.fitOut(); // its shaders are made while the streets come
     await loadStart(where(mode), told);
     trip = mode;
     service = new Service(network, mode, weather, undefined, vehicle.kind.drive);

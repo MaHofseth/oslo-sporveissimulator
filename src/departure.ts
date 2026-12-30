@@ -218,7 +218,7 @@ export class Departure {
     const told = text ? `${text} ${Math.floor(share * 4) * 25} %` : '', status = this.root.querySelector('.told')!; // the button is out of reach meanwhile, also for who listens to the page
     if (status.textContent !== told) status.textContent = told;
     if (text && !was) this.leave();
-    if (!text && was) { this.away = false; this.still.hidden = true; this.onPage('vehicle', DARK[this.choice.time]); }
+    if (!text && was) { this.away = false; this.still.hidden = true; this.still.width = this.still.height = 0; this.onPage('vehicle', DARK[this.choice.time]); }
     if (!text !== !was) this.label();
   }
   /** The canvas is wanted for the town: a picture of the vehicle takes its place. */

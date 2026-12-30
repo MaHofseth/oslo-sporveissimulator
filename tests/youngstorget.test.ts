@@ -27,7 +27,7 @@ const all: ChunkData[] = []; for (let i = Math.floor(BOX[0] / SIZE); i <= Math.f
 const houses = all.flatMap((c) => c.buildings), find = (x: number, z: number): ChunkData['buildings'][number] => houses.find((b) => inside(x, z, b.p))!;
 const drain = <T>(gen: Generator<void, T>): T => { for (;;) { const r = gen.next(); if (r.done) return r.value; } };
 const tris = (m: Mesher): number => m.idx.length / 3;
-const verts = (m: Mesher): [number, number, number][] => Array.from({ length: m.count }, (_, i) => [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]);
+const verts = (m: Mesher): [number, number, number][] => Array.from({ length: m.count }, (_, i) => [m.pos.at(i * 3), m.pos.at(i * 3 + 1), m.pos.at(i * 3 + 2)]);
 const roads = all.flatMap((c) => c.roads).filter((r) => r.t === 'r'), road = (x: number, z: number): number => Math.min(...roads.map((r) => near(spots(r.p), x, z).d - r.w / 2));
 const rails = net.edges.filter((e) => !e.tunnel && !e.third).flatMap((e) => e.y.map((_, i): [number, number] => [e.p[i * 2], e.p[i * 2 + 1]])).filter(([x, z]) => x > BOX[0] - 50 && x < BOX[2] + 50 && z > BOX[1] - 50 && z < BOX[3] + 50);
 const sets = (): Sets => ({ wall: new Mesher(0, 0), glass: new Mesher(0, 0), sign: new Mesher(0, 0, true) });

@@ -1,3 +1,4 @@
+import { corners, Grown } from '../grown';
 import * as THREE from 'three';
 import type { Weather } from '../sim/tram';
 import type { Stands } from '../ride/stands';
@@ -72,16 +73,17 @@ export type Vec = readonly [number, number, number];
 
 /** Collects triangles. Positions go in as world coordinates and are stored relative to the chunk's corner. */
 export class Mesher {
-  pos: number[] = []; nor: number[] = []; col: number[] = []; uv: number[] = []; idx: number[] = [];
+  // Plain lists took twice the room, and left some hundred megabytes behind while a town was made (src/grown.ts).
+  readonly pos = new Grown(Float32Array); readonly nor = new Grown(Int8Array); readonly col = new Grown(Uint8Array); readonly uv = new Grown(Float32Array); readonly idx = new Grown(Uint32Array);
   constructor(readonly x0: number, readonly z0: number, private readonly textured = false) {}
 
   get count(): number { return this.pos.length / 3; }
 
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: RGB, extra = 255, u = 0, v = 0): number {
-    this.pos.push(x - this.x0, y, z - this.z0);
-    this.nor.push(nx * 127, ny * 127, nz * 127, 0);
-    this.col.push(c[0], c[1], c[2], extra);
-    if (this.textured) this.uv.push(u, v);
+    this.pos.three(x - this.x0, y, z - this.z0);
+    this.nor.four(nx * 127, ny * 127, nz * 127, 0);
+    this.col.four(c[0], c[1], c[2], extra);
+    if (this.textured) this.uv.two(u, v);
     return this.count - 1;
   }
 
@@ -99,7 +101,7 @@ export class Mesher {
     this.vertex(...b, nx, ny, nz, color, extra, uv[2], uv[1]);
     this.vertex(...c, nx, ny, nz, color, extra, uv[2], uv[3]);
     this.vertex(...d, nx, ny, nz, color, extra, uv[0], uv[3]);
-    this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
+    this.idx.three(i, i + 1, i + 2); this.idx.three(i, i + 2, i + 3);
   }
 
   /** A box standing at (x, y, z): `along` is measured along (dx, dz), `across` to the right of it. */
@@ -121,17 +123,14 @@ export class Mesher {
       const a = (k / sides) * Math.PI * 2, cx = Math.cos(a), cz = Math.sin(a);
       this.vertex(x + cx * radius, y, z + cz * radius, cx, 0, cz, c);
       this.vertex(x + cx * radius, y + height, z + cz * radius, cx, 0, cz, c);
-      if (k) { const i = first + k * 2; this.idx.push(i - 2, i - 1, i, i, i - 1, i + 1); }
+      if (k) { const i = first + k * 2; this.idx.three(i - 2, i - 1, i); this.idx.three(i, i - 1, i + 1); }
     }
   }
 
   part(): Part | undefined {
     if (!this.idx.length) return undefined;
-    const pos = new Float32Array(this.pos);
-    return {
-      pos, nor: new Int8Array(this.nor), col: new Uint8Array(this.col), uv: this.textured ? new Float32Array(this.uv) : undefined,
-      idx: this.count < 65536 ? new Uint16Array(this.idx) : new Uint32Array(this.idx), sphere: sphereOf(pos),
-    };
+    const { count } = this, pos = this.pos.done();
+    return { pos, nor: this.nor.done(), col: this.col.done(), uv: this.textured ? this.uv.done() : undefined, idx: corners(this.idx, count), sphere: sphereOf(pos) };
   }
 }
 

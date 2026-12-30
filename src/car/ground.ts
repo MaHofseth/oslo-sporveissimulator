@@ -1,4 +1,5 @@
 /** What the car can drive on and into: the terrain, the decks of tram bridges, tunnels, platforms and house walls. */
+import { Filed } from '../filed';
 import { atOnce, type Pieces } from '../breath';
 import type { NetworkData } from '../map';
 import { deck as fortress } from '../world/areas/akershus/ground';
@@ -25,9 +26,9 @@ interface Deck { ax: number; ay: number; az: number; bx: number; by: number; bz:
 
 export class CityGround implements Ground {
   readonly walls = new Walls();
-  private readonly decks = new Map<string, Deck[]>();
+  private readonly decks = new Decks();
   /** The metro's track in the open, which carries whoever is on it over the paths that cross under it. */
-  private readonly tracks = new Map<string, Deck[]>();
+  private readonly tracks = new Decks();
 
   /** With `later` its owner lays the tracks and the platforms, in pieces. */
   constructor(net: NetworkData, platforms: Parameters<CityGround['lay']>[1], private readonly terrain: (x: number, z: number) => number | undefined, later = false) { if (!later) atOnce(this.lay(net, platforms)); }
@@ -38,8 +39,7 @@ export class CityGround implements Ground {
       yield;
       const into = e.bridge || e.tunnel ? this.decks : this.tracks;
       for (let i = 1; i < e.y.length; i++) {
-        const d: Deck = { ax: e.p[i * 2 - 2], ay: e.y[i - 1], az: e.p[i * 2 - 1], bx: e.p[i * 2], by: e.y[i], bz: e.p[i * 2 + 1], half: 2.5 };
-        for (const k of new Set([-3, 0, 3].flatMap((x) => [-3, 0, 3].map((z) => cell(d.ax + x, d.az + z))))) { const l = into.get(k); if (l) l.push(d); else into.set(k, [d]); }
+        into.add(e.p[i * 2 - 2], e.y[i - 1], e.p[i * 2 - 1], e.p[i * 2], e.y[i], e.p[i * 2 + 1]);
       }
     }
     // People stand on platforms, so a car has no business there: the kerb stops it.
@@ -120,4 +120,17 @@ function by(d: Deck, x: number, z: number): { far: number; ox: number; oz: numbe
 const bridge = (x: number, z: number, y: number): number | undefined => { const h = fortress(x, z); return h !== undefined && Math.abs(h - y) < STEP ? h : undefined; };
 /** The road of a bridge. Seen from below it counts for less: whoever walks under its low end does not come up through it. */
 const road = (x: number, z: number, y: number): number | undefined => { const h = deckHeight(x, z, y); return h !== undefined && h - y < 0.8 ? h : undefined; };
-const cell = (x: number, z: number) => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+const cell = (x: number, z: number): number => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL);
+/** Pieces of deck all over town, by the cells they lie in. As plain numbers: made into things of their own only where somebody asks, as all of them were fourteen megabytes. */
+class Decks {
+  private rows: number[] = []; private readonly cells = new Filed(); private readonly made = new Map<number, Deck[]>();
+  add(...row: [ax: number, ay: number, az: number, bx: number, by: number, bz: number]): void {
+    const n = this.rows.length / 6, [ax, , az] = row; for (const v of row) this.rows.push(v);
+    for (const k of new Set([-3, 0, 3].flatMap((x) => [-3, 0, 3].map((z) => cell(ax + x, az + z))))) this.cells.add(k, n);
+  }
+  get(k: number): Deck[] | undefined {
+    const had = this.made.get(k); if (had || !this.cells.has(k)) return had;
+    const out: Deck[] = []; for (let e = this.cells.from(k); e >= 0; e = this.cells.after(e)) { const [ax, ay, az, bx, by, bz] = this.rows.slice(this.cells.thing(e) * 6, this.cells.thing(e) * 6 + 6); out.push({ ax, ay, az, bx, by, bz, half: 2.5 }); }
+    this.made.set(k, out); return out;
+  }
+}

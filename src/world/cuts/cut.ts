@@ -15,6 +15,8 @@ export interface CutPlan {
   kind: 'tram' | 'road' | 'path' | 'rail' | 'plain';
   /** The land at its open ends begins at the height of its floor, whatever was surveyed just inside: for streets and tracks that run on out of it. */
   meets?: boolean;
+  /** No track runs through its ends: what is left between floor and land there is closed all the way up. */
+  shut?: boolean;
   /** Stretches [side, from, to] where a bridge begins on top of the wall, so that nothing stands up there. */
   flush?: readonly (readonly [side: -1 | 1, from: number, to: number])[];
   /** Stretches where there is no wall on a side, as the land beside it is about as low, or another cutting goes on there. */

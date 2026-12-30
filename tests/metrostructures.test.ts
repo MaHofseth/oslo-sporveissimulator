@@ -136,7 +136,7 @@ const chunkOf = (x: number, z: number): string => `${Math.floor(x / net.chunkSiz
 /** Corners of the triangles drawn, as x, y, z. */
 const corners = (to: Works): number[][] => (['stone', 'steel', 'paint'] as const).flatMap((k) => {
   const p = to[k].pos, out: number[][] = [];
-  for (let i = 0; i < p.length; i += 3) out.push([p[i] + to.x0, p[i + 1], p[i + 2] + to.z0]);
+  for (let i = 0; i < p.length; i += 3) out.push([p.at(i) + to.x0, p.at(i + 1), p.at(i + 2) + to.z0]);
   return out;
 });
 

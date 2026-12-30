@@ -23,7 +23,7 @@ const buildings = all.flatMap((c) => c.buildings), roads = all.flatMap((c) => c.
 const find = ([x, z]: Spot): ChunkData['buildings'][number] => buildings.find((b) => inside(x, z, b.p))!;
 const drain = <T>(gen: Generator<void, T>): T => { let r = gen.next(); while (!r.done) r = gen.next(); return r.value; };
 const tris = (m: Mesher): number => m.idx.length / 3;
-const verts = (m: Mesher): [number, number, number][] => Array.from({ length: m.count }, (_, i) => [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]);
+const verts = (m: Mesher): [number, number, number][] => Array.from({ length: m.count }, (_, i) => [m.pos.at(i * 3), m.pos.at(i * 3 + 1), m.pos.at(i * 3 + 2)]);
 const edge = (p: readonly Spot[], x: number, z: number): number => near([...p, p[0]], x, z).d;
 const streets = roads.filter((r) => r.t === 'r').map((r) => ({ l: spots(r.p), w: r.w })), paths = roads.filter((r) => r.t === 'f').map((r) => ({ l: spots(r.p), w: r.w }));
 const offStreet = (x: number, z: number): number => Math.min(...streets.map((r) => near(r.l, x, z).d - r.w / 2));

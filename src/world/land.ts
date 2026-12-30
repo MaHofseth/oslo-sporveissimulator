@@ -39,6 +39,9 @@ let charted: ((x: number, z: number) => number | undefined) | undefined;
 const SIDE = CELL / FINE_STEP, corners = new Map<number, Float32Array>();
 /** The map's own land, undefined where it is not loaded: whoever has it says so here, or the places only know its height where they are asked. */
 export function charting(map?: (x: number, z: number) => number | undefined): void { charted = map; corners.clear(); }
+/** The same from those who have a square of the map before the world has it, for the walls they build there (metro/structures.ts). */
+const sooner: ((x: number, z: number) => number | undefined)[] = [];
+export function chartingToo(map: (x: number, z: number) => number | undefined): void { sooner.unshift(map); }
 /** The land of the places at a spot. Where two overlap it is the first one's, which goes over into the next one's along its edges, and the last one's into the map's, `h`. */
 export function layered(x: number, z: number, h: number): number {
   const l = cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))) ?? NONE;
@@ -51,7 +54,7 @@ const LOW: readonly (readonly [number, number, number])[] = [[6565, 3830, 152.9]
 function corner(i: number, j: number): number | undefined {
   const a = Math.floor(i / SIDE), b = Math.floor(j / SIDE), at = (j - b * SIDE) * SIDE + i - a * SIDE, k = key(a, b); let sheet = corners.get(k); if (!sheet) corners.set(k, sheet = new Float32Array(SIDE * SIDE).fill(NaN));
   const had = sheet[at]; if (had === had) return had;
-  const x = i * FINE_STEP, z = j * FINE_STEP, h = charted!(x, z); if (h === undefined) return undefined;
+  const x = i * FINE_STEP, z = j * FINE_STEP; let h = charted!(x, z); for (let n = 0; h === undefined && n < sooner.length; n++) h = sooner[n](x, z); if (h === undefined) return undefined;
   // On the edge of them all it is the map's, whose own squares begin there.
   const rim = [0, -1].some((a) => [0, -1].some((b) => !site(x + (a + 0.5) * FINE_STEP, z + (b + 0.5) * FINE_STEP)));
   let y = rim ? h : layered(x, z, h); for (const [lx, lz, low] of LOW) if (lx === x && lz === z) y = Math.min(y, low);

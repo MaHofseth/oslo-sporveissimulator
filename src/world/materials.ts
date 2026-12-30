@@ -143,7 +143,7 @@ export class Materials {
   finish!: () => Pieces<void>;
   /** All facades in one array texture, so a block of houses is a single draw call. */
   private facades(): THREE.MeshStandardMaterial {
-    const K = lean?.paint ?? 1, W = 1024 * K, H = 256 * K; let shop!: HTMLCanvasElement; const pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, shop.width * 250 / 2048, shop.width * 250 / 2048, 0, 0, 256, 256); }), garages, ...HALLWAYS], data = new Uint8Array(W * H * 4 * pictures.length).fill(255);
+    const K = lean?.paint ?? 1, W = 1024 * K, H = 256 * K; let shop!: HTMLCanvasElement; const pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, shop.width * 250 / 2048, shop.width * 250 / 2048, 0, 0, 256, 256); }), garages, ...HALLWAYS]; let data = new Uint8Array(W * H * 4 * pictures.length).fill(255), panes: Uint8Array | undefined;
     this.finish = function* () {
       shop = wares().image as HTMLCanvasElement;
       for (const [layer, draw] of pictures.entries()) { yield; paint(draw, layer); }
@@ -167,8 +167,13 @@ export class Materials {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true; tex.anisotropy = this.anisotropy;
+    if (lean) { // once the card has them all, the page only keeps where there are panes. Whoever wants to send them again, for whatever reason, has them painted anew
+      const image = tex.image as { data: Uint8Array }, again = (): Uint8Array => { const v = tex.version, w = tex.source.version; data = new Uint8Array(W * H * 4 * pictures.length).fill(255); atOnce(this.finish()); tex.version = v; tex.source.version = w; return data; }; // not a new picture, but the same
+      Object.defineProperty(image, 'data', { configurable: true, enumerable: true, get: () => (data.length ? data : again()) });
+      tex.userData.sent = () => { if (!data.length) return; panes = Uint8Array.from({ length: data.length / 4 }, (_, i) => data[i * 4 + 3]); data = new Uint8Array(0); };
+    }
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.87 });
-    m.userData.paneAt = (u: number, v: number, layer: number): boolean => data[((layer > 4 ? layer - 1 : Math.min(layer, 3)) * H + Math.floor((v - Math.floor(v)) * H)) * W * 4 + Math.floor((u - Math.floor(u)) * W) * 4 + 3] === 0; // for shots: see world/struck.ts
+    m.userData.paneAt = (u: number, v: number, layer: number): boolean => { const at = ((layer > 4 ? layer - 1 : Math.min(layer, 3)) * H + Math.floor((v - Math.floor(v)) * H)) * W + Math.floor((u - Math.floor(u)) * W); return (data.length ? data[at * 4 + 3] : panes![at]) === 0; }; // for shots: see world/struck.ts
     m.onBeforeCompile = (s) => {
       s.uniforms.facades = { value: tex }; s.uniforms.roofTint = this.roofTint;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBay = uv;');

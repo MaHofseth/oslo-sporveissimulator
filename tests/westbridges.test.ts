@@ -134,7 +134,7 @@ describe('the land', () => {
       const w = new Works(0, 0), g = cutting(w, new Mesher(0, 0), cut); while (!g.next().done);
       const walls: number[][] = []; cut.walls({ add: (_o: unknown, ...v: number[]) => { walls.push(v); } } as never, null, (x, z, y) => surface(x, z, y));
       const high: [number, number, number, string][] = [];
-      for (const [m, what] of [[w.steel, 'railing'], [w.stone, 'wall']] as const) for (let i = 0; i < m.pos.length; i += 3) high.push([m.pos[i], m.pos[i + 2], m.pos[i + 1], what]);
+      for (const [m, what] of [[w.steel, 'railing'], [w.stone, 'wall']] as const) for (let i = 0; i < m.pos.length; i += 3) high.push([m.pos.at(i), m.pos.at(i + 2), m.pos.at(i + 1), what]);
       for (const [ax, az, bx, bz, , top] of walls) for (let t = 0; t <= 1; t += 0.1) high.push([ax + (bx - ax) * t, az + (bz - az) * t, top, 'bump']);
       for (const e of net.edges) if (e.bridge && !e.third) for (const p of points(e)) for (const [x, z, y, what] of high) {
         if (Math.hypot(x - p.x, z - p.z) > 1.7 || Math.abs(y - p.y) > 3) continue;

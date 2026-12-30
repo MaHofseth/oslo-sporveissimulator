@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { atOnce, type Pieces } from '../breath';
 import type { NetworkData } from '../map';
+import { lean } from '../phone';
 import { TRAM } from '../sim/tram';
 import type { Platform } from '../world/stops/layout';
 import { DECKS } from '../world/decks';
@@ -53,6 +54,7 @@ export class Around {
   /** The same in pieces, as it takes some tenths of a second: far too long for one picture. */
   static *soon(...of: [net: NetworkData, city: City, platforms: readonly Platform[], fixed: readonly THREE.Object3D[], trams: readonly THREE.Matrix4[]]): Pieces<Around> { const a = new Around(...of, true); yield* a.build(of[0], of[2], of[4]); return a; }
   private *build(net: NetworkData, platforms: readonly Platform[], trams: readonly THREE.Matrix4[]): Pieces<void> {
+    if (lean) this.ground.walls.rest(); // a phone makes them where somebody comes
     yield* this.ground.lay(net, platforms);
     // Parapets and columns of road bridges, and the walls of cuttings and tunnels, up to the railing on top.
     for (const d of DECKS) { yield; const low = Math.min(...d.stations.map((q) => q.y)) - 14; d.walls(this.ground.walls, net, () => low, RAILS); }
@@ -70,6 +72,7 @@ export class Around {
       const corner = (x: number, z: number) => new THREE.Vector3(x, 0, z).applyMatrix4(m), ring = [corner(-HALF_TRAM, 0), corner(HALF_TRAM, 0), corner(HALF_TRAM, TRAM.length), corner(-HALF_TRAM, TRAM.length)];
       ring.forEach((a, i) => { const b = ring[(i + 1) % 4]; this.ground.walls.add(net, a.x, a.z, b.x, b.z, a.y, a.y + 3.5); });
     }
+    this.ground.walls.settle();
   }
 
   /** The same for a whole tram, which ploughs through trees, kerbs and what stands on platforms. */

@@ -58,7 +58,7 @@ describe('the stations from Jernbanetorget to Carl Berners plass', () => {
       for (const e of tracks) for (let i = 1; i < e.y.length; i++) for (const t of [0, 0.5]) { const m = (a: number, b: number): number => a + (b - a) * t, x = m(e.p[i * 2 - 2], e.p[i * 2]), z = m(e.p[i * 2 - 1], e.p[i * 2 + 1]), k = key(x, z); if (!near.has(k)) near.set(k, []); near.get(k)!.push(x, m(e.y[i - 1], e.y[i]), z); }
       let worst = Infinity, where = '';
       for (const kind of MATERIALS) { const { pos, idx } = r[kind]; for (let i = 0; i < idx.length; i += 3) {
-        const [a, b, c] = [0, 1, 2].map((j) => pos.slice(idx[i + j] * 3, idx[i + j] * 3 + 3)), long = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]), Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2])), parts = Math.max(1, Math.ceil(long / 0.6));
+        const [a, b, c] = [0, 1, 2].map((j) => pos.slice(idx.at(i + j) * 3, idx.at(i + j) * 3 + 3)), long = Math.max(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]), Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2])), parts = Math.max(1, Math.ceil(long / 0.6));
         for (let u = 0; u <= parts; u++) for (let v = 0; v <= parts - u; v++) {
           const [x, y, z] = [0, 1, 2].map((j) => a[j] + ((b[j] - a[j]) * u + (c[j] - a[j]) * v) / parts);
           for (const dx of [-4, 0, 4]) for (const dz of [-4, 0, 4]) { const l = near.get(key(x + dx, z + dz)); if (l) for (let q = 0; q < l.length; q += 3) { const up = y - l[q + 1], d = Math.hypot(l[q] - x, l[q + 2] - z); if (up > -0.3 && up < 4.1 && d < worst) { worst = d; where = `${kind} at ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}, ${up.toFixed(1)} over the rails`; } } }

@@ -20,7 +20,7 @@ describe('where streets go down into tunnels', () => {
   it('draws a front as wide as the street, with the ground behind it', () => {
     const to = new Mesher(0, 0);
     expect(portal(to, m, nothing)).toBe(true);
-    const xs = to.pos.filter((_, i) => i % 3 === 0), ys = to.pos.filter((_, i) => i % 3 === 1), zs = to.pos.filter((_, i) => i % 3 === 2);
+    const xs = [...to.pos].filter((_, i) => i % 3 === 0), ys = [...to.pos].filter((_, i) => i % 3 === 1), zs = [...to.pos].filter((_, i) => i % 3 === 2);
     expect(Math.min(...xs)).toBeLessThan(95); expect(Math.max(...xs)).toBeGreaterThan(105);
     expect(Math.max(...ys)).toBeGreaterThan(7); expect(Math.max(...ys)).toBeLessThan(9);
     expect(Math.max(...zs)).toBeLessThan(100.5); expect(Math.min(...zs)).toBeCloseTo(76, 0); // it lies behind the mouth, not in the street before it
@@ -36,7 +36,7 @@ describe('where streets go down into tunnels', () => {
   it('has a shut gate where the bank at its end is too low to go in under', () => {
     const to = new Mesher(0, 0), low = { ...nothing, height: (_: number, z: number) => (z < 98 ? 5 : 2), street: (_: number, z: number) => z < 93.5 }; // with a street on top
     expect(portal(to, m, low)).toBe(true);
-    const ys = to.pos.filter((_, i) => i % 3 === 1), zs = to.pos.filter((_, i) => i % 3 === 2);
+    const ys = [...to.pos].filter((_, i) => i % 3 === 1), zs = [...to.pos].filter((_, i) => i % 3 === 2);
     expect(Math.max(...ys)).toBeCloseTo(5, 1); // as high as the land behind it
     expect(Math.max(...zs)).toBeLessThan(109); expect(Math.min(...zs)).toBeGreaterThan(94);
     expect(portal(new Mesher(0, 0), m, { ...low, taken: (_, z) => z < 99 })).toBe(false);

@@ -11,7 +11,7 @@ interface Pack { packed: Promise<ArrayBuffer>; back?: ArrayBuffer; reading?: Pro
 /** So many bytes a shape must have to be worth packing. */
 const LEAST = 8192;
 /** Metres from which a shape is packed in the page although it is seen, and from which it is unpacked again: farther than anybody shoots, throws or looks for a wall in a hurry. */
-export const FAR = 330, NEAR = 250;
+export const FAR = 250, NEAR = 180;
 /** How many wear each row of numbers, and those that somebody else needs, too: they are never put away. */
 const users = new WeakMap<THREE.BufferAttribute, number>(), stay = new WeakSet<THREE.BufferAttribute>();
 /** Those that the card has got, and those that are packed. */
@@ -44,8 +44,12 @@ function free(row: Row): void {
 /** Its own rows of plain numbers, which nobody writes in: only such can be put away. */
 const plain = (a: THREE.BufferAttribute): boolean => !(a as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute && a.usage === THREE.StaticDrawUsage && !stay.has(a);
 
-/** Takes its numbers out of the page, packed. The card keeps its own. */
-function pack(g: THREE.BufferGeometry): void {
+/** Those whose turn it is not yet: what is on its way is there twice, so no more than this many bytes at a time. */
+const queue = new Set<THREE.BufferGeometry>(), AT_ONCE = 8e6; let onWay = 0;
+/** Takes its numbers out of the page, packed, now or as soon as there is room for it. The card keeps its own. */
+function pack(g: THREE.BufferGeometry): void { if (onWay > AT_ONCE) queue.add(g); else packNow(g); }
+function next(size: number): void { onWay -= size; for (const g of queue) { if (onWay > AT_ONCE) return; queue.delete(g); packNow(g); } }
+function packNow(g: THREE.BufferGeometry): void {
   const all = new Set(rows(g)); if (packs.has(g) || typeof CompressionStream === 'undefined') return;
   let size = 0; for (const a of all) { if (!plain(a)) return; size += a.array.byteLength + 3 & ~3; } if (size < LEAST) return;
   if (!g.boundingBox) g.computeBoundingBox(); if (!g.boundingSphere) g.computeBoundingSphere(); // whoever asks how large it is still gets to know
@@ -56,29 +60,53 @@ function pack(g: THREE.BufferGeometry): void {
     of.array = new kind(new ArrayBuffer(0), 0, 0) as THREE.TypedArray;
   }
   for (const row of was) free(row);
-  packs.set(g, { parts, packed: through(whole.buffer, false) });
+  const packed = through(whole.buffer, false), done = (): void => next(size); onWay += size; packed.then(done, done); packs.set(g, { parts, packed });
 }
 function read(p: Pack): Promise<void> {
   return p.reading ??= p.packed.then((b) => through(b, true)).then((b) => { p.back = b; });
 }
 /** Whether its numbers are in the page. If not they are sent for, and are there a little later. */
 export function there(g: THREE.BufferGeometry): boolean {
-  const p = packs.get(g); if (!p) return true;
+  queue.delete(g); const p = packs.get(g); if (!p) return true;
   if (!p.back) { read(p).catch(() => {}); return false; }
   ours.add(p.back);
   for (const { of, from, length, kind } of p.parts) of.array = new kind(p.back, from, length) as THREE.TypedArray;
   packs.delete(g); return true;
 }
+/** Whether the card has got it. */
+export const onCard = (g: THREE.BufferGeometry): boolean => sent.has(g);
 /** Whether its numbers are away. */
 export const away = (g: THREE.BufferGeometry): boolean => packs.has(g);
+/** When all that has been put away so far is packed. Until then it takes as much room as before. */
+export async function packed(): Promise<void> { do await Promise.allSettled([...packs.values()].map((p) => p.packed)); while (queue.size); }
 /** Everything back into the page: the graphics were lost, and three.js will send it all again. */
 export async function allBack(): Promise<void> {
-  sent = new WeakSet();
+  sent = new WeakSet(); queue.clear();
   await Promise.all([...packs].map(([g, p]) => read(p).then(() => { there(g); }, () => {})));
 }
 
 /** It is gone for good. */
-export function forget(g: THREE.BufferGeometry): void { if (packs.delete(g)) return; for (const a of new Set(rows(g))) if (plain(a) && a.array.byteLength) free(a.array as Row); }
+export function forget(g: THREE.BufferGeometry): void { queue.delete(g); if (packs.delete(g)) return; for (const a of new Set(rows(g))) if (plain(a) && a.array.byteLength) free(a.array as Row); }
+
+// ---------- smaller numbers ----------
+
+/** Rows that have been made smaller, for shapes that share them. */
+const slimmer = new WeakMap<THREE.BufferAttribute, THREE.BufferAttribute>();
+const floats = (a: THREE.BufferAttribute | undefined): a is THREE.BufferAttribute => !!a && plain(a) && a.array instanceof Float32Array && a.itemSize === 3 && !a.normalized;
+/** Three numbers of a corner in a byte each instead of four, with a fourth byte as graphics cards want them in fours. Nothing if one of them lies outside `least` to 1. */
+function bytes(a: THREE.BufferAttribute, least: 0 | -1): THREE.BufferAttribute | undefined {
+  const had = slimmer.get(a); if (had) return had;
+  const from = a.array as Float32Array, n = a.count, most = least ? 127 : 255, to = least ? new Int8Array(n * 4) : new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { const v = from[i * 3 + k]; if (!(v >= least - 1e-3 && v <= 1.001)) return undefined; to[i * 4 + k] = Math.max(least * most, Math.min(most, Math.round(v * most))); } to[i * 4 + 3] = least ? 0 : 255; }
+  const b = new THREE.BufferAttribute(to, 4, true); slimmer.set(a, b); return b;
+}
+/** Which way its corners face, and with `colours` those too, in a third of the room, as the squares of the town have them. Before the card has got it, and before its shader is made: a colour of four numbers wants another. */
+export function slim(g: THREE.BufferGeometry, colours: boolean): void {
+  if (sent.has(g) || packs.has(g) || Object.keys(g.morphAttributes).length) return;
+  const { normal, color } = g.attributes as Record<string, THREE.BufferAttribute | undefined>;
+  if (floats(normal)) { const b = bytes(normal, -1); if (b) g.setAttribute('normal', b); }
+  if (colours && floats(color)) { const b = bytes(color, 0); if (b) g.setAttribute('color', b); }
+}
 
 // ---------- who needs what ----------
 
@@ -97,7 +125,7 @@ function watch(g: THREE.BufferGeometry): void { const a = g.attributes.position 
 const MOST = 600_000, PICTURE = 14; let since = -Infinity, left = 0;
 /** So many metres away from the player, once in a while. `own` if nobody else wears it. */
 export function tend(g: THREE.BufferGeometry, metres: number, own = rows(g).every((a) => users.get(a) === 1)): void {
-  if (metres < NEAR) { there(g); return; } if (metres <= FAR || !own || packs.has(g) || !sent.has(g)) return;
+  if (metres < NEAR) { there(g); return; } if (metres <= FAR || !own || packs.has(g) || queue.has(g) || !sent.has(g)) return;
   const now = performance.now(); if (now - since > PICTURE) { since = now; left = MOST; } if (left <= 0) return; // the next time round
   for (const a of rows(g)) left -= a.array.byteLength; pack(g);
 }

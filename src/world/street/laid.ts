@@ -29,7 +29,7 @@ const DEPTH = 3;
 /** How many times a piece of a square may be cut, how many times at most while it is still far off (GROSS, BANKED), and every how many metres it is looked at. */
 const CUTS = 6, MOST = 14, LOOK = 10 / 3;
 /**
- * A piece still so many metres further off than it may be is cut on: on a road, where its bank would else lie on the asphalt in splinters, as between
+ * A piece still so many metres further off than it may be is cut on: on a road or a lane, where its bank would else lie on the asphalt in splinters, as between
  * the legs of a hairpin bend, and down the bank itself, or where a wall holds a road up behind a platform (stops/shelf.ts).
  */
 const GROSS = 0.06, BANKED = 0.25;
@@ -357,7 +357,7 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
       const m = middle([a, b, c]), [lift, may] = probe(m[0], m[1]), miss = Math.abs(lift - m[2]) - may; if (miss <= Math.max(most, may)) continue; // in a street half as far off as down its banks is far too much
       most = miss; worst = test.length; test.push(m[0], m[1], -1); dev.push(lift); slack.push(may); mine.push(worst);
     }
-    if (worst < 0 || (d >= CUTS && most < (slack[worst / 3] > TOL ? BANKED : GROSS) && land(worst))) { if (close || steep || street || tops.length) good.set(p, [d, mine]); continue; }
+    if (worst < 0 || (d >= CUTS && most < (slack[worst / 3] > WAY ? BANKED : GROSS) && land(worst))) { if (close || steep || street || tops.length) good.set(p, [d, mine]); continue; }
     const at = test[worst + 2], px = test[worst], pz = test[worst + 1], made: [P, P, P][] = [];
     let two = at === -2 ? strip(p, tops, (worst - first) * 2, [x0, z0, x1, z1], knife, made) : at >= 0 ? halve(p, l[at], l[at + 1], l[at + 2], l[at + 3], x0, z0, x1, z1, made) : [p];
     if (two.length > 1) { if (at >= 0) knife.push(l[at], l[at + 1], l[at + 2], l[at + 3]); }

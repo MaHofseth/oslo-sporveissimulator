@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Grown } from '../../grown';
 
 export type Vec3 = [number, number, number];
 export type Ring = THREE.Vector2[];
@@ -9,12 +10,12 @@ export function rgb(css: string, k = 1): RGB { shade.set(css); return [shade.r *
 
 /** Collects triangles per material, so a whole depot ends up as a handful of meshes. Positions are relative to `origin`. */
 export class Kit {
-  private readonly parts = new Map<string, { pos: number[]; nor: number[]; col: number[]; uv: number[] }>();
+  private readonly parts = new Map<string, Record<'pos' | 'nor' | 'col' | 'uv', Grown<Float32Array>>>();
   constructor(readonly origin: THREE.Vector3) {}
 
   private part(mat: string) {
     let p = this.parts.get(mat);
-    if (!p) this.parts.set(mat, (p = { pos: [], nor: [], col: [], uv: [] }));
+    if (!p) this.parts.set(mat, (p = { pos: new Grown(Float32Array), nor: new Grown(Float32Array), col: new Grown(Float32Array), uv: new Grown(Float32Array) }));
     return p;
   }
 
@@ -24,11 +25,11 @@ export class Kit {
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
     if (l < 1e-7) return;
     for (const q of [a, b, c]) {
-      p.pos.push(q[0] - this.origin.x, q[1] - this.origin.y, q[2] - this.origin.z);
-      p.nor.push(nx / l, ny / l, nz / l);
-      p.col.push(color[0], color[1], color[2]);
+      p.pos.three(q[0] - this.origin.x, q[1] - this.origin.y, q[2] - this.origin.z);
+      p.nor.three(nx / l, ny / l, nz / l);
+      p.col.three(color[0], color[1], color[2]);
     }
-    if (uv) p.uv.push(...uv); else p.uv.push(0, 0, 0, 0, 0, 0);
+    if (uv) p.uv.push(...uv); else { p.uv.three(0, 0, 0); p.uv.three(0, 0, 0); }
   }
 
   /** `uv` is [u0, v0, u1, v1] for corners a and c. */
@@ -66,10 +67,10 @@ export class Kit {
   meshes(materials: Record<string, THREE.Material>): THREE.Mesh[] {
     return [...this.parts].map(([name, p]) => {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(p.pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(p.nor, 3));
-      g.setAttribute('color', new THREE.Float32BufferAttribute(p.col, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(p.uv, 2));
+      g.setAttribute('position', new THREE.BufferAttribute(p.pos.done(), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(p.nor.done(), 3));
+      g.setAttribute('color', new THREE.BufferAttribute(p.col.done(), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(p.uv.done(), 2));
       const m = new THREE.Mesh(g, materials[name]);
       m.name = name;
       m.position.copy(this.origin);

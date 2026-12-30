@@ -852,7 +852,7 @@ export class Tracks {
     const lit = new Lit(), n = this.net.edges[r.edge].y.length - 1;
     for (let i = 0; i < rows.length; i += 8) lit.add(rows[i] - out.x0, rows[i + 1], rows[i + 2] - out.z0);
     for (let i = Math.max(0, r.from - 9); i <= Math.min(n, r.to + 9); i++) if (i % 6 === 0 && (i <= r.from || i > r.to)) { const p = this.at(r.edge, i), c = sections[i <= r.from ? 0 : sections.length - 1]; lit.add(p.x - out.x0, p.y + c.roof - 0.12, p.z - out.z0); }
-    for (const [a, b] of inner) { lit.shade(out, a, b, 0.3); for (let i = a; i < b; i++) out.col[i * 4 + 3] = 0; }
+    for (const [a, b] of inner) { lit.shade(out, a, b, 0.3); for (let i = a; i < b; i++) out.col.put(i * 4 + 3, 0); }
   }
 
   /** Whether a street or its pavement lies over a tube at a section, from wall to wall. */

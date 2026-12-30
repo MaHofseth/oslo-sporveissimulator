@@ -20,7 +20,7 @@ const g = (x: number, z: number): number => { const i = Math.floor(x / SIZE), j 
 const all: ChunkData[] = []; for (let i = Math.floor(BOX[0] / SIZE); i <= Math.floor(BOX[2] / SIZE); i++) for (let j = Math.floor(BOX[1] / SIZE); j <= Math.floor(BOX[3] / SIZE); j++) { const c = chunk(`${i}_${j}`); if (c) all.push(c); }
 const houses = all.flatMap((c) => c.buildings), find = ([x, z]: Spot): ChunkData['buildings'][number] => houses.find((b) => inside(x, z, b.p))!;
 const tris = (m: Mesher): number => m.idx.length / 3, set = (): Set => ({ wall: new Mesher(0, 0), glass: new Mesher(0, 0) });
-const verts = (m: Mesher): [number, number, number][] => Array.from({ length: m.count }, (_, i) => [m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]);
+const verts = (m: Mesher): [number, number, number][] => Array.from({ length: m.count }, (_, i) => [m.pos.at(i * 3), m.pos.at(i * 3 + 1), m.pos.at(i * 3 + 2)]);
 const roads = all.flatMap((c) => c.roads).filter((r) => r.t === 'r'), road = (x: number, z: number): number => Math.min(...roads.map((r) => near(spots(r.p), x, z).d - r.w / 2));
 const outside = (p: readonly Spot[], x: number, z: number): number => Math.min(...p.map((a, i) => near([a, p[(i + 1) % p.length]], x, z).d));
 

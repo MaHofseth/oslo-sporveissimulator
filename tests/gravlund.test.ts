@@ -17,7 +17,7 @@ import { drain, place, route, walk } from './grounds';
 
 let m: Awaited<ReturnType<typeof place>>, set: Set, ivy: Mesher, wire: Mesher, list: Float32Array, done: { hedges: Lines; benches: Spot[]; headstones: number; pieces: number }, known: ChunkData['roads'];
 const part = (): Mesher => new Mesher(0, 0), to = { stone: part(), bush: part(), small: part(), beds: part(), ground: part(), water: part() }, hard: number[] = [], houses: number[] = [];
-const verts = (q: Mesher): [number, number, number][] => Array.from({ length: q.count }, (_, i) => [q.pos[i * 3], q.pos[i * 3 + 1], q.pos[i * 3 + 2]]);
+const verts = (q: Mesher): [number, number, number][] => Array.from({ length: q.count }, (_, i) => [q.pos.at(i * 3), q.pos.at(i * 3 + 1), q.pos.at(i * 3 + 2)]);
 const plans = PLANS.map((h) => ({ ...h, q: h.p.map(([u, v]) => from(h.at, u, v)) })), lines = PATHS.map(([w, ...p]) => ({ w, l: spots(p) })), stones = (): Spot[] => Array.from({ length: list.length / WIDE }, (_, i): Spot => [list[i * WIDE], list[i * WIDE + 2]]);
 const clearOf = (l: readonly Spot[], pts: Spot[]): number => { let best = Infinity; for (const [x, z] of pts) for (const [a, b] of l) best = Math.min(best, Math.hypot(a - x, b - z)); return best; };
 

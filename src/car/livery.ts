@@ -3,6 +3,8 @@
  * Measured from a photo of the real one, so sizes and places are right to a few centimetres. The word on the plates is made up.
  */
 import * as THREE from 'three';
+import { lean } from '../phone';
+import { drawn } from '../world/drawn';
 import { LEVELS, onEnd, onSide, raised, type Spot } from './body';
 
 export const BLACK = '#111214', AMBER = '#fbaa2c';
@@ -23,6 +25,7 @@ function mark(c: CanvasRenderingContext2D, x: number, y: number, high: number): 
 }
 
 function texture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  if (lean) return drawn(w, h, draw); // half as fine, and not kept in the page
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
   draw(canvas.getContext('2d')!);

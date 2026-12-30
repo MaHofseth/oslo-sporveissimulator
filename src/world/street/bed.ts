@@ -63,8 +63,10 @@ const TURN = { step: 0.04, near: 5, full: 10, none: 16, look: 32, wide: 2.5 };
 const LEVELS: readonly [number, number] = [0.6, 1.2];
 /** Across that line the ground goes from the one to the other over the metres they overlap, or that lie between them, where that is no steeper than this; the steeper, the more it does so in a wall so many metres thick. */
 const TILT: readonly [number, number] = [0.3, 0.6], SHEER = 0.3;
+/** So many metres past its edge such a line is looked for; and how far to each side of a sheer step the ground is cut: closer than NEAR in laid.ts two cuts would be one. */
+const WALLED = 9, THIN = 0.07, /** And round the end of a road, every so many degrees. */ TURNS = 5;
 /** Metres along a road between the places at which that line is looked for. */
-const LOOK = 3;
+const LOOK = 1.5;
 /** The land comes no higher than so far under a deck that carries a road, and beside it goes up no steeper than a bank. */
 const LID = 0.03;
 /** Numbers for each road in Bed.each. */
@@ -140,6 +142,9 @@ export class Rails {
   about(x: number, z: number): boolean { return this.low.has(key(Math.floor(x / CELL), Math.floor(z / CELL))); }
   /** The lines beside the rails that may cross a square of CELL metres (STOPS). */
   beside(i: number, j: number): readonly number[] { const out: number[] = [], { sides, lines } = this; for (let e = sides.from(key(i, j)); e >= 0; e = sides.after(e)) { const q = sides.thing(e) * 4; out.push(lines[q], lines[q + 1], lines[q + 2], lines[q + 3]); } return out; }
+  /** The pieces of track that keep the land down in a square of CELL metres, by number, and the line of one so many metres to its right. Worked out each time: only who draws the ground asks. */
+  pressing(i: number, j: number): number[] { const out: number[] = []; for (let e = this.low.from(key(i, j)); e >= 0; e = this.low.after(e)) out.push(this.low.thing(e)); return out; }
+  aside(piece: number, o: number): [number, number, number, number] { const l = this.pieces, q = piece * 7, dx = l[q + 3] - l[q], dz = l[q + 4] - l[q + 1], d = Math.hypot(dx, dz) || 1, nx = (-dz / d) * o, nz = (dx / d) * o; return [l[q] + nx, l[q + 1] + nz, l[q + 3] + nx, l[q + 4] + nz]; }
   /** Places along both rails of the tracks in a square of CELL metres, each with the height the land drawn there must stay under and the way of the track, and how far it is from its middle: x, z, y, dx, dz, o. The metro's at the ends of its sleepers too. */
   tops(i: number, j: number): readonly number[] {
     const k = key(i, j); let out = this.rail.get(k);
@@ -317,8 +322,8 @@ export class Bed {
     const under = (x: number, z: number): number => bare(x, z, grid(x, z));
     if (!this.folds) {
       const cells = new Map<number, number[]>(), segs: number[] = [];
-      const put = (line: number[]): void => {
-        const l = simplify(line, KINK);
+      const put = (line: number[], stray = KINK): void => {
+        const l = simplify(line, stray);
         for (let i = 2; i < l.length; i += 2) {
           const ax = l[i - 2], az = l[i - 1], bx = l[i], bz = l[i + 1], q = segs.length;
           segs.push(ax, az, bx, bz);
@@ -383,7 +388,7 @@ export class Bed {
         }
         // Beside a road at another height the ground is cut along both sides of what goes up or down between the two.
         for (const sign of [1, -1]) {
-          let inner: number[] = [], outer: number[] = []; const done = (): void => { if (inner.length > 2) { put(inner); put(outer); } inner = []; outer = []; };
+          let inner: number[] = [], outer: number[] = []; const done = (): void => { if (inner.length > 2) { put(inner, EXACT); put(outer, EXACT); } inner = []; outer = []; };
           for (let i = 1; i < n; i++) {
             const parts = Math.max(1, Math.ceil((r.s[i] - r.s[i - 1]) / LOOK));
             for (let q = i > 1 ? 1 : 0; q <= parts; q++) {
@@ -393,6 +398,22 @@ export class Bed {
             }
           }
           done();
+        }
+        // Round an end where it goes on under ground, as at the mouth of a tunnel, or stops below another: along the wall that stands there, looked for outwards from the end.
+        for (const [i, out] of [[0, -1], [n - 1, 1]] as const) if (!joined(r.p[i * 2], r.p[i * 2 + 1])) {
+          let inner: number[] = [], outer: number[] = []; const done = (): void => { if (inner.length > 2) { put(inner, EXACT); put(outer, EXACT); } inner = []; outer = []; };
+          const q = Math.max(1, i), x = r.p[i * 2], z = r.p[i * 2 + 1], turn = Math.atan2(-nx[q] * out, nz[q] * out); let last = 0;
+          for (let a = -110; a <= 110; a += TURNS) {
+            const t = turn + (a * Math.PI) / 180, ux = Math.cos(t), uz = Math.sin(t), w = this.wall(x, z, ux, uz, r.reach + 2, under);
+            if (!w || Math.abs(w[0] - last) > FAR / 2) done(); if (!w) continue;
+            last = w[0]; inner.push(x + ux * w[0], z + uz * w[0]); outer.push(x + ux * w[1], z + uz * w[1]);
+          }
+          done();
+        }
+        // The widest reach no further than their shoulders (REACH), and the land beside them stands as a wall there: cut along its top and its foot.
+        if (r.reach - r.core < BANK) for (const k of [0, 1]) for (const [a, b] of runs(LEVELS[0], [k])) for (const by of [-THIN, THIN]) {
+          put(side(a, b, () => r.reach + by, k ? -1 : 1), EXACT);
+          if (!k) for (const [i, out] of [[a, -1], [b, 1]] as const) if ((i === 0 || i === n - 1) && !joined(r.p[i * 2], r.p[i * 2 + 1])) put(cap(i, r.reach + by, out), EXACT);
         }
         // The foot of a bank, where a plane from the shoulder to the land would miss it by more than a little.
         for (const k of [0, 1]) for (const [a, b] of runs(TALL, [k])) put(side(a, b, (i) => r.core + Math.max(BANK, Math.min(r.reach - r.core, off[k][i] * SPREAD)), k ? -1 : 1));
@@ -417,6 +438,12 @@ export class Bed {
         if (on === undefined) { on = false; for (const f of [0, 0.5, 1]) { const x = ax + (bx - ax) * f, z = az + (bz - az) * f; this.roads(x, z, under(x, z)); on ||= this.kept > least; } this.held.set(id, on); }
         if (on && !out.some((v, q) => q % 4 === 0 && v === ax && out[q + 1] === az && out[q + 2] === bx)) out.push(ax, az, bx, bz);
       }
+      // FAR metres out they keep it down no longer: where it is higher than that it stands as a wall there.
+      for (const piece of this.rails.pressing(a, b)) for (const side of [-1, 1]) {
+        const id = piece * 2 + (side > 0 ? 1 : 0); let on = this.brow.get(id);
+        if (on === undefined) { const [ax, az, bx, bz] = this.rails.aside(piece, side * (FAR - THIN)), [cx, cz, dx, dz] = this.rails.aside(piece, side * (FAR + THIN)), at = (x: number, z: number): number => this.roads(x, z, under(x, z)); this.brow.set(id, on = Math.abs(at((ax + bx) / 2, (az + bz) / 2) - at((cx + dx) / 2, (cz + dz) / 2)) > LEVELS[0]); }
+        if (on) for (const by of [-THIN, THIN]) { const [ax, az, bx, bz] = this.rails.aside(piece, side * (FAR + by)); if (crosses(ax, az, bx, bz, x0, z0, x1, z1) && !out.some((v, q) => q % 4 === 0 && v === ax && out[q + 1] === az && out[q + 2] === bx)) out.push(ax, az, bx, bz); }
+      }
     }
     return out;
   }
@@ -438,7 +465,7 @@ export class Bed {
     return out;
   }
   /** STOPS: which of those lines matter, and by how much the rails kept the land down at the place last asked for the height of. */
-  private readonly held = new Map<string, boolean>();
+  private readonly held = new Map<string, boolean>(); /** And at which pieces of track the land stands as a wall further out. */ private readonly brow = new Map<number, boolean>();
   private kept = 0;
 
   /** Whether the place last asked for the height of lies on a road or its shoulders, where the road is all its own. */
@@ -452,15 +479,43 @@ export class Bed {
   shelf(x0: number, z0: number, x1: number, z1: number): readonly number[] { return this.shelves?.creases(x0, z0, x1, z1) ?? []; }
   /** How far out to one side of a road's middle the ground begins to go up or down to another road at another height, and where it is there; nothing where none lies beside it. */
   private line(me: number, x: number, z: number, ux: number, uz: number, y: number, under: (x: number, z: number) => number): [number, number] | undefined {
-    const { half } = this.lanes[me], { each } = this; let o = half, up = 0, gap = 0;
-    for (let turn = 0; turn < 3; turn++) {
+    const { half } = this.lanes[me], { each } = this; let o = half, up = 0, gap = 0, met = false;
+    for (let turn = 0; turn < 4; turn++) {
       const px = x + ux * o, pz = z + uz * o; this.roads(px, pz, under(px, pz));
-      let mine = NaN, best = Infinity; for (let i = 0; i < each.length; i += EACH) if (each[i + 4] === me) mine = each[i + 3]; else if (Math.abs(each[i] - y) > LEVELS[0] && each[i + 2] > 0.5 && each[i + 3] < best) { best = each[i + 3]; up = Math.abs(each[i] - y); }
-      if (!(best < 2 * SHOULDER) || Number.isNaN(mine)) return undefined;
+      let mine = NaN, best = Infinity; for (let i = 0; i < each.length; i += EACH) if (each[i + 4] === me) mine = each[i + 3]; else if (Math.abs(each[i] - y) > LEVELS[0] && each[i + 2] > 0.05 && each[i + 3] < best) { best = each[i + 3]; up = Math.abs(each[i] - y); }
+      // The other may not reach as far as this one's edge.
+      if (!(best < 2 * WALLED) || Number.isNaN(mine)) { if (met || Number.isNaN(mine) || o > half + WALLED - 1) return met ? undefined : this.fold(me, x, z, ux, uz, y); o++; turn--; continue; } met = true;
       gap = mine + best; o += (best - mine) / 2;
-      if (o < 0.3 || o > half + SHOULDER) return undefined;
+      if (o < 0.3 || o > half + WALLED) return undefined;
     }
     const w = between(up, gap) / 2; return w > SHOULDER ? undefined : [o - w, o + w];
+  }
+  /** How far from a place, in a direction, the ground first stands as a wall: where that begins and where it ends. */
+  private wall(x: number, z: number, ux: number, uz: number, far: number, under: (x: number, z: number) => number): [number, number] | undefined {
+    const at = (o: number): number => { const px = x + ux * o, pz = z + uz * o; return this.roads(px, pz, under(px, pz)); }; let h = at(1);
+    for (let o = 1; o < far; o += SHEER) {
+      const next = at(o + SHEER); if (Math.abs(next - h) < LEVELS[0]) { h = next; continue; }
+      // From where it is within a hand's breadth of the ground before it, to where it is so near the ground behind.
+      const end = at(o + 3 * SHEER), edge = (a: number, b: number, there: (h: number) => boolean): number => { for (let k = 0; k < 5; k++) { const m = (a + b) / 2; if (there(at(m))) b = m; else a = m; } return (a + b) / 2; };
+      const from = edge(Math.max(0, o - SHEER), o + SHEER, (v) => Math.abs(v - h) > 0.1), to = edge(from, o + 3 * SHEER, (v) => Math.abs(v - end) < 0.1), mid = (from + to) / 2, half = Math.max(THIN, (to - from) / 2); return [mid - half, mid + half];
+    }
+    return undefined;
+  }
+  /** The same where it is this road itself that lies there at another height, on the other leg of a hairpin bend: the ground goes from the one to the other where that comes closer. */
+  private fold(me: number, x: number, z: number, ux: number, uz: number, y: number): [number, number] | undefined {
+    const { lanes, segs, first } = this, r = lanes[me];
+    /** Whether the nearest spot on the road is on another leg. */
+    const other = (o: number): boolean => {
+      const px = x + ux * o, pz = z + uz * o, l = this.cells.get(key(Math.floor(px / CELL), Math.floor(pz / CELL))); let near = Infinity, s = 0;
+      for (let i = 0; l && i < l.length; i += 2) {
+        if (l[i] !== me) continue; const q = first[me] + l[i + 1] * SEG, t = Math.max(0, Math.min(1, ((px - segs[q]) * segs[q + 2] + (pz - segs[q + 1]) * segs[q + 3]) / segs[q + 4])), d = (segs[q] + segs[q + 2] * t - px) ** 2 + (segs[q + 1] + segs[q + 3] * t - pz) ** 2;
+        if (d < near) { near = d; s = segs[q + 5] + segs[q + 6] * t; }
+      }
+      const f = s / STEP, k = Math.min(r.y.length - 2, Math.floor(f)); return near < (r.half + WALLED + 1) ** 2 && Math.abs(r.y[k] + (r.y[k + 1] - r.y[k]) * Math.min(1, f - k) - y) > LEVELS[0];
+    };
+    let a = 0, b = r.half + WALLED; if (!other(b)) return undefined;
+    for (let turn = 0; turn < 8; turn++) { const m = (a + b) / 2; if (other(m)) b = m; else a = m; }
+    return b < 0.3 ? undefined : [b - THIN, b + THIN];
   }
   /** The height of the land at a place with the roads in it, where `land` is its height without them. */
   height(x: number, z: number, land: number): number {
@@ -600,7 +655,7 @@ function placed(y: Float32Array, m: number, point: (k: number) => readonly numbe
 }
 
 /** Metres a line along a road may stray from its curve, and how high a bank must be before its foot is a line of its own. */
-const KINK = 0.15, TALL = 1;
+const KINK = 0.15, TALL = 1, /** And so little along a wall of earth between two roads, which is hardly thicker than SHEER: a line that wanders across it leaves it with teeth. */ EXACT = 0.02;
 
 /** A line x, z, x, z, … with the points that lie within `tolerance` of the line through their neighbours left out (Douglas–Peucker). */
 function simplify(l: number[], tolerance: number): number[] {

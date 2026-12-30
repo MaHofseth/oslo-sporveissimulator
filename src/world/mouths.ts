@@ -49,7 +49,9 @@ export function portal(to: Mesher, mouth: Mouth, place: Place): boolean {
   const back = Math.min(...[-half, 0, half].map((b) => place.height(m.x + m.dx * long - m.dz * b, m.z + m.dz * long + m.dx * b))) - g - RIM, high = back > CLEAR + 0.3 && back < TOP ? back : TOP;
   const at = (a: number, b: number, y: number): Vec => [m.x + m.dx * a - m.dz * b, y, m.z + m.dz * a + m.dx * b];
   const low = (a: number, b: number) => { const p = at(a, b, 0); return place.height(p[0], p[2]) - 0.4; };
-  const sloping = long > 12, end = sloping ? Math.max(low(long, -out), low(long, out)) + 0.3 : g + high;
+  const sloping = long > 12, land = Math.min(...[-out, 0, out].map((b) => low(long, b))) + 0.35;
+  // A short one goes up to the land behind it, if that is higher: else the land would stand round the lid as a step.
+  const end = sloping ? Math.max(low(long, -out), low(long, out)) + 0.3 : Math.max(g + high, Math.min(land, g + high + (long - DEEP) / 2));
   // The front: two piers and the beam over them, each with the sides that show in the opening.
   for (const s of [-1, 1]) to.box(...at(DEEP / 2, s * (half + PIER / 2), g - 0.5), m.dx, m.dz, PIER, high + 0.5, DEEP, CONCRETE);
   to.box(...at(DEEP / 2, 0, g + CLEAR), m.dx, m.dz, m.w, high - CLEAR, DEEP, CONCRETE);

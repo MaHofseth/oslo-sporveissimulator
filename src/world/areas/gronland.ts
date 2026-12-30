@@ -60,7 +60,7 @@ export class Gronland implements Area {
     if (police) { const p = spots(police.p), { foot, base } = footing(p, g); yield* politihuset(set, p, police.h, g); prism(walls, p, foot, base + police.h); }
     if (church) {
       const p = spots(church.p), { foot, base } = footing(p, g), t = CHURCH.tower, tower = new Mesher(0, 0); yield* kirke(set, p, g); prism(walls, p, foot, base + 21);
-      block(tower, CHURCH.o, CHURCH.ux, CHURCH.uz, t[0], t[1], t[2], t[3], foot, base + 58, [0, 0, 0], false); for (const i of tower.idx) walls.push(tower.pos[i * 3], tower.pos[i * 3 + 1], tower.pos[i * 3 + 2]);
+      block(tower, CHURCH.o, CHURCH.ux, CHURCH.uz, t[0], t[1], t[2], t[3], foot, base + 58, [0, 0, 0], false); for (const i of tower.idx) walls.push(tower.pos.at(i * 3), tower.pos.at(i * 3 + 1), tower.pos.at(i * 3 + 2));
     }
     if (prison) { const p = spots(prison.p), { foot, base } = footing(p, g); yield* fengsel(set, p, prison.h, g); prism(walls, p, foot, base + prison.h); }
     if (walls.length) this.hard[0].geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(walls, 3));

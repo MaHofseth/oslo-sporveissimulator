@@ -1,12 +1,15 @@
 import { atOnce, type Pieces } from '../../../breath';
 import * as THREE from 'three';
+import { lean } from '../../../phone';
 import { once } from '../../drawn';
 import { noise, type Cell } from '../../landmarks/builder';
 
 type Pen = CanvasRenderingContext2D;
 const board = (w: number, h = w) => { const el = document.createElement('canvas'); el.width = w; el.height = h; return el.getContext('2d')!; };
+/** Half as fine, for a phone. */
+function halved(of: HTMLCanvasElement): HTMLCanvasElement { const c = board(of.width / 2, of.height / 2); c.imageSmoothingQuality = 'high'; c.drawImage(of, 0, 0, of.width / 2, of.height / 2); of.width = of.height = 0; return c.canvas; }
 function texture(c: Pen, repeat: boolean, again: () => THREE.Texture, color = true): THREE.CanvasTexture {
-  const t = new THREE.CanvasTexture(c.canvas);
+  const t = new THREE.CanvasTexture(lean ? halved(c.canvas) : c.canvas);
   if (color) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;

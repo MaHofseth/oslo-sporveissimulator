@@ -36,7 +36,7 @@ describe('line 13 west of Solli', () => {
     for (const { out, houses, x, z, model } of drawn) {
       const { pos, idx } = out; triangles += idx.length / 3;
       for (const b of houses) for (let i = 0; i < b.p.length; i += 2) expect(gap(b.p[i], b.p[i + 1]), `${model.ways}`).toBeGreaterThan(2);
-      const seen = new Set<string>(); for (let i = 0; i < pos.length; i += 3) { if (pos[i + 1] > Y + 5) continue; const key = `${pos[i].toFixed(0)} ${pos[i + 2].toFixed(0)}`; if (seen.has(key)) continue; seen.add(key); expect(gap(pos[i] + x, pos[i + 2] + z), `${model.ways ?? model.at}`).toBeGreaterThan(2); }
+      const seen = new Set<string>(); for (let i = 0; i < pos.length; i += 3) { if (pos.at(i + 1) > Y + 5) continue; const key = `${pos.at(i).toFixed(0)} ${pos.at(i + 2).toFixed(0)}`; if (seen.has(key)) continue; seen.add(key); expect(gap(pos.at(i) + x, pos.at(i + 2) + z), `${model.ways ?? model.at}`).toBeGreaterThan(2); }
       for (const v of pos) expect(Number.isFinite(v)).toBe(true);
     }
     expect(triangles).toBeGreaterThan(3000); expect(triangles).toBeLessThan(16000);
@@ -53,12 +53,12 @@ describe('line 13 west of Solli', () => {
     }
   });
   it('has the towers of Skøyen at their heights', () => {
-    const top = (way: number): number => { const d = drawn.find((s) => s.model.ways?.includes(way) && s.p.length)!; let h = 0; for (let i = 1; i < d.out.pos.length; i += 3) h = Math.max(h, d.out.pos[i] - Y); return h; };
+    const top = (way: number): number => { const d = drawn.find((s) => s.model.ways?.includes(way) && s.p.length)!; let h = 0; for (let i = 1; i < d.out.pos.length; i += 3) h = Math.max(h, d.out.pos.at(i) - Y); return h; };
     expect(top(88600736)).toBeGreaterThan(45); expect(top(88600724)).toBeGreaterThan(23);
   });
   it('draws walls that look outwards', () => {
     const p = ring([[0, 0], [10, 0], [10, 6], [0, 6]]), b = new Mesher(0, 0, true); new Brush(b, () => 0).bare(p, 0, 3, '#ffffff');
-    for (let i = 0; i < b.pos.length; i += 3) expect((b.pos[i] - 5) * b.nor[(i / 3) * 4] + (b.pos[i + 2] - 3) * b.nor[(i / 3) * 4 + 2]).toBeGreaterThan(0);
+    for (let i = 0; i < b.pos.length; i += 3) expect((b.pos.at(i) - 5) * b.nor.at((i / 3) * 4) + (b.pos.at(i + 2) - 3) * b.nor.at((i / 3) * 4 + 2)).toBeGreaterThan(0);
     expect(sides(p)).toHaveLength(4); expect(facing(p, 5, 20).nz).toBeCloseTo(1);
   });
   it('knows the height and the front of most houses along the line, and windows on them', () => {
@@ -72,7 +72,7 @@ describe('line 13 west of Solli', () => {
 });
 
 describe('places a little off the lines', () => {
-  const of = (way: number) => drawn.find((s) => s.model.ways?.includes(way))!, corners = (d: (typeof drawn)[number]): [number, number, number][] => Array.from({ length: d.out.pos.length / 3 }, (_, i) => [d.out.pos[i * 3] + d.x, d.out.pos[i * 3 + 1] - Y, d.out.pos[i * 3 + 2] + d.z]);
+  const of = (way: number) => drawn.find((s) => s.model.ways?.includes(way))!, corners = (d: (typeof drawn)[number]): [number, number, number][] => Array.from({ length: d.out.pos.length / 3 }, (_, i) => [d.out.pos.at(i * 3) + d.x, d.out.pos.at(i * 3 + 1) - Y, d.out.pos.at(i * 3 + 2) + d.z]);
   it('has the tower of Ullern kirke in the middle of its cross, under a pyramid', () => {
     const c = corners(of(92720810)), high = Math.max(...c.map((p) => p[1])), roof = c.filter((p) => Math.abs(p[1] - 35.5) < 0.1); expect(high).toBeGreaterThan(37); expect(high).toBeLessThan(41);
     expect(roof.length).toBeGreaterThan(3); for (const [x, , z] of roof) expect(Math.hypot(x + 4099.8, z + 800.1)).toBeLessThan(0.5);
@@ -81,7 +81,7 @@ describe('places a little off the lines', () => {
   it('has the offices of CC Vest over its long low roof, and a red sign', () => {
     const d = of(1559924298), c = corners(d), top = Math.max(...c.map((p) => p[1])); expect(top).toBeGreaterThan(20); expect(top).toBeLessThan(24);
     for (const [x, y, z] of c) if (y > 8) { expect(x).toBeLessThan(-5181); expect(z).toBeLessThan(24); }
-    let red = 0; for (let i = 0; i < d.out.col.length; i += 4) if (d.out.col[i] > 110 && d.out.col[i + 1] < 30) red++; expect(red).toBeGreaterThan(8);
+    let red = 0; for (let i = 0; i < d.out.col.length; i += 4) if (d.out.col.at(i) > 110 && d.out.col.at(i + 1) < 30) red++; expect(red).toBeGreaterThan(8);
   });
   it('holds the gardens of Trondheimsveien with granite, between the pavement and the houses', () => {
     const walls = drawn.filter((d) => d.x > 2000), tram = net.edges.flatMap((e) => { const r: [number, number][] = []; for (let i = 0; i < e.p.length; i += 2) if (Math.abs(e.p[i] - 2830) < 60 && Math.abs(e.p[i + 1] + 1400) < 250) r.push([e.p[i], e.p[i + 1]]); return r; }); expect(walls).toHaveLength(2); expect(tram.length).toBeGreaterThan(20);

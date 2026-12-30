@@ -7,7 +7,7 @@
 import { Cut } from '../../cuts/cut';
 import { FINE_STEP, Site, surveyed } from '../../cuts/site';
 import type { Spot3 } from '../../decks';
-import { OVER_PLACES, UNDER_PLACES, type UnderPlace } from './crossings';
+import { onward, OVER_PLACES, PAST_RAIL, UNDER_PLACES, type UnderPlace } from './crossings';
 import { LEVEL_PLACES } from './levels';
 import { SURVEYS, type Survey, type Way } from './survey';
 
@@ -81,7 +81,7 @@ class Bank extends Site {
   private readonly also: (typeof ALSO)[number] | undefined;
   /** Kartverket's heights, before the track's bank. */
   private readonly bare: Float32Array;
-  constructor(s: Survey, heights: readonly number[], cuts: readonly Cut[], private readonly span: readonly P[], /** Of this bridge only. */ private readonly own: readonly P[], private readonly rails: readonly P[]) {
+  constructor(s: Survey, heights: readonly number[], cuts: readonly Cut[], private readonly span: readonly P[], /** Of this bridge only. */ private readonly own: readonly P[], private readonly rails: readonly P[], /** Those of its ways, on past whose ends the bank gives way too. */ private readonly open: readonly Cut[]) {
     super(s.x0, s.z0, s.nx, heights.map((y) => Math.round((y - 100) * 100)), cuts);
     this.heights = Float32Array.from(heights); this.cols = s.nx; this.also = ALSO.find((o) => Math.hypot(o.at[0] - s.at[0], o.at[1] - s.at[1]) < 1);
     this.bare = this.also ? Float32Array.from(surveyed(s.ground), (v) => 100 + v / 100) : this.heights;
@@ -89,8 +89,8 @@ class Bank extends Site {
   private readonly cols: number;
   /** By the track on its bank the land keeps to the rails, wherever it goes over into the map's, whose points are too far apart for two tracks at heights of their own (Tvetenveien). */
   override surface(x: number, z: number, coarse: number): number {
-    const h = this.shape(x, z, coarse), r = nearest(this.rails, x, z); if (!r || r.d > LEVEL + BLEND || reach(this.own, x, z) < 3.5) return h;
-    const out = Math.max(0, r.d - 2.6) * 0.8; const low = Math.min(h, r.y - 0.03 + out); return reach(this.own, x, z) < 3.8 ? low : Math.max(low, r.y - 0.03 - out);
+    let h = this.shape(x, z, coarse); const r = nearest(this.rails, x, z); if (!r || r.d > PAST_RAIL) h = Math.min(h, onward(this.open, x, z)); if (!r || r.d > LEVEL + BLEND || reach(this.own, x, z) < 3.5) return h;
+    const out = Math.max(0, r.d - 2.6) * 0.8; const low = Math.min(h, r.y - 0.03 + out); return reach(this.own, x, z) < 3.8 ? low : Math.max(low, r.d > PAST_RAIL ? Math.min(r.y - 0.03 - out, onward(this.open, x, z)) : r.y - 0.03 - out);
   }
   private shape(x: number, z: number, coarse: number): number {
     const b = this.box, edge = Math.min(x - b[0], b[2] - x, z - b[1], b[3] - z) / 10, street = this.also ? beside(this.also.line, x, z) : Infinity;
@@ -142,7 +142,7 @@ function waysOf(s: Survey): { way: Way; cut: Cut }[] {
   });
   return s.under.flatMap((way, i) => {
     const f = fits[i]; if (!f || joined[i]) return [];
-    return [{ way, cut: new Cut({ name: `${way.name} under the metro`, kind: 'plain', line: f.line, half: [half[i][0], half[i][1]], covered: [], inner: 1, clear: 4, meets: true, rail: 'none', flush: ALL }) }];
+    return [{ way, cut: new Cut({ name: `${way.name} under the metro`, kind: 'plain', line: f.line, half: [half[i][0], half[i][1]], covered: [], inner: 1, clear: 4, meets: true, shut: true, rail: 'none', flush: ALL }) }];
   });
 }
 
@@ -170,9 +170,11 @@ function place(s: Survey, ways: readonly { way: Way; cut: Cut }[], beside: reado
     for (const d of span) { const o = Math.hypot(d.x - x, d.z - z); if (o < HALF + 2.5 && o < bank) y = Math.min(y, d.y - DECK - EARTH); }
     // At the open ends of a cutting the land goes on from its floor, as in Site.
     for (const c of cuts) { const f = c.deck.find(x, z); if (f && (f.s < REACH || f.s > c.deck.length - REACH)) y = f.y; }
+    // And past them the way goes on: the bank of the track, whose points are five metres apart, would lie across it there. But where a rail lies on it, it stays.
+    if (!r || r.d > PAST_RAIL) y = Math.min(y, onward(ways.map((w) => w.cut), x, z));
     return y;
   });
-  const site = new Bank(s, shaped, [...cuts, ...beside], span, own, rails.filter((r) => reach(own, r.x, r.z) > 3.5));
+  const site = new Bank(s, shaped, [...cuts, ...beside], span, own, rails.filter((r) => reach(own, r.x, r.z) > 3.5), ways.map((w) => w.cut));
   return { survey: s, site, cuts, deck, rails, ways };
 }
 

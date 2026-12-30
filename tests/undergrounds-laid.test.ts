@@ -164,7 +164,7 @@ describe('stations with halls of their own as they are drawn', () => {
   it('leaves the trains their room: nothing it draws below the ceiling comes near a track', () => {
     const tracks = net.edges.filter((e) => e.third && e.tunnel);
     for (const d of drawn) for (const k of MATERIALS) { const m = d.r[k]; for (let v = 0; v < m.pos.length; v += 3) {
-      const x = m.pos[v], y = m.pos[v + 1], z = m.pos[v + 2];
+      const x = m.pos.at(v), y = m.pos.at(v + 1), z = m.pos.at(v + 2);
       for (const e of tracks) { if (Math.abs(e.p[0] - x) > e.length + 5 || Math.abs(e.p[1] - z) > e.length + 5) continue; for (let i = 0; i < e.y.length; i++) {
         const ex = e.p[i * 2], ez = e.p[i * 2 + 1]; if (Math.abs(ex - x) > 1.6 || Math.abs(ez - z) > 1.6) continue;
         const dy = y - e.y[i]; if (dy > -0.3 && dy < 4.1 && Math.hypot(ex - x, ez - z) < 1.5) expect.fail(`${d.name} ${k} at ${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}, ${Math.hypot(ex - x, ez - z).toFixed(2)} m from edge ${net.edges.indexOf(e)}, ${dy.toFixed(1)} over it`);

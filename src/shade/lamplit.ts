@@ -1,5 +1,6 @@
 /** Corners of a drawing as Mesher (src/world/mesh.ts) collects them. */
-interface Drawn { pos: number[]; nor: number[]; col: number[] }
+interface Drawn { pos: Row; nor: Row; col: Row & { put(i: number, value: number): void } }
+interface Row { readonly length: number; at(i: number): number; slice(from: number, to: number): number[] }
 
 /** Lamps underground, put into boxes so that a corner of a wall only asks those near it. */
 export class Lit {
@@ -37,6 +38,6 @@ export class Lit {
   /** Paints that light into the corners `from` to `to` of a drawing. */
   shade(m: Drawn, from = 0, to = m.pos.length / 3, least = 0.4): void {
     const { pos, nor, col } = m;
-    for (let i = from; i < to; i++) { const v = this.at(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 4] / 127, nor[i * 4 + 1] / 127, nor[i * 4 + 2] / 127, least); for (let q = 0; q < 3; q++) col[i * 4 + q] = Math.round(col[i * 4 + q] * v); }
+    for (let i = from; i < to; i++) { const v = this.at(pos.at(i * 3), pos.at(i * 3 + 1), pos.at(i * 3 + 2), nor.at(i * 4) / 127, nor.at(i * 4 + 1) / 127, nor.at(i * 4 + 2) / 127, least); for (let q = 0; q < 3; q++) col.put(i * 4 + q, Math.round(col.at(i * 4 + q) * v)); }
   }
 }

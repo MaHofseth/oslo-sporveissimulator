@@ -114,7 +114,7 @@ describe('the underground at Forskningsparken', () => {
     const g = build(net, ground); let r = g.next(); while (!r.done) r = g.next();
     const { works, stones, brick, grass, glass } = r.value, count = [...Object.values(works), stones, brick, grass, glass].reduce((n, m) => n + ((m as Mesher).idx?.length ?? 0) / 3, 0);
     expect(count).toBeLessThan(70000);
-    for (const m of [grass, works.paint, works.road]) for (let i = 0; i < m.nor.length; i += 4) expect(m.nor[i + 1]).toBeGreaterThanOrEqual(m === grass ? 0 : 100);
+    for (const m of [grass, works.paint, works.road]) for (let i = 0; i < m.nor.length; i += 4) expect(m.nor.at(i + 1)).toBeGreaterThanOrEqual(m === grass ? 0 : 100);
     for (const m of [works.stone, works.steel, brick, stones]) for (const v of m.pos) expect(Number.isFinite(v)).toBe(true);
     for (let s = 2; s < 140; s += 3) { const b = brow(RIGHT, s), [x, , z] = out(street.at(s), RIGHT + 0.5); if (!b.under && b.top - b.foot > 1) expect(b.top).toBeGreaterThan(PLACE.surface(x, z, 90) - 0.35); }
   });

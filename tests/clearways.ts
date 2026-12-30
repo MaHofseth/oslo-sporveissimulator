@@ -429,3 +429,28 @@ export function ledge(t: Town): { looked: number; off: { name: string; where: st
   }
   return out;
 }
+
+/**
+ * Teeth along the walls of earth beside roads, where the land goes up or down more than 0.8 m within half a metre: how far the ground's own triangles are off, a hand's breadth
+ * outside the wall's top and its foot. Looked for every `step` metres along each car road, as far out as three metres past its edge.
+ */
+export function teeth(t: Town, keys: readonly string[], step = 1, by = 0.3): { looked: number; off: { x: number; z: number; by: number }[] } {
+  const out: ReturnType<typeof teeth> = { looked: 0, off: [] }, D = 0.1, S = t.net.chunkSize, hits: { y: number; what: string }[] = [];
+  for (const key of keys) {
+    const ways = (JSON.parse(readFileSync(`public/map/chunks/${key}.json`, 'utf8')) as ChunkData).roads.filter((r) => r.h && driven(r)), [x0, z0] = key.split('_').map((n) => Number(n) * S); if (!ways.length) continue; let all: ReturnType<Town['pile']> | undefined;
+    for (const r of ways) for (let i = 2; i < r.p.length; i += 2) {
+      const [ax, az, bx, bz] = r.p.slice(i - 2, i + 2), dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+      for (let s = step / 2; s < l; s += step) for (const side of [-1, 1]) {
+        const at = (o: number): [number, number] => [ax + (dx * s - dz * o * side) / l, az + (dz * s + dx * o * side) / l], [mx, mz] = at(0); if (mx < x0 || mz < z0 || mx >= x0 + S || mz >= z0 + S || (mx > -680 && mx < -500 && mz > -3102 && mz < -2968) /* Gaustad's banks are drawn with its bridges */ || deckHeight(mx, mz, t.height(mx, mz)) !== undefined) continue;
+        const h: number[] = []; for (let o = 0; o <= r.w / 2 + 3.6; o += D) h.push(t.height(...at(o)));
+        for (let k = 0; k + 5 < h.length; k++) {
+          if (Math.abs(h[k + 5] - h[k]) < 0.8) continue;
+          let a = k, b = k + 5; while (a < b && Math.abs(h[a + 1] - h[a]) < 0.06) a++; while (b > a && Math.abs(h[b] - h[b - 1]) < 0.06) b--; while (b + 1 < h.length && Math.abs(h[b + 1] - h[b]) >= 0.06) b++;
+          for (const o of [a * D - 0.15, b * D + 0.15]) { const [x, z] = at(o); if (x < x0 || z < z0 || x >= x0 + S || z >= z0 + S) continue; all ??= t.pile(key); if (all.cut(x, z)) continue; const g = all.pile.through(x, z, hits).filter((q) => q.what === 'the ground').map((q) => q.y); if (!g.length) continue; out.looked++; const d = Math.max(...g) - t.height(x, z); if (Math.abs(d) > by) out.off.push({ x, z, by: d }); }
+          k = b + 2;
+        }
+      }
+    }
+  }
+  return out;
+}

@@ -632,6 +632,8 @@ export class Vehicle {
   /** Desks to look at, for the cab in front and the one at the back. */
   lend([front, back]: readonly FarCab[]): void { this.lent = front; this.sections[0].add(front.group); if (back) this.sections[this.sections.length - 1].add(back.group); }
 
+  /** Its cab alone in pieces, for a page that is to answer meanwhile. */
+  *cabSoon(): Pieces<void> { if (this.driver) return; while (!deskSoon(this.kind, 0)) yield; yield; this.fitOut(); }
   /** Its cab and its finer inside in pieces, for whoever will soon get on: `furnish` then has them at once. */
   *readySoon(): Pieces<void> {
     const { kind } = this, { shunt: desk, shuntParts: parts } = kind;

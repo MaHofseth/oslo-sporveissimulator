@@ -115,8 +115,8 @@ const NEAR = 46, STEP = 4, GROUP = 110;
 /** Copies a figure into another mesh, turned and moved: `at` does that on the ground, and heights are stretched by k from y. */
 function copy(from: Mesher, to: Mesher, at: (x: number, z: number) => [number, number], y: number, k: number): void {
   const first = to.pos.length / 3, [ox, oz] = at(0, 0);
-  for (let i = 0; i < from.pos.length; i += 3) { const [x, z] = at(from.pos[i], from.pos[i + 2]); to.pos.push(x, y + from.pos[i + 1] * k, z); }
-  for (let i = 0; i < from.nor.length; i += 4) { const [x, z] = at(from.nor[i], from.nor[i + 2]); to.nor.push(Math.round((x - ox) / k), from.nor[i + 1], Math.round((z - oz) / k), 0); }
+  for (let i = 0; i < from.pos.length; i += 3) { const [x, z] = at(from.pos.at(i), from.pos.at(i + 2)); to.pos.push(x, y + from.pos.at(i + 1) * k, z); }
+  for (let i = 0; i < from.nor.length; i += 4) { const [x, z] = at(from.nor.at(i), from.nor.at(i + 2)); to.nor.push(Math.round((x - ox) / k), from.nor.at(i + 1), Math.round((z - oz) / k), 0); }
   for (const c of from.col) to.col.push(c); for (const i of from.idx) to.idx.push(i + first);
 }
 /**

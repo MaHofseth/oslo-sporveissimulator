@@ -4,17 +4,23 @@
  * and with them the yard in the middle of a block. Asking it costs next to nothing, as it is asked some hundred times a picture (clear.ts).
  */
 import * as THREE from 'three';
+import { lean } from '../phone';
 
 /** From how far off shapes are taken in, and from where they are forgotten, metres. */
-const NEAR = 320, GONE = 520;
+const [NEAR, GONE] = lean ? [180, 270] : [320, 520]; // four bytes for each square metre are 34 MB in the middle of town, and the camera goes no farther out than 160 m
 /** The squares that the shapes themselves are found by. */
 const CELL = 64;
 
+const NOTHING = -32768, steps = (n: number): number => (n === NOTHING ? -Infinity : n / 50);
 /** The heights over one shape: NONE where there is nothing. */
 export class Patch {
-  readonly top: Float32Array;
+  top: Float32Array;
+  /** The same in two bytes a square, in steps of 2 cm, once nobody writes in it any more. */
+  private packed?: Int16Array;
   constructor(readonly x: number, readonly z: number, readonly w: number, readonly h: number) { this.top = new Float32Array(w * h).fill(-Infinity); }
-  at(x: number, z: number): number { const i = Math.floor(x) - this.x, j = Math.floor(z) - this.z; return i < 0 || j < 0 || i >= this.w || j >= this.h ? -Infinity : this.top[j * this.w + i]; }
+  at(x: number, z: number): number { const i = Math.floor(x) - this.x, j = Math.floor(z) - this.z; return i < 0 || j < 0 || i >= this.w || j >= this.h ? -Infinity : this.packed ? steps(this.packed[j * this.w + i]) : this.top[j * this.w + i]; }
+  /** Half the room, for a phone. No roof is higher than 650 m. */
+  pack(): this { this.packed = Int16Array.from(this.top, (y) => (y === -Infinity ? NOTHING : Math.min(32767, Math.max(NOTHING + 1, Math.ceil(y * 50))))); this.top = new Float32Array(0); return this; }
   private up(i: number, j: number, y: number): void { if (i < 0 || j < 0 || i >= this.w || j >= this.h) return; const k = j * this.w + i; if (y > this.top[k]) this.top[k] = y; }
 
   /** Lays a triangle in: every square it touches gets as high as it is there. */
@@ -105,7 +111,7 @@ export class Roofs {
       } else {
         if (!this.work) { const o = this.todo.pop()!, g = o.geometry as THREE.BufferGeometry; this.work = { of: o, steps: patchOf(g.getAttribute('position').array, g.index?.array, o.matrixWorld.elements, this.boxes.get(o)!, this.seen.has(o)) }; }
         const { value, done } = this.work.steps.next();
-        if (done) { this.put(this.work.of, value); this.work = undefined; }
+        if (done) { this.put(this.work.of, lean ? value.pack() : value); this.work = undefined; }
       }
       if (performance.now() - from > ms) return;
     }
