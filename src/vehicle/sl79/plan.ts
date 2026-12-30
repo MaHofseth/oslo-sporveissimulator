@@ -25,18 +25,21 @@ export const TAPER = { from: 1.85, to: 0.2, half: 1.02 };
 export const sideAt = (e: number): number => TAPER.half + ((HALF - TAPER.half) * (Math.min(e, TAPER.from) - TAPER.to)) / (TAPER.from - TAPER.to);
 export const LEAN = Math.atan2(HALF - TAPER.half, TAPER.from - TAPER.to);
 
+/** A door leaf folds in two (door.ts). It turns on a post this share of its width from its edge, and is so thick. */
+export const POST = 0.147, PANEL = 0.035;
+const fold = (width: number) => POST * width + PANEL;
 export const DOORS: readonly DoorPlan[] = [
-  { section: 0, d: 1.075, leaf: 0.625, side: 1, skew: { x: sideAt(1.075), yaw: LEAN }, via: [[0.6, 1.5], [0.5, 2.3]] },
-  { section: 0, d: 6.75, leaf: 0.75, side: 1 }, { section: 1, d: 15.15, leaf: 0.75, side: 1 },
-  { section: 1, d: 21, leaf: 0.35, side: 1, single: 1, skew: { x: sideAt(LENGTH - 21), yaw: -LEAN }, via: [[0.5, 20.9], [0.35, 20.45]] },
+  { section: 0, d: 1.075, leaf: 0.625, side: 1, fold: fold(0.625), skew: { x: sideAt(1.075), yaw: LEAN }, via: [[0.6, 1.5], [0.5, 2.3]] },
+  { section: 0, d: 6.75, leaf: 0.75, side: 1, fold: fold(0.75) }, { section: 1, d: 15.15, leaf: 0.75, side: 1, fold: fold(0.75) },
+  { section: 1, d: 21, leaf: 0.35, side: 1, single: 1, fold: fold(0.7), skew: { x: sideAt(LENGTH - 21), yaw: -LEAN }, via: [[0.5, 20.9], [0.35, 20.45]] },
 ];
 /**
  * At the back, in the corner behind the single door, a small desk for shunting the tram back from there: where the driver's eye is
  * then, beside the last bench and looking out of the rear window. To the right of the middle as seen from the front, and back from the nose.
  */
 export const SHUNT = [0.65, 21.05] as const;
-/** The middle of the step well at a door is this far out, and the three treads go down from here. */
-export const TOP_STEP = 0.62, OUTER = 1.2;
+/** The middle of the step well at a door is this far out, and the three treads go down from here. The lowest is the deepest: the doors fold in over it. */
+export const TOP_STEP = 0.62, OUTER = 1.2, TREADS = [0, 0.265, 0.53, 1] as const;
 const rows = (section: number, x: number, ...at: number[]) => rowsOf(SECTIONS, section, [x * 0.5, x * 0.94], at.map((d) => [d, -1]));
 /** Two and two on both sides, facing back. */
 const back = (section: number, d: number) => rowsOf(SECTIONS, section, [0.5, 0.94, -0.5, -0.94], [[d, 1]]);

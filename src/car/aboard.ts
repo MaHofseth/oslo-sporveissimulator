@@ -3,7 +3,7 @@
  * `x` metres to the right of its middle and `back` metres behind its nose, as if it always stood on straight track. So walls
  * and seats never move, and only the way from there out into the world bends with the sections. No graphics here.
  */
-import { frames, lay, opens, SEAT_BACK, SEAT_DEPTH, SEAT_HALF, SL18, type DoorPlan, type Frame, type Plan } from '../vehicle/plan';
+import { between, frames, lay, opens, SEAT_BACK, SEAT_DEPTH, SEAT_HALF, SL18, type DoorPlan, type Frame, type Plan } from '../vehicle/plan';
 import { awayFromLeaf } from '../vehicle/gate';
 import type { Pose } from '../sim/types';
 
@@ -26,8 +26,9 @@ const boxes = ({ seats, sections, blocks, poles }: Plan): Box[] => [
 ];
 
 export interface Door { /** Place among the plan's doors. */ index: number; /** 1 right, -1 left. */ side: 1 | -1; /** Metres from whoever asked. */ away: number }
-/** Between the open leaves of a door, with a little to spare so that nobody brushes the poles beside it. */
-const within = (d: DoorPlan, back: number) => Math.abs(back - d.d) < d.leaf - 0.07 - SLIM;
+/** Between the open leaves of a door, with a little to spare so that nobody brushes the poles beside it. Where they fold up in the opening, that is reckoned from them. */
+const within = (d: DoorPlan, back: number) => { const [a, b] = between(d), spare = (d.fold ? 0.03 : 0.07) + SLIM; return back > a + spare && back < b - spare; };
+const middle = (d: DoorPlan) => { const [a, b] = between(d); return (a + b) / 2; };
 interface Somebody { x: number; y: number; z: number; yaw: number }
 
 export class Aboard {
@@ -139,7 +140,7 @@ export class Aboard {
   /** Where one steps back to when the door to the cab is about to move. */
   get refuge(): readonly [x: number, back: number] { const { booth, gate } = this.plan; return this.inCab ? booth!.stand : gate.clear; }
   /** In by a door, whether it is open or not. */
-  climb(w: Somebody, { index, side }: Door): void { const { doors, first, last } = this.plan; this.enter(w, side * 0.7, Math.max(first + 0.1, Math.min(last - 0.1, doors[index].d)), (side * Math.PI) / 2); }
+  climb(w: Somebody, { index, side }: Door): void { const { doors, first, last } = this.plan; this.enter(w, side * 0.7, Math.max(first + 0.1, Math.min(last - 0.1, middle(doors[index]))), (side * Math.PI) / 2); }
 
   /** Somebody outside has moved by so much: true if that took them into an open doorway. Walking past one does not. */
   step(w: Somebody, mx: number, mz: number): boolean {

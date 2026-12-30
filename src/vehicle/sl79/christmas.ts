@@ -33,7 +33,8 @@ export function sl79Dress(): Dress {
     const on = (p: THREE.Vector3): THREE.Vector3 => (tail ? p.set(-p.x, p.y, LENGTH - p.z) : p), section = tail ? 1 : 0;
     const place: Strand['place'] = (s, y, out) => { const p = on(NOSE.skin(s || 1e-6, y, out)); p.z = z(section, p.z); return p; };
     strands.push({ section, from: -ROUND, to: ROUND, low: BROW[0], high: BROW[1], place }, { section, from: -end, to: -ROUND, low: SIDE[0], high: SIDE[1], place }, { section, from: ROUND, to: tail ? end : NOSE.round(SIGNS[0].from - 0.03), low: SIDE[0], high: SIDE[1], place });
-    for (const [s, y, size, kind, turn] of ON_END) if (!tail || Math.abs(s) > 0.95 || y < 0.7) stickers.push({ section, size, kind, turn, at: (u, v) => on(NOSE.skin(s - u, y + v, 0.014)) });
+    // Round the tail the last door is where the left side of the nose is, and it folds away from under anything put there.
+    for (const [s, y, size, kind, turn] of ON_END) if (!tail || (s > -1.5 && (Math.abs(s) > 0.95 || y < 0.7))) stickers.push({ section, size, kind, turn, at: (u, v) => on(NOSE.skin(s - u, y + v, 0.014)) });
   }
   for (const [s, d, y, size, kind] of ON_SIDE) stickers.push({ section: d > 11 ? 1 : 0, size, kind, turn: 0.2, at: (u, v) => new THREE.Vector3(s * (wide(y + v) + 0.008), y + v, d - s * u) });
   return { strands, stickers };

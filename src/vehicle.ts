@@ -24,8 +24,8 @@ import { coupledAfter, frames, lay, opens, type Frame } from './vehicle/plan';
 import { Riders } from './vehicle/riders';
 import { slid } from './vehicle/riders/plan';
 
-/** One door leaf: where it hangs, which way it reaches from its edge, and how. Folding ones hang on the frame (0) or on the one before (1). */
-interface Leaf { /** Of the plan's doors. */ door: number; section: number; x: number; z: number; dir: number; width: number; leaf: number; at: number; swings?: boolean; skew?: { x: number; yaw: number; z: number } }
+/** One door leaf, or one panel of a folding one: where the leaf hangs, which way it reaches from its edge, and how. A panel hangs on the frame (0) or on the one before (1). */
+interface Leaf { /** Of the plan's doors. */ door: number; section: number; x: number; z: number; dir: number; width: number; leaf: number; at: number; joint?: 0 | 1; skew?: { x: number; yaw: number; z: number } }
 
 /** A tram of some type and its cab interior. Purely visual: position comes from the simulation. */
 export class Vehicle {
@@ -124,13 +124,13 @@ export class Vehicle {
     this.group.add(this.bellows = bellows);
     if (kind.arm) this.group.add((this.pantograph = new Pantograph(this.sections[kind.arm.section], material.arm, kind.arm)).mesh);
 
-    const count = [0, 0];
+    const count = m.leaves.map(() => 0);
     for (const door of plan.doors) for (const x of [1, -1]) if (opens(door, x)) for (const dir of [-1, 1]) {
       const { section, d, leaf: width, single, skew } = door, z = d - sections[section].centre;
-      if (kind.swings) { // each hinged to its edge of the opening, and reaching for the middle, or a single one for the other edge
+      if (kind.folds) { // each hinged to its edge of the opening, and reaching for the middle, or a single one for the other edge
         if (single && dir === single) continue;
         const leaf = x * dir < 0 ? 1 : 0;
-        this.doors.push({ door: plan.doors.indexOf(door), section, x, z: z + dir * width, dir: -dir, width: single ? width * 2 : width, leaf, at: count[leaf]++, swings: true, skew: skew && { ...skew, z } });
+        for (const joint of [0, 1] as const) this.doors.push({ door: plan.doors.indexOf(door), section, x, z: z + dir * width, dir: -dir, width: single ? width * 2 : width, leaf: leaf + joint * 2, at: count[leaf + joint * 2]++, joint, skew: skew && { ...skew, z } });
         continue;
       }
       if (single && dir !== single) continue;
@@ -385,7 +385,7 @@ export class Vehicle {
   private placeDoors(): void {
     for (const s of this.sections) s.updateMatrix();
     for (const d of this.doors) {
-      if (d.swings) { this.swingDoor(d); continue; }
+      if (d.joint !== undefined) { this.foldDoor(d, d.joint); continue; }
       const t = d.x === this.side ? this.gaps[d.door] ?? 0 : 0, out = Math.min(1, t * 4), along = slid(t);
       if (d.x < 0) leafAt.makeRotationY(Math.PI); else leafAt.identity();
       leafAt.scale(stretch.set(1, 1, d.width / this.wide)).setPosition(d.x * out * 0.07, 0, d.z + d.dir * along * (d.width - 0.04));
@@ -394,11 +394,11 @@ export class Vehicle {
     }
     for (const o of this.leaves.flat()) o.instanceMatrix.needsUpdate = true;
   }
-  /** A leaf swings inwards from its edge of the opening until it stands square to the side, out of the way of whoever gets on. */
-  private swingDoor(d: Leaf): void {
+  /** A leaf folds up against its edge of the opening. */
+  private foldDoor(d: Leaf, joint: 0 | 1): void {
     const t = d.x === this.side ? this.gaps[d.door] ?? 0 : 0, { half } = this.kind.plan;
     // In the frame of the opening: x outwards from the side, z along it.
-    leafAt.makeScale(1, 1, d.width / this.wide).premultiply(turnBy.makeTranslation(-half, 0, 0)).premultiply(turnBy.makeRotationY(-d.dir * slid(t) * 1.5)).premultiply(turnBy.makeTranslation(0, 0, d.skew ? d.z - d.skew.z : d.z));
+    this.kind.folds!(joint, d.dir, d.width, t, leafAt).premultiply(turnBy.makeTranslation(-half, 0, d.skew ? d.z - d.skew.z : d.z));
     if (d.skew) leafAt.premultiply(turnBy.makeRotationY(d.skew.yaw)).premultiply(turnBy.makeTranslation(d.skew.x, 0, d.skew.z)); else leafAt.premultiply(turnBy.makeTranslation(half, 0, 0));
     leafAt.premultiply(this.sections[d.section].matrix);
     for (const o of this.leaves[d.leaf]) o.setMatrixAt(d.at, leafAt);

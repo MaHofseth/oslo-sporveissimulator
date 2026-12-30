@@ -80,9 +80,12 @@ export interface DoorPlan {
   section: number; d: number; /** Half the width of the opening. */ leaf: number;
   /** Only on this side: 1 right, -1 left. */ side?: 1 | -1;
   /** One leaf alone, that slides this way. */ single?: 1 | -1;
+  /** Leaves that fold up in the opening instead of sliding off it: how much of it each one takes, from its edge. */ fold?: number;
   /** Where the side leans in towards the nose: how far out the middle of the opening is, and how it is turned. */ skew?: { x: number; yaw: number };
   /** How one gets from the door to the aisle where that is not straight in, as [x, d]. */ via?: readonly (readonly [number, number])[];
 }
+/** What is free between the open leaves of a door, along the tram: from where to where. */
+export const between = ({ d, leaf, single, fold = 0 }: DoorPlan): readonly [from: number, to: number] => [d - leaf + (single === -1 ? 0 : fold), d + leaf - (single === 1 ? 0 : fold)];
 /** Something on the floor that one walks round. */
 export interface Block { x: number; d: number; wide: number; long: number }
 /**

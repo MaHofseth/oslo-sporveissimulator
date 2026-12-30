@@ -26,6 +26,7 @@ import { DESK as SL95_DESK } from './sl95/desk';
 import { ROOM as SL95_ROOM } from './sl95/cab';
 import { Sl95Desk } from './sl95/controls';
 import { sl18Dress, type Dress } from './christmas';
+import { folded } from './sl79/door';
 import { sl79Dress } from './sl79/christmas';
 import { SL79_FIRST_INSIDE, SL79_INSIDE } from './sl79/inside';
 import * as sl79 from './sl79/model';
@@ -82,8 +83,8 @@ export interface TramKind {
   glow?: { front: LampsAt; rear: LampsAt };
   /** Where its headlights are, in metres back from the nose, for a driver who flashes them. The SL18's are known to driver.ts. */
   flash?: () => THREE.Matrix4[];
-  /** Doors that swing inwards, each leaf in one piece from its own edge of the opening, instead of sliding along the side. */
-  swings?: boolean;
+  /** Doors that fold instead of sliding along the side: where each of a leaf's two panels then is (sl79/door.ts). `leaves` has the outer panels and then the free ones. */
+  folds?: typeof folded;
   /** How it is dressed as the Christmas tram, if it ever is. */
   christmas?: () => Dress;
   /** Made by those that have them of their own; the SL18's are made in vehicle.ts. */
@@ -107,7 +108,7 @@ export const KINDS: Record<Kind, TramKind> = {
     view: { x: 1.46, y: 2.3, d: 0.6, down: 0.09, out: 0.05, angle: 42, sections: SL95_PLAN.sections }, desk: (mirror) => new Sl95Desk(SL95_DESK, mirror), room: SL95_ROOM, inside: (sections) => new Cosy(SL95_INSIDE, sections, sl95.build().parts),
   },
   sl79: {
-    kind: 'sl79', plan: SL79_PLAN, drive: SL79, numbers: [101, 40], model: sl79.build, soon: sl79.soon, lamps: sl79.LAMPS, flash: sl79.flash, glow: { front: [0.625, 1.1], rear: [0.8, 1.1] }, swings: true, christmas: sl79Dress, arm: armOver(0, SL79_PLAN.sections[0].centre, 4.1), ink: AMBER,
+    kind: 'sl79', plan: SL79_PLAN, drive: SL79, numbers: [101, 40], model: sl79.build, soon: sl79.soon, lamps: sl79.LAMPS, flash: sl79.flash, glow: { front: [0.625, 1.1], rear: [0.8, 1.1] }, folds: folded, christmas: sl79Dress, arm: armOver(0, SL79_PLAN.sections[0].centre, 4.1), ink: AMBER,
     view: { x: 1.42, y: 2.3, d: 0.45, down: 0.1, out: 0.05, angle: 42, sections: SL79_PLAN.sections }, desk: (mirror) => new Desk(SL79_DESK, mirror), inside: (sections) => new Cosy(SL79_INSIDE, sections, sl79.build().parts),
     shunt: (mirror) => new Desk(SHUNT_DESK, mirror),
   },

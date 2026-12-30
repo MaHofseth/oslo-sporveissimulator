@@ -12,19 +12,20 @@ import { Finish, finished } from '../finish';
 import type { Lamps } from '../lights';
 import { Mesher, at } from '../mesh';
 import { SIGN } from '../signs';
-import { band, bellows, bogie, decal, dot, face, fillets, finish, saloonOf, leaf, model, parts, plaque, poles, seat, spun, stick, tipUp, wall, weathered, widthAt, type Inside, type Parts, type Skin } from '../old/body';
+import { band, bellows, bogie, decal, dot, face, fillets, finish, saloonOf, model, parts, plaque, poles, seat, spun, stick, tipUp, wall, weathered, widthAt, type Inside, type Parts, type Skin } from '../old/body';
 import { emblem } from '../old/emblem';
 import { partition, shell } from '../old/shell';
 import { buttons } from './buttons';
+import { LEAF, panel } from './door';
 import { GAP, guard } from './guard';
-import { BOGIES, CEILING, DOORS, FLOOR, HALF, HINGE, LENGTH, OUTER, SECTIONS, SL79, STEP, TAPER, TOP_STEP, sideAt } from './plan';
+import { BOGIES, CEILING, DOORS, FLOOR, HALF, HINGE, LENGTH, OUTER, SECTIONS, SL79, STEP, TAPER, TOP_STEP, TREADS, sideAt } from './plan';
 import { DESK, PARTITION } from './desk';
 import { BAND, BESIDE, CAB, HEAD, HOPPER, MIRROR, NAVY, NOSE, PANE, RAIL, ROWS, SCREEN, SILL } from './nose';
 
 const LATE = {
   first: false, arm: '#e2e6e9', roofs: '#a3a9ab', strip: '#5fa3da',
   blue: '#5fa3da', skirt: '#4f93cc', white: '#e2e6e9', navy: '#173a86', door: '#23417e', black: '#101315', rubber: '#16191b', roof: '#a3a9ab', grid: '#6b7173', bumper: '#dfe2e1', lamp: '#fffbea', chrome: '#b9bec0',
-  amber: '#f08a1f', red: '#d0281c', tail: '#ff2a1c', low: '#c9ccc6', wall: '#e6e4da', post: '#6d5a48', ceiling: '#efede4', floor: '#8f9a8c', tread: '#6f776c', edge: '#e9c32a', cloth: '#51688c', shell: '#2c5fae', stripe: '#c46a57', panel: '#3b4650',
+  sill: '#8fa9b8', amber: '#f08a1f', red: '#d0281c', tail: '#ff2a1c', low: '#c9ccc6', wall: '#e6e4da', post: '#6d5a48', ceiling: '#efede4', floor: '#8f9a8c', tread: '#6f776c', edge: '#e9c32a', cloth: '#51688c', shell: '#2c5fae', stripe: '#c46a57', panel: '#3b4650',
 };
 type Coat = typeof LATE;
 finished(Finish.Metal, LATE.chrome); finished(Finish.Paint, LATE.black);
@@ -51,7 +52,7 @@ function end(p: Parts, on: THREE.Matrix4, tail: boolean, C: Coat): void {
     if (a < SCREEN.s && inside(y, screen)) return 'glass';
     if (a < SCREEN.s + 0.05 && inside(y, screen, 0.04)) return C.rubber;
     if (there && inside(a, hole) && inside(y, [SILL, HEAD])) return 'hole';
-    if (there && inside(a, hole, 0.05) && y < HEAD + 0.09 && y > 0.24) return C.rubber;
+    if (there && inside(a, hole, 0.05) && y < HEAD + 0.09 && y > 0.24) return y < SILL ? C.sill : C.rubber;
     const pane = !there && !tail ? BESIDE.s : tail && there ? quarter : undefined;
     if (pane && inside(a, pane) && inside(y, PANE)) return 'glass';
     if (pane && inside(a, pane, 0.04) && inside(y, PANE, 0.05)) return C.rubber;
@@ -132,7 +133,7 @@ function section(i: 0 | 1, C: Coat): Parts {
     colour: (side, d, y) => {
       const panes = side > 0 ? w.right : w.left;
       if (side > 0 && inside(d, hole) && inside(y, [SILL, HEAD])) return 'hole';
-      if (side > 0 && inside(d, hole, 0.05) && y > 0.26 && y < HEAD + 0.09) return C.rubber;
+      if (side > 0 && inside(d, hole, 0.05) && y > 0.26 && y < HEAD + 0.09) return y < SILL ? C.sill : C.rubber;
       if (panes.some((q) => inside(d, q)) && inside(y, PANE)) return inside(y, [HOPPER - 0.02, HOPPER + 0.02]) ? C.rubber : 'glass';
       if (panes.some((q) => inside(d, q, 0.04)) && inside(y, PANE, 0.04)) return C.rubber;
       return outside(C, side, y);
@@ -158,10 +159,10 @@ function section(i: 0 | 1, C: Coat): Parts {
   }
   for (const { d, leaf, skew } of doors) {
     const out = skew ? sideAt(0.36) - 0.05 : OUTER, // straight steps stay clear of the side where it leans in
-       wide = (out - TOP_STEP) / 3, long = leaf * 2 + (skew ? 0.06 : 0.16), mid = z(d) + (skew ? (i ? -0.05 : 0.05) : 0); // and end before the corner of the body
+       deep = 0.18, long = leaf * 2 + (skew ? 0.06 : 0.16), mid = z(d) + (skew ? (i ? -0.05 : 0.05) : 0); // and end before the corner of the body
     for (let k = 0; k < 3; k++) {
-      const y = FLOOR - ((k + 1) * (FLOOR - STEP)) / 3, x = TOP_STEP + (k + 0.5) * wide, deep = 0.18;
-      p.lit.box(wide, 0.03, long, C.tread, x, y - 0.015, mid).box(0.03, deep, long, C.low, TOP_STEP + k * wide, y + deep / 2 - 0.01, mid).box(0.03, 0.006, long, C.edge, x + wide / 2 - 0.02, y + 0.004, mid);
+      const y = FLOOR - ((k + 1) * (FLOOR - STEP)) / 3, from = TOP_STEP + (out - TOP_STEP) * TREADS[k], wide = (out - TOP_STEP) * (TREADS[k + 1] - TREADS[k]), x = from + wide / 2;
+      p.lit.box(wide, 0.03, long, C.tread, x, y - 0.015, mid).box(0.03, deep, long, C.low, from, y + deep / 2 - 0.01, mid).box(0.03, 0.006, long, C.edge, x + wide / 2 - 0.02, y + 0.004, mid);
     }
     if (skew) p.lit.box(0.14, 0.03, long, C.tread, skew.x - 0.14, STEP - 0.015, mid, 0, skew.yaw);
     for (const e of [-1, 1]) {
@@ -172,8 +173,6 @@ function section(i: 0 | 1, C: Coat): Parts {
       if (skew && (i ? e > 0 : e < 0)) continue; // there the end of the body closes it
       p.lit.box(0.56, 0.86, 0.04, C.shell, 0.92, FLOOR + 0.45, z(d + e * (leaf + 0.11))).rod([0.64, FLOOR + 0.95, z(d + e * (leaf + 0.11))], [1.18, FLOOR + 0.95, z(d + e * (leaf + 0.11))], 0.018, C.edge, 6);
     }
-    // The yellow rail by the steps that one sees from the platform.
-    p.lit.rod([TOP_STEP + 0.06, FLOOR, z(d + (i ? -1 : 1) * leaf * 0.72)], [out - 0.1, 1.55, z(d + (i ? -1 : 1) * leaf * 0.72)], 0.018, C.edge, 6).rod([out - 0.1, 0.5, z(d + (i ? -1 : 1) * leaf * 0.72)], [out - 0.1, 1.55, z(d + (i ? -1 : 1) * leaf * 0.72)], 0.018, C.edge, 6);
   }
   const mid = z((first + last) / 2), long = last - first;
   for (const s of [1, -1]) p.lit.box(0.16, 0.03, long - 0.4, '#ffffff', s * 0.5, CEILING - 0.015, mid).rod([s * 0.3, 2.72, z(first + 0.5)], [s * 0.3, 2.72, z(last - 0.6)], 0.016, C.edge, 6);
@@ -273,18 +272,16 @@ export const firstFlash = (): THREE.Matrix4[] => [-SQUARE.s, SQUARE.s].map((s) =
 export const flash = (): THREE.Matrix4[] => [-ROUND.s, ROUND.s].map((s) => NOSE.frame(s, ROUND.y, 0.05));
 
 /** For the light in its saloon. The room begins behind the nose, as one gets on beside the driver. */
-const LEAF = { pane: [1.24, 2.7], rim: 0.14 } as const; // one tall pane to a leaf, by the photographs
 export const ROOM: Inside = { ceiling: CEILING, wall: HALF - 0.04, lamp: 0.5, door: LEAF, entry: 0.35 };
 const made = new Map<Coat, Model>();
 const paint = (C: Coat): Model => made.get(C) ?? atOnce(painting(C));
 function* painting(C: Coat): Pieces<Model> {
   const known = made.get(C);
   if (known) return known;
-  const door = { sill: SILL + 0.02, head: HEAD, ...LEAF, hex: C.door, edge: C.rubber, inner: C.door, seal: C.rubber };
   const front = yield* finish(section(0, C), (z) => z < CAB - SECTIONS[0].centre, weathered, saloonOf(SL79, 0, ROOM)); yield;
   const rear = yield* finish(section(1, C), undefined, weathered, saloonOf(SL79, 1, ROOM)); yield;
   const m = made.get(C) ?? model([front, rear], bellows(SL79, ROWS, CEILING, { fold: '#4a5054', groove: '#15181a', floor: C.floor }, 11),
-    [leaf(-1, ROWS, HALF, door), leaf(1, ROWS, HALF, door)], shell(DESK), weathered, DESK);
+    [panel(0, -1, C), panel(0, 1, C), panel(1, -1, C), panel(1, 1, C)], shell(DESK), weathered, DESK);
   made.set(C, m); return m;
 }
 export const build = (): Model => paint(LATE);

@@ -4,7 +4,7 @@
  * Places are on a straight tram: x to the right, z metres back from the nose. Whoever draws them bends that to the
  * sections. A yaw of 0 looks to the front of the tram.
  */
-import { opens, SEAT_BACK, SL18, unitOf, type Plan } from '../plan';
+import { between, opens, SEAT_BACK, SL18, unitOf, type Plan } from '../plan';
 
 /** A seat, or a spot to stand on. */
 export interface Place {
@@ -76,8 +76,8 @@ export class Ways {
     const aisle: number[] = [], on = (z: number): number => { const n = node(plan.aisle?.(z) ?? 0, z); aisle.push(n); return n; };
     const round = D.map((d, i) => {
       const sides = [-1, 1], { via } = plan.doors[i];
-      IN[i] = sides.map((s) => sides.map((w) => node(s * inside, d.z + w * this.lane(i), NaN, s)));
-      OUT[i] = sides.map((s, j) => sides.map((w, k) => { const n = node(s * OUTSIDE, d.z + w * this.lane(i), NaN, s); link(n, IN[i][j][k]); return n; }));
+      IN[i] = sides.map((s) => sides.map((w) => node(s * inside, this.lane(i, w), NaN, s)));
+      OUT[i] = sides.map((s, j) => sides.map((w, k) => { const n = node(s * OUTSIDE, this.lane(i, w), NaN, s); link(n, IN[i][j][k]); return n; }));
       if (via) { // past the driver, and only then to the middle
         const way = via.map(([x, z]) => node(x, z)), a = on(via[via.length - 1][1] + Math.sign(via[via.length - 1][1] - d.z) * 0.4);
         IN[i].flat().forEach((n) => link(n, way[0]));
@@ -110,9 +110,13 @@ export class Ways {
     for (let i = 1; i < aisle.length; i++) { const a = nodes[aisle[i - 1]], b = nodes[aisle[i]]; if (!D.some((d) => d.pole && a.z < d.z && b.z > d.z) && unitOf(plan, a.z) === unitOf(plan, b.z)) link(aisle[i - 1], aisle[i]); }
     this.cost = new Float64Array(nodes.length); this.from = new Int32Array(nodes.length); this.done = new Uint8Array(nodes.length);
   }
-  private lane(door: number): number { return this.doors[door].leaf > 0.7 ? 0.3 : 0.2; }
+  /** Where one goes through a door on one side of its middle. A narrow door that folds up against one edge has room for one at a time, between that and the other edge. */
+  private lane(door: number, way: number): number {
+    const p = this.plan.doors[door], [a, b] = between(p);
+    return (a + b) / 2 + way * (p.leaf > 0.7 ? 0.3 : p.single && p.fold ? 0.03 : 0.2);
+  }
   /** Just outside a door; `way` is the side of its middle. */
-  doorstep(door: number, side: number, way: number) { return { x: side * OUTSIDE, z: this.doors[door].z + way * this.lane(door) }; }
+  doorstep(door: number, side: number, way: number) { return { x: side * OUTSIDE, z: this.lane(door, way) }; }
 
   /** The shortest way between two nodes, from the first to the last of them. It keeps off the side where others come and go, if it can. */
   way(a: number, b: number, busy: number): number[] {

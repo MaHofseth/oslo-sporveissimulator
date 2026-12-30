@@ -8,10 +8,16 @@ import { Mesher, at } from '../src/vehicle/mesh';
 import { behind } from '../src/vehicle/old/behind';
 import { emblem } from '../src/vehicle/old/emblem';
 import { BUTTONS, R, bell, buttons } from '../src/vehicle/sl79/buttons';
+import { Aboard, SLIM } from '../src/car/aboard';
+import { between } from '../src/vehicle/plan';
+import { slid, waysOf } from '../src/vehicle/riders/plan';
+import { sl79Dress } from '../src/vehicle/sl79/christmas';
+import { folded, panel } from '../src/vehicle/sl79/door';
+import { EDGE } from '../src/world/stops/layout';
 import { FEELER, GAP, TRAY, guard } from '../src/vehicle/sl79/guard';
 import * as sl79 from '../src/vehicle/sl79/model';
 import { PANE, SILL } from '../src/vehicle/sl79/nose';
-import { BOGIES, DOORS, FLOOR, HALF, LENGTH, SECTIONS, SL79 } from '../src/vehicle/sl79/plan';
+import { BOGIES, DOORS, FLOOR, HALF, LENGTH, OUTER, SECTIONS, SL79, STEP, TOP_STEP, TREADS, sideAt } from '../src/vehicle/sl79/plan';
 import * as sl95 from '../src/vehicle/sl95/model';
 
 const P = (s: number): Pose => ({ x: 0, y: 0, z: -s, dx: 0, dz: -1 });
@@ -37,15 +43,75 @@ describe('the outside of the SL79', () => {
       expect(Math.max(...want.map((v) => v.x))).toBeLessThan(HALF + 0.03); // nothing that a platform could catch
     }
   });
-  it('has one tall window to a door leaf: two at a double door, one at the last, each leaf in one piece', () => {
-    const { leaves, wide } = KINDS.sl79.model();
-    for (const { glass, paint } of leaves) {
-      glass.computeBoundingBox(); paint.computeBoundingBox();
-      const g = glass.boundingBox!, p = paint.boundingBox!, tall = p.max.y - p.min.y;
-      expect((g.max.z - g.min.z) / wide).toBeGreaterThan(0.6); // one pane across most of the leaf
-      expect((g.min.y - p.min.y) / tall).toBeGreaterThan(0.33); expect((g.max.y - p.min.y) / tall).toBeGreaterThan(0.92);
+  it('has one tall window to a door leaf, across both of its panels', () => {
+    const { leaves, wide } = KINDS.sl79.model(), box = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!; }; expect(leaves).toHaveLength(4);
+    for (const [k, dir] of [[0, -1], [1, 1]] as const) {
+      const [p, q] = [leaves[k], leaves[k + 2]].map((l) => box(l.paint)), [g, h] = [leaves[k], leaves[k + 2]].map((l) => box(l.glass)), fold = (dir * wide) / 2, tall = p.max.y - p.min.y;
+      for (const b of [g, h]) { expect(b.min.y - p.min.y).toBeGreaterThan(0.33 * tall); expect(b.max.y - p.min.y).toBeGreaterThan(0.92 * tall); }
+      expect(Math.max(g.max.z, h.max.z) - Math.min(g.min.z, h.min.z)).toBeGreaterThan(0.6 * wide);
+      // Two panels as wide as each other, that meet at the fold with nothing but the joint between them, in the window too.
+      for (const [a, b, slit] of [[p, q, 0.01], [g, h, 0.01]] as const) { const [near, far] = dir > 0 ? [a.max.z, b.min.z] : [a.min.z, b.max.z]; expect(Math.abs(near - fold)).toBeLessThan(slit); expect(Math.abs(far - fold)).toBeLessThan(slit); }
     }
-    expect(KINDS.sl79.swings).toBe(true);
+    expect(KINDS.sl79.folds).toBe(folded);
+  });
+  describe('has doors that fold', () => {
+    /** The corners of both panels of every leaf, in the frame of its opening: x out from the middle of the tram, z along it from the middle of the door. */
+    const all = DOORS.flatMap((door, i) => (door.single ? [-1] : [-1, 1]).map((edge) => ({ door, i, edge, dir: -edge as 1 | -1, width: door.single ? door.leaf * 2 : door.leaf })));
+    const shapes = new Map(([0, 1] as const).flatMap((joint) => ([-1, 1] as const).map((dir) => { const { paint, glass } = panel(joint, dir, { door: '#123', rubber: '#456', edge: '#789' }); return [`${joint}${dir}`, [...corners(paint.build()), ...corners(glass.build())]] as const; })));
+    const lies = ({ dir, width, edge, door }: (typeof all)[number], joint: 0 | 1, open: number) => { const m = folded(joint, dir, width, open, new THREE.Matrix4()); return shapes.get(`${joint}${dir}`)!.map((v) => { const p = v.clone().applyMatrix4(m); p.z += edge * door.leaf; return p; }); };
+    const times = Array.from({ length: 41 }, (_, k) => k / 40);
+    /** The same in the frame of the tram, where the opening may lean in: metres back from the nose. */
+    const placed = (l: (typeof all)[number], p: THREE.Vector3) => { const { door } = l, { x, yaw } = door.skew ?? { x: HALF, yaw: 0 }, q = new THREE.Vector3(p.x - HALF, p.y, p.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw); return q.set(q.x + x, q.y, q.z + door.d); };
+
+    it('that lie as one flat leaf while shut, and come apart nowhere on the way', () => {
+      for (const l of all) for (const open of times) {
+        const pin = (joint: 0 | 1) => new THREE.Vector3(HALF + 0.004, 1, (l.dir * 0.8) / 2).applyMatrix4(folded(joint, l.dir, l.width, open, new THREE.Matrix4()));
+        expect(pin(0).distanceTo(pin(1))).toBeLessThan(1e-9);
+      }
+      for (const l of all) for (const joint of [0, 1] as const) expect(folded(joint, l.dir, l.width, 0, new THREE.Matrix4()).elements.every((v, k) => Math.abs(v - new THREE.Matrix4().makeScale(1, 1, l.width / 0.8).elements[k]) < 1e-9)).toBe(true);
+    });
+    it('inwards at the fold, with the inside of the free panel to those who get on, and always wider open', () => {
+      for (const l of all) {
+        const fold = (open: number) => new THREE.Vector3(HALF + 0.004, 1, l.dir * 0.4).applyMatrix4(folded(1, l.dir, l.width, open, new THREE.Matrix4())), free = (open: number) => l.dir * new THREE.Vector3(HALF + 0.004, 1, l.dir * 0.8).applyMatrix4(folded(1, l.dir, l.width, open, new THREE.Matrix4())).z;
+        expect(fold(1).x).toBeLessThan(HALF - 0.17); for (let k = 1; k < times.length; k++) { expect(fold(times[k]).x).toBeLessThan(fold(times[k - 1]).x + 1e-9); expect(free(times[k])).toBeLessThan(free(times[k - 1]) + 1e-9); }
+        const inside = new THREE.Vector3(-1, 0, 0).transformDirection(folded(1, l.dir, l.width, 1, new THREE.Matrix4())); expect(inside.z * l.dir).toBeGreaterThan(0.99);
+        // As wide open at any moment as if the leaf slid off by as much.
+        for (const t of times) expect(l.width - free(t)).toBeCloseTo(slid(t) * 0.99 * l.width * (1 - 0.147), 6);
+      }
+    });
+    it('over the steps and not through them, and short of the platform', () => {
+      let low = Infinity, out = 0;
+      for (const l of all) for (const open of times) for (const joint of [0, 1] as const) for (const p of lies(l, joint, open)) {
+        const q = placed(l, p); low = Math.min(low, q.y); out = Math.max(out, q.x);
+        // The front of the step above the lowest one, which is the only one they reach in over.
+        const end = l.door.skew ? sideAt(0.36) - 0.05 : OUTER, riser = TOP_STEP + (end - TOP_STEP) * TREADS[2] + 0.015;
+        if (q.y < STEP + (FLOOR - STEP) / 3 + 0.02 && q.x < riser) throw new Error(`door ${l.i} in the step at ${q.x.toFixed(3)} ${q.y.toFixed(3)}, open ${open}`);
+      }
+      expect(low).toBeGreaterThan(STEP + 0.005); expect(out).toBeGreaterThan(HALF + 0.08); expect(out).toBeLessThan(EDGE - 0.05);
+    });
+    it('and leave the way free that people take through them', () => {
+      const ways = waysOf(SL79), tram = new Aboard(SL79); tram.stand((s) => P(-s), 1, 1);
+      DOORS.forEach((door, i) => {
+        const [a, b] = between(door), solid = all.filter((l) => l.i === i).flatMap((l) => ([0, 1] as const).flatMap((joint) => lies(l, joint, 1))).filter((p) => p.y > 0.7);
+        for (const p of solid) expect(p.z + door.d < a + 0.055 || p.z + door.d > b - 0.055, `door ${i} ${(p.z + door.d - a).toFixed(3)}`).toBe(true); // no more than the handrail stands out
+        for (const way of [-1, 1]) { const { z } = ways.doorstep(i, 1, way); expect(Math.min(z - a, b - z)).toBeGreaterThan(0.2); }
+        let free = 0; for (let d = door.d - 1; d < door.d + 1; d += 0.005) if (tram.free(1.2, d)) { free++; expect(Math.min(d - a, b - d)).toBeGreaterThan(SLIM); } expect(free * 0.005).toBeGreaterThan(0.08);
+      });
+    });
+    it('with none of the Christmas tram\'s snowflakes on them, which would hang in the air when they open', () => {
+      const { stickers } = sl79Dress(); expect(stickers.length).toBeGreaterThan(20);
+      for (const { at, size } of stickers) for (const u of [-size / 2, 0, size / 2]) { const p = at(u, 0); if (p.x > 0) for (const door of DOORS) expect(Math.abs(p.z - door.d), `${p.z.toFixed(2)} m from the nose`).toBeGreaterThan(door.leaf); }
+    });
+    it('and has nothing else standing where they go', () => {
+      for (const make of [sl79.build, sl79.buildFirst]) { const { parts } = make(); for (const l of all) {
+        const s = l.door.section, z0 = SECTIONS[s].centre, edge = l.door.d + l.edge * l.door.leaf, hit = new Set<string>();
+        // Round the post, as far in as the fold comes, over the steps and under the top of the door.
+        const reach = l.width / 2 - 0.147 * l.width - 0.01, post = edge + l.dir * 0.147 * l.width, x0 = (l.door.skew ? sideAt(Math.min(post, LENGTH - post)) : HALF) - 0.06;
+        const rods = corners(parts[s].lit).filter((v) => v.y > 0.75 && v.y < 2.7);
+        for (const v of rods) if (v.x > 0.6 && v.x < x0 && Math.hypot(v.x - x0 - 0.06, v.z + z0 - post) < reach && (v.z + z0 - edge) * l.dir > 0.02) hit.add(v.toArray().map((k) => k.toFixed(2)).join(' '));
+        expect([...hit], `door ${l.i}`).toEqual([]);
+      } }
+    });
   });
   it('has one inside too, on a pole by the steps of every door', () => {
     const poles = SL79.poles.filter((p) => p.x > 0.5);
