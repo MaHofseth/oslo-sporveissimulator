@@ -588,6 +588,7 @@ export function reword(sentence: string): string {
 
 /** Finds the words that are written into a page once, in English, and gives what puts them in the language chosen. */
 export function written(page: Element): () => void {
+  if (typeof NodeFilter === 'undefined') return () => undefined; // a page that is none, as in the tests
   const all: (() => void)[] = [], texts = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
   const add = (english: string, set: (text: string) => void) => {
     const [, before, words, after] = /^(\s*)(.*?)(\s*)$/s.exec(english)!;
