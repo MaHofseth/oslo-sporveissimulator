@@ -14,8 +14,9 @@ export interface Style {
   /** Brightness; undersides and recesses are darker than the sun alone makes them. */
   k?: number;
   part?: Part;
-  /** Stretches the surface sideways, to fit a whole number of windows. */
+  /** Stretches the surface sideways, to fit a whole number of windows, and upwards, to fit the storeys. */
   wide?: number;
+  tall?: number;
   /** Moves the surface sideways and up, metres. */
   shift?: readonly [number, number];
 }
@@ -33,11 +34,16 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a: V3): V3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-export class Kit {
+/** What a place brings along: its middle, its surfaces with the layer each has, and the way level ones are laid. */
+export interface Place<S extends string> { origin: { x: number; z: number }; sizes: Record<S, { w: number; h: number }>; layer: Record<S, number>; along: V3 }
+
+export class Kit<S extends string = Surface> {
   private readonly buffers = new Map<Part, { pos: number[]; nor: number[]; uv: number[]; col: number[]; idx: number[] }>();
   private readonly solid: number[] = [];
   /** Where surfaces are measured from: a corner of the building being drawn, at street level. */
   from: V3 = [0, 0, 0];
+  private readonly at: Place<S>;
+  constructor(place?: Place<S>) { this.at = place ?? (BJORVIKA as unknown as Place<S>); }
 
   private buffer(part: Part) {
     let b = this.buffers.get(part);
@@ -46,7 +52,7 @@ export class Kit {
   }
 
   /** A flat outline in space. It faces the way `out` points, whichever way round the corners come. */
-  face(surface: Surface, corners: readonly V3[], out: V3, css = '#ffffff', style: Style = {}): void {
+  face(surface: S, corners: readonly V3[], out: V3, css = '#ffffff', style: Style = {}): void {
     let n: V3 = [0, 0, 0];
     for (let i = 0; i < corners.length; i++) {
       const a = corners[i], b = corners[(i + 1) % corners.length];
@@ -56,14 +62,14 @@ export class Kit {
     n = unit(n);
     const pts = dot(n, out) < 0 ? [...corners].reverse() : corners;
     if (pts !== corners) n = [-n[0], -n[1], -n[2]];
-    const level = Math.abs(n[1]) > 0.8, right = level ? unit(cross(ALONG, n)) : unit(cross([0, 1, 0], n)), up = cross(n, right);
-    const size = SURFACES[surface], [c0, c1, c2] = rgb(css), k = style.k ?? 1, wide = size.w * (style.wide ?? 1), [su, sv] = style.shift ?? [0, 0];
+    const level = Math.abs(n[1]) > 0.8, right = level ? unit(cross(this.at.along, n)) : unit(cross([0, 1, 0], n)), up = cross(n, right);
+    const size = this.at.sizes[surface], [c0, c1, c2] = rgb(css), k = style.k ?? 1, wide = size.w * (style.wide ?? 1), [su, sv] = style.shift ?? [0, 0];
     const g = this.buffer(style.part ?? 'wall'), first = g.pos.length / 3, flat: THREE.Vector2[] = [];
     for (const p of pts) {
-      const d: V3 = [p[0] - this.from[0], p[1] - this.from[1], p[2] - this.from[2]], u = dot(d, right) + su, v = (level ? dot(d, up) : d[1] / Math.max(0.3, up[1])) + sv;
+      const d: V3 = [p[0] - this.from[0], p[1] - this.from[1], p[2] - this.from[2]], u = dot(d, right) + su, v = (level ? dot(d, up) : d[1] / Math.max(0.3, up[1])) + sv, tall = size.h * (style.tall ?? 1);
       flat.push(new THREE.Vector2(u, dot(d, up)));
-      g.pos.push(p[0] - ORIGIN.x, p[1], p[2] - ORIGIN.z); g.nor.push(...n); g.uv.push(u / wide, -v / size.h);
-      g.col.push(Math.min(1, c0 * k), Math.min(1, c1 * k), Math.min(1, c2 * k), SURFACE[surface] / 255);
+      g.pos.push(p[0] - this.at.origin.x, p[1], p[2] - this.at.origin.z); g.nor.push(...n); g.uv.push(u / wide, -v / tall);
+      g.col.push(Math.min(1, c0 * k), Math.min(1, c1 * k), Math.min(1, c2 * k), this.at.layer[surface] / 255);
     }
     if (pts.length < 5) for (let j = 2; j < pts.length; j++) g.idx.push(first, first + j - 1, first + j);
     else for (const t of THREE.ShapeUtils.triangulateShape(flat, [])) g.idx.push(first + t[0], first + t[1], first + t[2]);
@@ -74,25 +80,25 @@ export class Kit {
     const l = Math.hypot(dx, dz), ex = (dx / l) * w, ez = (dz / l) * w, g = this.buffer('sign'), i = g.pos.length / 3;
     const at: V3[] = [[x, y, z], [x + ex, y, z + ez], [x + ex, y + h, z + ez], [x, y + h, z]];
     at.forEach((p, j) => {
-      g.pos.push(p[0] - ORIGIN.x, p[1], p[2] - ORIGIN.z); g.nor.push(-dz / l, 0, dx / l); g.col.push(1, 1, 1, 1);
+      g.pos.push(p[0] - this.at.origin.x, p[1], p[2] - this.at.origin.z); g.nor.push(-dz / l, 0, dx / l); g.col.push(1, 1, 1, 1);
       g.uv.push(cell[j === 1 || j === 2 ? 2 : 0], cell[j > 1 ? 3 : 1]);
     });
     g.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
 
   /** Upright walls around an outline, leaving out those `keep` refuses. */
-  ring(surface: Surface, p: readonly Spot[], y0: number, y1: number, css?: string, style?: Style, keep: (i: number) => boolean = () => true): void {
+  ring(surface: S, p: readonly Spot[], y0: number, y1: number, css?: string, style?: Style, keep: (i: number) => boolean = () => true): void {
     const s = Math.sign(area(p));
     p.forEach((a, i) => { const b = p[(i + 1) % p.length]; if (keep(i)) this.face(surface, [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], [(b[1] - a[1]) * s, 0, (a[0] - b[0]) * s], css, style); });
   }
 
   /** Level roof or floor over an outline. */
-  lid(surface: Surface, p: readonly Spot[], y: number, css?: string, style?: Style): void {
+  lid(surface: S, p: readonly Spot[], y: number, css?: string, style?: Style): void {
     this.face(surface, p.map(([x, z]): V3 => [x, y, z]), [0, style?.part === 'wall' ? -1 : 1, 0], css, { part: 'top', ...style });
   }
 
   /** A volume with the same plan all the way up. */
-  block(surface: Surface, p: readonly Spot[], y0: number, y1: number, css?: string, roof: readonly [Surface, string] = ['felt', '#ffffff'], style?: Style): void {
+  block(surface: S, p: readonly Spot[], y0: number, y1: number, css?: string, roof: readonly [S, string] = ['felt' as S, '#ffffff'], style?: Style): void {
     this.ring(surface, p, y0, y1, css, style);
     this.lid(roof[0], p, y1, roof[1]);
   }
@@ -103,15 +109,22 @@ export class Kit {
     for (let i = 0; i <= sides; i++) {
       const w = (i / sides) * Math.PI * 2, n: V3 = [0, 1, 2].map((q) => e[q] * Math.cos(w) + f[q] * Math.sin(w)) as unknown as V3;
       for (const [p, s] of [[a, r], [b, r2]] as const) {
-        g.pos.push(p[0] + n[0] * s - ORIGIN.x, p[1] + n[1] * s, p[2] + n[2] * s - ORIGIN.z); g.nor.push(...n); g.uv.push(0.3, 0.3); g.col.push(c[0], c[1], c[2], SURFACE.plain / 255);
+        g.pos.push(p[0] + n[0] * s - this.at.origin.x, p[1] + n[1] * s, p[2] + n[2] * s - this.at.origin.z); g.nor.push(...n); g.uv.push(0.3, 0.3); g.col.push(c[0], c[1], c[2], this.at.layer['plain' as S] / 255);
       }
       if (i) { const j = first + i * 2; g.idx.push(j - 2, j, j - 1, j, j + 1, j - 1); }
     }
   }
 
+  /** Any other shape, where it stands on the map, in one colour. */
+  add(shape: THREE.BufferGeometry, css: string, part: Part = 'wall'): void {
+    const g = this.buffer(part), first = g.pos.length / 3, c = rgb(css), p = shape.getAttribute('position'), n = shape.getAttribute('normal');
+    for (let i = 0; i < p.count; i++) { g.pos.push(p.getX(i) - this.at.origin.x, p.getY(i), p.getZ(i) - this.at.origin.z); g.nor.push(n.getX(i), n.getY(i), n.getZ(i)); g.uv.push(0.3, 0.3); g.col.push(c[0], c[1], c[2], this.at.layer['plain' as S] / 255); }
+    const idx = shape.index; if (idx) for (let i = 0; i < idx.count; i++) g.idx.push(first + idx.getX(i)); else for (let i = 0; i < p.count; i++) g.idx.push(first + i);
+  }
+
   /** Coarse volume for cameras to bump into, seen from either side. Never drawn. */
   bulk(p: readonly Spot[], y0: number, y1: number): void {
-    const tri = (...c: V3[]) => this.solid.push(...c.flatMap(([x, y, z]) => [x - ORIGIN.x, y, z - ORIGIN.z]));
+    const tri = (...c: V3[]) => this.solid.push(...c.flatMap(([x, y, z]) => [x - this.at.origin.x, y, z - this.at.origin.z]));
     p.forEach(([x0, z0], i) => { const [x1, z1] = p[(i + 1) % p.length]; tri([x0, y0, z0], [x1, y0, z1], [x1, y1, z1]); tri([x0, y0, z0], [x1, y1, z1], [x0, y1, z0]); });
     for (const t of THREE.ShapeUtils.triangulateShape(p.map(([x, z]) => new THREE.Vector2(x, z)), [])) tri(...t.map((i): V3 => [p[i][0], y1, p[i][1]]));
   }
@@ -132,7 +145,7 @@ export class Kit {
 }
 
 /** Level surfaces are laid along the streets of Bjørvika. */
-const ALONG: V3 = [-0.415, 0, 0.91];
+const BJORVIKA: Place<Surface> = { origin: ORIGIN, sizes: SURFACES, layer: SURFACE, along: [-0.415, 0, 0.91] };
 
 export const area = (p: readonly Spot[]): number => p.reduce((s, [x, z], i) => { const [a, b] = p[(i + 1) % p.length]; return s + (x * b - a * z) / 2; }, 0);
 

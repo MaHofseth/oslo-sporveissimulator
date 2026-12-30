@@ -42,6 +42,7 @@ import { Storgata } from './areas/storgata';
 import { skoyen } from './areas/skoyen';
 import { Storo } from './areas/storo';
 import { Stortorvet } from './areas/stortorvet';
+import { Tjuvholmen } from './areas/tjuvholmen';
 import { Toyen } from './areas/toyen';
 import { Trondheimsveien } from './areas/trondheimsveien';
 import { Vestbanen } from './areas/vestbanen';
@@ -69,7 +70,7 @@ export interface Area {
 }
 
 /** How many pieces they are built in, about: only for the loading bar. */
-const PIECES = 54;
+const PIECES = 55;
 
 export class Areas implements Area {
   readonly group = idle(new THREE.Group());
@@ -89,7 +90,7 @@ export class Areas implements Area {
     this.dipper = yield* BigDipper.making(net);
     const square = new KarlJohan(net);
     this.all.push(this.dipper, square);
-    const rest: (() => Area)[] = [() => new Bogstad(), () => new KarlJohansGate(net, square), () => new Lokka(net, square), () => new Frogner(net, square), () => new Vestbanen(net), () => new Bjorvika(net), () => new Eufemia(net), () => new Stortorvet(net), () => new Briskeby(net, square), () => new Bislett(net, square), () => new Gaustad(net), () => new Forskningsparken(net), () => new Ekeberg(net, square), () => new Akershus(net, square), () => new Sinsen(), () => new Storo(net), () => new OsloS(net), () => new Storgata(net, square), () => new Sentrum(net, square), () => new Homansbyen(net, square), () => new Majorstuen(net, square), () => new North(net, square), () => new Trondheimsveien(net), () => new InTown(net), () => (this.crossings = new Crossings(net)), () => new Vista(), () => new Saeter(), () => skoyen(), () => filipstad(), () => new Gronland(net), () => new Enerhaugen(net), () => new Churches(), () => new LandmarksWest(), () => new StationsWest(), () => new StationsEast(), () => new Liabakken(), () => new LmEast(), () => new Toyen(net), () => new Undergrounds(net), () => new Youngstorget(net), () => new StHanshaugen(net), () => new Gravlund(net), () => new Frognerparken(net), () => new Akerselva(), () => new East(net), () => town(net), () => new MetroStructures(net), () => west(), () => new Roa(net)];
+    const rest: (() => Area)[] = [() => new Bogstad(), () => new KarlJohansGate(net, square), () => new Lokka(net, square), () => new Frogner(net, square), () => new Vestbanen(net), () => new Bjorvika(net), () => new Eufemia(net), () => new Stortorvet(net), () => new Briskeby(net, square), () => new Bislett(net, square), () => new Gaustad(net), () => new Forskningsparken(net), () => new Ekeberg(net, square), () => new Akershus(net, square), () => new Sinsen(), () => new Storo(net), () => new OsloS(net), () => new Storgata(net, square), () => new Sentrum(net, square), () => new Homansbyen(net, square), () => new Majorstuen(net, square), () => new North(net, square), () => new Trondheimsveien(net), () => new InTown(net), () => (this.crossings = new Crossings(net)), () => new Vista(), () => new Saeter(), () => skoyen(), () => filipstad(), () => new Gronland(net), () => new Enerhaugen(net), () => new Churches(), () => new LandmarksWest(), () => new StationsWest(), () => new StationsEast(), () => new Liabakken(), () => new LmEast(), () => new Toyen(net), () => new Undergrounds(net), () => new Youngstorget(net), () => new StHanshaugen(net), () => new Gravlund(net), () => new Frognerparken(net), () => new Akerselva(), () => new East(net), () => town(net), () => new MetroStructures(net), () => west(), () => new Roa(net), () => new Tjuvholmen(net)];
     for (const make of rest) { yield; this.all.push(make()); }
     this.solids.push(...this.all.flatMap((a) => a.solids));
     this.group.add(...this.all.map((a) => a.group));

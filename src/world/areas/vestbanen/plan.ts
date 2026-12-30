@@ -1,3 +1,5 @@
+import { off, raise, tjuvholmen } from '../tjuvholmen/land';
+
 /**
  * The harbour basin Pipervika seen from above: the edge of the quays, the piers, the jetties of the marina, and how high one stands
  * on them. Outlines are OSM's. Nothing here needs a browser, as the ground under feet and wheels (world.ts) and the painter of the
@@ -130,6 +132,7 @@ export const deckY = (d: Pier, x: number, z: number): number => {
  * the bottom is far down. Elsewhere it is the map's own.
  */
 export function harbour(x: number, z: number, ground: number): number {
+  const beside = tjuvholmen(x, z, ground); if (beside !== undefined) return beside;
   if (x < X0 || x > X1 || z < Z0 || z > Z1) return ground;
   const s = square(x, z);
   let best = -Infinity;
@@ -147,6 +150,7 @@ export function onPaving(x: number, z: number): boolean {
 export const dry = (x: number, z: number): boolean => harbour(x, z, 0) > 0.5;
 /** The heights the map had to guess where it has none, at the water's edge, put right: a grid of (n + 1)^2 over one chunk. */
 export function settle(h: Float32Array, n: number, x0: number, z0: number, size: number): void {
+  raise(h, n, x0, z0, size, (x, z) => off(COAST, x, z));
   if (x0 > X1 || x0 + size < X0 || z0 > Z1 || z0 + size < Z0) return;
   const g = size / n, land = (x: number, z: number): boolean => inside(LAND, x, z);
   for (let j = 0, k = 0; j <= n; j++) for (let i = 0; i <= n; i++, k++) {

@@ -8,27 +8,27 @@ import type { Weather } from '../../../sim/tram';
  * Every facade in Bjørvika is one layer of a single array texture, drawn here in metres with y upwards.
  * A layer repeats every `w` by `h` metres. Glass is painted half see-through, which the shader reads as "reflects the sky".
  */
-type Pen = CanvasRenderingContext2D;
-interface Sheet { w: number; h: number; draw: (c: Pen, w: number, h: number) => void }
+export type Pen = CanvasRenderingContext2D;
+export interface Sheet { w: number; h: number; draw: (c: Pen, w: number, h: number) => void }
 const SIZE = 512, STOREY = 3.65;
 
-const rand = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-const fill = (c: Pen, css: string, x: number, y: number, w: number, h: number) => { c.fillStyle = css; c.fillRect(x, y, w, h); };
+export const rand = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+export const fill = (c: Pen, css: string, x: number, y: number, w: number, h: number) => { c.fillStyle = css; c.fillRect(x, y, w, h); };
 /** A pane: wipes what is there and paints `css` at half strength. `lit` from 0 to 1 is how bright the room behind is. */
-function pane(c: Pen, x: number, y: number, w: number, h: number, css: string, lit = 0): void {
+export function pane(c: Pen, x: number, y: number, w: number, h: number, css: string, lit = 0): void {
   c.clearRect(x, y, w, h);
   c.globalAlpha = 0.5; fill(c, css, x, y, w, h); c.globalAlpha = 1;
   if (lit > 0) { c.globalCompositeOperation = 'source-atop'; fill(c, `rgba(255,224,170,${lit})`, x, y, w, h); c.globalCompositeOperation = 'source-over'; }
 }
 /** Marks that lie on glass without making it dull. */
-function over(c: Pen, css: string, x: number, y: number, w: number, h: number): void { c.globalCompositeOperation = 'source-atop'; fill(c, css, x, y, w, h); c.globalCompositeOperation = 'source-over'; }
-const pick = <T>(r: () => number, list: readonly T[]): T => list[Math.floor(r() * list.length)];
-function grit(c: Pen, w: number, h: number, strength: number, n = 900): void {
+export function over(c: Pen, css: string, x: number, y: number, w: number, h: number): void { c.globalCompositeOperation = 'source-atop'; fill(c, css, x, y, w, h); c.globalCompositeOperation = 'source-over'; }
+export const pick = <T>(r: () => number, list: readonly T[]): T => list[Math.floor(r() * list.length)];
+export function grit(c: Pen, w: number, h: number, strength: number, n = 900): void {
   const r = rand(77);
   for (let i = 0; i < n; i++) fill(c, `rgba(${r() > 0.5 ? '0,0,0' : '255,255,255'},${r() * strength})`, r() * w, r() * h, w / 40, h / 60);
 }
 
-const sheets = {
+export const sheets = {
   /** Smooth, for anything coloured by its vertices. */
   plain: { w: 4, h: 4, draw: (c, w, h) => { fill(c, '#ffffff', 0, 0, w, h); grit(c, w, h, 0.03); } },
 
@@ -309,8 +309,9 @@ export class Finishes {
   readonly snow = new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.95, shadowSide: THREE.DoubleSide });
   readonly sign: THREE.MeshStandardMaterial;
 
-  constructor() {
-    const faces = { value: paint() }, letters = lettering();
+  /** With the surfaces and letters of Bjørvika, or those of another place. */
+  constructor(of: readonly Sheet[] = Object.values(sheets), letters = lettering(), /** How bright each window is at night, if its fronts know that: see rooms(). */ lamp?: string) {
+    const faces = { value: paint(of) };
     const make = (o: THREE.MeshStandardMaterialParameters, textured: boolean) => {
       const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, ...o });
       m.onBeforeCompile = (s) => {
@@ -342,7 +343,7 @@ export class Finishes {
       return m;
     };
     // Only the far sides of walls cast shadows, so that sunlit fronts do not shade themselves in stripes.
-    this.wall = flood(rooms(make({ shadowSide: THREE.BackSide }, true), { pane: 'shine', many: 0.5, strength: 0.5 }), 'opera');
+    this.wall = flood(rooms(make({ shadowSide: THREE.BackSide }, true), { pane: 'shine', many: 0.5, strength: 0.5, ...(lamp && { lamp }) }), 'opera');
     this.roof = make({ shadowSide: THREE.DoubleSide }, true);
     this.clear = make({ transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }, false);
     this.sign = new THREE.MeshStandardMaterial({ map: letters, emissiveMap: letters, emissive: '#ffffff', emissiveIntensity: 0.25, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
@@ -356,8 +357,8 @@ export class Finishes {
   }
 }
 
-function paint(): THREE.DataArrayTexture {
-  const list: Sheet[] = Object.values(sheets), data = new Uint8Array(SIZE * SIZE * 4 * list.length), el = document.createElement('canvas');
+function paint(list: readonly Sheet[]): THREE.DataArrayTexture {
+  const data = new Uint8Array(SIZE * SIZE * 4 * list.length), el = document.createElement('canvas');
   el.width = el.height = SIZE;
   const c = el.getContext('2d', { willReadFrequently: true })!;
   list.forEach(({ w, h, draw }, i) => {

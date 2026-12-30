@@ -7,8 +7,9 @@ const BLUISH = 'smoothstep(.14, .34, (diffuseColor.b - diffuseColor.r) / (diffus
  * Lamps behind the panes of a material as it gets dark. Light gathers in rooms of some 5 m, so that windows beside each other
  * go together and others stay dark. `pane` is shader code for how much of a spot is glass, `many` how much of a house is lit, and
  * `shown` for what is behind a shop window, if there are any: all of them are lit, and show their things in their own colours.
+ * `lamp` is for fronts that know their windows: code for how bright each is, 0 to 1, in place of the rooms of 5 m.
  */
-export function rooms<M extends THREE.MeshStandardMaterial>(m: M, { pane = BLUISH, many = 0.55, strength = 0.42, shown = '' } = {}): M {
+export function rooms<M extends THREE.MeshStandardMaterial>(m: M, { pane = BLUISH, many = 0.55, strength = 0.42, shown = '', lamp = 'roomLight(vRoom)' } = {}): M {
   const before = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (s, renderer) => {
     before.call(m, s, renderer);
@@ -25,12 +26,12 @@ export function rooms<M extends THREE.MeshStandardMaterial>(m: M, { pane = BLUIS
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       #ifdef airNight
       if (airNight > .01) {
-        float lamp = roomLight(vRoom), limit = 1. - ${many.toFixed(2)} * smoothstep(.1, .9, airNight);
+        float lamp = ${lamp}, limit = 1. - ${many.toFixed(2)} * smoothstep(.1, .9, airNight);
         totalEmissiveRadiance += mix(vec3(1., .5, .18), vec3(1., .74, .42), lamp) * (${pane}) * smoothstep(limit - .06, limit + .1, lamp) * ${strength.toFixed(2)};${shown && `
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .84, .6) * (${shown}) * (smoothstep(.1, .5, airNight) * (.5 + .35 * lamp));`}
       }
       #endif`);
   };
-  m.customProgramCacheKey = () => `${key}|rooms|${pane}|${many}|${strength}|${shown}`;
+  m.customProgramCacheKey = () => `${key}|rooms|${pane}|${many}|${strength}|${shown}${lamp === 'roomLight(vRoom)' ? '' : `|${lamp}`}`;
   return m;
 }

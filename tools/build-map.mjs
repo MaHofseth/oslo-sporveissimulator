@@ -26,6 +26,7 @@ import { lialand } from './liabakken.mjs';
 import { bogland, painted as paintedBy } from './bogstad.mjs';
 import { KEPT, cityChunks, fill, moreHeights, newChunks, withTiles } from './city.mjs'; // CITY
 import { streetside } from './streetside.mjs';
+import { tjuvholmen } from './tjuvholmen.mjs';
 import { tvgardens, tvparts, tveien } from './tveien.mjs';
 import { greenery } from './greenery.mjs';
 import { WEST, west, westgardens, westland } from './west.mjs';
@@ -137,6 +138,8 @@ const LANDMARKS = [{ id: 'radhuset', way: 24900009, h: 66 }, { id: 'stortinget',
   { id: 'domkirken', way: 33204291, h: 55 }, { id: 'basarene-1', way: 112087237, h: 10 }, { id: 'basarene-2', way: 112087239, h: 10 }, { id: 'basarene-3', way: 112087252, h: 10 }, { id: 'basarene-4', way: 112087259, h: 8 }, { id: 'glasmagasinet', way: 669529743, h: 24 }, { id: 'borsen', way: 4394538, h: 16 }, { id: 'paulus-kirke', way: 113067814, h: 55 }, { id: 'gamlebyen-kirke', way: 557799193, h: 30 }, { id: 'ekebergrestauranten', way: 115901265, h: 12 }, { id: 'vestre-aker-kirke', way: 114706150, h: 43 },
   // src/world/areas/bigdipper.ts: two houses in one outline, the record shop Big Dipper in the one to the south
   { id: 'mollergata-3', way: 107166460, h: 25 },
+  // src/world/areas/tjuvholmen.ts: the blocks of Aker brygge, Tjuvholmen and Astrup Fearnley Museet
+  ...tjuvholmen,
 ];
 // The houses and kiosks along Karl Johans gate (src/world/areas/karljohansgate/houses.ts knows them by these numbers), as high as they
 // would have been in the world: how built-up a place is goes by that.
@@ -349,7 +352,7 @@ for (const s of stops) {
 {
   const spots = new Set(), mark = (x, z, r) => { for (let i = Math.floor((x - r) / 50); i <= Math.floor((x + r) / 50); i++) for (let j = Math.floor((z - r) / 50); j <= Math.floor((z + r) / 50); j++) if (Math.hypot((i + 0.5) * 50 - x, (j + 0.5) * 50 - z) < r) spots.add(`${i}_${j}`); };
   for (const e of edges) if (!e.tunnel) e.xz.forEach(([x, z], k) => { if (k % 8 === 0) mark(x, z, 160); });
-  for (const { shape } of landmarks) for (const [x, z] of shape.outer) mark(x, z, 160);
+  for (const { id, shape } of landmarks) if (!id.startsWith('tj-')) for (const [x, z] of shape.outer) mark(x, z, 160); // Tjuvholmen has its own ground
   for (const q of KEPT) mark(...q);
   land.learn(moreHeights(H), (x, z) => spots.has(`${Math.floor(x / 50)}_${Math.floor(z / 50)}`));
 }

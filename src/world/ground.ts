@@ -12,6 +12,7 @@ import { FALL, STRIDE } from './sidewalks/walks';
 import { reserved } from './street/eufemia';
 import { lawn, lawns } from './street/lawns';
 import type { Run, Tracks } from './tracks';
+import { FLOORS, HOLES as SHORES } from './areas/tjuvholmen/land';
 import { HOLE } from './areas/vestbanen/plan';
 import { APRONS, HOLE as STATION } from './areas/majorstuen/plan';
 import { BALLAST, CUTOUT } from './areas/oslos/plan';
@@ -87,7 +88,7 @@ export class Painter {
     const { data } = cell;
     this.size = tracks.net.chunkSize;
     // Round Pipervika the sea has its exact edge, and the 10 m grid must not stick out of it as a bank: see areas/vestbanen/quay.ts.
-    this.holes = [...tracks.holes(cell.key, height), HOLE.flat(), STATION, ...CUTOUT, ...UP_HOLES].map((h) => toPath([h], true)); // CLEAN2: and the steps at Bjørvika
+    this.holes = [...tracks.holes(cell.key, height), HOLE.flat(), STATION, ...CUTOUT, ...UP_HOLES].map((h) => toPath([h], true)); this.holes.push(toPath(SHORES, true)); // CLEAN2: and the steps at Bjørvika
     this.kept = tracks.cutting.kept(cell.key, this.size).map((h) => toPath([h], true));
     if (!data) return;
     const fill = (rings: number[][], color: keyof Palette) =>
@@ -101,6 +102,7 @@ export class Painter {
     for (const p of far.asphalt) fill([p], 'yard');
     for (const p of far.stones) fill([p], 'ballast');
     for (const ring of data.sea) fill([ring], 'water');
+    for (const p of FLOORS) if (touches(toPath([p], true), [cell.i * this.size, cell.j * this.size, (cell.i + 1) * this.size, (cell.j + 1) * this.size])) fill([p], 'plaza'); // Tjuvholmen is paved between its houses, and its lawns are the map's
     const color = { w: 'water', g: 'green', f: 'wood', s: 'sand', p: 'plaza', a: 'field', m: 'rough', e: 'putt' } as const;
     for (const a of data.areas) if (a.t === 'w' && touches(river(), toPath([a.p], true).box)) this.water([a.p, ...a.o]); else if (a.t !== 'p') fill([a.p, ...a.o], a.t === 'w' && shore(a.p) ? 'rough' : color[a.t]);
     const parks = data.areas.filter((a) => a.t === 'g' || a.t === 'f');
