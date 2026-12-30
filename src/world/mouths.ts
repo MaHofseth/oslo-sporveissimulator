@@ -1,8 +1,8 @@
 /** Portals where the wide streets go down into tunnels that are not modelled: a dark opening in a concrete front, with the ground sloping down behind it. */
 import { Mesher, rgb, type Vec } from './mesh';
 
-const CLEAR = 4.7, TOP = 5.8, PIER = 0.7, LONG = 24, DEEP = 1.2, ROUND = 6, LEAST = 8, BANK = 16, BESIDE = 4, RIM = 0.35, OUT = 8; // the opening, the front and its sides, how far back the slope goes, how far in the dark begins, within how far a bank is one it goes in under, and how much higher than the road the land at its sides may be and still count as what it stands on, and the edge on top
-const CONCRETE = rgb('#a9a69d'), EDGE = rgb('#c3c0b6'), DARK = rgb('#0b0c0e'), SHADE = rgb('#4b4a47'), GRASS = rgb('#869663'), PAVING = rgb('#a39d92');
+const CLEAR = 4.7, TOP = 5.8, PIER = 0.7, LONG = 24, DEEP = 1.2, ROUND = 6, LEAST = 8, BANK = 16, BESIDE = 4, RIM = 0.35, OUT = 8, SHUT = 1.8; // the opening, the front and its sides, how far back the slope goes, how far in the dark begins, within how far a bank is one it goes in under, and how much higher than the road the land at its sides may be and still count as what it stands on, and the edge on top
+const CONCRETE = rgb('#a9a69d'), EDGE = rgb('#c3c0b6'), DARK = rgb('#0b0c0e'), GATE = rgb('#2f3337'), SHADE = rgb('#4b4a47'), GRASS = rgb('#869663'), PAVING = rgb('#a39d92');
 
 export interface Mouth { x: number; z: number; dx: number; dz: number; w: number; /** How long the tunnel is. */ run: number }
 export interface Place { height(x: number, z: number): number; /** A house, a track or anything else that must stay free. */ taken(x: number, z: number): boolean; street(x: number, z: number): boolean; /** In the middle of town, and no park: what lies over the tunnel is paved. */ town?(x: number, z: number): boolean }
@@ -29,19 +29,19 @@ export function room(m: Mouth, { taken, street, height }: Pick<Place, 'taken' | 
  * The mouth where its opening is clear. Where the wall of the street above runs slantwise over the road's end it would stand in the opening, so the front comes out
  * along the road, by OUT metres at most, to where the road is level over its whole width.
  */
-export function clear(m: Mouth, height: Place['height']): Mouth {
+export function clear(m: Mouth, height: Place['height'], beside = BESIDE): Mouth {
   const road = height(m.x - m.dx, m.z - m.dz), high = (a: number, by: number): boolean => { for (let b = -m.w / 2; b <= m.w / 2 + 0.01; b += m.w / 12) if (height(m.x + m.dx * a - m.dz * b, m.z + m.dz * a + m.dx * b) > road + by) return true; return false; };
   const shut = (back: number, by: number): boolean => { for (let a = DEEP + 0.8; a > 0; a -= 0.5) if (high(a - back, by)) return true; return false; };
-  if (!shut(0, BESIDE)) return m;
+  if (!shut(0, beside)) return m;
   for (let back = 0.5; back <= OUT; back += 0.5) if (!shut(back, 1)) return { ...m, x: m.x - m.dx * back, z: m.z - m.dz * back };
   return m;
 }
 
-/** Draws one portal; false where there is no room for it. */
+/** Draws one portal, or a shut gate where the land is too low for one; false where there is room for neither. */
 export function portal(to: Mesher, mouth: Mouth, place: Place): boolean {
   const m = clear(mouth, place.height);
   const long = room(m, place);
-  if (long < LEAST) return false;
+  if (long < LEAST) return gate(to, mouth, place);
   const half = m.w / 2, out = half + PIER, road = place.height(m.x - m.dx, m.z - m.dz);
   // It stands on the road that goes in (or the higher one of two side by side); beside that the land may already be the street above, held up by a wall.
   const g = Math.max(road, ...[-half, 0, half].map((b) => place.height(m.x - m.dz * b, m.z + m.dx * b)).filter((h) => h < road + BESIDE));
@@ -60,5 +60,32 @@ export function portal(to: Mesher, mouth: Mouth, place: Place): boolean {
   to.quad(at(long, -out, low(long, -out)), at(DEEP, -out, low(DEEP, -out)), at(DEEP, -out, g + high), at(long, -out, end), SHADE);
   to.quad(at(DEEP, out, low(DEEP, out)), at(long, out, low(long, out)), at(long, out, end), at(DEEP, out, g + high), SHADE);
   if (!sloping) to.quad(at(long, out, low(long, out)), at(long, -out, low(long, -out)), at(long, -out, end), at(long, out, end), CONCRETE);
+  return true;
+}
+
+/**
+ * Where a street ends at a bank or a wall too low to go in under: a front as high as the land behind it with a shut gate in it, and walls back to where that land begins,
+ * over the whole width. False where there is no such bank, or something stands there.
+ */
+function gate(to: Mesher, mouth: Mouth, place: Place): boolean {
+  const m = clear(mouth, place.height, 1), half = m.w / 2, out = half + PIER, g = place.height(m.x - m.dx, m.z - m.dz), sides = [-1, -0.5, 0, 0.5, 1].map((k) => k * out);
+  const at = (a: number, b: number, y: number): Vec => [m.x + m.dx * a - m.dz * b, y, m.z + m.dz * a + m.dx * b], land = (a: number, b: number): number => { const p = at(a, b, 0); return place.height(p[0], p[2]); };
+  let long = 0, top = 0;
+  for (let a = 1; a <= BANK && !long; a++) {
+    if (sides.some((b) => { const p = at(a, b, 0); return place.taken(p[0], p[2]); })) return false;
+    const l = sides.map((b) => land(a, b)); if (Math.min(...l) > g + SHUT && Math.max(...l) - Math.min(...l) < 0.4) { long = a; top = Math.min(...l); }
+  }
+  if (!long || top > g + TOP) return false;
+  const high = top - g - RIM, leaf = Math.min(high - 0.3, 3.2), foot = (a: number, b: number): number => Math.min(land(a, b), g) - 0.4;
+  for (const s of [-1, 1]) to.box(...at(DEEP / 2, s * (half + PIER / 2), g - 0.5), m.dx, m.dz, PIER, high + 0.5, DEEP, CONCRETE);
+  to.box(...at(DEEP / 2, 0, g + leaf), m.dx, m.dz, m.w, high - leaf, DEEP, CONCRETE);
+  to.box(...at(DEEP / 2 - 0.1, 0, g + high), m.dx, m.dz, m.w + PIER * 2 + 0.3, RIM, DEEP + 0.3, EDGE);
+  // The gate: two leaves a little way in, each of three boards with a dark line between.
+  to.quad(at(0.5, -half, g - 0.4), at(0.5, half, g - 0.4), at(0.5, half, g + leaf), at(0.5, -half, g + leaf), DARK);
+  for (const s of [-1, 1]) for (let k = 0; k < 3; k++) to.box(...at(0.42, s * (half / 2 + 0.02), g + 0.08 + (k * (leaf - 0.08)) / 3), m.dx, m.dz, half - 0.1, (leaf - 0.08) / 3 - 0.05, 0.1, GATE);
+  if (long <= DEEP) return true;
+  to.quad(at(DEEP, -out, top - RIM), at(DEEP, out, top - RIM), at(long, out, top), at(long, -out, top), place.town?.(m.x + m.dx * long, m.z + m.dz * long) ? PAVING : GRASS);
+  to.quad(at(long, -out, foot(long, -out)), at(DEEP, -out, foot(DEEP, -out)), at(DEEP, -out, top - RIM), at(long, -out, top), SHADE);
+  to.quad(at(DEEP, out, foot(DEEP, out)), at(long, out, foot(long, out)), at(long, out, top), at(DEEP, out, top - RIM), SHADE);
   return true;
 }

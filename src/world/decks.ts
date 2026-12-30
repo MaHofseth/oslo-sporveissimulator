@@ -236,8 +236,8 @@ export class Deck {
     }
   }
 
-  /** Parapets and columns, for the van, the walker and the loose tram to bump into. */
-  walls(to: Walls, owner: unknown, ground: (x: number, z: number) => number): void {
+  /** Parapets and columns, for the van, the walker and the loose tram to bump into. Those along its sides are owned by `railing`, as they give way to a tram. */
+  walls(to: Walls, owner: unknown, ground: (x: number, z: number) => number, railing = owner): void {
     const rails = this.plan.rails ?? ['guard', 'guard'], l = this.stations;
     for (const w of this.plan.solid ?? []) for (let i = 1; i < l.length; i++) if (l[i].s > w[0] + 0.01 && l[i].s <= w[1] + 0.01) for (const side of [0, 1]) {
       const [ax, , az] = out(l[i - 1], side ? l[i - 1].r : -l[i - 1].l), [bx, , bz] = out(l[i], side ? l[i].r : -l[i].l);
@@ -245,7 +245,7 @@ export class Deck {
     }
     for (const side of [0, 1] as const) if (rails[side] !== 'none') for (const run of this.runs(side)) for (let i = 1; i < run.length; i++) {
       const [ax, , az] = out(run[i - 1], side ? run[i - 1].r : -run[i - 1].l), [bx, , bz] = out(run[i], side ? run[i].r : -run[i].l);
-      to.add(owner, ax, az, bx, bz, Math.min(run[i - 1].y, run[i].y) - 0.6, Math.max(run[i - 1].y, run[i].y) + 1.1);
+      to.add(railing, ax, az, bx, bz, Math.min(run[i - 1].y, run[i].y) - 0.6, Math.max(run[i - 1].y, run[i].y) + 1.1);
     }
     for (const k of [0, 1] as const) if (this.plan.shut?.[k]) { const q = l[k ? l.length - 1 : 0], [ax, , az] = out(q, -q.l), [bx, , bz] = out(q, q.r); to.add(owner, ax, az, bx, bz, q.y - 0.6, q.y + 1.1); }
     for (const p of this.plan.piers ?? []) {
@@ -307,6 +307,8 @@ export function deckHeight(x: number, z: number, y: number): number | undefined 
   if (knot) for (const { h, knot } of all) if (knot && h > best! && h - best! < SEAM) best = h;
   return best;
 }
+/** The highest road of a bridge here that is no higher than y: what something lands on. */
+export function deckBelow(x: number, z: number, y: number): number | undefined { let best: number | undefined; for (const d of here(x, z)) { const h = d.surface(x, z, y); if (h !== undefined && h <= y && (best === undefined || h > best)) best = h; } return best; }
 /** Height of the street that runs along (dx, dz) through a place, for putting cars on it: of bridges that cross there, the right one. */
 export function streetHeight(x: number, z: number, dx: number, dz: number): number | undefined {
   let best: number | undefined, off = Infinity; const l = Math.hypot(dx, dz) || 1;

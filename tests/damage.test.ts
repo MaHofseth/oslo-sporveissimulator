@@ -38,6 +38,12 @@ describe('cutting', () => {
     const wall = box(10, 8, 1, 30, 0, -0.5); expect(pierce(wall.geometry, wall.matrixWorld, { frame: new THREE.Matrix4(), ring: round(1, 0.1), out: 0.2, inn: 0.5 })).toBeUndefined();
     expect(measure([wall], { frame: new THREE.Matrix4(), ring: round(1, 0.1), out: 0.2, inn: 0.5 }).front).toBe(0);
   });
+  it('leaves a shape alone that has no corners', () => {
+    for (const g of [new THREE.BufferGeometry(), new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3))]) {
+      expect(pierce(g, new THREE.Matrix4(), { frame: new THREE.Matrix4(), ring: round(1, 0.1), out: 0.2, inn: 0.5 })).toBeUndefined();
+      expect(dent(g, new THREE.Matrix4(), { at: V(0, 0, 0), way: V(0, 0, -1), r: 0.8, deep: 0.3, seed: 0.4 })).toBeUndefined();
+    }
+  });
   it('presses a dent in, no deeper than asked and only there', () => {
     const wall = box(6, 3, 0.1, 0, 0, 0), g = dent(wall.geometry, wall.matrixWorld, { at: V(0, 0, 0.05), way: V(0, 0, -1), r: 0.8, deep: 0.3, seed: 0.4 })!, p = g.attributes.position; let most = 0;
     for (let i = 0; i < p.count; i++) { const from = p.getZ(i) > -0.049 || i >= 24 ? 0.05 : p.getZ(i), off = Math.abs(from - p.getZ(i)); if (Math.hypot(p.getX(i), p.getY(i)) > 0.81) expect(Math.min(Math.abs(p.getZ(i) - 0.05), Math.abs(p.getZ(i) + 0.05), Math.abs(p.getZ(i)))).toBeLessThan(0.051); most = Math.max(most, off); }
@@ -119,6 +125,12 @@ describe('a tram that runs into a house', () => {
   it('finds where a wall has masonry to crack, and where it is a window', () => {
     const wall = box(10, 8, 1, 0, 0, -0.5), pane = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.02), new THREE.MeshStandardMaterial({ transparent: true })); pane.position.set(2, 1, 0.02); pane.updateMatrixWorld(true);
     const at = skin([wall, pane], { frame: new THREE.Matrix4(), ring: round(1, 0.1), out: 0.2, inn: 0.5 }, 2); expect(at(0, 1.5)).toBeCloseTo(0, 6); expect(at(2, 1)).toBeUndefined(); expect(at(9, 1)).toBeUndefined();
+  });
+  it('goes on through a house beside a railing that it has broken', () => {
+    const s = street(), eye = V(0, 2, 12); s.damage.rail({ x: 0, y: 0, z: 6, nx: 0, nz: 1 }, 12, 3, s.walls, () => false);
+    for (let i = 0; i < 20; i++) s.damage.update(eye, 1 / 60); // it is seen, though there is nothing in it
+    expect(s.damage.open({ x: 0, y: 0, z: 0, nx: 0, nz: 1 }, 14, 0, -1, s.walls, 0.4, { half: 2.2, high: 4.6, deep: 8 })).toBe(true); expect(s.damage.open({ x: 0, y: 0, z: -8, nx: 0, nz: 1 }, 14, 0, -1, s.walls, 0.4, undefined, 'room')).toBe(true);
+    expect(() => { for (let i = 0; i < 60; i++) s.damage.update(eye, 1 / 60); s.damage.settle(); s.scene.updateMatrixWorld(true); strike(s.damage.group, V(0, 0.6, 12), V(0, 0, -1), 60); }).not.toThrow();
   });
   it('is stopped by the wall when it is slow, as before', () => { const d = drive(3); d.go(0, 4); expect(d.damage.count).toBe(0); expect(d.l.pose(0).z).toBeGreaterThan(-0.1); });
   it('leaves the walls as they were when all is mended', () => {

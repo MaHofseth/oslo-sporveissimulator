@@ -6,6 +6,7 @@
 import { TRAM, type Weather } from '../sim/tram';
 import type { Pose } from '../sim/types';
 import { SL18, type Plan } from '../vehicle/plan';
+import { Fall, FALL, gone, wheels } from './fall';
 import { type Contact, type Controls, type Ground } from './physics';
 
 const G = 9.81, STEP = 0.25;
@@ -117,6 +118,12 @@ export class Loose {
   onBump: (speed: number) => void = () => {};
   /** Goes into a wall at so many m/s: the speed it goes on with if that gives way. */
   breaks?: (at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number) => number | undefined;
+  /** Over an edge: from then on this moves it, and it does not come back. */
+  fall?: Fall;
+  onFall: (f: Fall) => void = () => {};
+  /** Goes through the railing of a bridge at so many m/s. */
+  onRail: (at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number) => void = () => {};
+  private readonly rolling: readonly number[]; private railed = -9;
   private bogies: Bogie[];
   /** The nose, the hinges and the tail, and the last of them; the section each bogie carries; and the bogie under each section, or -1 where it hangs. */
   private readonly joints: readonly number[]; private readonly tail: number;
@@ -138,8 +145,8 @@ export class Loose {
   private hop?: { t: number; x: number; z: number; yaws: number[]; toX: number; toZ: number; yaw: number };
 
   /** `from` is the tram on its rails, by metres behind the nose. */
-  constructor(private readonly ground: Ground, from: (back: number) => Pose, v: number, public weather: Weather = 'clear', plan: Plan = SL18) {
-    this.rolls = !!plan.rollsAtHinge; this.tight = this.rolls ? LOOSE.hinged : LOOSE.radius; this.helm = new Helm({ ...LOOSE, radius: this.tight });
+  constructor(private readonly ground: Ground, from: (back: number) => Pose, v: number, public weather: Weather = 'clear', private readonly plan: Plan = SL18) {
+    this.rolling = wheels(plan); this.rolls = !!plan.rollsAtHinge; this.tight = this.rolls ? LOOSE.hinged : LOOSE.radius; this.helm = new Helm({ ...LOOSE, radius: this.tight });
     this.length = plan.length; this.joints = [0, ...plan.pivots, plan.length]; this.tail = plan.pivots.length + 1;
     this.axles = plan.axles.map(([, d]) => d); this.under = plan.axles.map(([i]) => i); this.over = plan.sections.map((_, i) => this.under.indexOf(i));
     this.edges = [...this.joints.map((_, i) => this.corner(i)), ...plan.sections.flatMap((_, i) => { const [a, b] = [this.joints[i], this.joints[i + 1]]; return between(a, b, CLOSE).filter((d) => d > NOSE && d < plan.length - NOSE).map((d) => ({ i, next: i + 1, f: (d - a) / (b - a), r: 0.6, slack: 0.42 })); })];
@@ -155,6 +162,7 @@ export class Loose {
 
   /** A place on the tram by metres behind its nose, or ahead of it if negative. */
   pose(back: number): Pose {
+    if (this.fall) return this.fall.pose(back);
     const { x, z, joints: J } = this;
     let i = 0;
     while (i < this.tail - 1 && back > J[i + 1]) i++;
@@ -176,10 +184,11 @@ export class Loose {
 
   step(dt: number, c: Readonly<Controls>): void {
     this.age += dt;
+    if (this.fall) { this.fall.step(dt, c); this.v = this.fall.v; return; }
     if (this.hop) { this.fly(dt); return this.springs.step(this.y, dt); }
     const { x, z } = this;
     const n = Math.max(1, Math.ceil(dt * 60), Math.ceil((Math.abs(this.v) * dt) / STEP));
-    for (let i = 0; i < n; i++) { this.move(dt / n, c); this.springs.step(this.y, dt / n); }
+    for (let i = 0; i < n; i++) { this.move(dt / n, c); this.springs.step(this.y, dt / n); if (this.adrift()) return this.tip(); }
     this.wet = this.y[this.v < 0 ? this.tail : 0] < SHORE ? this.wet + dt : 0;
     // Folded up between two walls there may be no way out but up. Straight on against one, it can still back away.
     this.idle = c.gas && Math.hypot(this.x[this.mid] - x[this.mid], this.z[this.mid] - z[this.mid]) < dt ? this.idle + dt : Math.max(0, this.idle - dt * 2);
@@ -187,6 +196,16 @@ export class Loose {
     if (this.idle > (yaws.some((a, i) => i && Math.abs(turned(a - yaws[i - 1])) > 0.4) ? 1 : 3)) { this.idle = 0; this.free(yaws); }
   }
 
+  /** Whether any of its wheels have nothing under them. */
+  private adrift(): boolean { return !!this.ground.floor && this.rolling.some((d) => { const { x, y, z } = this.pose(d); return gone(this.ground, x, y, z); }); }
+  private tip(): void { const f = new Fall(this.ground, (d) => this.pose(d), this.v, this.plan); f.breaks = this.breaks; this.helm.still(); this.fall = f; this.v = f.v; this.onFall(f); }
+  /** Whether the end that goes first may go on to where it is now: not off the edge of the world, and through the railing of a bridge only at speed. */
+  private way(end: number): boolean {
+    const { ground } = this, x = this.x[end], y = this.y[end], z = this.z[end], h = ground.height(x, z, y); if (!ground.floor) return h !== undefined;
+    const low = ground.floor(x, z, y + 0.3); if (low === undefined || y - low <= FALL.drop) return h !== undefined; const by = ground.railed?.(x, z, y); if (!by) return h !== undefined || !!ground.railed;
+    if (this.age - this.railed < 1.5) { this.railed = this.age; return true; } const p = this.pose(end ? this.length : 0), way = end ? -1 : 1, into = Math.abs(this.v) * Math.max(0, -(p.dx * by.nx + p.dz * by.nz) * way); if (Math.max(into, Math.abs(this.v) * 0.4) < FALL.rail) return false;
+    this.railed = this.age; this.onRail({ x, y, z, nx: by.nx, nz: by.nz }, into); this.v *= 0.92; return true;
+  }
   /** Looks for the nearest place to lie stretched out, and hops there. */
   private free(yaws: number[]): void {
     const { x, z, y, tail, mid, length: LENGTH } = this, mx = (x[mid] + x[tail - mid]) / 2, mz = (z[mid] + z[tail - mid]) / 2, along = Math.atan2(x[tail] - x[0], z[tail] - z[0]), h = y[mid];
@@ -231,9 +250,9 @@ export class Loose {
       this.pull(ds, dt, turn, slip, slip && swing);
       const far = Math.max(...this.x.map((_, i) => Math.hypot(this.x[i] - x[i], this.z[i] - z[i]))), most = 0.03 + Math.abs(ds) * 2.5;
       if (far > most) this.ease(ds, most / far, x, z);
-      if (this.ground.height(this.x[end], this.z[end], this.y[end]) !== undefined && !this.edges.some((e) => this.jammed(e, x, z))) {
+      if (this.way(end) && !this.edges.some((e) => this.jammed(e, x, z))) {
         const most = 0.02 + Math.abs(ds) * 0.5;
-        this.y = this.y.map((y, i) => y + clamp((this.ground.height(this.x[i], this.z[i], y) ?? y) - y, most));
+        this.y = this.y.map((y, i) => { const h = this.ground.height(this.x[i], this.z[i], y) ?? y; return !this.ground.floor || y - h <= FALL.drop ? y + clamp(h - y, most) : y; }); // what sticks out over an edge does not sink
         return;
       }
       const left = asked ? undefined : this.smash(x, z, dt); asked = true;

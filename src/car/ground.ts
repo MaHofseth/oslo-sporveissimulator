@@ -2,8 +2,11 @@
 import { atOnce, type Pieces } from '../breath';
 import type { NetworkData } from '../map';
 import { deck as fortress } from '../world/areas/akershus/ground';
-import { ceiling, deckHeight } from '../world/decks';
-import { below } from '../world/land';
+import { beside } from '../world/areas/akerselva/plan';
+import { LAKES } from '../world/areas/bogstad/plan';
+import { ceiling, deckBelow, deckHeight } from '../world/decks';
+import { inside } from '../world/index2d';
+import { below, sunk } from '../world/land';
 import type { Platform } from '../world/stops/layout';
 import type { Contact, Ground } from './physics';
 import { Walls } from './walls';
@@ -14,6 +17,10 @@ const DROP = 0.6; // where the ground beside the metro's track falls by more, so
 const DECK = 0.02; // above the rails' own height, as in world/tracks.ts
 /** Owns the edges of the platforms: they stop the van, but not somebody on foot. */
 export const KERBS = 'kerbs';
+/** Owns the railings of road bridges, which give way to a tram at speed. */
+export const RAILS = { name: 'rails' };
+/** The fjord: how high it stands, below what height the land is in it, and the bottom it has here, as the map only has one in places. */
+const SEA = 0.3, SHORE = 0.25, BOTTOM = -3;
 interface Deck { ax: number; ay: number; az: number; bx: number; by: number; bz: number; half: number }
 
 export class CityGround implements Ground {
@@ -86,7 +93,28 @@ export class CityGround implements Ground {
     return (this.decks.get(cell(x, z)) ?? []).some((d) => Math.abs(d.ay - y) < STEP && Math.min(Math.hypot(d.ax - x, d.az - z), Math.hypot(d.bx - x, d.bz - z)) < 3.6);
   }
 
+  floor(x: number, z: number, y: number): number | undefined {
+    let best = deckBelow(x, z, y + SINKS); const t = this.terrain(x, z);
+    for (const of of [this.decks, this.tracks]) for (const d of of.get(cell(x, z)) ?? []) { const { far, h } = by(d, x, z); if (far < d.half && h <= y + SINKS && (best === undefined || h > best)) best = h; }
+    if (t === undefined) return best; const low = t < -0.5 ? Math.min(t, BOTTOM) : t > y + STEP ? below(x, z, y) ?? t : t; return best === undefined || low > best ? low : best;
+  }
+  water(x: number, z: number): number | undefined {
+    const t = this.terrain(x, z), b = beside(x, z); if (b && b.out < 0) return b.water; if (t === undefined) return undefined; if (t < SHORE) return sunk(x, z) ? undefined : SEA;
+    for (const l of LAKES) if (t < l.y && inside(x, z, l.p as number[])) return l.y; return undefined;
+  }
+  railed(x: number, z: number, y: number): { nx: number; nz: number } | undefined {
+    let near: ReturnType<typeof by> | undefined; for (const d of this.decks.get(cell(x, z)) ?? []) { const b = by(d, x, z); if (Math.abs(b.h - y) < STEP && b.far < 3.6 && (!near || b.far < near.far)) near = b; }
+    return near && near.far > 0.5 && !near.past ? { nx: near.ox / near.far, nz: near.oz / near.far } : undefined;
+  }
+
   touch(x: number, z: number, r: number, low: number, high: number): Contact | undefined { return this.walls.touch(x, z, r, low, high); }
+}
+/** So deep something heavy sinks into the edge of a bridge at the most before it is beside it. */
+const SINKS = 0.35;
+/** A place beside a piece of track: how far off it is, the way back, how high that is there, and whether it is past its end. */
+function by(d: Deck, x: number, z: number): { far: number; ox: number; oz: number; h: number; past: boolean } {
+  const ux = d.bx - d.ax, uz = d.bz - d.az, raw = ((x - d.ax) * ux + (z - d.az) * uz) / (ux * ux + uz * uz || 1), t = Math.max(0, Math.min(1, raw)), ox = d.ax + ux * t - x, oz = d.az + uz * t - z;
+  return { far: Math.hypot(ox, oz), ox, oz, h: d.ay + (d.by - d.ay) * t + DECK, past: raw < -0.3 || raw > 1.3 };
 }
 /** The bridge at Akershus, for somebody who is already about as high as it is. */
 const bridge = (x: number, z: number, y: number): number | undefined => { const h = fortress(x, z); return h !== undefined && Math.abs(h - y) < STEP ? h : undefined; };

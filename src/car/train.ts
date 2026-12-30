@@ -9,6 +9,7 @@
 import type { Weather } from '../sim/tram';
 import type { Pose } from '../sim/types';
 import type { Plan } from '../vehicle/plan';
+import { Fall, FALL, gone, wheels } from './fall';
 import { Helm, Loose, Springs } from './loose';
 import type { Contact, Controls, Ground } from './physics';
 
@@ -57,6 +58,11 @@ export class Train {
   onBump: (speed: number) => void = () => {};
   /** Goes into a wall at so many m/s: the speed it goes on with if that gives way. */
   breaks?: (at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number) => number | undefined;
+  /** Over an edge, as in loose.ts. */
+  fall?: Fall;
+  onFall: (f: Fall) => void = () => {};
+  onRail: (at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number) => void = () => {};
+  private readonly rolling: readonly number[]; private railed = -9;
   /** It always finds a way back, so it never has to hop out of a corner. */
   readonly hopping = false;
   /** Metres behind the nose: the nose, the couplings and the tail; the rear wheels of the first car, and the coupling behind them. */
@@ -75,7 +81,8 @@ export class Train {
   private springs: Springs;
 
   /** `from` is the train on its rails, by metres behind the nose. */
-  constructor(private readonly ground: Ground, from: (back: number) => Pose, v: number, public weather: Weather, plan: Plan) {
+  constructor(private readonly ground: Ground, from: (back: number) => Pose, v: number, public weather: Weather, private readonly plan: Plan) {
+    this.rolling = wheels(plan);
     this.joints = [0, ...plan.pivots, plan.length]; this.hook = this.joints[1]; this.wheels = plan.sections[0].rests[1];
     this.feelers = Array.from({ length: 8 }, (_, i) => this.hook - NOSE - (i * (this.hook - NOSE - 1.5)) / 7);
     const { hook, joints: J } = this, at = (back: number): Spot => { const a = from(back - hook), b = from(back); return { x: b.x, z: b.z, yaw: Math.atan2(b.x - a.x, b.z - a.z) }; };
@@ -89,6 +96,7 @@ export class Train {
 
   /** A place on the train by metres behind its nose, or ahead of it if negative. */
   pose(back: number): Pose {
+    if (this.fall) return this.fall.pose(back);
     const { x, z, joints: J } = this;
     let i = 0;
     while (i < J.length - 2 && back > J[i + 1]) i++;
@@ -103,11 +111,22 @@ export class Train {
 
   step(dt: number, c: Readonly<Controls>): void {
     this.age += dt;
+    if (this.fall) { this.fall.step(dt, c); this.v = this.fall.v; return; }
     const n = Math.max(1, Math.ceil(dt * 60), Math.ceil((Math.abs(this.v) * dt) / STEP)), was = this.lead;
-    for (let i = 0; i < n; i++) { this.move(dt / n, c); this.springs.step(this.y, dt / n); }
+    for (let i = 0; i < n; i++) { this.move(dt / n, c); this.springs.step(this.y, dt / n); if (this.adrift()) return this.tip(); }
     const far = Math.hypot(this.lead.x - was.x, this.lead.z - was.z);
     if (far > 1e-4) this.widen(far);
     this.wet = this.y[this.v < 0 ? this.y.length - 1 : 0] < SHORE ? this.wet + dt : 0;
+  }
+
+  private adrift(): boolean { return !!this.ground.floor && this.rolling.some((d) => { const { x, y, z } = this.pose(d); return gone(this.ground, x, y, z); }); }
+  private tip(): void { const f = new Fall(this.ground, (d) => this.pose(d), this.v, this.plan, true); f.breaks = this.breaks; this.helm.still(); this.fall = f; this.v = f.v; this.onFall(f); }
+  /** Whether an end may be there: `yaw` is which way it goes. */
+  private way(x: number, y: number, z: number, yaw: number): boolean {
+    const { ground } = this, h = ground.height(x, z, y); if (!ground.floor) return h !== undefined;
+    const low = ground.floor(x, z, y + 0.3); if (low === undefined || y - low <= FALL.drop) return h !== undefined; const by = ground.railed?.(x, z, y); if (!by) return h !== undefined || !!ground.railed;
+    if (this.age - this.railed < 1.5) { this.railed = this.age; return true; } const fast = Math.abs(this.v), into = fast * Math.max(0, Math.sin(yaw) * by.nx + Math.cos(yaw) * by.nz); if (Math.max(into, fast * 0.4) < FALL.rail) return false;
+    this.railed = this.age; this.onRail({ x, y, z, nx: by.nx, nz: by.nz }, into); this.v *= 0.95; return true;
   }
 
   private move(dt: number, c: Readonly<Controls>): void {
@@ -183,7 +202,7 @@ export class Train {
   /** Whether the first car can be there: not off the edge of the world, and no deeper in a wall than it was, but for leaning on one. */
   private room(m: Spot, before: readonly number[]): boolean {
     const nose = this.hook, h = this.y[0];
-    if (this.ground.height(m.x - Math.sin(m.yaw) * nose, m.z - Math.cos(m.yaw) * nose, h) === undefined) return false;
+    if (!this.way(m.x - Math.sin(m.yaw) * nose, h, m.z - Math.cos(m.yaw) * nose, m.yaw)) return false;
     return this.depths(m).every((d, i) => d <= 0.12 || d <= before[i] + 1e-6);
   }
 
@@ -224,7 +243,7 @@ export class Train {
     const h = this.y[tail], bx = this.x[tail], bz = this.z[tail], a = Math.atan2(bx - this.x[tail - 1], bz - this.z[tail - 1]);
     const touch = (px: number, pz: number): number => this.ground.touch(px - Math.sin(a) * NOSE, pz - Math.cos(a) * NOSE, HALF, h + 0.7, h + 3.2)?.depth ?? 0;
     const now = this.last < this.fresh ? touch(bx, bz) : 0;
-    if ((now > 0.15 && now > touch(wx, wz) + 1e-4) || this.ground.height(bx, bz, h) === undefined) {
+    if ((now > 0.15 && now > touch(wx, wz) + 1e-4) || !this.way(bx, h, bz, a + Math.PI)) {
       marks.push(mark({ x: at.x, z: at.z, yaw })); this.lead = was; this.swing = swung; this.settle(ds);
       if (this.last > 1) { const cut = Math.min(this.last - 1, this.fresh); marks.splice(0, cut); this.fresh -= cut; this.last -= cut; this.by = this.by.map((k, i) => (i ? Math.max(0, k - cut) : k)); } // to be laid anew, another way
       if (this.v < -1) this.onBump(-this.v);
@@ -273,7 +292,7 @@ export class Train {
     if (old > 0) { marks.splice(0, old); k -= old; for (let i = 1; i < by.length; i++) by[i] -= old; this.fresh = Math.max(0, this.fresh - old); }
     this.last = k; this.fresh = Math.min(this.fresh, marks.length);
     this.x = X; this.z = Z; this.by = by;
-    if (ds) { const most = 0.02 + ds * 0.5; this.y = this.y.map((h, i) => h + clamp((this.ground.height(X[i], Z[i], h) ?? h) - h, most)); }
+    if (ds) { const most = 0.02 + ds * 0.5; this.y = this.y.map((h, i) => { const to = this.ground.height(X[i], Z[i], h) ?? h; return !this.ground.floor || h - to <= FALL.drop ? h + clamp(to - h, most) : h; }); }
   }
 
   /** Where one of the cars behind would cut through a corner or scrape along a wall, its track is moved out from it, a little at a time. */

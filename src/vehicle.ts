@@ -30,7 +30,8 @@ import { RoomMirror } from './vehicle/roommirror';
 import { Pantograph } from './vehicle/pantograph';
 import { Saloon } from './vehicle/saloon';
 import { Signs } from './vehicle/signs';
-import { coupledAfter, frames, lay, opens, type Frame } from './vehicle/plan';
+import type { Pose } from './sim/types';
+import { coupledAfter, frames, lay, opens, strewn, type Frame } from './vehicle/plan';
 import { Riders } from './vehicle/riders';
 import { slid } from './vehicle/riders/plan';
 
@@ -474,8 +475,8 @@ export class Vehicle {
 
   update(tram: Tram, limit: number, insideCab: boolean, dt: number): void {
     this.going = tram.v; const s = this.sections, { plan, arm } = this.kind, rear = this.rear = tram.rear && !!plan.shunt && !!this.kind.shunt; this.turned = rear !== tram.backing;
-    lay((back) => this.track.pose(tram.s - this.behind(back)), this.lies, plan);
-    const lean = this.swing(dt); this.lies.forEach((f, i) => { s[i].position.set(f.x, f.y, f.z); s[i].rotation.set(f.pitch, f.yaw, lean, 'YXZ'); });
+    const lies = (back: number): Pose => this.track.pose(tram.s - this.behind(back)), fell = lies(0).roll !== undefined; if (fell) strewn(lies, this.lies, plan); else lay(lies, this.lies, plan);
+    const lean = this.swing(dt); this.lies.forEach((f, i) => { s[i].position.set(f.x, f.y, f.z); s[i].rotation.set(f.pitch, f.yaw, fell ? lean + (f.roll ?? 0) : lean, 'YXZ'); });
     if (arm) this.pantograph?.follow(this.track, tram.s - this.behind(arm.head), tram.arm);
 
     // The view swings with the body of the section the driver is in, not with the bare track. At the back it looks the other way.

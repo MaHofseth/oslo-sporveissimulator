@@ -4,6 +4,7 @@
  * everything in it stands between the player and the menu (tests/firstload.test.ts).
  */
 import packed from 'virtual:menu-net';
+import { watch } from './blackbox';
 import { wantsOld } from './choice';
 import { callIn } from './crew';
 import { Departure } from './departure';
@@ -50,4 +51,5 @@ async function begin(): Promise<void> {
   }
   if (wish) menu.onStart(...wish);
 }
+watch();
 begin().catch(failed);

@@ -32,4 +32,13 @@ describe('where streets go down into tunnels', () => {
     expect(portal(new Mesher(0, 0), m, { ...nothing, street: (_, z) => z < 93.5 })).toBe(false);
     expect(room(m, { ...nothing, street: (_, z) => z > 95 })).toBe(24); // the round end of its own street
   });
+
+  it('has a shut gate where the bank at its end is too low to go in under', () => {
+    const to = new Mesher(0, 0), low = { ...nothing, height: (_: number, z: number) => (z < 98 ? 5 : 2), street: (_: number, z: number) => z < 93.5 }; // with a street on top
+    expect(portal(to, m, low)).toBe(true);
+    const ys = to.pos.filter((_, i) => i % 3 === 1), zs = to.pos.filter((_, i) => i % 3 === 2);
+    expect(Math.max(...ys)).toBeCloseTo(5, 1); // as high as the land behind it
+    expect(Math.max(...zs)).toBeLessThan(109); expect(Math.min(...zs)).toBeGreaterThan(94);
+    expect(portal(new Mesher(0, 0), m, { ...low, taken: (_, z) => z < 99 })).toBe(false);
+  });
 });

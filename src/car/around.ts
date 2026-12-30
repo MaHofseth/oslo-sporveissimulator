@@ -12,7 +12,7 @@ import { PORTALS } from '../world/structures/town/portals';
 import { stepped } from '../world/steps';
 import { barriers, floor as beneath, laid } from '../world/areas/undergrounds/plans';
 import type { Street, TramView } from '../world/traffic/drivers';
-import { CityGround, KERBS } from './ground';
+import { CityGround, KERBS, RAILS } from './ground';
 import { HULL, type Car, type Ground } from './physics';
 import { WALK, type Steps, type Walker } from './walker';
 
@@ -51,7 +51,7 @@ export class Around {
   private *build(net: NetworkData, platforms: readonly Platform[], trams: readonly THREE.Matrix4[]): Pieces<void> {
     yield* this.ground.lay(net, platforms);
     // Parapets and columns of road bridges, and the walls of cuttings and tunnels, up to the railing on top.
-    for (const d of DECKS) { yield; const low = Math.min(...d.stations.map((q) => q.y)) - 14; d.walls(this.ground.walls, net, () => low); }
+    for (const d of DECKS) { yield; const low = Math.min(...d.stations.map((q) => q.y)) - 14; d.walls(this.ground.walls, net, () => low, RAILS); }
     for (const m of PORTALS) { yield; mouthWalls(this.ground.walls, net, m); }
     for (const { cuts } of SITES) for (const c of cuts) { yield; c.walls(this.ground.walls, net, (x, z, y) => surface(x, z, y)); }
     yield;
@@ -69,7 +69,7 @@ export class Around {
 
   /** The same for a whole tram, which ploughs through trees, kerbs and what stands on platforms. */
   readonly heavy: Ground = {
-    height: (x, z, y) => this.ground.height(x, z, y),
+    height: (x, z, y) => this.ground.height(x, z, y), floor: (x, z, y) => this.ground.floor(x, z, y), water: (x, z) => this.ground.water(x, z), railed: (x, z, y) => this.ground.railed(x, z, y),
     touch: (x, z, r, low, high) => this.ground.walls.touch(x, z, r, low, high, (owner: unknown) => owner instanceof THREE.InstancedMesh || (typeof owner === 'string' && owner.startsWith(KERBS))),
   };
 

@@ -10,12 +10,15 @@ import { Around, CLOSE, street } from './car/around';
 import { atRear, canWalkTo, getUp, SEAT, sitDown, towards, type Passage } from './car/passage';
 import { Fagleder } from './car/fagleder';
 import { Homing } from './car/homing';
+import { FALL, type Blow as FallBlow, type Fall } from './car/fall';
+import { RAILS } from './car/ground';
 import { Loose } from './car/loose';
 import { isTrain, offRails, Train, type OffRails } from './car/train';
 import { HULL, IDLE, type Controls } from './car/physics';
 import { Footing, WALK, Walker } from './car/walker';
 import type { Touch } from './hands/press';
 import { Hands } from './hands';
+import { controlsFor, stepped } from './hands/desk';
 import { fleshSoon } from './hands/flesh';
 import { thing } from './hands/kit';
 import { Hud } from './hud';
@@ -635,7 +638,9 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   /** And while it drives back onto them by itself. */
   const homing = (): Homing | undefined => (service.loose instanceof Homing ? service.loose : undefined);
   /** Our tram as everybody else sees it. Off the rails it can back, too. */
-  function ours(): TramView { const view = viewOf(service), l = loose() ?? homing(); return l ? { ...view, v: l.v } : view; }
+  function ours(): TramView { const view = viewOf(service), l = loose() ?? homing(); return l ? { ...view, v: speedOf(l) } : view; }
+  /** What it does to whatever is in its way: on the way down it is not only forwards that it goes. */
+  const speedOf = (l: OffRails | Homing): number => ('fall' in l && l.fall ? l.fall.fast : l.v);
   /** Off the rails, at whatever speed it has, to be driven like a car. */
   function eject(why = 'You have control'): void {
     const { tram, path } = service, at = path.pose(tram.s), home = homing();
@@ -651,7 +656,11 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (home) l.landed();
     tram.rear = false;
     l.onBump = (speed) => { sound.crash(Math.min(0.9, speed / 14)); crunch(l, speed); };
-    l.breaks = (wall, speed) => { const way = l.v < 0 ? -1 : 1, p = l.pose(way > 0 ? 0 : tram.type.length), hard = tram.boost && way > 0 ? Math.abs(l.v) : undefined, left = damage.ram(wall, speed, p.dx * way, p.dz * way, about.ground.walls, hard); if (!left) return undefined; shopHit(wall); crunch(l, speed * 1.4, way > 0 ? 0 : tram.type.length); return Math.max(Math.abs(l.v) * left, hard === undefined ? 0 : HURT.boosted.least); };
+    l.breaks = (wall, speed) => {
+      const rail = about.ground.walls.touch(wall.x, wall.z, 0.7, wall.y, wall.y + 1.5, (o: unknown) => o !== RAILS); if (rail) { if (speed < FALL.rail && !tram.boost) return undefined; railing(l, { ...wall, nx: rail.nx, nz: rail.nz }, speed); return Math.max(Math.abs(l.v) * 0.9, 1); }
+      const way = l.v < 0 ? -1 : 1, p = l.pose(way > 0 ? 0 : tram.type.length), hard = tram.boost && way > 0 ? Math.abs(l.v) : undefined, left = damage.ram(wall, speed, p.dx * way, p.dz * way, about.ground.walls, hard); if (!left) return undefined; shopHit(wall); crunch(l, speed * 1.4, way > 0 ? 0 : tram.type.length); return Math.max(Math.abs(l.v) * left, hard === undefined ? 0 : HURT.boosted.least); };
+    l.onRail = (at, speed) => railing(l, at, speed);
+    breaking.length = 0; l.onFall = (f) => { dived = false; f.onBlow = (b) => lands(l, b); };
     service.derail(l);
     for (const k of keep) { down.add(k); if (DRIVE.test(k)) held.add(k); }
     if (kick) boost(true);
@@ -660,6 +669,31 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (home) return hud.notice({ text: why, tone: 'info' });
     sound.crash(0.5);
     hud.notice({ text: l instanceof Train ? 'Off the tracks! You drive the first car and the rest follow. W and S to drive, A and D to steer, Space for the handbrake, J to get back on' : 'Off the tracks! W and S to drive, A and D to steer, Space for the handbrake, J to get back on', tone: 'info' });
+  }
+  /** The railing of a bridge gives way to it. */
+  function railing(l: OffRails, at: { x: number; y: number; z: number; nx: number; nz: number }, speed: number): void {
+    const p = l.pose(l.v < 0 ? service.tram.type.length : 0), into = Math.max(0.35, Math.abs(p.dx * at.nx + p.dz * at.nz)); surroundings();
+    damage.rail(at, speed, Math.min(6, 1.7 / into + 1), around!.ground.walls, (o) => o === RAILS); sound.crash(Math.min(0.8, 0.3 + speed / 20)); if (breaking.length < 5) breaking.push(() => crunch(l, Math.max(4, speed), l.v < 0 ? service.tram.type.length : 0)); jolt = Math.max(jolt, 0.4);
+  }
+  /** What has gone over an edge meets the ground or the water (car/fall.ts): dents, glass, dust or spray, noise, and a shock for whoever is on board. */
+  let hurtAt = 0;
+  /** What a blow breaks, one thing for each picture, so that none of them is slow. */
+  const breaking: (() => void)[] = [];
+  const FOAM = ['#f2f7f8', '#cfdee2', '#a9c0c8'].map((c) => new THREE.Color(c));
+  function lands(l: OffRails, { x, y, z, hard, back, what }: FallBlow): void {
+    const at = new THREE.Vector3(x, y, z), up = new THREE.Vector3(0, 1, 0), level = 1 / (1 + at.distanceTo(camera.position) / 45), k = Math.min(1, hard / 16), now = performance.now();
+    if (what === 'water') {
+      const drops = { at: at.setY(y + 0.2), out: up, wide: 2.6, high: 0.5, tint: FOAM[0], mix: FOAM }; damage.bits.burst({ ...drops, many: 60 + 90 * k, big: 0.13, go: 4 + 8 * k }, camera.position); damage.bits.burst({ ...drops, many: 30 + 40 * k, big: 0.3, go: 2 + 5 * k }, camera.position);
+      { const p = l.pose(back); damage.splash(at, p.dx, p.dz, 4, 0.25 + 0.75 * k); } sound.plunge((0.4 + 0.6 * k) * level); jolt = Math.max(jolt, 0.5 * k); if (shutIn()) blow.hit(0.5 * k); return;
+    }
+    sound.crash(Math.min(0.9, hard / 13) * level); sound.impact({ what: 'car', how: 'land', hard, level, big: true, glass: k > 0.4 }, shutIn()); jolt = Math.max(jolt, 0.9 * k * level); if (shutIn()) { blow.hit(k); if (k > 0.3) sound.shout(0.8); }
+    if (now - hurtAt < 110 && k < 0.7) return; hurtAt = now;
+    const { length, half } = vehicle.kind.plan, wet = around?.ground.water(x, z); if (wet === undefined || y > wet) damage.dust.puff(at, up, 0.25 + 0.6 * k);
+    if (hard < 2.5) return; const p = l.pose(back), nose = back < 1.6 ? 1 : back > length - 1.6 ? -1 : 0, side = Math.sign((x - p.x) * -p.dz + (z - p.z) * p.dx) || 1;
+    for (let i = 0; i < 1 + 2 * k; i++) if (nose) vehicle.bend(nose > 0 ? 0 : length, (Math.random() * 1.6 - 0.8) * half, 0.5 + Math.random() * 1.4, 0, nose, 0.5 + 0.6 * k, 0.08 + 0.26 * k); else vehicle.bend(Math.max(0.5, Math.min(length - 0.5, back + Math.random() * 3 - 1.5)), side * half, 0.5 + Math.random() * (p.roll && Math.abs(p.roll) > 0.6 ? 2.4 : 0.8), -side, 0, 0.5 + 0.5 * k, 0.05 + 0.17 * k);
+    if (breaking.length > 5) return; const at0 = () => (loose() ?? l).pose(back);
+    if (nose && k > 0.3) for (let i = 0; i < (k > 0.7 ? 2 : 1); i++) breaking.push(() => cracks(at0(), nose, 1));
+    if (k > 0.45) for (let i = 0; i < 2; i++) breaking.push(() => { const q = at0(); vehicle.shatter(new THREE.Vector3(q.x - q.dz * side * half, q.y + 1.6, q.z + q.dx * side * half), 1.6, 1); });
   }
   /** Our own tram gets a dent where it touches a wall, or at the end that goes `through` one, and the harder the blow the more of it. The glass at that end cracks. */
   function crunch(l: Loose | Train, speed: number, through?: number): void {
@@ -677,7 +711,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   }
   /** The windscreen cracks, and falls out the next time: on that of the cab for whoever sits there, and otherwise on the one seen from outside. */
   function cracks(p: { x: number; y: number; z: number; dx: number; dz: number }, aft: number, many: number): void {
-    scene.updateMatrixWorld(); const seated = ownEyes() && !walker, dir = new THREE.Vector3(), from = new THREE.Vector3();
+    vehicle.group.updateWorldMatrix(true, true); const seated = ownEyes() && !walker, dir = new THREE.Vector3(), from = new THREE.Vector3();
     for (let i = 0; i < many; i++) {
       const x = Math.random() * 1.6 - 0.8, y = p.y + 1.9 + Math.random() * 0.8;
       if (seated && aft > 0) { from.copy(camera.position); dir.set(p.x - p.dz * x, y, p.z + p.dx * x).sub(from).normalize(); } else { from.set(p.x + p.dx * aft * 2.5 - p.dz * x, y, p.z + p.dz * aft * 2.5 + p.dx * x); dir.set(-p.dx * aft, 0, -p.dz * aft); }
@@ -685,7 +719,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     }
   }
   /** Near the rails it drives there by itself (car/homing.ts), at the speed it has. From too far away, or out of the fjord with `lift`, it is put down on them. */
-  function rerail(text = 'Back on the tracks', lift = false): void {
+  function rerail(text = 'Back on the tracks', lift = !!loose()?.fall): void {
+    if (dived) { dived = false; if (CAMERAS[cam] === 'orbit') view(CAMERAS.indexOf('cab')); }
     const { tram, path, mode } = service, l = loose(), doors = tram.doors;
     letGo();
     const last = l && !lift ? { v: l.v, pose: l.pose.bind(l) } : undefined;
@@ -757,6 +792,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
 
   /** Out of the van, or up from the driver's seat, to go on foot, also at speed. What they leave brakes by itself, and the tram takes them along. */
   function alight(): void {
+    if (!driving && loose()?.fall) return; // nobody walks about in one that lies on its side or in the water
     const moving = driving ? van!.car.speed > 1 : service.tram.v > 0.05, about = surroundings(), w = new Walker(footing = footed());
     if (driving) { if (!van!.alight(w)) return hud.notice({ text: 'No room to get out here', tone: 'bad' }); }
     else {
@@ -1007,7 +1043,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     KeyZ: () => { if (!service.tram.sand()) hud.notice({ text: 'No more sand for now: it needs 20 s at a standstill', tone: 'info' }); },
     KeyG: () => travel.show(),
     KeyN: () => gaze.toggle(),
-    Digit0: () => { menu.setPixels(pixels.on ? 'off' : 'on'); hud.notice({ text: pixels.on ? 'Pixels on' : 'Pixels off', tone: 'info' }); },
+    Digit0: () => { menu.setPixels(pixels.on ? 'off' : 'on'); hud.notice({ text: pixels.on ? 'Filter on' : 'Filter off', tone: 'info' }); },
     KeyM: () => hud.notice({ text: sound.toggleMute() ? 'Sound off' : 'Sound on', tone: 'info' }),
     KeyT: () => { auto = !auto; autoUsed ||= auto; if (auto) { service.tram.emergency = service.tram.farebrems = false; service.tram.armUp = true; service.tram.cut = false; } else takeOver(true); hud.notice({ text: auto ? 'Autopilot driving' : 'You have control', tone: 'info' }); },
     KeyC: () => view(cam + 1),
@@ -1176,14 +1212,14 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     b.addEventListener('keydown', (e) => { if (/^(Enter|Space)$/.test(e.code)) { e.stopPropagation(); e.preventDefault(); turn(true); } });
     b.addEventListener('keyup', () => turn(false));
   }
-  kicks.forEach((b) => holdable(b, boost));
+  kicks.forEach((b) => holdable(b, (on) => { if (on) handTo('Shift', true); else letUp('Shift'); boost(on); }));
   clamps.forEach((b) => holdable(b, clamp));
   for (const b of document.querySelectorAll<HTMLElement>('[data-hold]')) holdable(b, (on) => { const code = b.dataset.hold!; if (code === 'KeyH') horn(on); else if (on) held.add(code); else held.delete(code); });
 
   const STROLL = /^(Key[WASD]|Arrow\w+)$/, DRIVE = /^(Key[WASD]|Arrow\w+|Space)$/;
   function letGo(): void { held.clear(); down.clear(); using = waving = false; clamp(false); boost(false); horn(false); sound.pling(false); loosen(); }
   addEventListener('keyup', (e) => {
-    held.delete(e.code); down.delete(e.code);
+    held.delete(e.code); down.delete(e.code); letUp(e.key === 'Shift' ? e.key : e.code);
     if (e.code === 'KeyU' || (walker && e.code === 'Space')) useHand(false);
     if (e.code === 'KeyY') waveHand(false);
     if (e.key === 'Shift') boost(false);
@@ -1200,13 +1236,14 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (plain && !e.repeat && !arriveKeys[e.code] && skipIn()) return e.preventDefault();
     if (plain) down.add(e.code);
     if (running && plain && (CAMERAS[cam] === 'free' ? FLY : walker ? (ridden() ? DRIVE : STROLL) : driving || service.loose ? DRIVE : /^$/).test(e.code)) { if (!e.repeat) wings.press(e.code, e.timeStamp); held.add(e.code); e.preventDefault(); return; }
-    if (plain && e.key === 'Shift' && !e.repeat) { boost(true); return; } // not on the way to a screenshot
+    if (plain && e.key === 'Shift' && !e.repeat) { handTo('Shift', true); boost(true); return; } // not on the way to a screenshot
     if (!running || !plain) return;
-    if (e.code === 'KeyH') { if (!e.repeat) { horn(true); vehicle.press('horn', true); } return; }
+    if (e.code === 'KeyH') { if (!e.repeat) { handTo(e.code, true); horn(true); vehicle.press('horn', true); } return; }
     if (!handlers()[e.code]) return;
     e.preventDefault();
     if (e.repeat && !LEVER.test(e.code)) return;
-    if (!driving && !walker && !paused && !service.loose) vehicle.press(e.code, true);
+    if (!e.repeat) handTo(e.code, true);
+    if (!driving && !walker && !paused && !service.loose) vehicle.press(onDesk(e.code) ?? e.code, true);
     quick = e.code === 'KeyQ'; act(e.code); quick = false;
   });
   /** It is a key that is pressed, which can be held, and not a button in the HUD. */
@@ -1217,9 +1254,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
     const key = b?.dataset.key;
     if (!b || !key) return;
-    // What is on the desk, too, is pushed there.
-    const action = key === 'KeyD' ? (service.tram.doorsOpen ? 'doors:close' : 'doors:open') : key;
-    if (!walker && !driving) reachFor(vehicle.touch(action), action);
+    handTo(key); // what is on the desk, too, is pushed there
     act(key);
     if (paused && !ALWAYS.includes(key)) hud.notice({ text: 'Paused. Press Esc to carry on', tone: 'info', must: true });
     b.blur(); // or Space would press it again
@@ -1263,7 +1298,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   function doorStep(by: number): void {
     const now = service.doorMode;
     if (!now) return hud.notice({ text: 'This one has no door switch: D opens and closes the doors', tone: 'info' });
-    setDoors(DOOR_MODES[Math.max(0, Math.min(DOOR_MODES.length - 1, DOOR_MODES.indexOf(now) + by))]);
+    setDoors(stepped(now, by));
   }
   function setDoors(mode: DoorMode): void {
     if (!service.doorMode || service.doorMode === mode || service.loose) return;
@@ -1386,24 +1421,43 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   hud.look(gaze.first, false);
   /**
    * The right hand goes there and pushes it, with whatever it holds, and it ticks. The button has done its work by then: this is only what is seen and
-   * heard. `there` is told when the hand is on it and when it leaves. It is a tap, unless it is `held` until `loosen`.
+   * heard. `there` is told when the hand is on it and when it leaves. It is a tap, unless it is `held` until `loosen` or `letUp`. Says whether the hand goes.
    */
-  function poke(touch: Touch, id: string, there?: (on: boolean) => void, held = false): void {
-    if (!running || paused || !ownEyes()) return;
+  function poke(touch: Touch, id: string, there?: (on: boolean) => void, held = false): boolean {
+    if (!running || paused || !ownEyes()) return false;
     const tick = (up = false) => sound.tick({ control: touch.sort, tool: hands.tool, id, up });
     let on = false;
     spotted.setFromMatrixPosition(touch.at(touched)).applyMatrix4(camera.matrixWorldInverse);
-    if (spotted.z > -0.15 || spotted.y > -spotted.z * Math.tan((camera.fov * Math.PI) / 360)) return tick(); // it is not in sight, or over the picture, where the arm would go past the eyes
+    if (spotted.z > -0.15 || spotted.y > -spotted.z * Math.tan((camera.fov * Math.PI) / 360)) { tick(); return false; } // it is not in sight, or over the picture, where the arm would go past the eyes
     hands.press(touch, () => { on = true; there?.(true); tick(); }, () => { there?.(false); if (on) tick(true); });
     if (!held) hands.lift();
+    keyed = undefined;
+    return true;
   }
   const touched = new THREE.Matrix4(), spotted = new THREE.Vector3();
   /** The same for a control at the desk, which goes in only when the hand is there. */
-  function reachFor(touch: Touch | undefined, action: string, held = false): void {
-    if (!touch || !running || paused || !ownEyes()) return;
-    poke(touch, action, (on) => (on ? vehicle.finger(action, true) : vehicle.finger()), held);
-    if (hands.pressing) vehicle.finger(action, false);
+  function reachFor(touch: Touch | undefined, action: string, held = false): boolean {
+    if (!touch || !poke(touch, action, (on) => (on ? vehicle.finger(action, true) : vehicle.finger()), held)) return false;
+    vehicle.finger(action, false);
+    return true;
   }
+  /** The key whose control the hand stays on until it is let go of. A newer one takes the hand from it. */
+  let keyed: string | undefined;
+  /** What does the same on this desk as a key (hands/desk.ts): rather one that is in the picture, and one for the hand before a pedal. */
+  function onDesk(key: string): string | undefined {
+    const { tram, doorMode: mode } = service, sw = handles();
+    const to = sw && (tram.doorsOpen || (/^Key[IK]$/.test(key) && !service.atStop) ? sw.side : platformSide() ?? side); // the side that will be used
+    const all = controlsFor(key, { open: tram.doorsOpen, stick: mode && { name: to ? (to < 0 ? 'left' : 'right') : 'mode', mode } });
+    const there = all.flatMap((action) => { const touch = vehicle.touch(action); return touch ? [{ action, touch }] : []; });
+    return (there.find(({ touch }) => { const { x, y, z } = spotted.setFromMatrixPosition(touch.at(touched)).project(camera); return z < 1 && Math.abs(x) < 1 && Math.abs(y) < 1; }) ?? there[0])?.action ?? all[0];
+  }
+  /** For a key, or a button in the HUD: the hand pushes the same thing on the desk. The key itself does not wait for it. */
+  function handTo(key: string, held = false): void {
+    if (walker || driving || arrival || passage || (service.loose && key === 'KeyR')) return; // off its rails that key puts it back on them
+    const action = onDesk(key);
+    if (action && reachFor(vehicle.touch(action), action, held) && held) keyed = key;
+  }
+  function letUp(key: string): void { if (keyed === key) { keyed = undefined; hands.lift(); } }
   function take(on: CabControl, y: number): void {
     const touch = vehicle.touch(on.action); // before it moves
     grip = { action: on.action, y, notch: lever() }; pulled = 0; flicked = undefined;
@@ -1618,21 +1672,29 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
 
   /** One frame of the tram off its rails. It only sets off with the doors shut, so they close when it is asked to. */
   function wander(l: OffRails, dt: number): void {
+    breaking.shift()?.();
     const { tram } = service, wants = walker ? STANDING : pedals();
     if (tram.boards && wants.gas) service.toggleDoors();
     const c = !tram.wild && (tram.doorsOpen || tram.doors > 0) ? STANDING : wants, brakes = c.gas * l.v < 0 || (c.handbrake && !l.helm.drifting);
     surroundings().gather(l.pose(l.v < 0 ? service.tram.type.length : 0), dt);
-    for (let left = dt; left > 1e-6; left -= 0.05) { l.v = knock.plough(ours(), Math.min(0.05, left), tram.mass); l.step(Math.min(0.05, left), c); ram(); }
+    for (let left = dt; left > 1e-6; left -= 0.05) { const v = knock.plough(ours(), Math.min(0.05, left), tram.mass); if (!l.fall) l.v = v; l.step(Math.min(0.05, left), c); ram(); }
+    if (l.fall) { falling(l.fall, dt, brakes); return; }
     const end = l.pose(l.v < 0 ? tram.type.length : 0); if (Math.abs(l.v) > 3 && damage.inside(end.x, end.z)) l.v *= Math.exp(-dt * (tram.boost ? HURT.boosted.drag : HURT.drag)); // through rubble
     if (tram.boost && l.v > 0) l.v *= damage.ahead(end, l.v, end.dx, end.dz, surroundings().ground.walls) || 1;
     service.drift(dt, Math.abs(l.v), brakes ? -1.5 : Math.abs(c.gas) * 1.2);
     tram.setNotch(brakes ? -5 : Math.abs(c.gas) * 5);
     tram.boost = c.boost && c.gas >= 0; tram.superbrake = c.boost && c.gas < 0;
-    if (l.wet > 0.7) { sound.crash(0.3); rerail('Trams do not float. Back on the tracks', true); }
+  }
+  /** Seen from the cab until that is under water, and then from outside. J goes back to both. */
+  let dived = false;
+  /** One frame of it on its way down, or lying there. The motors have nothing to say any more. */
+  function falling(f: Fall, dt: number, brakes: boolean): void {
+    const { tram } = service; service.drift(dt, f.fast, 0); tram.setNotch(brakes ? -5 : 0); tram.boost = tram.superbrake = false;
+    if (CAMERAS[cam] === 'cab' && !walker && !driving && f.under > 0.62) { dived = true; view(CAMERAS.indexOf('orbit')); }
   }
   /** Whoever our tram runs into goes up in the air, and it does not even slow down. */
   function ram(): void {
-    const l = loose() ?? homing(), v = l ? l.v : service.tram.v, met = v ? fleet.hit(service) : undefined;
+    const l = loose() ?? homing(), v = l ? speedOf(l) : service.tram.v, met = v ? fleet.hit(service) : undefined;
     if (!met) return;
     // Where the two are closest.
     const { body: mine, dx, dz } = ours(), theirs = viewOf(met.service).body;
@@ -1734,6 +1796,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     camera.position.y = clearOf(0.7, under ? target.y : undefined, target);
     camera.lookAt(target);
   }
+  const gazes = new THREE.Quaternion(), glance = new THREE.Euler();
   function aim(dt: number): void {
     const { tram, path: track } = service, mode = CAMERAS[cam];
     // The view stretches in a boost, and eases back.
@@ -1758,14 +1821,15 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     else if (mode === 'cab') {
       vehicle.cab.updateMatrixWorld(true);
       camera.position.copy(vehicle.cab.localToWorld(eye.set(0, 2.2, 0)));
-      camera.rotation.set(vehicle.cab.rotation.x - (vehicle.rear ? 0.3 : 0.1) + look.pitch, vehicle.cab.rotation.y + look.yaw, 0, 'YXZ'); // the desk at the back is low
+      if (loose()?.fall) camera.quaternion.copy(vehicle.cab.quaternion).multiply(gazes.setFromEuler(glance.set(look.pitch - 0.1, look.yaw, 0, 'YXZ'))); // it goes over with the cab
+      else camera.rotation.set(vehicle.cab.rotation.x - (vehicle.rear ? 0.3 : 0.1) + look.pitch, vehicle.cab.rotation.y + look.yaw, 0, 'YXZ'); // the desk at the back is low
     } else if (mode === 'orbit') {
       // Off the rails it stays higher, clear of the houses, and takes its time to come round.
       // A tram that bends is seen most of all from behind its nose, or one could not see where it is going round.
       const off = !!service.loose, nose = off && !drawn && (loose() ?? homing())!.v > -0.3 ? track.pose(tram.s - 2) : mid, to = Math.atan2(-mid.dx, -mid.dz), bent = Math.atan2(-nose.dx, -nose.dz) - to;
       const next = Math.max(0, comesRound - dt / 4), soft = (k: number) => k * k * (3 - 2 * k); // four seconds, from rest to rest
       const turn = to + Math.atan2(Math.sin(bent), Math.cos(bent)) * 0.7 - course;
-      course += Math.atan2(Math.sin(turn), Math.cos(turn)) * (off || strayed ? Math.min(1, dt * (4.5 + 25 * (1 - away))) : comesRound ? 1 - soft(next) / soft(comesRound) : 1);
+      if (!loose()?.fall) course += Math.atan2(Math.sin(turn), Math.cos(turn)) * (off || strayed ? Math.min(1, dt * (4.5 + 25 * (1 - away))) : comesRound ? 1 - soft(next) / soft(comesRound) : 1);
       comesRound = next;
       const a = course + orbit.yaw, dist = orbit.dist * (farther(tram.type.length) * (1 - away) + away);
       // The lowest it goes follows the rails up and down a hill.
@@ -1781,6 +1845,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       }, { pitch, dist, far: 3.5, v }, { trams: low ? [ours(), ...othersNear(mid)] : undefined, land: 1 });
       if (arrival) { const p = track.ride(tram.s - tram.type.length - COMES.back); camera.position.set(p.x - p.dz * COMES.side, p.y + COMES.up, p.z + p.dx * COMES.side); }
       camera.position.y = clearOf(1);
+      if (loose()?.fall) { const w = around?.ground.water(camera.position.x, camera.position.z), t = around?.ground.water(target.x, target.z); if (w !== undefined) camera.position.y = Math.max(camera.position.y, w + 1.4); if (t !== undefined) target.y = Math.max(target.y, t + 0.3); } // not under water
       // Underground, and on the way to a portal, it follows the train along the tube instead.
       const under = service.loose ? undefined : tubes.view(track, tram.s - tram.type.length, tram.type.length, Math.min(20, Math.max(5, orbit.dist * 0.25 + 2)), { eye: camera.position, look: target }, dt, (x, z) => world.height(x, z));
       if (under) { camera.position.set(under.eye.x, under.eye.y, under.eye.z); target.set(under.look.x, under.look.y, under.look.z); }

@@ -17,7 +17,7 @@ const NORWEGIAN: Record<string, string> = {
   Time: 'Tid', Weather: 'Vær', Dry: 'Opphold', Rain: 'Regn', Snow: 'Snø',
   Graphics: 'Grafikk', Light: 'Enkel', Balanced: 'Balansert', Sharp: 'Skarp',
   Distance: 'Avstand', Near: 'Kort', Medium: 'Middels', Far: 'Lang', 'Very far': 'Svært lang',
-  Pixels: 'Piksler', On: 'På', Off: 'Av', 'Dark mode': 'Mørk modus', Automatic: 'Automatisk',
+  Filter: 'Filter', On: 'På', Off: 'Av', 'Dark mode': 'Mørk modus', Automatic: 'Automatisk',
   View: 'Synsfelt', 'Field of view': 'Synsfelt',
   'Tram lines': 'Trikkelinjer', 'Metro lines': 'T-banelinjer', 'Old lines': 'Gamle linjer', 'Historical tracks': 'Historiske spor', 'Oslo’s closed tram tracks, laid beside today’s': 'Oslos nedlagte trikkespor, lagt ved siden av dagens', 'Free roam': 'Fri kjøring', 'Lines or free roam': 'Linjer eller fri kjøring', Line: 'Linje', 'On call': 'På vakt',
   'via {} (closed)': 'via {} (stengt)', 'Does not run in real life, but can be driven here': 'Går ikke i virkeligheten, men kan kjøres her',

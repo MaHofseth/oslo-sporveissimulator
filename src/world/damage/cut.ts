@@ -101,8 +101,9 @@ export function ledges(meshes: Iterable<{ geometry: THREE.BufferGeometry; matrix
   }
   return Float32Array.from(found.sort((a, b) => a.away - b.away).slice(0, most).flatMap((f) => f.t));
 }
-/** Calls `each` for every triangle near a box; it says what comes in its place, or nothing to leave it. Gives nothing if all were left. */
+/** Calls `each` for every triangle near a box; it says what comes in its place, or nothing to leave it. Gives nothing if all were left, or if it has no corners at all. */
 function remake(g: THREE.BufferGeometry, box: THREE.Box3, each: (a: number, b: number, c: number) => Piece[] | undefined, move?: (at: THREE.Vector3) => void): THREE.BufferGeometry | undefined {
+  if (!g.attributes.position) return undefined;
   const pos = g.attributes.position as THREE.BufferAttribute, index = g.index?.array, start = g.drawRange.start, end = Math.min(index?.length ?? pos.count, start + g.drawRange.count), groups = g.groups.length ? g.groups : [{ start: 0, count: Infinity, materialIndex: undefined }];
   const names = Object.keys(g.attributes), made: { from: readonly [number, number, number]; corner: Corner }[] = [], news: { i: number; idx: number[] }[] = [], parts: { start: number; count: number; materialIndex?: number }[] = [];
   let n = pos.count, more = 0;

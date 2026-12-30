@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { contrast, lit, PLAIN } from '../src/departure';
-import { along, CLEAR, clearOf, palette, passed, ROAD, SPAN, type Ride } from '../src/outing';
+import { contrast, skyOf } from '../src/departure';
+import { along, CLEAR, clearOf, cloud, palette, passed, ROAD, SPAN, type Ride } from '../src/outing';
 import { lightOf } from '../src/studio';
 import { TIMES, WEATHER } from '../src/choice';
 
@@ -9,13 +9,19 @@ const RIDES: Ride[] = ['tram', 'metro', 'van'];
 describe('the landscape of free roam on the start menu', () => {
   it('leaves the words at the top of the page to be read, whatever the time and the weather', () => {
     for (const [time] of TIMES) for (const [weather] of WEATHER) {
-      const p = palette(time, weather, lit(PLAIN, time, weather), lightOf(time, weather).snow);
-      if (weather === 'snow') { for (const name of ['near', 'far', 'cap'] as const) expect(contrast(p[name], lit(PLAIN, time, weather)), `${name}, ${time}: snow, not grass`).toBeGreaterThan(1.2); continue; } // white, and kept below the words: Outing.place
+      const p = palette(time, weather, skyOf(time, weather), lightOf(time, weather).snow);
+      if (weather === 'snow') { for (const name of ['near', 'far', 'cap'] as const) expect(contrast(p[name], skyOf(time, weather)), `${name}, ${time}: snow, not grass`).toBeGreaterThan(1.2); continue; } // white, and kept below the words: Outing.place
       for (const name of ['spruce', 'birch', 'near', 'far'] as const) expect(contrast(p[name], '#ffffff'), `${name}, ${time} ${weather}`).toBeGreaterThanOrEqual(4.5);
     }
   });
+  it('is overcast in rain and snow, with clouds that the words can be read on', () => {
+    for (const [time] of TIMES) for (const weather of ['rain', 'snow'] as const) {
+      const sky = skyOf(time, weather), [r, g, b] = [1, 3, 5].map((i) => parseInt(sky.slice(i, i + 2), 16));
+      expect(contrast(cloud(sky), '#ffffff'), `${time} ${weather}`).toBeGreaterThanOrEqual(4.5); if (time === 'day') expect(Math.max(r, g, b) - Math.min(r, g, b), `${weather}: grey`).toBeLessThan(30);
+    }
+  });
   it('is white under snow, and only then', () => {
-    for (const [time] of TIMES) { const snow = lightOf(time, 'snow').snow, of = (w: 'clear' | 'snow') => palette(time, w, lit(PLAIN, time, w), snow).land; expect(of('snow')).toBe(snow); expect(of('clear')).not.toBe(snow); }
+    for (const [time] of TIMES) { const snow = lightOf(time, 'snow').snow, of = (w: 'clear' | 'snow') => palette(time, w, skyOf(time, w), snow).land; expect(of('snow')).toBe(snow); expect(of('clear')).not.toBe(snow); }
   });
   it.each(RIDES)('has nothing tall in the way, for the %s', (ride) => {
     const all = along(ride); expect(all.length).toBeGreaterThan(300);

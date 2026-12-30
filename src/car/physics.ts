@@ -48,6 +48,12 @@ export interface Contact { /** Out of the wall, unit length. */ nx: number; nz: 
 export interface Ground {
   /** The road under a place for something now at height y, or nothing if there is no way to be there. */
   height(x: number, z: number, y: number): number | undefined;
+  /** What lies under a place for something that falls from the height y, whatever stands at the edge: the ground, a street, a bridge or the bottom of the water. */
+  floor?(x: number, z: number, y: number): number | undefined;
+  /** How high the water stands there, if there is any. */
+  water?(x: number, z: number): number | undefined;
+  /** Whether the railing of a bridge stands there beside something at the height y, and which way back from it. */
+  railed?(x: number, z: number, y: number): { nx: number; nz: number } | undefined;
   /** The deepest wall in a circle, between two heights. */
   touch(x: number, z: number, r: number, low: number, high: number): Contact | undefined;
 }
@@ -98,7 +104,7 @@ export class Car {
 
   /** Puts it down at rest. */
   place(x: number, y: number, z: number, yaw: number): void {
-    Object.assign(this, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, spin: 0, steer: 0, wheel: 0, side: 0, heave: 0, bounce: 0, pitch: 0, roll: 0, ax: 0, ay: 0, slide: 0, airborne: false, reversing: false, braking: false });
+    Object.assign(this, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, spin: 0, steer: 0, wheel: 0, side: 0, heave: 0, bounce: 0, pitch: 0, roll: 0, pitching: 0, rolling: 0, ax: 0, ay: 0, slide: 0, airborne: false, reversing: false, braking: false });
     for (let i = 0; i < 4; i++) this.y = this.settle(1); // it has to lie on a slope before the upper wheels find it
   }
 

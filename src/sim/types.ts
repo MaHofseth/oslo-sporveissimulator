@@ -1,6 +1,6 @@
 import type { DepotId, StopSite } from '../map';
 
-export interface Pose { x: number; y: number; z: number; /** Unit direction of travel. */ dx: number; dz: number }
+export interface Pose { x: number; y: number; z: number; /** Unit direction of travel. */ dx: number; dz: number; /** Only of what has fallen over an edge: how much its nose points up, and how its right side does, radians. */ pitch?: number; roll?: number }
 
 /** What the rest of the game may ask about the track under and ahead of a tram. `s` is the tram's odometer. */
 export interface RailView {

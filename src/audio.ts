@@ -364,6 +364,8 @@ export class Sound {
   }
   /** Sheet metal, and then what comes of it. `level` falls with distance. */
   crash(level: number): void { this.burst(5000, 400, 0.7 * level, 0.35); this.strike([310, 742, 1270], 0.25 * level, 0.4); }
+  /** Something as large as a tram goes into the water: a smack, and what it throws up comes down again. */
+  plunge(level: number): void { this.burst(2600, 120, 0.9 * level, 0.9); this.burst(6500, 1500, 0.3 * level, 1.4, 0.25); this.burst(500, 60, 0.6 * level, 2.2, 0.15); }
   /** A car or a bicycle is hit, lands or scrapes along. `inside`: heard from in the cab, the saloon or the van. */
   /** Somebody who has been surprised. */
   shout(level: number): void { if (this.ctx && !this.asleep) shout(this.ctx, this.out, level); }

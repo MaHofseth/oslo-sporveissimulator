@@ -154,7 +154,7 @@ export class Knock {
   }
   /** Some ground with all that stands on it. */
   solid(ground: Ground): Ground {
-    return { height: (x, z, y) => ground.height(x, z, y), touch: (x, z, r, low, high) => { const a = ground.touch(x, z, r, low, high), b = this.touch(x, z, r, low, high); return a && b ? (a.depth > b.depth ? a : b) : a ?? b; } };
+    return { ...ground, height: (x, z, y) => ground.height(x, z, y), touch: (x, z, r, low, high) => { const a = ground.touch(x, z, r, low, high), b = this.touch(x, z, r, low, high); return a && b ? (a.depth > b.depth ? a : b) : a ?? b; } };
   }
 
   // ---------- knocking over ----------

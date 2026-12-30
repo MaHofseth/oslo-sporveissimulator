@@ -45,7 +45,7 @@ export interface Ram { x: number; y: number; z: number; nx: number; nz: number }
 
 export class Damage {
   readonly group = new THREE.Group();
-  readonly bits = new Bits(); readonly dust = new Dust();
+  readonly bits = new Bits(); readonly dust = new Dust(); private foam?: Dust;
   /** How bright it is about, 0 to 1, for the dust. */
   light = 1;
   /** Something breaks: where, which way out of the wall, how much of it, 0 to 1, and whether there is glass in it. */
@@ -78,7 +78,7 @@ export class Damage {
 
   /** All whole again. */
   clear(): void {
-    this.jobs.length = 0; this.bits.clear(); this.dust.clear();
+    this.jobs.length = 0; this.bits.clear(); this.dust.clear(); this.foam?.clear(); this.foam?.points.removeFromParent();
     for (const [mesh, { was, now }] of this.remade) { if (mesh.geometry === now) mesh.geometry = was; now.dispose(); }
     this.remade.clear(); this.rooms.length = 0; this.walls?.mend(); this.held.until = 0;
     for (const w of this.wounds.splice(0)) this.scrap(w);
@@ -119,6 +119,8 @@ export class Damage {
     this.fall({ at: place, out, many: 12 + Math.round(75 * k) + (through && (old?.points ?? 0) < HURT.through ? 18 : 0), big: 0.05 + 0.2 * Math.sqrt(more), go: 2.6 + 2.2 * Math.min(1, much / 3), wide: 0.05 + r * 0.6, high: 0.05 + r * 0.6, tint: by ? tintOf(by.on, by.corners[0]) : LIME, glass: pane ? 0.6 : 0, wood: by?.stuff === 'plain' ? 0.4 : 0 }, meshes);
     this.broke(at, out, through ? 0.3 : 0.1 + 0.15 * k, pane);
   }
+  /** Something big goes into the water: spray along both sides of it, white, and down again at once. */
+  splash(at: THREE.Vector3, dx: number, dz: number, half: number, k: number): void { this.foam ??= new Dust('#eef5f7', 7, 0.8); if (!this.foam.points.parent) this.group.add(this.foam.points); this.foam.splash(at, dx, dz, half, k); }
   private broke(at: THREE.Vector3, out: THREE.Vector3, hard: number, glass: boolean): void { this.dust.puff(at, out, hard < 0.4 ? hard * 0.6 : hard); this.onBreak(at, out, hard, glass); }
   /** What they fall on is there before they are down. */
   private fall(b: Burst, meshes: readonly THREE.Mesh[]): void { this.jobs.unshift(this.falling(b, meshes)); }
@@ -195,6 +197,13 @@ export class Damage {
     if (!made) { this.held = { x: at.x, z: at.z, until: now + 300 }; return 0; }
     const k = push === undefined ? HURT : HURT.boosted; return inner ? k.spares : k.keeps;
   }
+  /** The railing of a bridge gives way to a tram that goes through it at `v` m/s: `half` as much of it to each side. `at.y` is the height of the bridge there, and the normal points back onto it. */
+  rail(at: Ram, v: number, half: number, walls: Walls, whose: (owner: unknown) => boolean): void {
+    const out = new THREE.Vector3(at.nx, 0, at.nz), c = new THREE.Vector3(at.x, at.y + 0.66, at.z), meshes = this.near(c, half + 1); this.walls = walls;
+    const hole: Hole = { frame: facing(c, out), ring: [[-half, -0.56], [half, -0.56], [half, 0.95], [-half, 0.95]], out: 1.1, inn: 1.3 }; this.add({ at: c, out, seed: Math.random(), points: 99, r: half, rays: [], hole, turn: 1, big: true, make: () => EMPTY }); this.grow(this.wounds[this.wounds.length - 1], () => EMPTY.clone(), meshes);
+    walls.open({ x: at.x, z: at.z, ux: at.nz, uz: -at.nx, half, out: 1.4, inn: 1.4, low: at.y - 1, high: at.y + 2, whose });
+    const k = Math.min(1, 0.3 + v / 25); this.bits.burst({ at: c, out: out.clone().negate(), along: out.clone().negate(), wide: half * 0.9, high: 0.4, many: 30 + 50 * k, big: 0.22, go: 2 + v * 0.35, tint: LIME, mix: [LIME, IRON, LIME] }); this.broke(c, out.negate(), 0.5 * k, false);
+  }
   /** In a house at speed the next wall gives way before it gets there, as cutting takes some pictures and it is dark in there. The same as `ram`, or 0 if there is none. */
   ahead(from: { x: number; y: number; z: number }, v: number, dx: number, dz: number, walls: Walls): number {
     if (v < 10 || !this.inside(from.x, from.z)) return 0; const far = 1 + v * 0.25, hit = walls.meet(from.x, from.z, from.x + dx * far, from.z + dz * far, from.y + 2)[0];
@@ -265,7 +274,7 @@ export class Damage {
 
   /** Call every frame. It looks round the town a little at a time, cuts what is to be cut, and lets the pieces fall. */
   update(camera: THREE.Vector3, dt: number): void {
-    this.eye.copy(camera); this.seen = true; this.look(STEPS); this.bits.step(dt, this.under); this.dust.step(dt, this.light);
+    this.eye.copy(camera); this.seen = true; this.look(STEPS); this.bits.step(dt, this.under); this.dust.step(dt, this.light); this.foam?.step(dt, this.light);
     for (const w of this.wounds) if (w.shell) w.shell.visible = w.at.distanceTo(camera) < (w.within ? NEAR : SIGHT);
     const began = performance.now(); while (this.jobs.length && performance.now() - began < BUDGET) if (this.work()) break;
     if (this.jobs.length || !this.wounds.length) return;
@@ -354,7 +363,9 @@ export class Damage {
 /** Houses and the rooms in them give way. Bridges, tunnels, cuttings and the ways down to the metro hold: their walls are nobody's shape. */
 const gives = (owner: unknown): boolean => owner === ROOM || owner instanceof THREE.Mesh;
 const BODY: Hole['ring'] = [[-1.3, -1.6], [1.3, -1.6], [1.3, 1.6], [-1.3, 1.6]]; // as much of a wall as a tram meets
-const EMPTY = new THREE.BufferGeometry(), ball = new THREE.Sphere(), LIME = new THREE.Color('#b0a798');
+/** Nothing to be seen, but with a list of corners, as whoever cuts or shoots at it asks for that. */
+const EMPTY = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+const ball = new THREE.Sphere(), LIME = new THREE.Color('#b0a798'), IRON = new THREE.Color('#5c6266');
 /** How large a hole is, in square metres. */
 const areaOf = (rays: readonly number[], seed: number): number => { const ring = outline(rays, seed); return ring.reduce((s, [x, y], i) => { const [u, v] = ring[(i + 1) % ring.length]; return s + (x * v - y * u) / 2; }, 0); };
 /** The colour of a mesh at one of its corners. */

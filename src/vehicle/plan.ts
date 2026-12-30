@@ -165,7 +165,7 @@ export const SL18: Plan = {
 // ---------- how the sections lie ----------
 
 /** A section in the world: its middle at rail height, its heading as everywhere here, and how much it climbs. Turned round x first, then y. */
-export interface Frame { x: number; y: number; z: number; yaw: number; pitch: number }
+export interface Frame { x: number; y: number; z: number; yaw: number; pitch: number; /** Only of what has fallen over. */ roll?: number }
 export const frames = (plan: Plan = SL18): Frame[] => plan.sections.map(() => ({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }));
 
 /** Lays the sections on the track, given by metres behind the nose: those that rest on their own wheels first, and then the others, between or against them. */
@@ -176,6 +176,10 @@ export function lay(pose: (back: number) => Pose, to: Frame[], { sections, pivot
     hold(pose, to, sections, pivots, a, hangs[0] ? i - 1 : -1, i - 1, A); hold(pose, to, sections, pivots, b, hangs[1] ? i + 1 : -1, i, B);
     span(to[i], A.x, A.y, A.z, B.x, B.y, B.z, t);
   });
+}
+/** The same for one that has gone over an edge (car/fall.ts), where each section lies as it fell. */
+export function strewn(pose: (back: number) => Pose, to: Frame[], { sections }: Plan = SL18): void {
+  sections.forEach(({ centre }, i) => { const f = to[i], { x, y, z, dx, dz, pitch = 0, roll = 0 } = pose(centre), up = RAIL * Math.cos(roll), over = -RAIL * Math.sin(roll), lie = Math.atan2(-dx, -dz), back = up * Math.sin(pitch); f.x = x + over * Math.cos(lie) + back * Math.sin(lie); f.y = y + up * Math.cos(pitch); f.z = z - over * Math.sin(lie) + back * Math.cos(lie); f.yaw = lie; f.pitch = pitch; f.roll = roll; });
 }
 interface Point { x: number; y: number; z: number }
 const A: Point = { x: 0, y: 0, z: 0 }, B: Point = { x: 0, y: 0, z: 0 };

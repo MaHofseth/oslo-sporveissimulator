@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bases } from '../src/car/bases';
 import { CAR_CONTROLS, CONTROLS, keyRows } from '../src/controls';
-import { atCall, Departure, inkOn, contrast, lit, nearBy, PLAIN, plain, SHAPE, VIA, wordsOn } from '../src/departure';
+import { atCall, Departure, inkOn, contrast, nearBy, PLAIN, plain, SHAPE, skyOf, VIA, wordsOn } from '../src/departure';
 import { recall, remember, THEMES, TIMES, WEATHER } from '../src/choice';
 import type { NetworkData } from '../src/map';
 import { color } from '../src/menumap';
@@ -22,7 +22,7 @@ const names = (id: string, dir: number) => lineOf(net, id)!.dirs[dir].stops.map(
 
 it('the words can be read: those on a chosen tile, and the white ones on the ground that no line gives its colour', () => {
   for (const ground of [...lines.map((l) => color(l.id)), PLAIN]) expect(contrast(ground, wordsOn(ground)), ground).toBeGreaterThanOrEqual(4.5);
-  for (const [time] of TIMES) for (const [weather] of WEATHER) expect(contrast(lit(PLAIN, time, weather), '#ffffff'), `${time} ${weather}`).toBeGreaterThanOrEqual(4.5);
+  for (const [time] of TIMES) for (const [weather] of WEATHER) expect(contrast(skyOf(time, weather), '#ffffff'), `${time} ${weather}`).toBeGreaterThanOrEqual(4.5);
 });
 it('the words on the stage are white on every line, at every hour', () => { // as on the number of the line
   expect(readFileSync('src/departure.css', 'utf8')).toMatch(/\n  \.top \{[^}]* color: #fff;/); expect(readFileSync('src/departure.ts', 'utf8')).not.toMatch(/\.top'\)!\.style/);
@@ -239,6 +239,6 @@ it('the shade that comes under the words as the camera is lifted makes them read
   const css = readFileSync('src/departure.css', 'utf8'), deep = +/\[data-shade='deep'\]::after \{ opacity: ([.\d]+); \}/.exec(css)![1];
   const over = (a: string, b: string, share: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * share + parseInt(b.slice(i, i + 2), 16) * (1 - share)).toString(16).padStart(2, '0')).join('')}`;
   const light = +/\[data-shade='light'\]::after \{ opacity: ([.\d]+); \}/.exec(css)![1]; // over the thin white marks on a road, too
-  for (const [time] of TIMES) for (const weather of ['clear', 'rain'] as const) { const ground = lit(PLAIN, time, weather); for (const [name, c] of Object.entries(palette(time, weather, ground, lightOf(time, weather).snow))) if (name !== 'cap') expect(contrast(over(ground, c, light), '#ffffff'), `${name}, ${time} ${weather}`).toBeGreaterThanOrEqual(name === 'line' || name === 'rail' || name === 'post' ? 3 : 4.5); }
-  for (const [time] of TIMES) expect(contrast(over(lit(PLAIN, time, 'snow'), lightOf(time, 'snow').snow, deep), '#ffffff'), time).toBeGreaterThanOrEqual(4.5);
+  for (const [time] of TIMES) for (const weather of ['clear', 'rain'] as const) { const ground = skyOf(time, weather); for (const [name, c] of Object.entries(palette(time, weather, ground, lightOf(time, weather).snow))) if (name !== 'cap') expect(contrast(over(ground, c, light), '#ffffff'), `${name}, ${time} ${weather}`).toBeGreaterThanOrEqual(name === 'line' || name === 'rail' || name === 'post' ? 3 : 4.5); }
+  for (const [time] of TIMES) expect(contrast(over(skyOf(time, 'snow'), lightOf(time, 'snow').snow, deep), '#ffffff'), time).toBeGreaterThanOrEqual(4.5);
 });

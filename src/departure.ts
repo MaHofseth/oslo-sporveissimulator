@@ -26,6 +26,8 @@ const FONT = '"Schibsted Grotesk", "Avenir Next", "Segoe UI", sans-serif';
 /** What everything stands on when no line gives it a colour. */
 /** The ground when no line gives it its colour: dark enough for the white words on it. */
 export const PLAIN = '#2b78be';
+/** The sky of free roam in rain and snow: overcast, with clouds on it (`cloud` in src/outing.ts). */
+const GREY = '#6b7680';
 const INK = '#16181a';
 /** Every paint from the side, nose to the right, 40 pixels a metre (the van 72). ARCHITECTURE.md says how they are made. */
 const PICTURES = import.meta.glob<string>(['./pictures/*.png', './pictures/dark/*.png'], { eager: true, query: '?url', import: 'default' });
@@ -48,6 +50,8 @@ export function lit(color: string, time: Time, weather: Weather): string {
   for (const [r, g, b, share] of [LIGHT[time], LIGHT[weather]]) c = c.map((v, i) => v + ([r, g, b][i] - v) * share);
   return `#${c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
 }
+/** The sky where no line gives it its colour. */
+export const skyOf = (time: Time, weather: Weather): string => lit(weather === 'clear' ? PLAIN : GREY, time, weather);
 /** Pictures of the weather. A dry night has a moon. */
 const ARM = 'M12 2v20M9 3.5l3 3 3-3M9 20.5l3-3 3 3';
 const SKIES: Record<Weather, string> = {
@@ -226,7 +230,7 @@ export class Departure {
   // --- the choice ---
 
   /** The colour of the line, or paper, in the light there is. */
-  private get ground(): string { return lit(this.line ? color(this.line.id) : PLAIN, this.choice.time, this.choice.weather); }
+  private get ground(): string { const { time, weather } = this.choice; return this.line ? lit(color(this.line.id), time, weather) : skyOf(time, weather); }
   /** The picture of the vehicle chosen, with as many cars as it has. */
   private get pose(): string { return this.vehicle === 'mx3000' && this.train().cars === 6 ? 'mx3000-6' : this.vehicle; }
   private get vehicle(): Choosable { return this.choice.what === 'car' ? 'car' : this.choice.tram; }
@@ -424,7 +428,7 @@ export class Departure {
       <button class="go"></button></div></div>
     </form><p class="told" role="status"></p>
     <dialog class="sheet prefs" aria-label="Settings"><header><h2>Settings</h2><button type="button" class="shut">Done</button></header>
-      ${group('Time', hours)}${group('Weather', skies)}${setting('Graphics', 'graphics', GRAPHICS)}${setting('Pixels', 'pixels', PIXELATED)}${setting('Distance', 'reach', REACHES)}${setting('Dark mode', 'theme', THEMES)}
+      ${group('Time', hours)}${group('Weather', skies)}${setting('Graphics', 'graphics', GRAPHICS)}${setting('Filter', 'pixels', PIXELATED)}${setting('Distance', 'reach', REACHES)}${setting('Dark mode', 'theme', THEMES)}
       <div class="setting"><span>View</span><div class="slider"><input type="range" name="fov" min="${VIEW.min}" max="${VIEW.max}" step="1" aria-label="Field of view"><output></output></div></div></dialog>
     <dialog class="sheet key-list" aria-label="Controls"><header><h2>Controls</h2><button type="button" class="shut">Close</button></header><dl></dl></dialog>
     <dialog class="sheet about" aria-label="About"><header><h2>About</h2><button type="button" class="shut">Close</button></header></dialog>
