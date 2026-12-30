@@ -19,7 +19,7 @@ const FAR = 1000, INSIDE = 320;
  */
 const GREFSEN: HallStyle = {
   wall: 'brick', color: '#95594a', trim: '#33302e', plinth: '#8b8780', roof: 'flat', roofColor: '#54534f', eave: 7.4,
-  door: 'roll', doorColor: '#8d969b', portal: '#b9b4a7', window: { pane: 0, w: 1.5, h: 2.5, sill: 2.1, gap: 0.45, group: 1 },
+  door: 'roll', doorColor: '#8d969b', portal: '#b9b4a7', window: { pane: 0, w: 2, h: 3.4, sill: 1.6, gap: 0.8, group: 1 },
   inner: { wall: '#d9d6cb', dado: '#8e9a9a', floor: '#a3a19b', steel: '#5f7f8c' },
 };
 /** Holtet's older halls (from 1917): pale render, gabled roof, tall small-paned windows in pairs, green folding doors. */

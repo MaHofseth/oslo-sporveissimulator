@@ -89,7 +89,7 @@ function draw(net: Parameters<Dressed['draw']>[0], r: Rooms): void {
 
   // Doors into the houses, and what stands in the street.
   doors(r, strip('oslo s'), { kind: 'exit', to: 'Oslo S', turn: 0 }); doors(r, strip('byporten'), { kind: 'exit', to: 'Byporten', turn: 0 });
-  lodge(r, strip('glass house'), { frame: rgb('#6f777b'), under: rgb('#c9a24a'), css: CSS, high: 2.9 });
+  lodge(r, strip('glass house'), { frame: rgb('#6f777b'), under: rgb('#c9a24a'), css: CSS, rim: 0.3 });
   canopy(r, strip('nygata'), 3.2, 2.6, 0.45, rgb('#5a5e61'), STEEL, NAME, CSS);
 }
 export const STATION: Dressed = { station: NAME, draw };

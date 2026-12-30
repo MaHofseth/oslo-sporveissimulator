@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import type { Cell } from '../../landmarks/builder';
+import { drawn, shared } from '../../drawn';
 
 type Pen = CanvasRenderingContext2D;
 const SIZE = 1024;
-function canvas(draw: (c: Pen) => void): THREE.CanvasTexture {
-  const el = document.createElement('canvas'); el.width = el.height = SIZE; draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
+const canvas = (draw: (c: Pen) => void): THREE.CanvasTexture => drawn(SIZE, SIZE, draw);
 const cell = (x: number, y: number, w: number, h: number, pad = 1.5): Cell => [(x + pad) / SIZE, 1 - (y + h - pad) / SIZE, (x + w - pad) / SIZE, 1 - (y + pad) / SIZE];
 
 /** Windows and doors of these buildings. The glass is bluish and nothing else is, as that is what is lit at night (shade/rooms.ts). */
@@ -28,7 +26,7 @@ export const PANE = {
   brown: cell(576, 208, 160, 300), gate: cell(736, 672, 192, 352),
 };
 
-export const windows = (): THREE.Texture => canvas((c) => {
+export const windows = shared((): THREE.Texture => canvas((c) => {
   const fill = (x: number, y: number, w: number, h: number, css: string): void => { c.fillStyle = css; c.fillRect(x, y, w, h); };
   const pane = (x: number, y: number, w: number, h: number, hi = '#7f95a6', lo = '#2f3c47'): void => { const g = c.createLinearGradient(x, y, x + w * 0.4, y + h); g.addColorStop(0, hi); g.addColorStop(0.55, lo); g.addColorStop(1, '#1f2830'); fill(x, y, w, h, '#1f2830'); c.fillStyle = g; c.fillRect(x, y, w, h); };
   /** The shadow the wall throws on a window that sits back in it. */
@@ -69,11 +67,11 @@ export const windows = (): THREE.Texture => canvas((c) => {
   fill(928, 704, 96, 256, '#8d8d86'); fill(934, 798, 84, 68, '#adada6'); fill(975, 798, 2, 68, '#8d8d86'); for (const y of [710, 870]) for (const x of [934, 978]) pane(x, y, 40, 82, '#8ba2b1', '#33434d'); shade(928, 704, 96, 256, 10);
   fill(544, 834, 192, 60, '#8d8d86'); for (let i = 0; i < 5; i++) pane(548 + i * 38, 842, 34, 44, '#8ba2b1', '#33434d'); shade(544, 834, 192, 60, 8);
   fill(896, 512, 96, 192, '#4d5459'); pane(904, 520, 80, 176, '#8398a8', '#2d3a45');
-});
+}));
 
 /** Lettering, a clock and ironwork. */
 export const MARK = { name: cell(0, 0, 640, 80), dial: cell(640, 0, 256, 256), rail: cell(0, 128, 256, 96), frieze: cell(0, 256, 512, 64), clockRed: cell(640, 256, 256, 256), ear: cell(0, 384, 256, 512), boler: cell(256, 384, 384, 64), okern: cell(256, 448, 384, 64) };
-export const decals = (): THREE.Texture => canvas((c) => {
+export const decals = shared((): THREE.Texture => canvas((c) => {
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 60px Georgia, serif'; c.letterSpacing = '12px'; c.fillStyle = '#4b4037'; c.fillText('TOLDKAMMER', 322, 42, 620); c.letterSpacing = '0px';
   const ROMAN = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
   for (const [y, rim] of [[128, '#24282a'], [384, '#6b4236']] as const) { // both at ten past ten
@@ -96,4 +94,4 @@ export const decals = (): THREE.Texture => canvas((c) => {
   // Round-arched corbels under the eaves, as light and shade only.
   for (let i = 0; i < 16; i++) { const x = i * 32; c.fillStyle = 'rgba(20,8,4,.55)'; c.beginPath(); c.arc(x + 16, 288, 12, Math.PI, 0); c.lineTo(x + 28, 320); c.lineTo(x + 4, 320); c.fill(); c.fillStyle = 'rgba(255,225,205,.25)'; c.fillRect(x + 1, 288, 3, 32); }
   c.fillStyle = 'rgba(20,8,4,.5)'; c.fillRect(0, 256, 512, 5); c.fillStyle = 'rgba(255,225,205,.22)'; c.fillRect(0, 261, 512, 6);
-});
+}));

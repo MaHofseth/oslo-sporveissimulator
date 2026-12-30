@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { breathe } from './breath';
+import { fault } from './blackbox';
 import { compiled, worn } from './dress';
 import { unseen, type Told } from './progress';
 
@@ -87,7 +88,8 @@ export class Ahead {
     }
     while (this.dressing.length && performance.now() < until) {
       const first = this.dressing[0], t = first.wears[0];
-      if (!t || this.send(t, ms === Infinity)) first.wears.shift();
+      try { if (!t || this.send(t, ms === Infinity)) first.wears.shift(); }
+      catch (e) { fault(e); this.dressing.shift(); this.hidden.delete(first.o); continue; } // it stays out of the picture, or whatever comes after it would never be seen
       if (!first.wears.length) { this.dressing.shift(); this.show(first); }
     }
   }

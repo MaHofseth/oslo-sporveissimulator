@@ -313,9 +313,8 @@ export function seeded(seed: number): () => number {
 }
 
 /** All sleeves in one picture: 8 x 6 cells of 256 pixels. */
-export function drawSleeves(): HTMLCanvasElement {
-  const el = document.createElement('canvas'); el.width = COLS * CELL; el.height = ROWS * CELL;
-  const c = el.getContext('2d')!;
+export const SLEEVES = [COLS * CELL, ROWS * CELL] as const;
+export function drawSleeves(c: CanvasRenderingContext2D): void {
   LIST.forEach(([artist, title, year, , layout, colours, m], id) => {
     const r = seeded(id + 3); for (let i = 0; i < 3; i++) r();
     c.save(); c.translate((id % COLS) * CELL, Math.floor(id / COLS) * CELL); c.beginPath(); c.rect(0, 0, CELL, CELL); c.clip();
@@ -326,5 +325,4 @@ export function drawSleeves(): HTMLCanvasElement {
     if (year < 1980) { c.strokeStyle = 'rgba(255,250,235,.1)'; c.lineWidth = 2; c.beginPath(); c.arc(128, 128, 117, r() * 6, r() * 6 + 3.6); c.stroke(); c.strokeStyle = 'rgba(255,250,235,.4)'; c.setLineDash([2, 9, 14, 23, 5, 31]); c.strokeRect(3, 3, 250, 250); c.setLineDash([]); }
     c.restore();
   });
-  return el;
 }

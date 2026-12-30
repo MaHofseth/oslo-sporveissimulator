@@ -9,6 +9,7 @@ import { Builder, Faces, type Area } from './stops/geometry';
 import { around } from './stops/ekeberg';
 import { layout, main, surface, type Item, type Platform } from './stops/layout';
 import { Notes, type Square } from './knock/things';
+import { share } from './turns';
 import { alarmed, fright } from './stops/manners';
 import { Crowd, Folk, wardrobe } from './stops/people';
 import { opens, SL18, type Plan } from '../vehicle/plan';
@@ -17,6 +18,10 @@ import type { Alighted, Riders } from '../vehicle/riders';
 /** Fog hides everything beyond these distances, so areas further away need not be drawn. */
 const SIGHT: Record<Weather, number> = { clear: 960, rain: 540, snow: 390 };
 const AREA = 450, WALK = 1.35;
+/** Metres beyond the fog at which they are put up. */
+const EARLY = 200;
+/** Milliseconds of a picture they ask for: with one in sight already, after a jump, and otherwise. */
+const NEAR_WORK = 12, FAR_WORK = 3;
 /** People start for the door this long before they count as being on board, in passengers; and the seconds between two at one door. */
 const LEAD = 3, APART = 0.5;
 
@@ -38,11 +43,11 @@ interface Place {
   /** How many are really standing or walking here. */
   shown: number;
 }
-interface Block { group: THREE.Group; sphere: THREE.Sphere; crowd: Crowd; places: Place[]; stale: boolean }
+interface Block { group: THREE.Group; sphere: THREE.Sphere; crowd: Crowd; places: Place[]; stale: boolean; /** What is left to put up of it. */ rest?: Pieces<void> }
 
 /**
- * Every platform of the network, both directions. All of them are built at the start and stay: what is drawn depends
- * only on the view and the fog, never on the line being driven or on how a stop was served.
+ * Every platform of the network, both directions. They are put up before one is near enough to see them, and stay: what is
+ * drawn depends only on the view and the fog, never on the line being driven or on how a stop was served.
  */
 export class Stops {
   readonly group = new THREE.Group();
@@ -80,44 +85,36 @@ export class Stops {
   private later: Platform[] = [];
   private tried = 0;
 
-  /** The same as `new Stops(net)`, with pauses for the page. */
+  /** With pauses for the page, and the stops themselves only as `nearby` is asked; `new Stops(net)` has all of them at once. */
   static async soon(net: NetworkData): Promise<Stops> { const stops = new Stops(net, false); await calmly(stops.build()); return stops; }
   constructor(net: NetworkData, now = true) {
     this.platforms = layout(net);
-    if (now) atOnce(this.build());
+    if (now) { atOnce(this.build()); for (const b of this.blocks) atOnce(b.rest!); }
   }
 
   /** What stands at the stops and can be knocked over. */
-private readonly things: (Square & { reach: number })[] = [];
-  *squares(x: number, z: number, r: number): Iterable<Square> { for (const s of this.things) if (Math.hypot(s.x - x, s.z - z) < r + s.reach) yield s; }
+private readonly things: ((Square & { reach: number }) | undefined)[] = [];
+  *squares(x: number, z: number, r: number): Iterable<Square> { for (const s of this.things) if (s && Math.hypot(s.x - x, s.z - z) < r + s.reach) yield s; }
   square(key: string): Square | undefined { return this.things[+key.slice(5)]; }
 
   private *build(): Pieces<void> {
-    const atlas = new Atlas(), solid = this.paving(), glass = this.panes();
-    const groups = new Map<string, Platform[]>();
+    const solid = this.paving(), glass = this.panes(), groups = new Map<string, Platform[]>();
     for (const p of this.platforms) {
       if (p.site.own) { this.later.push(p); continue; } // the scenery has built this one, where it models a metro station by hand
       const m = middle(p.twin ? this.platforms.find((q) => q !== p && q.site.edge === p.site.edge)! : p), key = `${Math.floor(m.x / AREA)}_${Math.floor(m.z / AREA)}`;
       groups.set(key, [...(groups.get(key) ?? []), p]);
     }
-    const byId: Place[] = [], built: { faces: Faces; notes: Notes; group: THREE.Group; glass: boolean }[] = [];
+    const byId: Place[] = [];
     for (const list of groups.values()) {
       yield;
-      const c = middle(list[0]), origin = new THREE.Vector3(Math.round(c.x), Math.round(c.y), Math.round(c.z)), o: [number, number, number] = [origin.x, origin.y, origin.z];
-      const faces = new Faces(o, atlas), notes = new Notes(), area: Area = { solid: new Builder(o), glass: new Builder(o), faces, notes };
-      for (const p of list) { buildPlatform(p, area, atlas); yield; }
-      const group = new THREE.Group();
-      const body = new THREE.Mesh(area.solid.geometry(), solid);
-      body.castShadow = body.receiveShadow = true;
-      group.add(body); yield;
-      const panes = !!area.glass.idx.length; if (panes) { const g = new THREE.Mesh(area.glass.geometry(), glass); g.renderOrder = 3; g.receiveShadow = true; group.add(g); }
-      built.push({ faces, notes, group, glass: panes }); // the signs wait for all the others
-      for (const m of group.children) m.position.copy(origin);
-      const sphere = body.geometry.boundingSphere!.clone();
-      sphere.radius += 1;
+      const c = middle(list[0]), origin = new THREE.Vector3(Math.round(c.x), Math.round(c.y), Math.round(c.z)), group = new THREE.Group();
+      const sphere = new THREE.Sphere().setFromPoints(list.flatMap((p) => [...flat(p), ...p.items].map((s) => new THREE.Vector3(s.x, s.y, s.z).sub(origin)))); sphere.radius += 15; // until the shapes are there
       const crowd = new Crowd(this.wardrobe, Math.max(1, list.reduce((n, p) => n + p.slots.length, 0)), origin, sphere);
-      group.add(crowd.mesh); yield;
+      crowd.onFell = (_, who, i) => this.lose(who, i);
+      crowd.mesh.updateMatrix(); crowd.mesh.matrixAutoUpdate = false;
+      group.add(crowd.mesh);
       const block: Block = { group, sphere: new THREE.Sphere(sphere.center.clone().add(origin), sphere.radius), crowd, places: [], stale: true };
+      block.rest = this.raise(block, list, origin, sphere, this.blocks.length, solid, glass);
       for (const p of list) {
         const m = middle(p), place: Place = { p, folk: new Folk(p.slots, p.site.id), area: block, x: m.x, z: m.z, house: p.items.find((i) => i.kind === 'shelter' && i.plan), here: new Uint8Array(p.slots.length), walkers: [], boarding: false, shown: -1 };
         block.places.push(place); byId[p.site.id] = place;
@@ -125,25 +122,36 @@ private readonly things: (Square & { reach: number })[] = [];
       this.blocks.push(block);
       this.group.add(group);
     }
-    // Sign faces need the finished atlas.
-    yield;
-    const map = atlas.texture(), signs = this.signs(map);
-    for (const { faces, notes, group, glass: panes } of built) {
-      yield;
-      const m = new THREE.Mesh(faces.geometry(), signs);
-      m.position.copy(group.children[0].position);
-      group.add(m);
-      const { x, y, z } = m.position, ball = (group.children[0] as THREE.Mesh).geometry.boundingSphere!, reach = Math.hypot(ball.center.x, ball.center.z) + ball.radius, shape = (mesh?: THREE.Object3D) => (mesh ? { mesh: mesh as THREE.Mesh, geometry: (mesh as THREE.Mesh).geometry } : undefined), n = this.things.length;
-      this.things.push({ key: `stop ${n}`, reach, x, y, z, woods: [], rows: [{ rows: Float32Array.from(notes.rows), shapes: [shape(group.children[0])!, panes ? shape(group.children[1]) : undefined, shape(m)] }] });
-    }
     this.places = byId.filter(Boolean);
     this.walking = new Crowd(this.wardrobe, 150, new THREE.Vector3());
     this.group.add(this.walking.mesh);
     this.walking.onFell = (n, who, i) => { if (who === ONE) this.leavers = this.leavers.filter((l) => l.copy !== n); else this.lose(who, i); };
-    for (const b of this.blocks) b.crowd.onFell = (_, who, i) => this.lose(who, i);
-    for (const b of this.blocks) for (const m of b.group.children) { m.updateMatrix(); m.matrixAutoUpdate = false; }
     this.setWeather('clear');
   }
+
+  /** The platforms of a block, with a sheet of their own for the signs. */
+  private *raise(block: Block, list: Platform[], origin: THREE.Vector3, sphere: THREE.Sphere, n: number, solid: THREE.Material, glass: THREE.Material): Pieces<void> {
+    const o: [number, number, number] = [origin.x, origin.y, origin.z], atlas = new Atlas(), faces = new Faces(o, atlas), notes = new Notes(), area: Area = { solid: new Builder(o), glass: new Builder(o), faces, notes };
+    for (const p of list) { buildPlatform(p, area, atlas); yield; }
+    const body = new THREE.Mesh(area.solid.geometry(), solid);
+    body.castShadow = body.receiveShadow = true; yield;
+    const panes = area.glass.idx.length ? new THREE.Mesh(area.glass.geometry(), glass) : undefined; if (panes) { panes.renderOrder = 3; panes.receiveShadow = true; }
+    const signs = new THREE.Mesh(faces.geometry(), this.signs(atlas.texture())), all = panes ? [body, panes, signs] : [body, signs];
+    for (const m of all) { m.position.copy(origin); m.updateMatrix(); m.matrixAutoUpdate = false; }
+    const ball = body.geometry.boundingSphere!, shape = (mesh: THREE.Mesh) => ({ mesh, geometry: mesh.geometry });
+    sphere.copy(ball).radius += 1; block.sphere.set(sphere.center.clone().add(origin), sphere.radius);
+    this.things[n] = { key: `stop ${n}`, reach: Math.hypot(ball.center.x, ball.center.z) + ball.radius, x: origin.x, y: origin.y, z: origin.z, woods: [], rows: [{ rows: Float32Array.from(notes.rows), shapes: [shape(body), panes && shape(panes), shape(signs)] }] };
+    block.group.add(...all);
+    block.rest = undefined;
+  }
+
+  /** Puts up what one will soon see, nearest first. It takes turns with the special places (areas.ts). */
+  readonly nearby = { update: (camera: THREE.Vector3): void => {
+    const away = (b: Block) => b.sphere.center.distanceTo(camera) - b.sphere.radius, soon = this.blocks.filter((b) => b.rest && away(b) < afar(SIGHT.clear) + EARLY).sort((a, b) => away(a) - away(b));
+    if (!soon.length) return;
+    const end = performance.now() + share(away(soon[0]) < afar(SIGHT[this.weather]) ? NEAR_WORK : FAR_WORK);
+    for (const b of soon) do { if (performance.now() >= end) return; } while (!b.rest!.next().done);
+  } };
 
   setWeather(w: Weather): void {
     this.weather = w;
@@ -169,7 +177,7 @@ private readonly things: (Square & { reach: number })[] = [];
     if (jumped) this.overshoot = 0;
     this.last.copy(camera);
 
-    for (const b of this.blocks) { const away = b.sphere.center.distanceTo(camera) - b.sphere.radius; b.group.visible = away < afar(SIGHT[this.weather]); b.crowd.away = away; }
+    for (const b of this.blocks) { const away = b.sphere.center.distanceTo(camera) - b.sphere.radius; b.group.visible = !b.rest && away < afar(SIGHT[this.weather]); b.crowd.away = away; }
 
     this.walking.begin();
     for (const p of this.places) {
@@ -492,12 +500,12 @@ if (tinted) { // printed stripes with clearer gaps between them
   /** Sign faces glow a little, as most are lit from inside. Minute cells count down by sliding along a strip of numbers. */
   private signs(map: THREE.Texture): THREE.Material {
     const m = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#ffffff', emissiveIntensity: 0.32, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
-    const step = MINUTE_STEP / (map.image as HTMLCanvasElement).height;
+    const step = { value: MINUTE_STEP / (map.image as HTMLCanvasElement).height };
     m.onBeforeCompile = (s) => {
-      s.uniforms.uTime = this.wardrobe.time;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 due; uniform float uTime; varying float vPlain;').replace('#include <uv_vertex>', `#include <uv_vertex>
+      s.uniforms.uTime = this.wardrobe.time; s.uniforms.uStep = step;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 due; uniform float uTime, uStep; varying float vPlain;').replace('#include <uv_vertex>', `#include <uv_vertex>
 vPlain = step(due.y, 0.);
-if (due.x >= 0.) { float shift = min(${MINUTES - 1}., floor(mod(due.x - uTime / 60., due.y))) * ${step.toFixed(8)}; vMapUv.y += shift; vEmissiveMapUv.y += shift; }`);
+if (due.x >= 0.) { float shift = min(${MINUTES - 1}., floor(mod(due.x - uTime / 60., due.y))) * uStep; vMapUv.y += shift; vEmissiveMapUv.y += shift; }`);
       // Posters and boards have lamps behind them after dark; plain signs do not shine by themselves any more.
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPlain;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef airNight\ntotalEmissiveRadiance *= mix(1., vPlain > .5 ? 0. : 2., smoothstep(0., .5, airNight));\n#endif');

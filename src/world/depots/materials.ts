@@ -3,17 +3,9 @@ import { insides } from '../../shade/dark';
 import { rooms } from '../../shade/rooms';
 import type { Weather } from '../../sim/tram';
 import { street } from '../street/look';
+import { drawn } from '../drawn';
 
-function canvas(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = true): THREE.CanvasTexture {
-  const el = document.createElement('canvas');
-  el.width = w; el.height = h;
-  draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
+const canvas = (w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat = true): THREE.CanvasTexture => drawn(w, h, draw, repeat);
 let seed = 7;
 const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const grey = (v: number) => `rgb(${v},${v},${v})`;

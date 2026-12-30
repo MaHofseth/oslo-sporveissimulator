@@ -1,13 +1,14 @@
 import type * as THREE from 'three';
 import { noise, type Cell } from '../../landmarks/builder';
 import { canvas } from '../karljohan/textures';
+import { shared } from '../../drawn';
 
 const grey = (k: number, css = [1, 1, 1]): string => `rgb(${css.map((c) => Math.round(Math.max(0, Math.min(255, k * c)))).join(',')})`;
 /** Draws something nine times, so that what sticks out on one side comes in again on the other. */
 const wrapped = (size: number, x: number, y: number, r: number, draw: (x: number, y: number) => void): void => { for (const a of x < r ? [0, size] : x > size - r ? [0, -size] : [0]) for (const b of y < r ? [0, size] : y > size - r ? [0, -size] : [0]) draw(x + a, y + b); };
 
 /** Walls of unhewn stones in pale mortar, 4.4 m square, tinted by vertex colour. */
-export const rubble = (): THREE.CanvasTexture => canvas(512, 512, (c) => {
+export const rubble = shared((): THREE.CanvasTexture => canvas(512, 512, (c) => {
   c.fillStyle = '#a9a294'; c.fillRect(0, 0, 512, 512);
   let i = 0;
   for (let y = 0; y < 512;) {
@@ -24,32 +25,32 @@ export const rubble = (): THREE.CanvasTexture => canvas(512, 512, (c) => {
     y += h;
   }
   for (let k = 0; k < 2600; k++) { c.fillStyle = k % 2 ? 'rgba(255,255,255,.10)' : 'rgba(20,18,14,.14)'; c.fillRect(noise(k + 0.1) * 512, noise(k + 0.6) * 512, 3, 2); }
-}, true);
+}, true));
 
 /** Upright boards with a fillet over each joint, 4.4 m wide. */
-export const boards = (): THREE.CanvasTexture => canvas(512, 256, (c) => {
+export const boards = shared((): THREE.CanvasTexture => canvas(512, 256, (c) => {
   for (let i = 0; i < 28; i++) { const x = (i * 512) / 28, w = 512 / 28, k = 222 + noise(i) * 24; c.fillStyle = grey(k); c.fillRect(x, 0, w, 256); c.fillStyle = 'rgba(0,0,0,.30)'; c.fillRect(x, 0, 2.2, 256); c.fillStyle = 'rgba(255,255,255,.4)'; c.fillRect(x + 2.2, 0, 1.6, 256); c.fillStyle = 'rgba(0,0,0,.1)'; c.fillRect(x + w - 3, 0, 2, 256); }
   for (let k = 0; k < 500; k++) { c.fillStyle = 'rgba(60,40,20,.06)'; c.fillRect(noise(k + 0.2) * 512, noise(k + 0.9) * 256, 1.5, 22); }
-}, true);
+}, true));
 
 /** Foliage close up, 1.2 m square: many small leaves over darkness. */
-export const leaves = (): THREE.CanvasTexture => canvas(256, 256, (c) => {
+export const leaves = shared((): THREE.CanvasTexture => canvas(256, 256, (c) => {
   c.fillStyle = '#6f7562'; c.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1500; i++) {
     const k = 112 + noise(i * 2.1) * 140 * Math.min(1, 0.35 + i / 1500), x = noise(i + 0.21) * 256, y = noise(i + 0.77) * 256, a = noise(i * 3.7) * 3.14;
     wrapped(256, x, y, 8, (p, q) => { c.fillStyle = grey(k, [0.97, 1, 0.86]); c.beginPath(); c.ellipse(p, q, 6.5, 3.2, a, 0, 7); c.fill(); });
   }
-}, true);
+}, true));
 
 /** Gneiss with slanting bands and cracks, 4 m square. The forest floor uses it too, where it reads as litter and moss. */
-export const rock = (): THREE.CanvasTexture => canvas(512, 512, (c) => {
+export const rock = shared((): THREE.CanvasTexture => canvas(512, 512, (c) => {
   c.fillStyle = '#c4c2bd'; c.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 260; i++) { const y = noise(i + 0.4) * 512, x = noise(i + 0.9) * 512, k = 135 + noise(i * 1.3) * 115, l = 60 + noise(i * 2.9) * 180, h = 5 + noise(i * 4.1) * 18; c.fillStyle = grey(k, noise(i * 7) > 0.7 ? [1, 0.93, 0.84] : [1, 1, 1]); c.globalAlpha = 0.4; wrapped(512, x, y, 240, (p, q) => { c.beginPath(); c.ellipse(p, q, l / 2, h / 2, -0.28, 0, 7); c.fill(); }); }
   c.globalAlpha = 1;
   for (let i = 0; i < 4200; i++) { const k = noise(i * 1.9) > 0.5; c.fillStyle = k ? 'rgba(255,255,252,.20)' : 'rgba(30,28,26,.22)'; c.fillRect(noise(i + 0.13) * 512, noise(i + 0.57) * 512, 1.5 + noise(i) * 3, 1.5); }
   c.strokeStyle = 'rgba(38,36,34,.6)'; c.lineCap = 'round';
   for (let i = 0; i < 16; i++) { const x = noise(i + 0.31) * 512, y = noise(i + 0.83) * 512, steep = i % 3 === 0; c.lineWidth = 1 + noise(i) * 2.2; wrapped(512, x, y, 150, (p, q) => { c.beginPath(); c.moveTo(p, q); for (let k = 1; k < 5; k++) c.lineTo(p + (steep ? k * 5 : k * 32) + noise(i + k) * 16, q + (steep ? k * 34 : -k * 9) + noise(i * 2 + k) * 14); c.stroke(); }); }
-}, true);
+}, true));
 
 const W = 1024, H = 512, cell = (x: number, y: number, w: number, h: number): Cell => [x / W, 1 - (y + h) / H, (x + w) / W, 1 - y / H];
 export const SIGN = {
@@ -58,7 +59,7 @@ export const SIGN = {
   hospital: cell(0, 130, 512, 60), karlsborg: cell(512, 130, 400, 60), school: cell(0, 200, 256, 80), kiosk: cell(260, 200, 250, 80), ladegard: cell(520, 200, 250, 80), clock: cell(800, 200, 128, 128),
   flowers: cell(2, 300, 252, 124), gravel: cell(258, 300, 252, 124), picket: cell(0, 432, 256, 78),
 };
-export const signs = (): THREE.CanvasTexture => canvas(W, H, (c) => {
+export const signs = shared((): THREE.CanvasTexture => canvas(W, H, (c) => {
   // Wire netting on a frame. The wires are a little thicker than real ones, or they would vanish a few metres away.
   c.strokeStyle = 'rgba(120,126,128,.92)'; c.lineWidth = 2; c.save(); c.beginPath(); c.rect(0, 0, 256, 128); c.clip();
   for (let i = -8; i < 24; i++) { c.beginPath(); c.moveTo(i * 16, 0); c.lineTo(i * 16 + 128, 128); c.moveTo(i * 16, 0); c.lineTo(i * 16 - 128, 128); c.stroke(); }
@@ -77,7 +78,7 @@ export const signs = (): THREE.CanvasTexture => canvas(W, H, (c) => {
   const bloom = ['#a8383c', '#c2a846', '#c9b4c0', '#96568a', '#b8623a', '#6d589a'];
   c.fillStyle = '#3f5a2e'; c.fillRect(0, 298, 256, 128); for (let i = 0; i < 1100; i++) { c.fillStyle = i % 7 ? (i % 2 ? '#5d7d3c' : '#2f4724') : bloom[Math.floor(noise(i) * 6)]; c.beginPath(); c.arc(noise(i + 0.2) * 256, 298 + noise(i + 0.7) * 128, 2.5 + noise(i + 0.4) * 3, 0, 7); c.fill(); }
   c.fillStyle = '#b08a72'; c.fillRect(256, 298, 256, 128); for (let i = 0; i < 2200; i++) { const k = noise(i * 1.3); c.fillStyle = k > 0.66 ? 'rgba(220,190,168,.6)' : k > 0.33 ? 'rgba(130,92,72,.5)' : 'rgba(168,150,140,.6)'; c.fillRect(256 + noise(i + 0.15) * 254, 298 + noise(i + 0.65) * 126, 2, 2); }
-});
+}));
 
 /** Grass and litter under the trees, 5 m square, quiet like the ground of the map. */
 export const litter = (): THREE.CanvasTexture => canvas(256, 256, (c) => {

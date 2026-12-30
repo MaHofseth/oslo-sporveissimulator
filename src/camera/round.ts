@@ -26,6 +26,8 @@ export class Round {
 
   /** Once a picture, before any camera is placed: after another camera than these it begins anew. */
   begin(): void { if (!this.used) this.clear.rest(); this.used = false; }
+  /** Forgets where it was, as for another camera. */
+  rest(): void { this.clear.rest(); }
   /** How much higher it looks from than the player has chosen, radians. */
   get lift(): number { return this.clear.lift; }
 

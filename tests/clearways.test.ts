@@ -1,6 +1,6 @@
 /** Nothing is drawn over a road that does not belong there: the measure is in clearways.ts, which follows every road over its whole width. */
 import { describe, expect, it } from 'vitest';
-import { hanging, KERB, lesser, places, strays, town, TUBE, splinters } from './clearways';
+import { hanging, KERB, ledges, lesser, places, strays, town, TUBE, splinters } from './clearways';
 
 /**
  * Where a tube still comes up through a street, by the station closest to it: the place, how many metres round it, how many of the places looked at
@@ -43,6 +43,12 @@ describe('the roads', () => {
     const t = await the, { looked, off } = splinters(t, t.net.chunks.filter((_, i) => i % 3 === 0), 3);
     expect(looked).toBeGreaterThan(400_000);
     expect(off.length / looked).toBeLessThan(1 / 3000); // those at the foot of walls, and where one road ends upon another
+  }, 600_000);
+
+  it('have no steps along them, by another road or inside a bend', async () => {
+    const t = await the, { looked, off } = ledges(t, t.net.chunks.filter((_, i) => i % 3 === 0), 4, 0.12);
+    expect(looked).toBeGreaterThan(2_000_000);
+    expect(off.length / looked).toBeLessThan(1 / 9000); // those by decks and platforms, and where two roads are more than 0.6 m apart in height
   }, 600_000);
 });
 

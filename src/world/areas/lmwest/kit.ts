@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import type { Cell, Layer, Point } from '../../landmarks/builder';
 import { Model } from '../stortorvet/kit';
+import { drawn } from '../../drawn';
 
 type Pen = CanvasRenderingContext2D;
-function canvas(w: number, h: number, draw: (c: Pen) => void, repeat = true): THREE.CanvasTexture {
-  const el = document.createElement('canvas'); el.width = w; el.height = h; draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-}
+const canvas = (w: number, h: number, draw: (c: Pen) => void, repeat = true): THREE.CanvasTexture => drawn(w, h, draw, repeat);
 const grain = (n: number): number => { const s = Math.sin(n * 91.7) * 43758.5453; return s - Math.floor(s); };
 
 /** How many metres of a wall one repeat of each picture covers. */

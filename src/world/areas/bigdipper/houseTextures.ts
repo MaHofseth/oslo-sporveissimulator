@@ -1,15 +1,16 @@
-import type { Pieces } from '../../../breath';
+import { atOnce, type Pieces } from '../../../breath';
 import * as THREE from 'three';
+import { once } from '../../drawn';
 import { noise, type Cell } from '../../landmarks/builder';
 
 type Pen = CanvasRenderingContext2D;
 const board = (w: number, h = w) => { const el = document.createElement('canvas'); el.width = w; el.height = h; return el.getContext('2d')!; };
-function texture(c: Pen, repeat: boolean, color = true): THREE.CanvasTexture {
+function texture(c: Pen, repeat: boolean, again: () => THREE.Texture, color = true): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c.canvas);
   if (color) t.colorSpace = THREE.SRGBColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
-  return t;
+  return once(t, (p) => p.drawImage(again().image as HTMLCanvasElement, 0, 0));
 }
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 /** Smooth noise on a grid that repeats every `px` by `py` steps. The grid is worked out once, as textures ask for it a million times. */
@@ -51,7 +52,7 @@ export function* ceramic(): Pieces<{ map: THREE.Texture; normalMap: THREE.Textur
   } }
   yield;
   a.putImageData(A, 0, 0); b.putImageData(B, 0, 0);
-  return { map: texture(a, true), normalMap: texture(b, true, false) };
+  return { map: texture(a, true, () => atOnce(ceramic()).map), normalMap: texture(b, true, () => atOnce(ceramic()).normalMap, false) };
 }
 
 /** Cast concrete, almost white, tinted by vertex colour. 3 m square. */
@@ -63,7 +64,7 @@ export function concrete(): THREE.Texture {
   }
   c.putImageData(d, 0, 0);
   for (let i = 0; i < 260; i++) { c.fillStyle = `rgba(70,66,60,${0.1 + noise(i) * 0.25})`; c.beginPath(); c.arc(noise(i + 0.2) * S, noise(i + 0.6) * S, 0.5 + noise(i + 0.9) * 1.1, 0, 7); c.fill(); }
-  return texture(c, true);
+  return texture(c, true, concrete);
 }
 
 /** Streaks and shapes in clear glass: mostly see-through, the old house opposite only just there. */
@@ -73,7 +74,7 @@ export function reflection(): THREE.Texture {
   c.fillStyle = g; c.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 4; i++) { const x = 40 + i * 128; c.fillStyle = 'rgba(215,203,186,.055)'; c.fillRect(x, 0, 54, 512); c.fillStyle = 'rgba(225,235,240,.045)'; for (const y of [40, 250]) c.fillRect(x + 66, y, 46, 130); c.fillStyle = 'rgba(40,40,38,.05)'; for (let y = 10; y < 512; y += 34) c.fillRect(x, y, 54, 3); }
   for (const [x, w, a] of [[90, 60, 0.07], [180, 20, 0.06], [380, 90, 0.05]]) { c.fillStyle = `rgba(255,255,255,${a})`; c.beginPath(); c.moveTo(x, 512); c.lineTo(x + w, 512); c.lineTo(x + w + 110, 0); c.lineTo(x + 110, 0); c.fill(); }
-  return texture(c, true);
+  return texture(c, true, reflection);
 }
 
 const SIZE = 2048;
@@ -171,5 +172,5 @@ export function windows(): { map: THREE.Texture; emissiveMap: THREE.Texture } {
   within(1536, 1856, 128, 160, () => { rect(c, 0, 0, 128, 160, '#bfdcd8'); c.fillStyle = '#24302f'; c.font = '700 26px Futura, Avenir, sans-serif'; c.textAlign = 'center'; c.fillText('åpent', 64, 32); for (let i = 0; i < 6; i++) { rect(c, 14, 48 + i * 16, 30 + noise(i) * 14, 5, '#3c4c4a'); rect(c, 72, 48 + i * 16, 40, 5, '#3c4c4a'); } });
   within(1664, 1856, 96, 128, () => { rect(c, 0, 0, 96, 128, '#f0efec'); rect(c, 0, 0, 96, 84, '#d22f45'); c.fillStyle = '#fff'; c.beginPath(); c.arc(48, 40, 24, 0, 7); c.fill(); rect(c, 14, 98, 68, 6, '#555'); rect(c, 14, 110, 50, 6, '#555'); });
   both((p) => rect(p, 1984, 1984, 64, 64, '#ffffff')); rect(c, 1952, 1984, 32, 64, '#c4c9c6'); rect(e, 1952, 1984, 32, 64, '#3a3d3b'); // faces and edges of the sign
-  return { map: texture(c, false), emissiveMap: texture(e, false) };
+  return { map: texture(c, false, () => windows().map), emissiveMap: texture(e, false, () => windows().emissiveMap) };
 }

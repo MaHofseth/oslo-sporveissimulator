@@ -38,6 +38,18 @@ describe('a car road at its own height', () => {
     expect(bed.height(x, Z - 30, 12.5)).toBe(12.5);
   });
 
+  it('has no step where another road lies over its edge, a little higher', () => {
+    const other = { ...road, p: [X0, Z + 5, X0 + 200, Z + 5], h: [0, 4040, 2000, 5040] }, two = new Bed([road, other], new Rails(none)), at = (off: number): number => two.height(X0 + 100, Z + off, 45);
+    for (let off = -3.3; off < 8.3; off += 0.1) expect(Math.abs(at(off + 0.2) - at(off)), `${off.toFixed(1)} m out`).toBeLessThan(0.06);
+    expect(at(-2)).toBeCloseTo(45, 1); expect(at(7)).toBeCloseTo(45.4, 1); // each has its own height where it is alone
+  });
+
+  it('has no step inside a sharp bend on a hill', () => {
+    const bend = new Bed([{ t: 'r' as const, w: 7, p: [X0, Z, X0 + 60, Z, X0 + 60, Z + 60], h: [0, 4000, 1200, 5200] }], new Rails(none)), at = (d: number, o: number): number => bend.height(X0 + 60 - d + o, Z + d + o, 46);
+    for (const d of [1, 2, 3]) for (let o = -2; o < 2; o += 0.1) expect(Math.abs(at(d, o + 0.2) - at(d, o)), `${d} m in`).toBeLessThan(0.12);
+    expect(bend.height(X0 + 20, Z + 3, 42)).toBeCloseTo(42, 2); // and away from the bend it is as it was
+  });
+
   it('keeps street track at the rails’ height', () => {
     // A tram edge along the road a metre off its middle, 10 cm above the road.
     const rails = new Rails({ edges: [{ p: [X0, Z + 1, X0 + 200, Z + 1], y: [40.1, 50.1] }] as unknown as NetworkData['edges'] });

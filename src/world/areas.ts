@@ -83,7 +83,8 @@ export class Areas implements Area {
   /** The barriers at level crossings. */
   crossings!: Crossings;
   private readonly all: Area[] = [];
-  private readonly turns = new Turns(this.all);
+  private readonly building: Pick<Area, 'update'>[] = [];
+  private readonly turns = new Turns(this.building);
 
   /** The same as `new Areas(net)`, with pauses for the page. */
   static async soon(net: NetworkData, told: Told = unseen): Promise<Areas> { const areas = new Areas(net, false); await calmly(areas.build(net), (n) => told(Math.min(1, n / PIECES))); return areas; }
@@ -96,8 +97,10 @@ export class Areas implements Area {
     const areas = this, rest: (() => Area | Pieces<Area>)[] = [() => new Bogstad(), () => new KarlJohansGate(net, square), () => new Lokka(net, square), () => new Frogner(net, square), function* () { const a = new Vestbanen(net, false); yield* a.build(net); return a; }, () => new Bjorvika(net), () => new Eufemia(net), () => new Stortorvet(net), () => new Briskeby(net, square), () => new Bislett(net, square), () => new Gaustad(net), () => new Forskningsparken(net), () => new Ekeberg(net, square), () => new Akershus(net, square), () => new Sinsen(), () => new Storo(net), () => new OsloS(net), () => new Storgata(net, square), () => new Sentrum(net, square), () => new Homansbyen(net, square), () => new Majorstuen(net, square), () => new North(net, square), () => new Trondheimsveien(net), () => new InTown(net), function* () { return (areas.crossings = new Crossings(net, yield* gatesSoon(net))); }, () => new Vista(), () => new Saeter(), () => skoyen(), () => filipstad(), () => new Gronland(net), () => new Enerhaugen(net), () => new Churches(), () => new LandmarksWest(), () => new StationsWest(), () => new StationsEast(), () => new Liabakken(net), () => new LmEast(), () => new Toyen(net), () => (areas.halls = new Undergrounds(net)), () => new Youngstorget(net), () => new StHanshaugen(net), () => new Gravlund(net), () => new Frognerparken(net), () => new Akerselva(), () => new East(net), () => town(net), function* () { return new MetroStructures(net, yield* abutmentsSoon(net)); }, () => west(), () => new Roa(net), () => new Tjuvholmen(net), ...DISTRICTS.map((d) => () => d(net))];
     for (const make of rest) { yield; const made = make(); this.all.push('next' in made ? yield* made : made); }
     this.solids.push(...this.all.flatMap((a) => a.solids));
-    this.group.add(...this.all.map((a) => a.group));
+    this.group.add(...this.all.map((a) => a.group)); this.building.push(...this.all);
   }
+  /** Somebody else who puts things up as one comes near, and takes turns with the places. */
+  join(one: Pick<Area, 'update'>): void { this.building.push(one); }
 
   setWeather(w: Weather): void { for (const a of this.all) a.setWeather(w); }
   update(camera: THREE.Vector3, dt = 0, passing?: readonly Passing[], build = PICTURE): void { this.turns.take(build, (a) => a.update(camera, dt, passing)); }

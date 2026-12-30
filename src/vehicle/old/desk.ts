@@ -67,7 +67,7 @@ export interface DeskPlan {
   /** The screen that was added in the last years, where there is one; how much bigger its case is, and how much of the picture it shows, in pixels, where not all. */
   added?: Omit<Plate, 'art'> & { case?: readonly [number, number]; picture?: readonly [number, number] };
   /** The wall behind the driver is glass from `sill` to `top`, by panes given as metres to the right of the middle; one of them may be in a door. Else it is closed, and nothing can be seen through it. */
-  partition?: Partition;
+  partition?: Partition; /** No cupboard stands at it, in the corner. */ bareWall?: true;
   /** Draws what stands behind the driver and beside them, where that is more than a wall across; `on` takes places from the nose to the cab. */ beside?: (to: Mesher, on: THREE.Matrix4) => void;
   /** A desk with no cab round it, in among the seats: no sun blind, pedals or walls of its own. Its panels stand in frames as in a cab. */
   bare?: boolean;

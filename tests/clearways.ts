@@ -315,3 +315,20 @@ export function splinters(t: Town, keys: readonly string[], step: number, degree
   }
   return out;
 }
+
+/**
+ * Steps in car roads: places in the inner nine tenths of one where the ground goes up or down more than `least` metres within 0.4 m across it, and no more than a wall does. Not where
+ * it runs on a deck, and the ground is not its own.
+ * Seen as a row of splinters down the asphalt, and felt by whoever drives over it. In the squares given, `step` metres apart along each road.
+ */
+export function ledges(t: Town, keys: readonly string[], step: number, least = 0.07): { looked: number; off: { x: number; z: number; by: number }[] } {
+  const out: ReturnType<typeof ledges> = { looked: 0, off: [] }, D = 0.2;
+  for (const k of keys) for (const r of (JSON.parse(readFileSync(`public/map/chunks/${k}.json`, 'utf8')) as ChunkData).roads) if (r.h && driven(r)) for (let i = 2; i < r.p.length; i += 2) {
+    const [ax, az, bx, bz] = r.p.slice(i - 2, i + 2), dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), n = Math.floor((r.w * 0.45) / D);
+    for (let s = Math.min(1, l / 2); s < l; s += step) {
+      const at = (o: number): number => { const x = ax + (dx * s - dz * o * D) / l, z = az + (dz * s + dx * o * D) / l, y = t.height(x, z); return bedAt(x, z)?.inside ? y : NaN; }; let a = at(-n), b = at(1 - n);
+      for (let o = 1 - n; o < n; o++) { const c = at(o + 1), by = Math.abs(c - a); out.looked++; if (by > least && by < 0.6) out.off.push({ x: ax + (dx * s - dz * o * D) / l, z: az + (dz * s + dx * o * D) / l, by }); a = b; b = c; }
+    }
+  }
+  return out;
+}

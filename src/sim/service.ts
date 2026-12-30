@@ -484,6 +484,26 @@ export class Service {
   }
   /** The SL79's lever is down only because the doors were opened by it: when they are shut in another way it goes back to the middle. */
   private pulled = false;
+  /**
+   * The button beside a door is pressed by the player, who is the driver of this tram, too: that door opens, whatever is set at the desk, or it stays
+   * open. `stop` says whether this is the side where people get on and off; on the other nobody does. Says whether the doors are open.
+   */
+  openDoor(side: 1 | -1, door: number, stop = true, outside = false): boolean {
+    const { tram } = this, sw = tram.doorSwitch, own = sw instanceof DoorHandles;
+    if (!tram.doorsOpen && this.refuses) { this.toggleDoors(); return false; }
+    if (sw && !own && sw.mode === 'off') sw.mode = 'asked';
+    if (!tram.doorsOpen && stop) this.workDoors(side, door);
+    else if (!tram.doorsOpen) {
+      if (own) sw.side = side;
+      tram.doorsOpen = true; tram.wild = tram.v > 0; this.opened = tram.backing ? (side > 0 ? -1 : 1) : side; this.onDoors(true);
+      if (sw) this.keepOpen(sw, door);
+    }
+    if (!sw) return tram.doorsOpen;
+    if (!own && door) this.releaseRest(); else if (!own && sw.front === false) sw.front = true;
+    sw.hold(door, Math.max(3, sw.after), outside);
+    if (own && !sw.open(door, true)) sw.work(door, true); // one that only the driver opens
+    return true;
+  }
   private keepOpen(sw: DoorSwitch, door?: number): void {
     sw.kept = true;
     if (door !== undefined) sw.hold(door);

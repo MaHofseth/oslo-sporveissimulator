@@ -1,5 +1,5 @@
 import { grow } from '../../jernbanetorget/kit';
-import { drum, type Face } from '../../landmarks/builder';
+import type { Face } from '../../landmarks/builder';
 import { PLAIN, type Plan, type Works } from '../karljohan/kit';
 import { P, front, looks, mass, ribs, sheet, sides, sign, type Build, type Side } from './kit';
 import { part, type Skin } from './textures';
@@ -41,19 +41,15 @@ export const osloCity: Build = function* ({ b, y, outline }) {
     b.bar(s.f, l * 0.5 - 5.6, l * 0.5 + 5.6, peak - 0.2, peak + 2.3, -0.5, -0.1, '#8d1f26'); sign(b, 'osloCity', s.f, l / 2, peak - 0.2, 2.5, 0);
   });
   yield;
-  // The glazed street behind the entrance, and the round screen of steel in front of it.
+  // The glazed street behind the entrance. The round sign in front of it is in cityring.ts.
   const arcade = P([1328.2, 659.6], [1331.5, 667.6], [1345, 662], [1341.7, 654]);
   mass(b, arcade, G + 27, ROOF, (s) => { if (s.nx < -0.8) sheet(b, 'podium', s.f, 0, s.f.len, DECK, G + 27, 5, 1.5); else b.panel('stone', s.f, 0, s.f.len, DECK, G + 27, 0, METAL, 1, PLAIN); });
-  const screen = drum(1328.3, -667.3, 7.6, -Math.PI * 1.1, -Math.PI * 0.62);
-  for (let i = 0; i < 8; i++) b.panel('yellow', screen, (screen.len * i) / 8, (screen.len * (i + 1)) / 8, G + 4.1, G + 9.6, 0, '#ffffff', 1, steel());
-  for (const x of [0.1, 0.37, 0.63, 0.9]) { const q = b.at(screen, screen.len * x, 0, -0.5); b.post(q[0], q[2], 2.5, G + 4.4, 0.2, '#9da3a6', 8); }
-  b.lathe('top', [1328.3, -667.3], [[7.6, G + 9.6], [0.1, G + 9.75]], METAL, 12, screen.round!.a0, screen.round!.a0 + screen.len / 7.6);
-  b.lathe('stone', [1328.3, -667.3], [[7.6, G + 4.1], [0.1, G + 4.05]], '#6c7275', 12, screen.round!.a0, screen.round!.a0 + screen.len / 7.6);
 
   const round = P([1331.5, 667.6], [1325, 671.3], [1326.2, 675], [1328.8, 678.6], [1331.6, 681.8], [1335, 684.1], [1361, 686.8], [1361.5, 668]), lid = DECK + 6 * 3.4;
   mass(b, round, lid, ROOF, (s) => { sheet(b, 'bronzed', s.f, 0, s.f.len, DECK, lid, 6, 3); ribs(b, s.f, 0, s.f.len, DECK, lid, 3, 0.2, 0.18, '#7d756e'); }, '#6a635d');
   for (let k = 0; k <= 6; k++) b.belt(round, DECK + k * 3.4 - 0.2, DECK + k * 3.4 + 0.15, 0.24, '#78716a');
   const crown = grow(round, -1.5); mass(b, crown, lid + 6.2, ROOF, (s) => sheet(b, 'city', s.f, 0, s.f.len, lid - 0.5, lid + 5.6, 2, 2.6), METAL); b.belt(crown, lid + 5.5, lid + 6.3, 0.3, METAL);
+  const west2 = sides(crown).filter((s) => looks(s, -0.86, 0.5, 0.8)).sort((p, q) => q.f.len - p.f.len)[0].f; b.bar(west2, west2.len / 2 - 3.3, west2.len / 2 + 3.3, lid + 2.6, lid + 4.1, 0, 0.12, '#8d1f26'); sign(b, 'osloCity', west2, west2.len / 2, lid + 2.6, 1.5, 0.14);
   yield;
 
   const south = P([1361.7, 683], [1366, 687.4], [1411.5, 692.6], [1416, 693.1], [1429.5, 687], [1427, 677], [1414, 674], [1363, 668]); attic(south, block(south, 6), 3.4);
@@ -81,6 +77,6 @@ export const osloCity: Build = function* ({ b, y, outline }) {
   const [a, c] = long.map((s) => s.f); b.quad('yellow', b.at(a, 0, up(a, 0)), b.at(a, a.len, up(a, a.len)), b.at(c, 0, up(c, 0)), b.at(c, c.len, up(c, c.len)), '#ffffff', roofing());
   const mouth = ramp.find((s) => s.nx > 0.8)!.f; sign(b, 'parking', mouth, mouth.len / 2, G + 3, 0.8, 0.15);
 };
-const plates = () => partOf('plates'), steel = () => partOf('steel'), roofing = () => partOf('roof');
+const plates = () => partOf('plates'), roofing = () => partOf('roof');
 const partOf = (s: Skin) => part(s, 0, 1, 0, 1);
 function ribsAt(b: Works, f: Face, up: (f: Face, x: number) => number): void { for (let x = 0.2; x < f.len; x += 2.4) b.bar(f, x, x + 0.14, 3, up(f, x) - 0.2, -0.1, 0.02, '#d4d8d8'); }

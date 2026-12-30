@@ -23,7 +23,7 @@ import { caps } from './doorlamps';
 import { BOGIES, CEILING, DOORS, FLOOR, HALF, HINGE, LENGTH, SECTIONS, SL79, STEP, TAPER, TOP_STEP, sideAt } from './plan';
 import { DESK } from './desk';
 import { C as INNER, cloth, panes, room, WINDOWS } from './room';
-import { pane } from './screen';
+import { cabSide, pane, SHADE } from './screen';
 import { BAND, BESIDE, CAB, HEAD, HOPPER, MIRROR, NAVY, NOSE, PANE, RAIL, ROWS, SCREEN, SILL } from './nose';
 
 const LATE = {
@@ -257,7 +257,7 @@ function* painting(C: Coat): Pieces<Model> {
   const front = yield* finish(section(0, C), (z) => z < CAB - SECTIONS[0].centre, weathered, saloonOf(SL79, 0, ROOM), clears[0], CLEAR); yield;
   const rear = yield* finish(section(1, C), undefined, weathered, saloonOf(SL79, 1, ROOM), clears[1], CLEAR); yield;
   const m = made.get(C) ?? model([front, rear], bellows(SL79, ROWS, CEILING, { fold: '#4a5054', groove: '#15181a', floor: C.floor }, 11),
-    [panel(0, -1, C), panel(0, 1, C), panel(1, -1, C), panel(1, 1, C)], shell(DESK), weathered, DESK);
+    [panel(0, -1, C), panel(0, 1, C), panel(1, -1, C), panel(1, 1, C)], shell(C.first ? { ...DESK, beside: (to, on) => cabSide(to, on, SHADE.first) } : DESK), weathered, DESK);
   m.tint ??= clear(screen.build(), undefined, 0, CLEAR); Object.assign(m.material, (warm ??= lampLit(LIGHT)));
   made.set(C, m); return m;
 }

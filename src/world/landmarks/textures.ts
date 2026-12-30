@@ -1,26 +1,16 @@
 import * as THREE from 'three';
 import { noise, type Cell } from './builder';
+import { drawn as canvas, shared } from '../drawn';
 
-type Pen = CanvasRenderingContext2D;
-function canvas(w: number, h: number, draw: (c: Pen) => void, repeat = false): THREE.CanvasTexture {
-  const el = document.createElement('canvas');
-  el.width = w; el.height = h;
-  draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
 
 /**
  * Red "rådhustegl", 27.5 x 8.5 cm on the face, in monk bond (two stretchers, one header).
  * The tile is 4.4 m square: 44 courses of 10 cm, and 6 groups of 0.733 m across.
  */
-export const brick = () => masonry('#94806f', ['#93543f', '#8a4d3b', '#995b46', '#824939', '#9f634c', '#8f513d', '#7c4537'], 44, ['rgba(40,14,10,.10)', 'rgba(225,150,120,.08)', 'rgba(120,60,45,0)']);
+export const brick = shared(() => masonry('#94806f', ['#93543f', '#8a4d3b', '#995b46', '#824939', '#9f634c', '#8f513d', '#7c4537'], 44, ['rgba(40,14,10,.10)', 'rgba(225,150,120,.08)', 'rgba(120,60,45,0)']));
 
 /** Pale yellow brick in 58 courses of 7.6 cm, for Stortinget and Nationaltheatret, which tint it. */
-export const yellowBrick = () => masonry('#b9b1a0', ['#eddeb4', '#e9d9ad', '#f0e2ba', '#e6d5a8', '#ebdbb0', '#e3d2a6', '#dccdaa'], 58, ['rgba(95,80,45,.07)', 'rgba(255,246,215,.10)', 'rgba(230,215,170,0)']);
+export const yellowBrick = shared(() => masonry('#b9b1a0', ['#eddeb4', '#e9d9ad', '#f0e2ba', '#e6d5a8', '#ebdbb0', '#e3d2a6', '#dccdaa'], 58, ['rgba(95,80,45,.07)', 'rgba(255,246,215,.10)', 'rgba(230,215,170,0)']));
 
 function masonry(mortar: string, tones: string[], courses: number, blotch: [string, string, string]): THREE.Texture {
   return canvas(1024, 1024, (c) => {

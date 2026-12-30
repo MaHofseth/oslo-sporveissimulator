@@ -156,7 +156,7 @@ export class Sound {
   }
 
   /** Stops the audio clock and everything on it, or lets it go on where it was. */
-  private sleep(on: boolean): void {
+  sleep(on: boolean): void {
     if (!this.ctx) return;
     this.quietSince = undefined;
     if (on) { this.hooting = this.pinging = false; this.blast = undefined; for (const { gain } of [this.hooter, this.van.horn]) { gain.cancelScheduledValues(0); gain.value = 0; } }

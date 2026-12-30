@@ -1,6 +1,7 @@
 /** Everything printed, woven or grained inside the shop: one atlas of 1024 pixels, and one worn surface that repeats. */
 import * as THREE from 'three';
 import { GENRES, motif, seeded, words, type Genre, type Pen } from './records';
+import { drawn } from '../../drawn';
 
 export type Cell = readonly [u0: number, v0: number, u1: number, v1: number];
 type Draw = (c: Pen, w: number, h: number, r: () => number) => void;
@@ -104,11 +105,7 @@ export function cell(name: string): Cell {
 export const sign = (g: Genre) => cell(`sign ${g}`);
 export const card = (g: Genre, black: boolean) => cell(`${black ? 'black' : 'white'} ${g}`);
 
-function texture(draw: (c: Pen) => void): THREE.CanvasTexture {
-  const el = document.createElement('canvas'); el.width = el.height = SIZE; draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
-}
+const texture = (draw: (c: Pen) => void): THREE.CanvasTexture => drawn(SIZE, SIZE, draw);
 export const prints = () => texture((c) => {
   ART.forEach(([name, w, h, draw], i) => {
     const [x, y] = places.get(name)!;

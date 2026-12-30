@@ -3,7 +3,8 @@ import { atOnce, type Pieces } from '../../../breath';
 import * as THREE from 'three';
 import { office, officeGlass, staffLeaf } from './office';
 import { DOOR, FURNITURE, OFFICE, ROOM, STAFF_DOOR, TILL, WINDOW, type Block, type RecordInfo } from './place';
-import { drawSleeves, GENRES, PER_GENRE, RECORDS, seeded, sleeveColours, sleeveUv, type Genre } from './records';
+import { drawn } from '../../drawn';
+import { drawSleeves, GENRES, PER_GENRE, RECORDS, seeded, sleeveColours, SLEEVES, sleeveUv, type Genre } from './records';
 import { Bake, poster, room, SIZE, spineRow, STRIP, STRIPS, type P } from './shopBake';
 import { card, cell, LINES, prints, sign, STARS, worn } from './shopTextures';
 
@@ -54,7 +55,7 @@ export class Shop {
   constructor(now = true) { if (now) atOnce(this.build()); }
   /** Everything in it, with pauses for the page. */
   *build(): Pieces<void> {
-    const atlas = new THREE.CanvasTexture(drawSleeves()); atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 8;
+    const atlas = drawn(...SLEEVES, drawSleeves);
     this.art = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true });
     yield; this.print = new THREE.MeshBasicMaterial({ map: prints(), vertexColors: true });
     const things = new Bake(), stock = new Bake(); // furniture and prints; sleeves nobody can take

@@ -11,6 +11,7 @@ import type { KarlJohan } from './karljohan';
 import { Works, type Plan } from './karljohan/kit';
 import { corners } from './karljohansgate/houses';
 import { SHOWN, windows } from './karljohansgate/textures';
+import { cityRing, ringWalls } from './storgata/cityring';
 import { folketeater } from './storgata/folketeater';
 import { gunerius } from './storgata/gunerius';
 import { hub } from './storgata/hub';
@@ -58,6 +59,7 @@ export class Storgata implements Area {
     const places = new Map((net.landmarks ?? []).map((l) => [l.id, l])), b = new Works();
     this.complete = BUILDINGS.every((h) => h.parts.every(([id]) => places.has(`sg-${id}`)));
     for (const [id, high] of BUILDINGS.flatMap((h) => h.parts)) { const l = places.get(`sg-${id}`); if (l) b.prism(corners(l.p, 0.1), l.y - 3, l.y + high); }
+    if (this.complete) ringWalls(b, places.get('sg-10568050')!.y);
     if (b.solid.length) { const m = new THREE.Mesh(b.collider()); m.updateMatrixWorld(); this.solids.push(m); }
   }
 
@@ -82,6 +84,7 @@ export class Storgata implements Area {
     };
     const works: Works[] = [];
     for (const { build } of BUILDINGS) { const { b, steps } = draft(this.net, y, build); while (!steps.next().done) yield; works.push(b); yield; }
+    { const b = new Works(); cityRing(b, y); works.push(b); yield; }
     for (const layer of LAYERS) {
       const parts: THREE.BufferGeometry[] = []; for (const b of works) if (b.has(layer)) { parts.push(b.geometry(layer)); yield; }
       const mesh = new THREE.Mesh(mergeGeometries(parts), mats[layer]); mesh.name = `storgata-${layer}`;

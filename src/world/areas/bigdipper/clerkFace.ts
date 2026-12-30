@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { drawn as paint } from '../../drawn';
 
 export type Point = (s: number, t: number, out: THREE.Vector3) => void;
 /** Two bones, and how much of it follows the second one. */
@@ -61,11 +62,7 @@ export function lit<T extends THREE.MeshStandardMaterial>(m: T, bright: string, 
   };
   return m;
 }
-export function paint(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-  const el = document.createElement('canvas'); el.width = w; el.height = h; draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
-}
+export { paint };
 export function random(seed: number): () => number { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
 
 export const SKIN = '#f3bda6';

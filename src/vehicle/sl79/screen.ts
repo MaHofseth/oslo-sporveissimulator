@@ -1,6 +1,6 @@
 /**
- * What stands round the driver of the SL79, after photographs of number 112 and the drawing of the driver's place in the drivers'
- * handbook: a wall behind them with hatches for the fuses, and beside the seat, towards the way in, a clear screen, as high as the
+ * What stands round the driver of the SL79, after photographs of numbers 112 and 137 and the drawing of the driver's place
+ * in the drivers' handbook: a wall behind them with the fuses and more on it (backwall.ts), and beside the seat, towards the way in, a clear screen, as high as the
  * headrest at the back and as low as an elbow further on. There is no door: in front of the screen the place is open, and that is
  * the way out of it. Sizes are judged from the photographs.
  *
@@ -8,10 +8,11 @@
  */
 import * as THREE from 'three';
 import { at, flat, type Mesher } from '../mesh';
+import { backwall } from './backwall';
 import { CEILING, FLOOR, SL79, WALL } from './plan';
 
-const YELLOW = '#f0b81c', METAL = '#c3c7c6', SEAM = '#8d887d', EDGE = '#dfe8e6';
-export const SHADE = { wall: '#b7b1a4', back: '#22397f', floor: '#3c3f3c' } as const;
+const YELLOW = '#f0b81c', METAL = '#c3c7c6', EDGE = '#dfe8e6';
+export const SHADE = { wall: '#465f9f', /** In the first 25. */ first: '#b7b1a4', back: '#22397f', floor: '#3c3f3c' } as const;
 /** How far to the left the wall reaches: the side of the body cuts it off. */
 const LEFT = -1.19, MID = (LEFT + WALL.end) / 2, WIDE = WALL.end - LEFT, TALL = CEILING - FLOOR, HALFWAY = 2.131;
 /** The screen: where along the car its front edge, its step and its back are, and how high its foot, its low part and its high part. */
@@ -26,17 +27,12 @@ export const outline = (): [d: number, y: number][] => {
 };
 
 /** What the driver has round them, and their floor. For DeskPlan.beside. */
-export function cabSide(to: Mesher, on: THREE.Matrix4): void {
+export function cabSide(to: Mesher, on: THREE.Matrix4, wall: string = SHADE.wall): void {
   const box = (w: number, h: number, deep: number, hex: string, x: number, y: number, d: number) => void to.add(new THREE.BoxGeometry(w, h, deep), hex, on.clone().multiply(at(x, y, d)));
   const p = (x: number, y: number, d: number) => new THREE.Vector3(x, y, d).applyMatrix4(on).toArray() as [number, number, number], face = WALL.front;
-  box(WIDE, TALL, HALFWAY - face, SHADE.wall, MID, FLOOR + TALL / 2, (face + HALFWAY) / 2);
+  box(WIDE, TALL, HALFWAY - face, wall, MID, FLOOR + TALL / 2, (face + HALFWAY) / 2);
   box(WIDE, 0.03, face - (E - 0.62), SHADE.floor, MID, FLOOR - 0.015, (face + E - 0.62) / 2);
-  // The hatch over the fuses behind the headrest, with its locks, and a smaller one beside it.
-  for (const [x, y, w, h] of [[-0.5, 2.47, 0.56, 0.3], [-0.06, 2.55, 0.16, 0.15]] as const) {
-    box(w, h, 0.012, SHADE.wall, x, y, face - 0.006);
-    for (const s of [-1, 1]) { box(w + 0.012, 0.005, 0.004, SEAM, x, y + s * (h / 2 + 0.003), face - 0.002); box(0.005, h, 0.004, SEAM, x + s * (w / 2 + 0.003), y, face - 0.002); }
-    for (const s of w > 0.3 ? [-1, 1] : [1]) to.add(new THREE.CylinderGeometry(0.009, 0.009, 0.008, 10), METAL, on.clone().multiply(at(x + s * (w / 2 - 0.04), y - h / 2 + 0.035, face - 0.014, Math.PI / 2)));
-  }
+  backwall(to, on, SHADE.back);
   // The edge of the screen catches the light. A clamp holds its foot, and a pole stands behind it.
   const { x } = SCREEN, ring = outline();
   ring.forEach(([d, y], i) => { const [e, z] = ring[(i + 1) % ring.length]; to.rod(p(x, y, d), p(x, z, e), 0.004, EDGE, 4); });

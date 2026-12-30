@@ -1,17 +1,10 @@
 import * as THREE from 'three';
 import { noise, type Cell } from '../landmarks/builder';
+import { drawn } from '../drawn';
 
 const SIZE = 1024;
 const cell = (x: number, y: number, w: number, h: number, pad = 2): Cell => [(x + pad) / SIZE, 1 - (y + h - pad) / SIZE, (x + w - pad) / SIZE, 1 - (y + pad) / SIZE];
-function atlas(draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-  const el = document.createElement('canvas');
-  el.width = el.height = SIZE;
-  draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
+const atlas = (draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture => drawn(SIZE, SIZE, draw);
 
 export const WINDOW = {
   arch: cell(0, 0, 128, 256), door: cell(128, 0, 128, 256), shop: cell(256, 0, 256, 256), dining: cell(512, 0, 256, 256), hall: cell(768, 0, 256, 256),

@@ -2,13 +2,11 @@
 import * as THREE from 'three';
 import { Mesher, type Vec } from '../../mesh';
 import { Atlas, type Rect } from '../../stops/atlas';
+import { drawn } from '../../drawn';
 
 type C = CanvasRenderingContext2D;
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-const canvas = (w: number, h: number, draw: (c: C) => void, repeat = true): THREE.CanvasTexture => {
-  const e = document.createElement('canvas'); e.width = w; e.height = h; draw(e.getContext('2d')!);
-  const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-};
+const canvas = (w: number, h: number, draw: (c: C) => void, repeat = true): THREE.CanvasTexture => drawn(w, h, draw, repeat);
 /** A steady scatter of numbers from 0 to 1. */
 const dice = (seed: number): (() => number) => { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s % 10000) / 10000; }; };
 

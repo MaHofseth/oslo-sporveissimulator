@@ -1,4 +1,5 @@
 import { atOnce, type Pieces } from '../breath';
+import { drawn } from './drawn';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Link } from '../map';
@@ -143,22 +144,24 @@ export class PointSignals {
 
   /** Sign 72 under each board: V for points (veksel) moved from the cab, and their number where we know it. */
   private plates(network: Network): THREE.Mesh {
-    const cols = 16, rows = Math.ceil(this.signals.length / cols), w = 64, h = 64, canvas = document.createElement('canvas');
-    canvas.width = cols * w; canvas.height = Math.max(1, rows) * h;
-    const c = canvas.getContext('2d')!;
-    c.fillStyle = '#1560a8'; c.fillRect(0, 0, canvas.width, canvas.height);
-    c.fillStyle = '#f2f5f6'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const plates = this.signals.map((s, i) => {
+    const cols = 16, rows = Math.ceil(this.signals.length / cols), w = 64, h = 64, wide = cols * w, high = Math.max(1, rows) * h;
+    const numbers = this.signals.map((s) => { const end = network.exit(s.approach); return realPoints(end.x, end.z)?.n; });
+    const map = drawn(wide, high, (c) => {
+      c.fillStyle = '#1560a8'; c.fillRect(0, 0, wide, high);
+      c.fillStyle = '#f2f5f6'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      numbers.forEach((n, i) => {
+        const u = i % cols, v = Math.floor(i / cols);
+        c.font = `700 ${n ? 30 : 46}px system-ui, sans-serif`;
+        c.fillText('V', (u + 0.5) * w, (v + (n ? 0.76 : 0.54)) * h);
+        if (n) c.fillText(n, (u + 0.5) * w, (v + 0.3) * h, w - 8);
+      });
+    });
+    map.anisotropy = 4;
+    const plates = this.signals.map((_, i) => {
       const u = i % cols, v = Math.floor(i / cols), g = new THREE.PlaneGeometry(0.4, 0.4).translate(0, HEIGHT - BOARD / 2 - 0.24, 0.02).applyMatrix4(this.matrices[i]), uv = g.attributes.uv;
-      const end = network.exit(s.approach), n = realPoints(end.x, end.z)?.n;
-      c.font = `700 ${n ? 30 : 46}px system-ui, sans-serif`;
-      c.fillText('V', (u + 0.5) * w, (v + (n ? 0.76 : 0.54)) * h);
-      if (n) c.fillText(n, (u + 0.5) * w, (v + 0.3) * h, w - 8);
       for (let k = 0; k < 4; k++) uv.setXY(k, (u + uv.getX(k)) / cols, 1 - (v + 1 - uv.getY(k)) / rows);
       return g;
     });
-    const map = new THREE.CanvasTexture(canvas);
-    map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
     const mesh = new THREE.Mesh(plates.length ? mergeGeometries(plates)! : undefined, new THREE.MeshStandardMaterial({ map, roughness: 0.6 }));
     mesh.frustumCulled = false;
     return mesh;

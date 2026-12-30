@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import { failed } from './failed';
+import { whenLost } from './lost';
 import { Limit, SETTINGS, sharpness, type Graphics } from './frames';
 import { sparing } from './lean';
 import type { StartMenu } from './choice';
@@ -16,6 +17,8 @@ export class Stage {
   private graphics: Graphics = 'balanced';
   private readonly limit = new Limit(SETTINGS.balanced.fps);
   private readonly sized = () => this.resize();
+  /** While the browser has taken the graphics away: nothing can be drawn. */
+  lost = false;
   /** When the first vehicle can be seen. */
   readonly drawn: Promise<void>;
 
@@ -26,6 +29,7 @@ export class Stage {
     sparing(renderer);
     renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking makes the game wait for every new shader
     this.showroom = new Showroom(renderer, menu.stage, () => matchMedia('(prefers-reduced-motion: reduce)').matches);
+    whenLost(canvas, (yes) => { this.lost = yes; if (!yes) this.showroom.again(); });
     canvas.style.visibility = 'hidden'; // until there is something on it
     addEventListener('resize', this.sized);
     this.resize();
@@ -44,7 +48,7 @@ export class Stage {
     void this.showroom.prepareAll(VEHICLES.flatMap(({ skins }) => skins.map(({ id }) => id))).catch(failed);
     let last = performance.now();
     this.drawn = new Promise((done) => renderer.setAnimationLoop((now) => {
-      if (!this.limit.due(now)) return;
+      if (this.lost || !this.limit.due(now)) return;
       const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
       last = now;
       this.turn(dt);

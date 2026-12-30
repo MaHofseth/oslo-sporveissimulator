@@ -41,6 +41,14 @@ describe('shaders made ahead', () => {
     await pass(ahead, 0); expect(a.layers.mask).toBe(5);
   });
 
+  it('go on with the next one when a picture cannot be sent, which would else stop every picture from there on', async () => {
+    const picture = (): THREE.Texture => { const t = new THREE.Texture({ width: 8, height: 8 }); t.needsUpdate = true; return t; }, told = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { ahead, scene, renderer } = stage(), broken = picture(), a = thing({ map: broken }), b = thing({ map: picture() }), send = renderer.initTexture;
+    renderer.initTexture = (t) => { if (t === broken) throw new Error('not a picture'); send(t); };
+    scene.add(a, b); const ready = ahead.ready(); await vi.advanceTimersByTimeAsync(100); await ready;
+    expect([a.layers.mask, b.layers.mask]).toEqual([0, 5]); expect(told).toHaveBeenCalledOnce(); told.mockRestore();
+  });
+
   it('send its picture first, but none that has been let go of meanwhile', async () => {
     const picture = (width: number): THREE.Texture => { const t = new THREE.Texture({ width, height: width }); t.needsUpdate = true; return t; };
     const { ahead, scene, sent } = stage(), kept = picture(8), closed = picture(8), a = thing({ map: kept }), b = thing({ map: closed });

@@ -3,6 +3,7 @@
  * No graphics: the worker plants the trees (trees.ts) and paints the ground under them (ground.ts), and nothing is made up where they are known.
  */
 import type { ChunkData } from '../map';
+import { treeless } from './areas/storgata/ring';
 
 /** The squares a chunk's trees are known in are so many metres wide. */
 const CELL = 25;
@@ -27,7 +28,7 @@ export function canopyOf(data: ChunkData | undefined, x0: number, z0: number, si
   const s = data.canopy, n = size / CELL, head = Math.ceil((n * n) / 6), at = (k: number): number => VALUE[s.charCodeAt(k)], trees: number[] = [], step = size / 256;
   for (let k = head; k + 3 < s.length; k += 4) {
     const v = (at(k) << 18) | (at(k + 1) << 12) | (at(k + 2) << 6) | at(k + 3), a = (v >> 8) & 255, b = v >> 16;
-    trees.push(x0 + (a + 0.15 + 0.7 * hash(a, b)) * step, z0 + (b + 0.15 + 0.7 * hash(b, a)) * step, (v & 127) / 2, (v >> 7) & 1); // somewhere in its square of 2 m, or they would stand in rows
+    const x = x0 + (a + 0.15 + 0.7 * hash(a, b)) * step, z = z0 + (b + 0.15 + 0.7 * hash(b, a)) * step; if (!treeless(x, z)) trees.push(x, z, (v & 127) / 2, (v >> 7) & 1); // somewhere in its square of 2 m, or they would stand in rows
   }
   out = { trees, known: (x, z) => { const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL); if (i < 0 || j < 0 || i >= n || j >= n) return false; const q = j * n + i; return !!((at(Math.floor(q / 6)) >> (q % 6)) & 1); } };
   read.set(data, out);

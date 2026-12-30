@@ -1,14 +1,10 @@
 import * as THREE from 'three';
 import { noise, type Cell } from '../../landmarks/builder';
+import { drawn } from '../../drawn';
 
 type Pen = CanvasRenderingContext2D;
 const SIZE = 1024;
-function canvas(size: number, draw: (c: Pen) => void, repeat = false): THREE.CanvasTexture {
-  const el = document.createElement('canvas'); el.width = el.height = size; draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
+const canvas = (size: number, draw: (c: Pen) => void, repeat = false): THREE.CanvasTexture => drawn(size, size, draw, repeat);
 const cell = (x: number, y: number, w: number, h: number, pad = 1.5): Cell => [(x + pad) / SIZE, 1 - (y + h - pad) / SIZE, (x + w - pad) / SIZE, 1 - (y + pad) / SIZE];
 const grey = (v: number): string => { const g = Math.round(v); return `rgb(${g},${g},${g})`; };
 

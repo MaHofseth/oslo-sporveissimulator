@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Aboard } from '../src/car/aboard';
 import type { Livery } from '../src/livery';
+import { DoorSwitch } from '../src/sim/doors';
 import { Service } from '../src/sim/service';
 import { Tram } from '../src/sim/tram';
 import type { Pose, RailView } from '../src/sim/types';
@@ -42,6 +43,28 @@ describe('the buttons for passengers', () => {
       service.workDoors(door!.side, door!.index); service.step(0.05); expect(tram.doorsOpen && (tram.doorSwitch?.open(door!.index, true) ?? true), `${id} ${say(p)}`).toBe(true);
     }
   }, 20000);
+  // Whatever the driver has set: shut, released, the switch up, only the front door open, or that one shut by itself; and on the side away from the platform, too.
+  it.skipIf(!hasMap).each(ALL.filter(({ name }) => name !== 'mx3000 6'))('outside on the $name open their own door in whatever way the doors are set, and keep it open', ({ id }) => {
+    const kind = drawnAs(...id), { plan, drive } = kind, out = pushesOf(kind).filter((p) => p.outside), service = new Service(loadMap(), { kind: 'line', line: '12', dir: 0 }, 'clear', () => 0.5, drive), { tram } = service, there = service.current!.site.side;
+    const shut = () => { if (tram.doorsOpen) service.toggleDoors(); if (tram.doorSwitch instanceof DoorSwitch) tram.doorSwitch.mode = 'asked'; for (let t = 0; t < 5; t += 0.1) service.step(0.1); };
+    const set: Record<string, () => void> = {
+      shut: () => undefined, released: () => { service.toggleDoors(); for (let t = 0; t < 30; t += 0.1) service.step(0.1); },
+      ...(kind.kind === 'sl79' && { 'the switch up': () => service.setDoorMode('off'), 'door 1 alone': () => service.workFront(), 'door 1 shut by itself': () => { service.toggleDoors(); service.workFront(); service.workFront(); if (tram.doorSwitch!.open(0, true)) service.workFront(); } }),
+      ...(kind.kind === 'sl95' && { 'door 3 taken from the passengers': () => { service.workDoor(3); service.workDoor(3); } }),
+    };
+    for (const [how, put] of Object.entries(set)) for (const p of out) {
+      shut(); put(); const { index, side } = doorFor(plan, p, p.side)!, say2 = `${id}, ${how}: ${say(p)}`; expect([index, side], say2).toEqual([p.door, p.side]); if (tram.doorsOpen && side !== there) continue;
+      const people = service.boarding; expect(service.openDoor(side, index, side === there, true), say2).toBe(true);
+      const open = () => tram.doorsOpen && (tram.doorSwitch?.open(index, true) ?? true); expect(open(), say2).toBe(true); if (side !== there) expect(service.boarding, `${say2}: nobody gets on there`).toBe(people);
+      for (let t = 0; t < 2.9; t += 0.1) service.step(0.1); expect(open(), `${say2}, a little later`).toBe(true); service.openDoor(side, index, side === there, true); service.step(0.1); expect(open(), `${say2}, pressed again`).toBe(true);
+    }
+    // Where nobody gets on or off, on the way, it is that door alone.
+    if (tram.doorSwitch) for (const p of out) {
+      const way = new Service(loadMap(), { kind: 'line', line: '12', dir: 0 }, 'clear', () => 0.5, drive); way.tram.v = 5; way.bold = true;
+      way.openDoor(p.side!, p.door!, false, true); for (let t = 0; t < 1; t += 0.1) way.step(0.1);
+      expect(plan.doors.map((_, i) => i).filter((i) => way.tram.doorsOpen && way.tram.doorSwitch!.open(i, true)), `${id}, on the way: ${say(p)}`).toEqual([p.door]);
+    }
+  }, 30000);
   it.skipIf(!hasMap)('ask for the next stop on the way, once', () => {
     const service = new Service(loadMap(), { kind: 'line', line: '12', dir: 0 }, 'clear', () => 0.5); let rung = 0; service.onStopRequest = () => { rung++; };
     service.toggleDoors(); service.toggleDoors(); service.tram.v = 5; service.step(0.05); service.request(); service.request(); expect(service.stopRequested).toBe(true); expect(rung).toBe(1);

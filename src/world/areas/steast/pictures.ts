@@ -1,12 +1,9 @@
 /** Pictures for the station houses in the east: small repeating ones, one sheet of panes and doors, and one of signs. All drawn here, and near-white where they are tinted. */
 import * as THREE from 'three';
 import { noise, type Cell } from '../../landmarks/builder';
+import { drawn as canvas } from '../../drawn';
 
 type Pen = CanvasRenderingContext2D;
-const canvas = (w: number, h: number, draw: (c: Pen) => void, repeat = false): THREE.CanvasTexture => {
-  const e = document.createElement('canvas'); e.width = w; e.height = h; draw(e.getContext('2d')!);
-  const t = new THREE.CanvasTexture(e); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-};
 const fill = (c: Pen, x: number, y: number, w: number, h: number, css: string): void => { c.fillStyle = css; c.fillRect(x, y, w, h); };
 
 /** Concrete cast against boards, with streaks where water runs down. */

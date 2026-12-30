@@ -1,22 +1,14 @@
 import * as THREE from 'three';
 import { noise, type Cell } from '../../landmarks/builder';
+import { drawn, shared } from '../../drawn';
 
 type Pen = CanvasRenderingContext2D;
 const SIZE = 1024;
-function canvas(size: number, draw: (c: Pen) => void, repeat = false): THREE.CanvasTexture {
-  const el = document.createElement('canvas');
-  el.width = el.height = size;
-  draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
+const canvas = (size: number, draw: (c: Pen) => void, repeat = false): THREE.CanvasTexture => drawn(size, size, draw, repeat);
 const cell = (x: number, y: number, w: number, h: number, pad = 1.5): Cell => [(x + pad) / SIZE, 1 - (y + h - pad) / SIZE, (x + w - pad) / SIZE, 1 - (y + pad) / SIZE];
 
 /** Glazed pantiles in near-white, tinted by vertex colour. 2 m square: 6 courses of 8 tiles. Metal roofs use it too, where it reads as seams. */
-export const pantiles = () => canvas(512, (c) => {
+export const pantiles = shared(() => canvas(512, (c) => {
   c.fillStyle = '#d8d8d8'; c.fillRect(0, 0, 512, 512);
   for (let j = 0; j < 6; j++) for (let i = 0; i < 8; i++) {
     const x = i * 64, y = (j * 512) / 6, h = 512 / 6, g = c.createLinearGradient(x, 0, x + 64, 0), k = 205 + Math.floor(noise(i * 7 + j * 31) * 50);
@@ -25,15 +17,15 @@ export const pantiles = () => canvas(512, (c) => {
     c.fillStyle = 'rgba(0,0,0,.42)'; c.fillRect(x, y + h - 9, 64, 9);
     c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x + 10, y, 22, 5);
   }
-}, true);
+}, true));
 
 /** Pale ashlar in slabs, 4 m square, tinted by vertex colour. */
-export const ashlar = () => canvas(512, (c) => {
+export const ashlar = shared(() => canvas(512, (c) => {
   c.fillStyle = '#eceae6'; c.fillRect(0, 0, 512, 512);
   for (let i = 0; i < 2400; i++) { const g = Math.floor(165 + noise(i) * 90); c.fillStyle = `rgba(${g},${g},${g - 4},.35)`; c.fillRect(noise(i + 0.17) * 512, noise(i + 0.71) * 512, 3, 2); }
   c.fillStyle = 'rgba(60,58,52,.2)';
   for (let y = 0; y < 4; y++) { c.fillRect(0, y * 128, 512, 2); for (let x = 0; x < 2; x++) c.fillRect(x * 256 + (y % 2) * 128, y * 128, 2, 128); }
-}, true);
+}, true));
 
 export const WINDOW = {
   lead: cell(0, 0, 128, 512), shop: cell(128, 0, 256, 256), mezzanine: cell(384, 0, 256, 256), sash: cell(640, 0, 128, 256), white: cell(768, 0, 128, 256), blue: cell(896, 0, 128, 256),
@@ -41,7 +33,7 @@ export const WINDOW = {
   arcade: cell(0, 512, 256, 256), green: cell(256, 512, 128, 256), rose: cell(384, 512, 128, 128), entrance: cell(512, 512, 256, 256), portico: cell(768, 512, 128, 256),
 };
 
-export const windows = () => canvas(SIZE, (c) => {
+export const windows = shared(() => canvas(SIZE, (c) => {
   const pane = (x: number, y: number, w: number, h: number, hi = '#8396a2', lo = '#333e46') => {
     const g = c.createLinearGradient(x, y, x + w * 0.4, y + h);
     g.addColorStop(0, hi); g.addColorStop(0.6, lo); g.addColorStop(1, '#222a30');
@@ -106,14 +98,14 @@ export const windows = () => canvas(SIZE, (c) => {
   // Main entrance of the store, and the doors behind the columns of the exchange.
   fill(512, 512, 256, 256, '#211f1e'); display(524, 560, 70, 196, 61); display(686, 560, 70, 196, 67); for (const x of [606, 644]) { pane(x, 560, 32, 196, '#b0a37f', '#4a4032'); } fill(524, 524, 232, 26, '#4a453e');
   fill(768, 512, 128, 256, '#2a1d19'); for (const x of [776, 836]) for (const [y, h] of [[522, 50], [582, 80], [672, 84]]) { fill(x, y, 52, h, '#3a2924'); fill(x + 6, y + 6, 40, h - 12, '#2f211d'); }
-});
+}));
 
 export const DECAL = {
   clock: cell(0, 0, 256, 256), dial: cell(256, 0, 256, 256), glas: cell(0, 256, 1024, 160), borsen: cell(0, 416, 512, 96), rail: cell(0, 512, 256, 96), fence: cell(256, 512, 256, 96), frieze: cell(0, 608, 512, 64),
   flowers: cell(512, 512, 256, 256), monogram: cell(768, 512, 128, 160), plaque: cell(896, 512, 128, 160), diaper: cell(0, 672, 256, 128), tablet: cell(256, 672, 256, 128),
 };
 
-export const decals = () => canvas(SIZE, (c) => {
+export const decals = shared(() => canvas(SIZE, (c) => {
   const ROMAN = ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
   // Clocks, both at ten past ten: the dark rim and blue-grey dial of the cathedral, and a white one with a black rim.
   for (const [x, rim, dial, mark, hand] of [[128, '#2d2f33', '#b9c6cf', '#23262a', '#1d2024'], [384, '#26231f', '#f2f0ea', '#1d1b19', '#1d1b19']] as const) {
@@ -153,4 +145,4 @@ export const decals = () => canvas(SIZE, (c) => {
   c.restore();
   // Stone tablet with a line of text too small to read.
   c.fillStyle = '#8d8577'; c.fillRect(256, 672, 256, 128); c.fillStyle = '#4e483f'; for (let j = 0; j < 6; j++) for (let i = 0; i < 11; i++) c.fillRect(274 + i * 20, 688 + j * 17, 8 + noise(i + j * 11) * 9, 6);
-});
+}));

@@ -10,6 +10,7 @@ import { SITE as ROA } from './areas/roa/land';
 import { driven, kerbed } from './street/roads';
 import { FALL, STRIDE } from './sidewalks/walks';
 import { reserved } from './street/eufemia';
+import { paved as filled } from './street/grefsen';
 import { lawn, lawns } from './street/lawns';
 import type { Run, Tracks } from './tracks';
 import { FLOORS, HOLES as SHORES } from './areas/tjuvholmen/land';
@@ -330,7 +331,7 @@ export function split(r: Run, tracks: Tracks, onRoad: (x: number, z: number) => 
   const e = tracks.net.edges[r.edge];
   if (e.tunnel || e.bridge) return [];
   const road: boolean[] = [];
-  for (let i = r.from; i <= r.to; i++) road.push(!!e.depot || onRoad(e.p[i * 2], e.p[i * 2 + 1]) || (!e.metro && paving(e.p[i * 2], e.p[i * 2 + 1])));
+  for (let i = r.from; i <= r.to; i++) road.push(!!e.depot || onRoad(e.p[i * 2], e.p[i * 2 + 1]) || (!e.metro && (paving(e.p[i * 2], e.p[i * 2 + 1]) || filled(e.p[i * 2], e.p[i * 2 + 1]))));
   const out: { kind: 'street' | 'ballast' | 'grass'; p: number[] }[] = [];
   let kind: 'street' | 'ballast' | 'grass' | undefined;
   // A crossing street does not turn the track into a street; look 16 m either way.

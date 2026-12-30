@@ -129,8 +129,7 @@ describe('driving on from there', () => {
     const was = all(); const twin = ({ id, n, e }: (typeof was)[number], others: typeof was) => others.some((o) => o.id === id && o.n === n && o.e.every((v, i) => Math.abs(v - e[i]) < 0.03));
     expect(was.length).toBeGreaterThan(kind.plan.sections.length * 4);
     vehicle.turnAbout(); vehicle.update(s.tram, 50, false, 0); const now = all();
-    // But for the shell of the cab in front, which hangs in the cab, and the glass of the SL18's lamps, white in front and red behind.
-    const { trim, parts } = kind.model(), [a, b] = [parts[0].lit, parts[parts.length - 1].lit], apart = new Set([trim, ...(name === 'SL18' ? [a, b] : [])].map(shape));
+    const apart = new Set([shape(kind.model().trim)]); // the shell of the cab in front hangs in the cab
     for (const [from, to] of [[was, now], [now, was]]) expect(from.filter((o) => !apart.has(o.id) && !twin(o, to)).map((o) => [o.id, o.n, ...o.e.slice(12, 15)])).toEqual([]);
     expect(now.length).toBe(was.length);
   });
@@ -156,6 +155,15 @@ describe('what stays where it is when the other end is taken for the front', () 
       vehicle.turnAbout(); expect(vehicle.side).toBe(-side); const now = () => Array.from({ length: n }, (_, i) => vehicle.open(i, vehicle.side)).reverse(); expect(now(), name).toEqual(open);
       vehicle.update(s.tram, 50, false, 0); expect(now(), name).toEqual(open); vehicle.update(s.tram, 50, false, 0.1); now().forEach((g, i) => (open[i] ? expect(g).toBeGreaterThan(open[i]) : expect(g).toBe(0)));
       expect(vehicle.counted({ side: 1, index: 0 })).toEqual({ side: -1, index: n - 1 });
+    }
+  });
+  it('hides the mirroring panes of the same doors, which are the open ones', () => {
+    for (const [name, kind, line] of TWO) for (const side of [1, -1] as const) {
+      const { s, vehicle } = out(kind, line, 0); vehicle.furnish(true); vehicle.doorSide = side; s.tram.doorsOpen = true; if (s.tram.doorSwitch) Object.assign(s.tram.doorSwitch, { mode: 'all', side }); for (let i = 0; i < 80; i++) { s.tram.moveDoors(0.1); vehicle.update(s.tram, 50, false, 0.1); }
+      const panes = (on: boolean) => { vehicle.group.updateMatrixWorld(true); const all: string[] = []; vehicle.group.traverse((o) => { if (!o.userData.pane || o.visible !== on) return; const { x, z } = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); all.push(`${Math.round(x * 5) / 5 + 0} ${Math.round(z * 5) / 5 + 0}`); }); return all.sort(); };
+      const open = panes(false), shut = panes(true); expect(open.length, name).toBe(kind.plan.doors.filter((_, i) => vehicle.open(i, side) > 0.9).length); expect(open.length, name).toBeGreaterThan(2);
+      vehicle.turnAbout(); vehicle.update(s.tram, 50, false, 0); expect(panes(false), name).toEqual(open); expect(panes(true), name).toEqual(shut);
+      vehicle.turnAbout(); vehicle.update(s.tram, 50, false, 0); expect(panes(false), name).toEqual(open);
     }
   });
   it('the door to each cab, open or shut', () => {

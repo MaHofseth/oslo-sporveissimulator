@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { noise, type Cell, type Face, type Layer, type Point, type Spot } from '../../landmarks/builder';
 import { Model } from '../stortorvet/kit';
+import { drawn, shared } from '../../drawn';
 
 const TILE = 4.4, HIGH = Math.sqrt(3) / 2;
 
@@ -52,12 +53,9 @@ export class Church extends Model {
   }
 }
 
-function drawn(draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
-  const el = document.createElement('canvas'); el.width = el.height = 1024; draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-}
+const canvas = (draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture => drawn(1024, 1024, draw, true);
 /** Granite in uneven courses, 4.4 m square, in near-white to be tinted: Vålerenga kirke. */
-export const granite = (): THREE.Texture => drawn((c) => {
+export const granite = shared((): THREE.Texture => canvas((c) => {
   c.fillStyle = '#8f8a80'; c.fillRect(0, 0, 1024, 1024);
   const HIGHS = [70, 52, 84, 60, 76, 50, 88, 64, 72, 56, 82, 66, 74, 58, 72]; let y = 0; // together 1024
   HIGHS.forEach((h, row) => {
@@ -69,13 +67,13 @@ export const granite = (): THREE.Texture => drawn((c) => {
     y += h;
   });
   for (let i = 0; i < 9000; i++) { c.fillStyle = noise(i + 0.4) > 0.5 ? 'rgba(255,255,255,.10)' : 'rgba(35,32,28,.13)'; c.fillRect(noise(i) * 1024, noise(i + 0.6) * 1024, 4, 3); }
-});
+}));
 /** Natural slate laid as scales, 2 m square, in near-white to be tinted. */
-export const slate = (): THREE.Texture => drawn((c) => {
+export const slate = shared((): THREE.Texture => canvas((c) => {
   c.fillStyle = '#77797a'; c.fillRect(0, 0, 1024, 1024); const N = 8, W = 1024 / N, H = 1024 / 12;
   for (let row = -1; row < 13; row++) for (let i = -1; i <= N; i++) { // the lower end of each scale lies over the next row: painted from the top down, as seen on the roof
     const x = (i + (row & 1 ? 0.5 : 0)) * W, y = row * H, v = 168 + noise(((i + N) % N) * 9.1 + ((row + 12) % 12) * 4.7) * 74, g = noise(((i + N) % N) * 3.3 + ((row + 12) % 12) * 8.1) * 14;
     c.fillStyle = `rgb(${v - g * 0.5},${v + 2},${v - g})`; c.strokeStyle = 'rgba(28,30,32,.6)'; c.lineWidth = 5;
     c.beginPath(); c.moveTo(x, y); c.lineTo(x + W, y); c.lineTo(x + W, y + H * 0.75); c.lineTo(x + W / 2, y + H * 1.35); c.lineTo(x, y + H * 0.75); c.closePath(); c.fill(); c.stroke();
   }
-});
+}));

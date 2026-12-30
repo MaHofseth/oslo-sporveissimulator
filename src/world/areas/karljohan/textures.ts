@@ -1,17 +1,8 @@
 import * as THREE from 'three';
 import { noise, type Cell } from '../../landmarks/builder';
+import { drawn as canvas } from '../../drawn';
 
-type Pen = CanvasRenderingContext2D;
-export function canvas(w: number, h: number, draw: (c: Pen) => void, repeat = false): THREE.CanvasTexture {
-  const el = document.createElement('canvas');
-  el.width = w; el.height = h;
-  draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
+export { canvas };
 
 /** Brick in 4.4 m squares, as Builder expects: 58 courses of 7.6 cm, six groups of two stretchers and a header. */
 function masonry(mortar: string, tones: string[], blotch: string): THREE.Texture {

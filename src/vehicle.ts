@@ -110,6 +110,8 @@ export class Vehicle {
   private atDesk?: Driver;
   private people?: Riders;
   private saloon?: Inside;
+  /** What the lamps' glass is part of in front and at the back, where that is white at one end and red at the other; and whether they have changed places. */
+  private readonly lamps: THREE.Mesh[] = []; private changed = false;
   /** What stays where it is when the drawing is turned about, though it is not the same seen from both ends: the shells that are the same way round as those at the other end, and all that `Inside` adds. */
   private readonly shells: THREE.Object3D[] = []; private fittings: THREE.Object3D[] = [];
   /** What the windows mirror to those inside, drawn only while somebody is there to see it. */
@@ -149,6 +151,7 @@ export class Vehicle {
         for (const o of doors) { const away = (d: number) => Math.abs(d - sections[i].centre - way * o.z), { index } = all.reduce((a, b) => (away(b.d.d) < away(a.d.d) ? b : a)); this.panes.push({ body, geometry: o.geometry, material: glass, door: { index, side: way * o.side } }); }
       }
       const glass = mesh(body, part.glass, material.glass); glass.renderOrder = 1;
+      if (!plan.oneWay && (!i || i === last) && m.parts[0].lit !== m.parts[last].lit) this.lamps.push(lit);
       if (!i) this.fronts.push(lit, glass); if (i && i === last) this.tail.walls.push(lit, glass);
       if (part.signs) mesh(body, part.signs, sign).renderOrder = 2;
       // The cab at the back, and those in the middle where two units are coupled: each the front one's, turned round or not.
@@ -270,6 +273,7 @@ export class Vehicle {
     [this.ajar, tail.ajar] = [tail.ajar, this.ajar]; [this.wish, tail.wish] = [tail.wish, this.wish];
     const round = (o: THREE.Object3D): void => { o.rotation.y = o.rotation.y ? 0 : Math.PI; };
     this.shells.forEach(round); for (const o of this.fittings) { for (const d of [this.cabDoor, tail.door]) d?.give(o as THREE.Mesh); round(o); this.sections[last - this.sections.indexOf(o.parent as THREE.Bone)].add(o); }
+    for (const p of this.panes) if (p.door && this.shells.includes(p.body)) p.door = { index: length - 1 - p.door.index, side: -p.door.side }; // they stay by theirs, which is counted from the other end
     // Panes and what is left of them.
     const other = (d: Leaf): Leaf => this.doors.find((o) => o.door === length - 1 - d.door && o.x === -d.x && o.dir === -d.dir && o.joint === d.joint)!, halves = [...this.halves]; this.halves.clear();
     for (const [d, m] of halves) this.halves.set(other(d), m);
@@ -279,6 +283,12 @@ export class Vehicle {
     }
     if (this.dents.any) this.dents.turnAbout();
     this.cabDoor?.lose(); tail.door?.lose(); this.hang(); this.hangTail();
+  }
+  /** The glass of the lamps is white at the end that leads, and red at the other. */
+  private lead(): void {
+    const { lamps: [a, b], turned } = this; if (!b || this.changed === turned) return; this.changed = turned;
+    this.dents.lift(); for (const d of [this.cabDoor, this.tail.door]) for (const m of [a, b]) d?.give(m);
+    [a.geometry, b.geometry] = [b.geometry, a.geometry]; this.hang(); this.hangTail();
   }
   /** Driven from there, so that this is the front: call when its ends have changed. */
   settle(): void { this.about = false; }
@@ -541,7 +551,7 @@ export class Vehicle {
   }
 
   update(tram: Tram, limit: number, insideCab: boolean, dt: number): void {
-    this.going = tram.v; const s = this.sections, { plan, arm } = this.kind, rear = this.rear = tram.rear && !!plan.shunt && !!this.kind.shunt; this.turned = (rear !== tram.backing) !== this.about;
+    this.going = tram.v; const s = this.sections, { plan, arm } = this.kind, rear = this.rear = tram.rear && !!plan.shunt && !!this.kind.shunt; this.turned = (rear !== tram.backing) !== this.about; this.lead();
     const lies = (back: number): Pose => this.track.pose(tram.s - this.behind(back)), fell = lies(0).roll !== undefined; if (fell) strewn(lies, this.lies, plan); else lay(lies, this.lies, plan);
     const lean = this.swing(dt); this.lies.forEach((f, i) => { s[i].position.set(f.x, f.y, f.z); s[i].rotation.set(f.pitch, f.yaw, fell ? lean + (f.roll ?? 0) : lean, 'YXZ'); });
     if (arm) this.pantograph?.follow(this.track, tram.s - this.behind(this.armAft ? plan.length - arm.head : arm.head), tram.arm);

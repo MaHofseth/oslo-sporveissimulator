@@ -38,11 +38,12 @@ export class CarMirrors {
     if (scene.fog) renderer.setClearColor(scene.fog.color, 1);
     t.viewport.set(i * W, 0, W, H); t.scissor.copy(t.viewport); t.scissorTest = true;
     renderer.setRenderTarget(t);
-    renderer.render(scene, this.cameras[i]);
-    renderer.setRenderTarget(target);
-    renderer.setClearColor(this.clear, alpha);
-    renderer.autoClear = autoClear;
-    scene.matrixWorldAutoUpdate = matrices;
-    renderer.shadowMap.autoUpdate = shadows;
+    try { renderer.render(scene, this.cameras[i]); } finally {
+      renderer.setRenderTarget(target);
+      renderer.setClearColor(this.clear, alpha);
+      renderer.autoClear = autoClear;
+      scene.matrixWorldAutoUpdate = matrices;
+      renderer.shadowMap.autoUpdate = shadows;
+    }
   }
 }

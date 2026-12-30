@@ -12,6 +12,7 @@ import { letters } from './letters';
 import type { Tracks } from '../tracks';
 import { kerbed } from './roads';
 import { area, without, type Ring } from './shape';
+import { STONES, setts } from './grefsen';
 
 /** In the order they are drawn, so paint lies on patches. The shader in look.ts knows these numbers, too. */
 export const enum Kind { setts = -2, red = -1, gutter, bed, patch, seam, groove, lid, drain, zebra, white, yellow, edge, dash }
@@ -133,11 +134,12 @@ export function marks(key: string, t: Place): Mark[] {
     const by = tar.filter((g) => Math.min(g[0], g[2]) - g[4] < b[2] && Math.max(g[0], g[2]) + g[4] > b[0] && Math.min(g[1], g[3]) - g[4] < b[3] && Math.max(g[1], g[3]) + g[4] > b[1]);
     for (const q of pieces(beside(r.p, 0), (x, z) => mine(x, z) && !others(x, z) && !by.some((g) => away(g, x, z) < g[4] + 0.5))) band(out, Kind.setts, straight(q, 0.02), -r.w / 2 - 0.05, r.w / 2 + 0.05, 0, r.w / 2 + 0.05);
   }
+  for (const { p, w } of STONES) for (const q of pieces(beside(p, 0), (x, z) => mine(x, z) && !others(x, z) && !tar.some((g) => away(g, x, z) < g[4] + 0.5))) band(out, Kind.setts, straight(q, 0.02), -w, w, 0, w);
 
   // ---------- rails ----------
   for (const whole of t.beds) for (const p of pieces(whole, (x, z) => mine(x, z) && !others(x, z))) {
     const q = straight(p, 0.012); if (q.length < 4) continue;
-    band(out, Kind.bed, q, -BED - SOFT, BED + SOFT, 0, BED);
+    for (const r of pieces(p, (x, z) => !setts(x, z))) band(out, Kind.bed, straight(r, 0.012), -BED - SOFT, BED + SOFT, 0, BED); // the setts go on between the rails
     band(out, Kind.groove, q, -RAIL - 0.09, -RAIL + 0.12, -RAIL, 1);
     band(out, Kind.groove, q, RAIL - 0.12, RAIL + 0.09, RAIL, 1, true);
   }

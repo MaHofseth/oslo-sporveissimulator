@@ -80,6 +80,8 @@ const FLOORS = {
   street: { paving: '#767471', slabs: false, kerb: '#cdcac2', kerbWidth: 0.36, warn: 'studs', strip: '#bcbab4', width: 0.34, gap: 0.34 },
   /** Grey concrete pavers with a dark ribbed strip. */
   pavers: { paving: '#a19f9b', slabs: true, kerb: '#d3d0c8', kerbWidth: 0.36, warn: 'ribs', strip: '#5d6064', width: 0.34, gap: 0 },
+  /** The same pavers inside a broad reddish edge. */
+  brown: { paving: '#a19f9b', slabs: true, kerb: '#a8795a', kerbWidth: 0.5, warn: 'ribs', strip: '#5d6064', width: 0.34, gap: 0 },
   /** Asphalt, broad concrete kerb and a yellow line: lines on their own track outside town. */
   suburb: { paving: '#7d7c7b', slabs: false, kerb: '#d8d5cc', kerbWidth: 0.42, warn: 'line', strip: '#e2b422', width: 0.1, gap: 0.06 },
   /** Asphalt with a white concrete kerb and pale studs right behind it: the Ekeberg line since it was rebuilt. */
@@ -89,7 +91,7 @@ const FLOORS = {
 const GROUND = list<keyof typeof FLOORS>({
   granite: 'Jernbanetorget, Nationaltheatret, Stortorvet, Øvre Slottsgate, Dronningens gate, Tinghuset, Tullinløkka, Bogstadveien, Majorstuen, Storgata, Nybrua, Middelalderparken, Aker brygge, Kontraskjæret',
   garden: 'Sportsplassen, Holtet, Sørli, Kastellet, Bråten, Sæter, Ljabru',
-  quay: 'Bjørvika', street: '', pavers: '', suburb: '',
+  quay: 'Bjørvika', brown: 'Grefsen stasjon', street: '', pavers: '', suburb: '',
 });
 export const floor = (name: string): Floor => {
   const l = look(name);

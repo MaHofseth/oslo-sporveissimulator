@@ -6,6 +6,7 @@ const SIZE = 1024, cell = (x: number, y: number, w: number, h: number): Cell => 
 /** What is written and painted on the houses: where it is on the sheet, and how many times wider than high. */
 export const SIGN = {
   hall: { cell: cell(0, 0, 760, 92), wide: 760 / 92 }, youth: { cell: cell(0, 96, 560, 56), wide: 10 }, grefsen: { cell: cell(0, 156, 480, 72), wide: 480 / 72 },
+  name: { cell: cell(0, 884, 480, 92), wide: 480 / 92 }, bus: { cell: cell(490, 884, 130, 130), wide: 1 }, pane: { cell: cell(640, 890, 100, 120), wide: 100 / 120 },
   senter: { cell: cell(0, 232, 1000, 80), wide: 12.5 }, mural: { cell: cell(0, 320, 1024, 560), wide: 1024 / 560 }, banner: { cell: cell(780, 0, 100, 228), wide: 100 / 228 }, door: { cell: cell(890, 0, 130, 228), wide: 130 / 228 },
 } as const;
 
@@ -24,6 +25,8 @@ export const signs = (): THREE.CanvasTexture => canvas(SIZE, SIZE, (c) => {
   blob('#e8a33a', 350, 800, 70, 34); blob('#d98a2b', 720, 812, 80, 30); blob('#3f7a3f', 200, 850, 120, 40); blob('#3f7a3f', 560, 860, 180, 34);
   c.fillStyle = 'rgba(20,10,10,.16)'; for (let y = 320; y < 880; y += 14) c.fillRect(0, y, 1024, 3); // the slats
   box('#3f8f52', 780, 0, 100, 228); blob('#f1f5ec', 830, 60, 26); c.save(); c.translate(832, 214); c.rotate(-Math.PI / 2); say('Sandaker', 34, '#f1f5ec', 0, 0, 120); c.restore();
+  box('#1b2c50', 0, 884, 480, 92); say('Grefsen', 66, '#f4f6f8', 30, 932, 300, 700); box('rgba(176,204,214,.34)', 636, 886, 108, 128); // the station's boards, and glass
+  box('#1f5fa8', 490, 884, 130, 130); box('#f4f6f8', 508, 902, 94, 80); box('#f4f6f8', 520, 980, 18, 16); box('#f4f6f8', 572, 980, 18, 16); box('#1f5fa8', 518, 912, 74, 34); blob('#1f5fa8', 526, 966, 6); blob('#1f5fa8', 584, 966, 6); // a bus from the front
   // The orange doors of Trikkehallen with their glass and long curved handles.
   box('#6a625c', 890, 0, 130, 228); box('#39484f', 898, 6, 114, 60); for (const x of [898, 957]) { box('#c9742a', x, 74, 55, 150); box('#222b2f', x + 10, 84, 35, 52); box('#222b2f', x + 10, 150, 35, 58); }
   c.strokeStyle = '#d7dadb'; c.lineWidth = 4; c.beginPath(); c.moveTo(944, 92); c.quadraticCurveTo(958, 150, 930, 214); c.moveTo(966, 92); c.quadraticCurveTo(952, 150, 980, 214); c.stroke();

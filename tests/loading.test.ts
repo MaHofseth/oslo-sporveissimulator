@@ -2,7 +2,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hurry } from '../src/breath';
 import type { ChunkData, NetworkData } from '../src/map';
+import { distances } from '../src/reach';
 import { KarlJohan } from '../src/world/areas/karljohan';
 import { KarlJohansGate } from '../src/world/areas/karljohansgate';
 import { Storgata } from '../src/world/areas/storgata';
@@ -244,6 +246,18 @@ describe('the streamed city', () => {
     expect(missing(100)).toBe(false); expect(missing()).toBe(true);
     await w.ready(0, 0, () => {}, 100);
   }, 2000);
+
+  it('begins a drive once all but what the haze hides is there, at any distance and in any weather, and fetches the rest', () => {
+    for (const reach of ['near', 'medium', 'far', 'farthest'] as const) for (const weather of ['clear', 'rain', 'snow'] as const) {
+      const far = distances(reach, weather), { w } = city({ reach, weather, limits: far }), { enough } = w as unknown as { enough: number };
+      expect(enough).toBeLessThan(far.load - 150); expect(enough).toBeGreaterThanOrEqual(Math.min(1550, far.fog * 0.8)); // four fifths of the haze at least, and what lies beyond is asked for as ever:
+      expect(w.wanted(5000).filter(([kind]) => kind === 'chunk').length).toBeGreaterThan(Math.PI * (enough / size) ** 2);
+    }
+  });
+  it('asks for more at once while the player waits for the drive, so that the worker is never without work', () => {
+    const asks = () => { const { w, sent } = city({ limits: distances('medium', 'clear') }); w.stream(Infinity); return sent.filter((m) => m.type === 'chunk').length; }, before = asks();
+    hurry(true); try { expect(asks()).toBeGreaterThan(before); } finally { hurry(false); } expect(asks()).toBe(before);
+  });
 
   it('lets go of a place it got ready a few seconds after, wherever the camera is, but not while it is still loading', async () => {
     const { w, sent } = city({ share: () => 0 }), eye = new THREE.Vector3(5000, 0, 5000), run = (s: number) => { for (let t = 0; t < s; t += 0.1) w.update(eye, 0.1); };

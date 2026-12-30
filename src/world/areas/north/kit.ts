@@ -1,9 +1,10 @@
 import type { Cell, Face, Layer, Opening } from '../../landmarks/builder';
 import { face, type Hole, type Plan, type Works } from '../karljohan/kit';
 import type { Height } from '../storgata/kit';
+import type { Landing } from '../../steps';
 
 /** What a builder gets: where to draw, the height of the land, and the outlines from the map by their numbers, simplified by `straight` metres. */
-export interface Site { b: Works; y: Height; outline(id: number, straight?: number): Plan }
+export interface Site { b: Works; y: Height; outline(id: number, straight?: number): Plan; /** For what one can stand on above the land. */ floors: Landing[] }
 export type Build = (s: Site) => Generator<void>;
 
 /** Wall plane between two places on the map, x and z, left to right as seen from outside. */

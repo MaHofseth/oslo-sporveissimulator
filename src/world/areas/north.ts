@@ -6,6 +6,7 @@ import { rooms } from '../../shade/rooms';
 import type { Weather } from '../../sim/tram';
 import type { Area } from '../areas';
 import type { Layer } from '../landmarks/builder';
+import { type Landing, lay } from '../steps';
 import { Terrain } from '../terrain';
 import type { KarlJohan } from './karljohan';
 import { Works, type Plan } from './karljohan/kit';
@@ -17,6 +18,7 @@ import type { Build } from './north/kit';
 import { BOARDS, trikkehallen } from './north/kjelsas';
 import { YELLOW, mill, senter, station } from './north/sandaker';
 import { signs } from './north/textures';
+import { NOISE, PARAPET, yard } from './north/yard';
 import { YARD, marcus } from './north/torshov';
 import type { Height } from './storgata/kit';
 import { share } from '../turns';
@@ -29,18 +31,18 @@ type Line = readonly (readonly [x: number, z: number])[];
 export const PLACES: { at: readonly [x: number, z: number, reach: number]; walls: 'buff' | 'plaster'; build: Build[]; parts: [id: number, high: number][]; fences: [Line, ground: number, high: number][] }[] = [
   { at: [1880, -1440, 100], walls: 'buff', build: [marcus], parts: [[113627963, 20], [113509519, 21]], fences: [[YARD, 49.5, 3]] },
   { at: [2280, -2280, 220], walls: 'plaster', build: [senter, station, mill], parts: [[38090068, 5], [93760504, 9], [101264903, 14], [909139854, 18]], fences: [[YELLOW, 87, 2.2]] },
-  { at: [2952, -2600, 80], walls: 'plaster', build: [grefsen], parts: [[66376542, 11]], fences: [] },
+  { at: [2955, -2585, 125], walls: 'plaster', build: [grefsen, yard], parts: [[66376542, 11]], fences: [[PARAPET, 112.6, 0.9], [NOISE, 112.8, 2]] },
   { at: [3182, -5118, 40], walls: 'plaster', build: [trikkehallen], parts: [[106830068, 5.5]], fences: [[BOARDS, 167.6, 2]] },
 ];
 const outlines = (net: NetworkData): ((id: number, straight?: number) => Plan) => { const places = new Map((net.landmarks ?? []).map((l) => [l.id, l])); return (id, straight = 0.1) => corners(places.get(`no-${id}`)!.p, straight); };
 /** All that is drawn of one building. Without graphics, so that it can be tested. */
-export function draft(net: NetworkData, y: Height, build: Build, walls: 'buff' | 'plaster' = 'plaster'): { b: Works; steps: Generator<void> } { const b = new Works(walls); return { b, steps: build({ b, y, outline: outlines(net) }) }; }
+export function draft(net: NetworkData, y: Height, build: Build, walls: 'buff' | 'plaster' = 'plaster'): { b: Works; steps: Generator<void>; floors: Landing[] } { const b = new Works(walls), floors: Landing[] = []; return { b, floors, steps: build({ b, y, outline: outlines(net), floors }) }; }
 
 interface Part { group: THREE.Group; place: (typeof PLACES)[number]; work?: Generator<void>; started: boolean; tops?: THREE.Mesh; /** Kept from one try to the next. */ terrain?: Terrain }
 
 /**
  * What one steers by on the way north from Birkelunden, where the houses of the map are not enough: Marcus Thranes hus, Sandaker senter with the
- * old fire station and the mill, Grefsen stasjon, Trikkehallen in the loop at Kjelsås, and Grefsenkollen behind it all. Each place is a few
+ * old fire station and the mill, Grefsen stasjon and all round it, Trikkehallen in the loop at Kjelsås, and Grefsenkollen behind it all. Each place is a few
  * meshes, one for each material, the same from near and far. The ordinary houses, the gardens and the land are in the map (tools/north.mjs).
  */
 export class North implements Area {
@@ -84,7 +86,7 @@ export class North implements Area {
 
   private *build(p: Part, terrain: Terrain): Generator<void> {
     const y = (x: number, z: number): number => terrain.height(x, z) ?? 0, works: Works[] = [], mats = this.materials(); yield;
-    for (const build of p.place.build) { const { b, steps } = draft(this.net, y, build, p.place.walls); while (!steps.next().done) yield; works.push(b); yield; }
+    for (const build of p.place.build) { const { b, steps, floors } = draft(this.net, y, build, p.place.walls); while (!steps.next().done) yield; lay([], floors); works.push(b); yield; }
     for (const layer of LAYERS) {
       const parts: THREE.BufferGeometry[] = []; for (const b of works) if (b.has(layer)) { parts.push(b.geometry(layer)); yield; }
       if (!parts.length) continue;

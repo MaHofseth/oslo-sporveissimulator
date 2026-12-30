@@ -19,12 +19,13 @@ export function picture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camer
   renderer.autoClear = true;
   if (scene.fog) renderer.setClearColor(scene.fog.color, 1); // the sky is beyond the range of these cameras
   renderer.setRenderTarget(to);
-  renderer.render(scene, camera);
-  renderer.setRenderTarget(target);
-  renderer.setClearColor(clear, alpha);
-  renderer.autoClear = autoClear;
-  scene.matrixWorldAutoUpdate = matrices;
-  renderer.shadowMap.autoUpdate = shadows;
+  try { renderer.render(scene, camera); } finally {
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(clear, alpha);
+    renderer.autoClear = autoClear;
+    scene.matrixWorldAutoUpdate = matrices;
+    renderer.shadowMap.autoUpdate = shadows;
+  }
 }
 
 /**

@@ -118,7 +118,7 @@ export function shell(p: DeskPlan): Mesher {
   else if (p.partition) partition(to, p.partition, [left + eye[0], p.right], [p.floor, p.ceiling], back - 0.02, 0.04, eye[0], -1);
   else to.box(right - left, p.ceiling - p.floor, 0.04, c.lining, (right + left) / 2, (p.ceiling + p.floor) / 2, back - 0.02).box((right - left) * 0.42, 1.05, 0.012, '#39464e', right - 0.36, 2.05, back - 0.045);
   const tall = Math.min(1.55, (p.partition?.sill ?? 9) - p.floor - 0.03); // a cupboard, no higher than the glass
-  to.box(0.46, tall, 0.3, c.frame, left + 0.27, p.floor + tall / 2, back - 0.2).box(0.4, 0.004, 0.006, RUBBER, left + 0.27, p.floor + 0.8, back - 0.352).box(0.1, 0.02, 0.006, METAL, left + 0.27, p.floor + 1.05, back - 0.353);
+  if (!p.bareWall) to.box(0.46, tall, 0.3, c.frame, left + 0.27, p.floor + tall / 2, back - 0.2).box(0.4, 0.004, 0.006, RUBBER, left + 0.27, p.floor + 0.8, back - 0.352).box(0.1, 0.02, 0.006, METAL, left + 0.27, p.floor + 1.05, back - 0.353);
   // Half a wall on the right with a rail on top: from there the driver sees who gets on.
   if (!p.beside) to.box(0.035, 0.72, back - 0.1, c.lining, right, p.floor + 0.36, (back - 0.1) / 2 + 0.05).rod([right, p.floor + 0.76, 0.08], [right, p.floor + 0.76, back - 0.04], 0.018, '#f2c21c', 8).rod([right, p.floor, 0.08], [right, p.ceiling, 0.08], 0.02, '#f2c21c', 8);
 

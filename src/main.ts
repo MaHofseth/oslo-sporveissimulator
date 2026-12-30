@@ -32,6 +32,8 @@ import type { CarShift } from './pick';
 import { onward, part, unseen, type Told } from './progress';
 import { atOnce, breathe, calmly, quiet, until, type Pieces } from './breath';
 import { failed } from './failed';
+import { askWhat } from './blackbox';
+import { CarryOn, placed } from './carryon';
 import { lookedAfter, typeOf, type Choosable, type Livery } from './livery';
 import { lineFile } from './shop/lines';
 import { Visit, type Offer } from './shop/visit';
@@ -68,6 +70,7 @@ import { Vehicle } from './vehicle';
 import { meSoon } from './vehicle/driver';
 import { touching } from './vehicle/dents';
 import { inSwing, looksAt } from './vehicle/gate';
+import { opens } from './vehicle/plan';
 import { aimedAt, doorFor, pushesOf, type Aim, type Push } from './vehicle/pushes';
 import { drawnAs, KINDS, modelSoon, MX6_KIND, oldTimes, type TramKind } from './vehicle/kinds';
 import { carsFor, metroDrive, sixCall, type Cars } from './sim/cars';
@@ -177,7 +180,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   await breathe(); const depots = await Depots.soon(net); told(0.5);
   await breathe(); const landmarks = new Landmarks(net); told(0.55);
   await breathe(); const square = new Jernbanetorget(net); told(0.6);
-  await breathe(); const areas = await Areas.soon(net, part(told, 0.6, 0.9));
+  await breathe(); const areas = await Areas.soon(net, part(told, 0.6, 0.9)); areas.join(stops.nearby);
   await breathe(); const pointSignals = new PointSignals(network, await calmly(pointSignalsSoon(network)));
   const lineSignals = new LineSignals(network, await calmly(lineSignalsSoon(network, pointSignals.signals)));
   await breathe(); const tracks = await calmly(Rails.soon(net)), traffic = new Traffic(net, world, tracks);
@@ -529,13 +532,13 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   async function loadStart({ x, y = 0, z }: Spot, told: Told): Promise<void> {
     const at = new THREE.Vector3(x, y, z); let there = false;
     const near = async (): Promise<void> => { while (!there) await built(unseen, 1000, at); };
-    await Promise.all([world.ready(x, z, part(told, 0, 0.6)).finally(() => { there = true; }), ahead.ready(), near(), others()]);
+    await Promise.all([world.ready(x, z, part(told, 0, 0.6), world.enough).finally(() => { there = true; }), ahead.ready(), near(), others()]);
   }
   /** Out from behind the menu, once the first picture is there and nothing is missing from it. `comes`: with the tram on its way in to the stop. */
   async function reveal(told: Told, comes = false): Promise<void> {
     draw(1 / 60); await complete(part(told, 0, comes ? 0.6 : 0.8));
     home = false; running = true;
-    advance(1 / 60); draw(1 / 60);
+    onwards(1 / 60); draw(1 / 60);
     await ahead.ready(part(told, comes ? 0.6 : 0.8, comes ? 0.8 : 1)); draw(1 / 60); // the cab is only fitted out once somebody drives
     if (comes) { running = false; comeIn(); draw(1 / 60); await complete(part(told, 0.8, 1)); running = true; draw(1 / 60); } // the town as seen from out there; the tram waits for it
     for (const o of [...samples(), damage.sample()]) void compiled(renderer, o, camera, scene).then(() => o.geometry.dispose()); // or the first shot would be felt
@@ -1014,11 +1017,18 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (!walker || driving || visit.inside || ridden()) return undefined;
     return aimedAt(pushesOf(vehicle.kind), saloon, origin, direction, most, (p) => !p.leaf || vehicle.open(p.door!, p.side!) < 0.05);
   }
-  /** One of those is pressed: its door opens, or the nearest on the side that can, or stays open longer. So it does on the move, by the player's hand or a shot. Outside it does nothing on the wrong side. */
+  const opposite = (s: 1 | -1): 1 | -1 => (s > 0 ? -1 : 1);
+  /** The door for it: its own outside, and inside the nearest where the platform is, if there are doors on that side. */
+  function doorOf(p: Push): { index: number; side: 1 | -1 } | undefined {
+    const s = platform(), there = s && vehicle.turned ? opposite(s) : s; // as the tram is drawn
+    return p.outside ? doorFor(saloon.plan, p, p.side) : doorFor(saloon.plan, p, there) ?? doorFor(saloon.plan, p);
+  }
+  /** One of those is pressed: that door opens, also on the move, or stays open longer. Whoever walks about drives this tram, too, so nobody has to release the doors first. By the player's hand or a shot. */
   function answer(p: Push): void {
-    const { tram } = service, there = sideHere(); if (p.outside && there && there !== p.side) return;
-    const door = doorFor(saloon.plan, p, there); if (!door) return;
-    if (!tram.doorsOpen) push(door); else tram.doorSwitch?.hold(vehicle.counted(door).index, Math.max(3, tram.doorSwitch.after), p.outside);
+    const { tram } = service, there = platformSide(), door = doorOf(p); if (!door) return;
+    if ((tram.doorsOpen || tram.doors > 0) && vehicle.side !== door.side && saloon.plan.doors.some((d) => opens(d, vehicle.side))) return hud.notice({ text: 'The doors on the other side are open: shut them first', tone: 'info' });
+    const way = vehicle.turned ? opposite(door.side) : door.side, { index } = vehicle.counted(door); side = tram.backing ? opposite(way) : way; // as the track goes, and as the driver sees it
+    if (service.openDoor(side, index, !there || there === side, p.outside)) { vehicle.doorSide = way; lift.pushed(index); }
   }
   function byHand(aim: Aim): void {
     answer(aim.push); const at = aim.at.clone().addScaledVector(aim.out, aim.push.out[0] || aim.push.out[1] ? 0 : 0.03);
@@ -1043,7 +1053,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   function tramNear(): Offer | undefined {
     const w = walker!, { tram } = service;
     const aim = pushAt(new THREE.Ray(camera.position, camera.getWorldDirection(eye)), ARM);
-    if (aim) return { key: 'button', label: tram.doorsOpen ? 'Press the button' : 'Open the doors', use: () => byHand(aim) };
+    if (aim) return { key: 'button', label: ((d) => !d || vehicle.open(d.index, d.side) > 0.5)(doorOf(aim.push)) ? 'Press the button' : 'Open the door', use: () => byHand(aim) };
     // From in the cab one also shuts it by looking at the doorway: its leaf is then round the corner.
     const atGate = (open: number) => looksAt(saloon.plan.gate, open, { x: saloon.x, y: saloon.plan.floor(saloon.x, saloon.back) + WALK.eye, d: saloon.back }, saloon.turn(w), w.pitch);
     if (saloon.inside && !gateWaits && saloon.back < saloon.plan.cab + 2 && (atGate(vehicle.gate) || (saloon.inCab && atGate(0)))) return { key: 'gate', label: vehicle.gateOpen ? 'Close the door to the cab' : 'Open the door to the cab', use: swingGate };
@@ -1972,7 +1982,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     if (van) van.model.group.visible = driving || lift.fromVan;
     if (driving) drawCar(dt, still);
     else if (walker) drawAbout(walker, 0);
-    aim(dt);
+    aim(dt); placed('camera', ...camera.position, ...camera.quaternion);
     if (jolt > 0.01) { // after a big bang
       if (!still) jolt *= Math.exp(-dt * 2.2);
       const k = CAMERAS[cam] === 'cab' ? 0.05 : 0.02;
@@ -2034,7 +2044,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     sky.update(camera.position, c, still ? 0 : dt, roofed(), running ? dt * Math.min(1, (limit.fps || 60) / 60) : 0); // a picture held back on purpose is not a slow one
     if (walker) {
       const { u, v } = toPlace(camera.position.x, camera.position.z);
-      if (inTram()) { const { visible } = myself.group; myself.group.visible = false; vehicle.renderMirrors(renderer, scene); myself.group.visible = visible; }
+      if (inTram()) { const { visible } = myself.group; myself.group.visible = false; carry.spare(() => vehicle.renderMirrors(renderer, scene)); myself.group.visible = visible; }
       sound.walk(visit.inside ? -1 : Math.hypot(u - 6.5, v), weather, still, driving ? undefined : { tram, inside: inTram(), near: inTram() || awayFrom(walker) < 30 }, heard);
       sound.ride(ride && { make: ride.make, v: ride.v, work: ride.work, pedalling: ride.pedalling, braking: ride.braking, airborne: ride.airborne, slide: ride.slide, rough: ride.rough }, weather, still);
       // Again every frame, as it is the player who moves and not only the mouse.
@@ -2042,7 +2052,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
     } else if (driving) {
       const { car } = van!;
       sound.drive({ v: car.along, vy: car.vy, work, slide: car.slide, braking: car.braking, airborne: car.airborne, inside: CAMERAS[cam] === 'cab', horn: van!.horn }, weather, still);
-      if (CAMERAS[cam] === 'cab') { hands.group.visible = false; van!.model.renderMirrors(renderer, scene); hands.group.visible = true; }
+      if (CAMERAS[cam] === 'cab') { hands.group.visible = false; carry.spare(() => van!.model.renderMirrors(renderer, scene)); hands.group.visible = true; }
       hud.ready(false, CAMERAS[cam] === 'cab');
     } else {
       sound.update(tram, service.path.curvature(tram.s), weather === 'rain', !running || still, !!service.loose, service.loose ? 0 : [0, 0.5, 1].filter((k) => net.edges[service.path.locate(tram.s - k * tram.type.length).edge].tunnel).length / 3, !service.loose && !!net.edges[service.path.locate(tram.s).edge].third, heard);
@@ -2051,7 +2061,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
       vehicle.setPoints(ahead && { right: ahead.chosen > 0, locked: ahead.locked });
       vehicle.setStopRequest(service.stopRequested);
       if (gaze.locked) { if (!grip && !(frame = (frame + 1) % 3)) { const on = reach(0, 0); point(on); hud.ready(!!on, CAMERAS[cam] === 'cab'); } } else if (hovering && !grip) { point(hovering.buttons ? undefined : beneath(hovering)); hovering = undefined; }
-      if (CAMERAS[cam] === 'cab' && running) { hands.group.visible = false; vehicle.renderMirrors(renderer, scene); hands.group.visible = true; }
+      if (CAMERAS[cam] === 'cab' && running) { hands.group.visible = false; carry.spare(() => vehicle.renderMirrors(renderer, scene)); hands.group.visible = true; }
     }
     ahead.look();
     renderer.render(scene, camera);
@@ -2111,20 +2121,60 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   stage.leave(); resize();
   let last = performance.now(), full = 0; // pictures with no time to spare
   const stir = new Stir(window);
+  /** Where the player's vehicle was in the last picture for which all went well. */
+  let well: Spot = service.path.pose(0);
+  /** Whatever may be to blame for errors in picture after picture is cleared away, and the vehicle is back on the rails or the street where it was. Each step by itself, as any of them may be what goes wrong. */
+  function rescue(): void {
+    if (home || loading) return;
+    const back = well, step = (does: () => void) => void carry.part(does);
+    if (undo) { const over = undo; undo = undefined; step(over); caption.show(false); }
+    if (lift.on) step(() => lift.leave());
+    step(board); walker = passage = undefined;
+    if (arrival) { arrival.skip(); begun(); }
+    for (const o of [fleet, trams, shots, damage, knock, rockets]) step(() => o.clear()); // the other trams come again by the timetable
+    step(() => vehicle.mend());
+    breaking.length = 0; stops.overshoot = jolt = 0; blow.stop(); dived = auto = false;
+    if (driving) step(() => van!.recover(back));
+    else step(() => { service.tram.v = 0; toTrack(service, () => back); void settle(back).catch(failed); });
+    rush = course = strayed = trail.haste = 0; lead = 1; if (van) trail.yaw = van.car.yaw; round.rest();
+    step(() => view(driving ? 1 : 0));
+    hud.notice({ text: driving ? 'Back on the street' : 'Back on the tracks', tone: 'info' });
+  }
+  const carry = new CarryOn([rescue, () => { if (home || loading) return; rescue(); goHome(); }]);
+  askWhat(() => { const { x, z } = well; return `${home ? 'menu' : walker ? 'on foot' : driving ? 'van' : typeOf(worn)}${service.loose && !home ? ', off the rails' : ''}, ${CAMERAS[cam]}, ${weather}, at ${Math.round(x)} ${Math.round(z)}`; });
+  /** One step on. What is nowhere afterwards would never get anywhere again. */
+  function onwards(dt: number): void {
+    advance(dt); awaited(dt); well = whereabouts();
+  }
+  function whereabouts(): Spot {
+    const { tram, path } = service, p = driving ? van! : path.pose(tram.s), { x, y, z, dx, dz } = p;
+    placed(driving ? 'van' : 'tram', x, y ?? 0, z, dx, dz, tram.s, tram.v); if (walker) placed('player', walker.x, walker.y, walker.z);
+    return { x, y, z, dx, dz };
+  }
+  /** Nothing is drawn or heard from nowhere, or the sounds and the cameras, which go on from where they were, would never get away from there again. */
+  function nowhere(): boolean { try { whereabouts(); return false; } catch { return true; } }
+  /** The picture. If something for it goes wrong, the town is still drawn as it stands. */
+  function shown(dt: number): void {
+    const to = renderer.getRenderTarget(); if (carry.part(() => (undo ? film(dt) : draw(dt)))) return;
+    renderer.setRenderTarget(to); placed('camera', ...camera.position, ...camera.quaternion); renderer.render(scene, camera);
+  }
   renderer.setAnimationLoop((now) => {
-    const began = performance.now(); gaze.update();
+    if (stage.lost) return sound.sleep(true);
+    const began = performance.now(); carry.part(() => gaze.update());
     if (!limit.due(now)) return;
     const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); // the first can be from before now, in a tab that was hidden
-    last = now;
+    last = now; carry.part(() => picture(dt, began)); carry.done(dt);
+  });
+  function picture(dt: number, began: number): void {
     if (home) { stage.turn(dt); if (quiet() && !loading) ahead.look(); sound.passes([], true); return sound.update(service.tram, 0, false, true); } // until it has died away
-    if (running && !paused && !travel.open && !undo) { advance(dt); awaited(dt); }
+    if (running && !paused && !travel.open && !undo && !carry.part(() => onwards(dt)) && nowhere()) return;
     // Under the map nothing shows, and in a pause nothing moves unless the player moves it: the last picture stays up meanwhile.
     if (travel.covers) { sound.passes([], true); return sound.update(service.tram, 0, false, true); }
     if (paused && stir.still(1000)) return sound.rest();
-    pixels.show(camera, () => (undo ? film(dt) : draw(dt))); // not in draw(), so that __sim.draw() shows the models as they are
+    pixels.show(camera, () => shown(dt)); // not in draw(), so that __sim.draw() shows the models as they are
     if (passage && !myself.ready) myself.prepare(); // it is needed as soon as they are up
     else if (running && !loading && !undo && !travel.open && !service.loose && (performance.now() - began < 9 || ++full % 4 === 0) && !areas.busy && !world.stats.queued) { if (!myself.ready) return myself.prepare(); const { x, z } = walker ?? (driving ? van! : service.path.pose(service.tram.s)); knock.ahead(x, z); }
-  });
+  }
   hud.show(false);
   menu.tell(); // what has been chosen so far
   menu.onStart = startDrive; // until the handover is complete, start.ts queues an early click

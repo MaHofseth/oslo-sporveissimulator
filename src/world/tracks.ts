@@ -23,6 +23,7 @@ import { Mesher, rgb, type Part, type RGB, type SignalPost, type Switch, type Ve
 import { onBridge as overMouth } from './structures/mouth/plan';
 import { lidded } from './structures/west/land';
 import { hang, WIRE, type Pose } from './wire';
+import { paved } from './street/grefsen';
 
 export { WIRE, type Pose };
 export const GAUGE = 1.435;
@@ -89,6 +90,8 @@ export const LOWEST = 4.4;
 export const squeezed = (g: number): number | undefined => { const v = g - (LID - CEILING) - 0.18; return v < LOWEST && v >= LOWEST - 0.2 ? v : undefined; };
 
 const STEEL = rgb('#4b5157'), DARK = rgb('#15181a'), RUST = rgb('#5d4a3e'), SHINE = rgb('#c3c8cc');
+/** The masts from Sinsenkrysset to Grefsen stasjon are not painted (photographs, 2010 to 2016). */
+const BARE = rgb('#8d959a');
 /** The outside of tubes, decks and portals. */
 export const CONCRETE = rgb('#9b978f');
 const SHADE = rgb('#6f6c67'), DECK = rgb('#77746f'), LAMP = rgb('#fff1cf'), BLADE_ON = rgb('#f1f4f6'), BLADE_OFF = rgb('#7d858b');
@@ -455,12 +458,12 @@ export class Tracks {
       if (standing.some((_, k) => k % 2 === 0 && Math.hypot(standing[k] - x, standing[k + 1] - z) < 8)) continue;
       standing.push(x, z);
       const foot = Math.min(deckHeight(x, z, p.y) ?? near.height(x, z), p.y) - 0.3;
-      const mast = notes.begin(props);
-      props.post(x, foot, z, 0.11, p.y + 6.6 - foot, STEEL);
+      const mast = notes.begin(props), steel = paved(p.x, p.z) ? BARE : STEEL;
+      props.post(x, foot, z, 0.11, p.y + 6.6 - foot, steel);
       // The arm runs from the pole to just past the wire; it is a box lying across the track.
       if (Math.abs(side) < 6) {
         const reach = Math.abs(side) + 0.3, sign = Math.sign(side), [ax, , az] = beside(p, side - (sign * reach) / 2);
-        props.box(ax, p.y + 5.95, az, p.dx, p.dz, reach, 0.07, 0.07, STEEL);
+        props.box(ax, p.y + 5.95, az, p.dx, p.dz, reach, 0.07, 0.07, steel);
       }
       mast(What.mast, x, foot + 0.3, z, p.y + 6.6 - foot);
       line([x, p.y + 6.5, z], beside(p, 0, 6)); // further away there is only this wire

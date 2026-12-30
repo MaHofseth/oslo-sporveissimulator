@@ -16,4 +16,5 @@ a { color: inherit; }
 .loading b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .loading div { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgb(255 255 255 / .16); overflow: hidden; }
 .loading i { display: block; height: 100%; border-radius: 3px; background: var(--blue); } /* no transition: the page is busy then, and it would lag behind the number */
-#failed { position: fixed; z-index: 5; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 20px; border-radius: 8px; background: var(--field); } /* over the start menu, which covers everything */
+#failed, #lost { position: fixed; z-index: 5; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 14px 20px; border-radius: 8px; background: var(--field); } /* over the start menu, which covers everything */
+#lost p { margin: 0 0 12px; }

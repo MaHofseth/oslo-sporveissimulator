@@ -7,7 +7,7 @@ const SIZE = 1024, B = 256;
 export const SKIN = {
   city: [0, 0, 4, 4], bronzed: [1, 0, 4, 4], tile: [2, 0, 4, 4], metal: [3, 0, 4, 1],
   ribbon: [0, 1, 8, 4], grid: [1, 1, 2, 4], fins: [2, 1, 4, 4], podium: [3, 1, 4, 1],
-  poster: [0, 2, 4, 1], steel: [1, 2, 1, 1], plates: [2, 2, 1, 1], leaded: [3, 2, 4, 2], roof: [0, 3, 1, 1], copper: [1, 3, 1, 1],
+  poster: [0, 2, 4, 1], plates: [2, 2, 1, 1], leaded: [3, 2, 4, 2], roof: [0, 3, 1, 1], copper: [1, 3, 1, 1],
 } as const;
 export type Skin = keyof typeof SKIN;
 /** The part of a square from bay `i0` to `i1` and floor `j0` to `j1`, counted from below. */
@@ -46,7 +46,6 @@ export const skins = (): THREE.CanvasTexture => canvas(SIZE, SIZE, (c) => {
   each('podium', '#3c4044', (x, y, w, h, r) => { pane(pick(r, ['#4d5c66', '#3f4d57', '#5d6d77']), x + 3, y + 14, w - 6, h - 40, 0.08 + r * 0.2); for (let i = 0; i < 3; i++) { c.globalCompositeOperation = 'source-atop'; box('rgba(255,236,196,.55)', x + 12 + i * 17, y + 40 + (i % 2) * 10, 6, 6); box('rgba(24,28,32,.3)', x + 4, y + 170 + i * 18, w - 8, 3); c.globalCompositeOperation = 'source-over'; } box('#c9c1b4', x, y, w, 10); });
   // Big pictures over the shops of Oslo City: birds and flowers in bright colours, of nothing in particular.
   each('poster', '#f2f0ea', (x, y, w, h, r) => { const ink = ['#d2403a', '#2c6ba8', '#e7b23a', '#2b2b30', '#3f9a77', '#c95a93']; for (let i = 0; i < 13; i++) { const q = noise(i * 2.3 + r * 70), t = noise(i * 4.1 + r * 31); c.fillStyle = ink[Math.floor(q * 6)]; c.beginPath(); c.ellipse(x + 10 + t * (w - 20), y + 34 + noise(i + r * 9) * (h - 70), 5 + q * 11, 8 + t * 26, t * 3, 0, 7); c.fill(); } box('#6d7278', x, y, 4, h); box('#6d7278', x, y, w, 8); box('#6d7278', x, y + h - 10, w, 10); });
-  each('steel', '#6f7578', (x, y, _w, h) => { for (let i = 0; i < 16; i++) { box('#b9bec0', x + i * 16 + 3, y, 5, h); box('#8e9598', x + i * 16 + 8, y, 3, h); box('#4b5154', x + i * 16 + 13, y, 3, h); } });
   each('plates', '#a4a9ac', (x, y, w) => { for (let i = 0; i < 16; i++) { box(['#f3f3f0', '#eceae4', '#f6f5f1', '#dfe3e6'][i % 4], x + 8, y + i * 16 + 2, w - 16, 12); box(['#b23a36', '#26282b', '#2c5a8e', '#26282b', '#58774a'][i % 5], x + 60 + (i % 3) * 14, y + i * 16 + 6, 100 - (i % 4) * 14, 4); } });
   // Folketeaterbygningen: shop and mezzanine windows with thin dark bars.
   each('leaded', '#24282a', (x, y, w, h, r) => { for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) pane(pick((r + i * 0.3 + j * 0.17) % 1, ['#5b6a70', '#48555b', '#6f7d80', '#3a454a']), x + 4 + i * (w / 2 - 2), y + 5 + (j * (h - 8)) / 3, w / 2 - 6, (h - 8) / 3 - 4, r > 0.4 ? 0.3 : 0.1); });

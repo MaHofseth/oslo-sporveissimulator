@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { once } from '../drawn';
 
 /** Pixel rectangle in the atlas. */
 export interface Rect { x: number; y: number; w: number; h: number }
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
 
 const FONT = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-const PAD = 4, WIDTH = 2048, COLUMN = 16;
+const PAD = 4, WIDTH = 1024, COLUMN = 16;
 /** Height of one cell of the strip with minutes to departure, and how many cells there are. */
 export const MINUTE_STEP = 40, MINUTES = 16;
 
@@ -34,22 +35,22 @@ export class Atlas {
   }
 
   texture(): THREE.CanvasTexture {
-    const canvas = document.createElement('canvas');
-    canvas.width = WIDTH; canvas.height = this.height;
-    const c = canvas.getContext('2d')!;
-    for (const { rect: r, draw, w, h } of this.jobs) {
-      c.save();
-      c.beginPath(); c.rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4); c.clip();
-      c.translate(r.x, r.y);
-      c.scale(r.w / w, r.h / h);
-      draw(c, w, h);
-      c.restore();
-    }
+    const canvas = document.createElement('canvas'), paint = (c: CanvasRenderingContext2D): void => {
+      for (const { rect: r, draw, w, h } of this.jobs) {
+        c.save();
+        c.beginPath(); c.rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4); c.clip();
+        c.translate(r.x, r.y);
+        c.scale(r.w / w, r.h / h);
+        draw(c, w, h);
+        c.restore();
+      }
+    };
+    canvas.width = WIDTH; canvas.height = this.height; paint(canvas.getContext('2d')!);
     const t = new THREE.CanvasTexture(canvas);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     t.flipY = false; // rows count from the top, like the canvas
-    return t;
+    return once(t, paint);
   }
 }
 

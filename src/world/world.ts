@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { redrawn } from './drawn';
 import type { NetworkData } from '../map';
 import type { Weather } from '../sim/tram';
 import type { Request } from './chunk.worker';
@@ -26,7 +27,7 @@ import { Outlines, packed } from './outlines';
 import type { Square } from './knock/things';
 import { known, plot } from './stops/layout';
 import platformRooms from 'virtual:platform-rooms';
-import { calmly } from '../breath';
+import { calmly, hurrying } from '../breath';
 import { pave, railsSoon } from './street/bed';
 
 import type { Aspect } from '../sim/service';
@@ -65,6 +66,8 @@ export const READY = 1700;
 /** Chunks let go of at most in one prune, every eighth picture: a jump across town at Very far is done within a second or so. */
 const DROPS = 12, /** Milliseconds of a picture for it. */ DROPPING = 1.2;
 const BYTES_PER_FRAME = 1.5e6, IN_FLIGHT = 3;
+/** As many while the player waits for the drive: nobody changes their mind any more, and the page may be too busy to ask again before these are done. */
+const AHEAD = 8;
 /** Seconds into the drive until the helpers are let go of, where there are any (`Options.helpers`). */
 const LINGER = 20;
 /** Seconds. The camera may stay further from the place than one can tell: high above it, or flying freely. */
@@ -213,6 +216,7 @@ export class World {
    * stay black. So all of them are painted again, nearest first, as if the weather had changed.
    */
   restored(): void {
+    redrawn();
     for (const c of this.chunks.values()) c.weather = LOST;
     for (const t of this.tiles.values()) t.weather = LOST;
   }
@@ -379,7 +383,7 @@ export class World {
     this.sweep();
     if (this.tick % 4 === 0) this.prune();
     // Looking for what is missing goes through hundreds of squares, so not in every picture.
-    const most = hurry > 1 ? IN_FLIGHT * (1 + (this.helpers?.length ?? 0)) : IN_FLIGHT;
+    const most = hurry > 1 ? (hurrying() ? AHEAD : IN_FLIGHT) * (1 + (this.helpers?.length ?? 0)) : IN_FLIGHT;
     if ((hurry > 1 || this.tick % 4 === 1) && this.asked.size < most && this.queue.length < 60) for (const [kind, key] of this.wanted(most - this.asked.size)) this.ask(kind, key, kind === 'tile' ? undefined : this.resOf(key));
   }
 
@@ -432,6 +436,9 @@ export class World {
       }
     }
   }
+
+  /** Metres: what is farther off is so deep in the haze that it may come while the drive begins. */
+  get enough(): number { return Math.min(READY - 150, (this.far.fog * 5) / 6); }
 
   /** While a request is backing off, ready() must not wait for it or anything that needs it. */
   private deferred(id: string, now: number): boolean { return now < (this.failed.get(id) ?? 0); }

@@ -1,17 +1,6 @@
-import * as THREE from 'three';
 import { noise, type Cell } from '../../landmarks/builder';
+import { drawn as canvas } from '../../drawn';
 
-type Pen = CanvasRenderingContext2D;
-function canvas(w: number, h: number, draw: (c: Pen) => void, repeat = false): THREE.CanvasTexture {
-  const el = document.createElement('canvas');
-  el.width = w; el.height = h;
-  draw(el.getContext('2d')!);
-  const t = new THREE.CanvasTexture(el);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
 
 /** Plaster, dressed stone and metal, tinted by vertex colour. 4 m square, without joints. */
 export const plain = () => canvas(256, 256, (c) => {
