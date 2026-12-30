@@ -6,6 +6,7 @@ import { hedges } from '../src/world/gardens';
 import { Mesher } from '../src/world/mesh';
 import { Brush, facing, ring, sides } from '../src/world/west/brush';
 import { MODELS, standing, type House } from '../src/world/west/models';
+import { EKEBERGLINE } from '../src/world/ekebergline/models';
 import { layout } from '../src/world/stops/layout';
 
 const net = JSON.parse(readFileSync('public/map/network.json', 'utf8')) as NetworkData, size = net.chunkSize;
@@ -39,6 +40,17 @@ describe('line 13 west of Solli', () => {
       for (const v of pos) expect(Number.isFinite(v)).toBe(true);
     }
     expect(triangles).toBeGreaterThan(3000); expect(triangles).toBeLessThan(16000);
+  });
+  it('has no two walls in one plane, which would flicker through each other', () => {
+    const ekeberg = standing(net, EKEBERGLINE, 'el').map((s) => { const houses: House[] = []; s.model.make(new Brush(new Mesher(s.x, s.z, true), () => Y), s.p, houses); return { ...s, houses }; });
+    for (const { houses, model } of [...drawn, ...ekeberg]) {
+      const walls = houses.flatMap((h, i) => sides(ring(h.p)).map((s) => ({ ...s, i })));
+      for (const a of walls) for (const b of walls) {
+        if (b.i <= a.i || a.ux * b.ux + a.uz * b.uz < 0.999) continue; // of one house, or not looking the same way
+        const dx = b.a.x - a.a.x, dz = b.a.y - a.a.y, t = dx * a.ux + dz * a.uz, along = Math.min(a.long, t + b.long) - Math.max(0, t);
+        if (along > 0.3) expect(Math.abs(dx * a.nx + dz * a.nz), `${model.ways ?? model.at}`).toBeGreaterThan(0.1);
+      }
+    }
   });
   it('has the towers of Skøyen at their heights', () => {
     const top = (way: number): number => { const d = drawn.find((s) => s.model.ways?.includes(way) && s.p.length)!; let h = 0; for (let i = 1; i < d.out.pos.length; i += 3) h = Math.max(h, d.out.pos[i] - Y); return h; };

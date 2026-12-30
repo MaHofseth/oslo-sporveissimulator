@@ -119,8 +119,10 @@ export const MODELS: readonly Model[] = [
   },
   { // The station of Lilleaker: long and low, of brick, with a curved gable in its higher middle.
     ways: [150418148], make(b, p, houses) {
-      const BRICK = '#82503f', { y } = b.foot(p), s = facing(p, -5212, -262), m = s.long * 0.5, mid = ring([[on(s, m - 5, 0)[0], on(s, m - 5, 0)[2]], [on(s, m + 5, 0)[0], on(s, m + 5, 0)[2]], [on(s, m + 5, 0, -11)[0], on(s, m + 5, 0, -11)[2]], [on(s, m - 5, 0, -11)[0], on(s, m - 5, 0, -11)[2]]]);
-      houses.push(house(p, { h: 4.3, f: 1, c: BRICK, r: 2.1, rc: '#74787b' }), house(mid, { h: 7, f: 1, c: BRICK, r: 2.4, rs: 1, rc: '#74787b' }));
+      const BRICK = '#82503f', { y } = b.foot(p), s = facing(p, -5212, -262), m = s.long * 0.5, corner = (t: number, out: number): Spot => { const [x, , z] = on(s, t, 0, out); return [x, z]; };
+      // The low house steps back behind the middle: with both fronts in one plane, their windows flickered through each other.
+      const low = p.flatMap((q) => (q === s.b ? [q, ...[corner(m + 5, 0), corner(m + 5, -0.6), corner(m - 5, -0.6), corner(m - 5, 0)].map(([x, z]) => at(x, z))] : [q])), mid = ring([corner(m - 5, 0), corner(m + 5, 0), corner(m + 5, -11), corner(m - 5, -11)]);
+      houses.push(house(low, { h: 4.3, f: 1, c: BRICK, r: 2.1, rc: '#74787b' }), house(mid, { h: 7, f: 1, c: BRICK, r: 2.4, rs: 1, rc: '#74787b' }));
       b.gable(s, m, y + 6.4, [[5, 1.2], [4.1, 2], [3, 2.8], [1.8, 3.5], [0.8, 3.9]], BRICK, '#b9b2a4'); b.glass(s, m - 0.7, m + 0.7, y + 7.2, y + 8.9, 1, 1, '#ffffff', 0.16);
     },
   },
