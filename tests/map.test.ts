@@ -308,6 +308,20 @@ describe('world', () => {
     none('misplaced buildings');
     expect([...chunks.values()].reduce((a, c) => a + c.buildings.length, 0)).toBeGreaterThan(8000);
   });
+  it('has no wall twice in the same place, which would flicker', () => {
+    // Neighbours share a wall too, but theirs run opposite ways round their houses. Only one of the two is ever seen.
+    const seen = new Map<string, string>();
+    for (const [key, c] of chunks) for (const [n, { p }] of c.buildings.entries()) {
+      const m = p.length / 2, corner = (i: number) => `${p[2 * (i % m)]},${p[2 * (i % m) + 1]}`, name = `${key} house ${n}`;
+      let turn = 0; for (let i = 0; i < m; i++) { const j = (i + 1) % m; turn += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; }
+      for (let i = 0; i < m; i++) {
+        const a = corner(i), b = corner(i + 1), wall = turn > 0 ? `${a} ${b}` : `${b} ${a}`, other = seen.get(wall);
+        if (a !== b && other && other !== name) bad.push(`${name} and ${other} both have the wall ${wall}`);
+        seen.set(wall, name);
+      }
+    }
+    none('walls drawn twice');
+  });
   it('leaves out the buildings that have their own models', () => {
     const own = [...net.depots.flatMap((d) => d.buildings), ...(net.landmarks ?? [])].map((b) => b.p);
     expect(own.length).toBeGreaterThanOrEqual(8);

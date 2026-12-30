@@ -462,6 +462,14 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
   const portal = (s) => { const e = edges[s.e], end = s.k === 0 ? 'a' : s.k === e.xz.length - 1 ? 'b' : undefined; return !!end && !!e.next?.[end]?.some((l) => edges[l.edge].tunnel); };
   // What is beyond the reach of tracks and places goes to tools/city.mjs, in the chunks that are to be filled all over.
   const at0 = ([[x, z]]) => `${Math.floor(r1(x) / SIZE)}_${Math.floor(r1(z) / SIZE)}`, beyond = (h) => { const k = at0(h.outer); if (city.has(k)) (chunks.get(k).far ??= { houses: [], roads: [] }).houses.push(h); };
+  const house = (e) => { const t = e?.tags; return !!t?.building && t.building !== 'no' && t.building !== 'roof' && !t.indoor && !(t.building === 'corridor' && t['building:min_level']) && !underground(t) && !skip.has(e.id); };
+  // OSM has some houses twice: as a relation, and as the ways it is made of. Drawn both times, their walls flicker. The way is kept, as it says
+  // more about the house, unless the relation has a courtyard, which the way would fill.
+  const again = new Set();
+  for (const e of index.values()) if (e.type === 'relation' && house(e)) for (const { outer, holes } of polygons(e)) for (const m of e.members) {
+    const way = m.type === 'way' && m.role === 'outer' ? index.get(`way/${m.ref}`) : undefined;
+    if (house(way) && closed(way) && line(way).join() === outer.join()) { again.add(holes.length ? way : outer.join()); notes.push(`building way ${way.id} is also in relation ${e.id}: drawn once`); }
+  }
   const areas = [];
   let through = 0, total = 0;
   for (const e of index.values()) {
@@ -477,7 +485,8 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
       if (d > 2.6) chunks.get(`${Math.floor(x / SIZE)}_${Math.floor(z / SIZE)}`)?.trees.push(r1(x), r1(z));
       continue;
     }
-    if (t.building && t.building !== 'no' && t.building !== 'roof' && !t.indoor && !(t.building === 'corridor' && t['building:min_level']) && !skip.has(e.id)) for (const { outer, holes } of polygons(e)) {
+    if (house(e) && !again.has(e)) for (const { outer, holes } of polygons(e)) {
+      if (e.type === 'relation' && again.has(outer.join())) continue;
       const size = area(outer);
       if (size < 12) continue;
       if (e.fresh || closest(outer) > REACH || (city?.has(at0(outer)) && bare.has(at0(outer)))) { if (city) beyond({ e, outer, holes, size, h: heightOf(e, size) }); continue; }
