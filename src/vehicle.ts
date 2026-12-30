@@ -1,5 +1,5 @@
 import type { Ahead } from './sim/ahead';
-import { moving } from './shade/lamps';
+import { moving, SL18_AT } from './shade/lamps';
 import * as THREE from 'three';
 import { steady } from './shade/cabin';
 import { behind } from './vehicle/old/behind';
@@ -30,7 +30,7 @@ interface Leaf { /** Of the plan's doors. */ door: number; section: number; x: n
 /** A tram of some type and its cab interior. Purely visual: position comes from the simulation. */
 export class Vehicle {
   static built = 0;
-  readonly group = new THREE.Group();
+  readonly group = Object.assign(new THREE.Group(), { userData: { vehicle: true } });
   /** Cab frame: local -z is forward, origin at rail level under the driver. */
   readonly cab = new THREE.Group();
   /** The autopilot drives it: the driver's hand is off the controller. */
@@ -376,12 +376,13 @@ export class Vehicle {
   }
   /** In the dark light falls out of its windows, and its lamps are seen. What the player's own headlights throw is in Sky.beam. */
   private shine(): void {
-    const { sections } = this.kind.plan;
+    const { sections } = this.kind.plan, { front = SL18_AT, rear = SL18_AT } = this.kind.glow ?? {};
     sections.forEach((of, i) => {
-      const { x, y, z, yaw } = this.lies[i], dx = -Math.sin(yaw), dz = -Math.cos(yaw), fore = of.centre - of.from, aft = of.to - of.centre, mid = (fore - aft) / 2;
+      const { x, y, z, yaw, pitch } = this.lies[i], dx = -Math.sin(yaw), dz = -Math.cos(yaw), fore = of.centre - of.from, aft = of.to - of.centre, mid = (fore - aft) / 2, rise = Math.sin(pitch), flat = Math.cos(pitch);
       moving.windows(x + dx * mid, y, z + dz * mid, dx, dz, fore + aft);
-      if (i === 0) moving.front(x + dx * fore, y, z + dz * fore, dx, dz, !this.driver, this.kind.glow?.front);
-      if (i === sections.length - 1) moving.rear(x - dx * aft, y, z - dz * aft, -dx, -dz, this.kind.glow?.rear);
+      // On a slope its ends are higher or lower than its middle, and lean with it, the more the higher up the lamps are.
+      if (i === 0) { const to = fore * flat - front[1] * rise; moving.front(x + dx * to, y + rise * fore, z + dz * to, dx, dz, !this.driver, front); }
+      if (i === sections.length - 1) { const to = aft * flat + rear[1] * rise; moving.rear(x - dx * to, y - rise * aft, z - dz * to, -dx, -dz, rear); }
     });
   }
 

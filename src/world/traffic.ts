@@ -9,10 +9,12 @@ import { walks } from './sidewalks/walks';
 import { Rails } from '../ride/physics';
 import { shut } from './crossings';
 import type { NetworkData } from '../map';
+import type { Holder } from './marks';
+import type { Struck } from './struck';
 import { Herd, seat, sit, stand } from '../ride/model';
 import { DOCKS, PITCH, type Stands } from '../ride/stands';
 import { CARS, Drivers, PARKED, ROLLING, small, type Mover, type Spot, type Street, type Thing, type TramView, type VanView, type Wreck } from './traffic/drivers';
-import { car, parachute, van } from './traffic/models';
+import { isPane, car, parachute, van } from './traffic/models';
 import { SHAPES } from './traffic/tumble';
 
 const PAINTS = ['#e9ebea', '#e9ebea', '#16181a', '#16181a', '#6f777c', '#a9b0b3', '#23426b', '#8f1d1d', '#2f4a3c', '#c9c2b0'].map((c) => new THREE.Color(c));
@@ -41,6 +43,8 @@ export class Traffic {
   readonly drivers: Drivers;
   private readonly meshes: Record<'car' | 'van', THREE.InstancedMesh[]>;
   private readonly herds = { scooter: new Herd('scooter', ROLLING + PARKED + 40), bike: new Herd('bike', 240), rider: new Herd('rider', ROLLING + 40), rack: new Herd('rack', 12, [DOCKS, PITCH]) };
+  /** Which car every copy is, as last drawn. */
+  private readonly shown: Record<'car' | 'van', Thing[]> = { car: [], van: [] };
   /** The player under a parachute: with their own eyes they see only that, from outside themselves, too. */
   flyer?: { x: number; y: number; z: number; yaw: number; age: number; seen: boolean };
   private readonly chutes: THREE.InstancedMesh;
@@ -101,14 +105,14 @@ export class Traffic {
   update(camera: THREE.Vector3, tram: TramView, dt: number, van?: VanView, others?: readonly TramView[]): void {
     this.ear.copy(camera);
     if (dt > 0) { this.drivers.step(dt, camera, tram, van, others); this.blow(dt); }
-    const count = { car: 0, van: 0 }, { movers, parked, wrecks } = this.drivers, { herds } = this;
+    const count = { car: 0, van: 0 }, { shown } = this, { movers, parked, wrecks } = this.drivers, { herds } = this;
     for (const h of Object.values(herds)) h.begin();
     const put = (o: Thing, lift: number) => {
       if (o.wet) o.wet = Math.max(0, o.wet - dt / 25); // it dries
       if (o.kind === 'scooter' || o.kind === 'bike') return this.light(o, lift, (o as Partial<Mover>).rolled === undefined ? undefined : (o as Mover));
       const list = this.meshes[o.kind], i = count[o.kind];
       if (i >= list[0].instanceMatrix.count) return;
-      count[o.kind]++;
+      count[o.kind]++; shown[o.kind][i] = o;
       at.makeRotationFromEuler(turn.set(o.pitch, o.yaw, o.roll, 'YXZ')).setPosition(o.x, o.y + lift, o.z);
       const { blow, age } = o as Partial<Wreck>;
       if (blow) { const f = Math.min(1, age! / 0.07); at.scale(stretch.set(1 + (blow.wide - 1) * f, 1, 1 + (blow.long - 1) * f)); } // bent out of shape, but not in no time
@@ -123,6 +127,7 @@ export class Traffic {
     this.crowd();
     for (const h of Object.values(herds)) h.end();
     for (const kind of ['car', 'van'] as const) for (const m of this.meshes[kind]) { m.count = count[kind]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const kind of ['car', 'van'] as const) shown[kind].length = count[kind];
   }
 
   /** Too far off to be told from a bollard, and not worth its triangles. */
@@ -165,10 +170,25 @@ export class Traffic {
   }
 
   /** A shot: sparks where it meets a vehicle, dust where it meets `wall` metres of nothing and then a house or the ground. */
-  shoot(from: THREE.Vector3, dir: THREE.Vector3, wall: number): void {
-    const { far, hit } = this.drivers.shoot(from, dir, wall), x = from.x + dir.x * (far - 0.1), y = from.y + dir.y * (far - 0.1), z = from.z + dir.z * (far - 0.1);
-    for (let i = 0; i < (hit ? 12 : 7); i++) this.puff({ x, y, z, vx: spread(2.5) - dir.x * 2, vy: Math.random() * 3, vz: spread(2.5) - dir.z * 2, age: 0, life: hit ? 0.4 : 0.5, size: hit ? 0.035 : 0.05, kind: 'bit', color: hit ? FLAME[1] : SMOKE[2] });
+  shoot(from: THREE.Vector3, dir: THREE.Vector3, wall: number, seen?: { car?: Thing }): void {
+    const { far, hit } = this.drivers.shoot(from, dir, wall, seen), x = from.x + dir.x * (far - 0.1), y = from.y + dir.y * (far - 0.1), z = from.z + dir.z * (far - 0.1), near = Math.min(1, 0.15 + far / 8); // indoors it is right before the eyes
+    for (let i = 0; i < (hit ? 12 : 7); i++) this.puff({ x, y, z, vx: spread(2.5) - dir.x * 2, vy: Math.random() * 3, vz: spread(2.5) - dir.z * 2, age: 0, life: hit ? 0.4 : 0.5, size: (hit ? 0.035 : 0.05) * near, kind: 'bit', color: hit ? FLAME[1] : SMOKE[2] });
     if (hit) this.onSound('crash', 0.35 / (1 + far / 30));
+  }
+
+  /** Whether a shot can go into it and leave a mark: cars, but not what flies about. */
+  marked(o: THREE.Object3D): boolean { return [...this.meshes.car, ...this.meshes.van].includes(o as THREE.InstancedMesh); }
+  /** The car that a shot has gone into, and where that is from now on. It keeps its marks when it is blown up, for as long as there is anything of it. */
+  car(hit: Struck): { car: Thing; holder: Holder } | undefined {
+    const kind = (['car', 'van'] as const).find((k) => this.meshes[k].includes(hit.on as THREE.InstancedMesh)); if (!kind) return undefined;
+    const { drivers } = this, [paint, trim] = this.meshes[kind], shown = this.shown[kind], car = shown[hit.copy]; if (!car) return undefined;
+    if (hit.on === trim) hit.stuff = isPane(trim.geometry, hit.corners[0]) ? 'glass' : 'plain';
+    let now = car;
+    return { car, holder: (to) => {
+      if (!shown.includes(now)) now = drivers.wrecks.find((w) => w.was === now) ?? now;
+      const i = shown.indexOf(now); if (i >= 0) { paint.getMatrixAt(i, to); return 'seen'; }
+      return [drivers.movers, drivers.parked, drivers.wrecks].some((l) => (l as Thing[]).includes(now)) ? 'hidden' : 'gone';
+    } };
   }
 
   private level(w: { x: number; y: number; z: number }): number { return 1 / (1 + Math.hypot(w.x - this.ear.x, w.y - this.ear.y, w.z - this.ear.z) / 30); }

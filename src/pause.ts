@@ -1,6 +1,6 @@
 /** The menu while the game stands still: go on, the settings, somewhere else, another tram, or back to the start menu. What each of them does is up to the game. */
 import './pause.css';
-import { pictureOf } from './departure';
+import { sideOf } from './departure';
 import { nameOf, VEHICLES, type Livery } from './livery';
 import { say } from './words';
 
@@ -70,7 +70,7 @@ export class PauseMenu {
   private trams(): void {
     const now = this.host.tram();
     this.root.className = 'trams';
-    this.root.innerHTML = `<h2>${say('Change tram')}</h2><nav>${TRAMS.map(({ id }) => `<button type="button" value="${id}"${id === now ? ' aria-current="true"' : ''}><img src="${pictureOf(id)}" alt="" draggable="false"><span>${nameOf(id)}</span></button>`).join('')}</nav><button type="button" name="back"><span>${say('Back')}</span><kbd>Esc</kbd></button>`;
+    this.root.innerHTML = `<h2>${say('Change tram')}</h2><nav>${TRAMS.map(({ id }) => `<button type="button" value="${id}"${id === now ? ' aria-current="true"' : ''}>${sideOf(id)}<span>${nameOf(id)}</span></button>`).join('')}</nav><button type="button" name="back"><span>${say('Back')}</span><kbd>Esc</kbd></button>`;
     this.root.querySelector<HTMLElement>('[aria-current]')?.focus();
   }
   private async swap(tram: Livery): Promise<void> {

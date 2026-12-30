@@ -1,0 +1,231 @@
+/**
+ * What comes out round the vehicle on the start menu when free roam is picked: track runs out from under it, both ways, the ground spreads,
+ * hills and trees come up as it reaches them, the sun rises, and off it drives. It stays where it is: all the rest goes past, in a round of `SPAN`
+ * metres. Put away again, quicker, when a line is picked. Used by src/showroom.ts.
+ */
+import * as THREE from 'three';
+import type { Time } from './choice';
+import type { Weather } from './sim/tram';
+import { RAIL } from './vehicle/plan';
+import { WIRE } from './world/wire';
+import { chance, drawn, flat, soft } from './studio';
+
+/** How long it takes to come out, in seconds, how many times as fast it goes in again, and how fast it drives, in metres a second. */
+export const LASTS = 3;
+const BACK = 4, CRUISE = 13;
+/** How far the ground reaches, and how far off the two ridges stand. All of it is inside what the camera sees, however it is turned. */
+const REACH = 250, NEAR = 155, FAR = 225;
+/** After so many metres the same trees come again. They come in and go out behind the nearer ridge. */
+export const SPAN = 2 * NEAR;
+
+/** What it runs on: the metro has no wire over it, and the van a road. */
+export type Ride = 'tram' | 'metro' | 'van';
+/** How far to each side is kept clear, from the middle of the track or the road. */
+export const CLEAR: Record<Ride, number> = { tram: 11, metro: 11, van: 13 };
+const KINDS = ['spruce', 'birch', 'cabin', 'tuft', 'field', 'pole', 'post'] as const;
+type Kind = (typeof KINDS)[number];
+export interface Thing { x: number; z: number; size: number; turn: number; kind: Kind }
+/** From where to where the road goes: the van keeps to the right of it. */
+export const ROAD = [-5.2, 1.8] as const;
+/** All that stands along the way, for one round. */
+export function along(ride: Ride): Thing[] {
+  const roll = chance(23), clear = CLEAR[ride], all: Thing[] = [], some = (most: number, far: number) => (roll() < 0.5 ? -1 : 1) * (clear + (far - clear) * roll() ** most), place = () => (roll() - 0.5) * SPAN;
+  for (let i = 0, trees = 0; trees < 250 && i < 4000; i++) {
+    const x = some(0.8, NEAR - 8), z = place(), size = 0.7 + roll() * 0.6, turn = roll() * 7, pick = roll();
+    if (Math.sin(x * 0.045 + 1) + Math.sin((z * Math.PI * 4) / SPAN) + Math.sin((z * Math.PI * 6) / SPAN + x * 0.03) < -0.3) continue; // they stand in woods, with fields between
+    const kind = pick < 0.035 ? 'cabin' : pick < 0.24 ? 'birch' : 'spruce', room = kind === 'cabin' ? 9 : 2.5;
+    if ((kind === 'cabin' && Math.abs(x) < clear + 9) || all.some((p) => Math.hypot(p.x - x, p.z - z) < (p.kind === 'cabin' ? 9 : room))) continue;
+    all.push({ x, z, size, turn, kind }); trees++;
+  }
+  for (let i = 0; i < 170; i++) { const left = roll() < 0.5, by = 42 * roll() ** 1.7; all.push({ x: ride === 'van' ? (left ? ROAD[0] - 0.9 - by : ROAD[1] + 0.9 + by) : (left ? -1 : 1) * (2.6 + by), z: place(), size: 0.6 + roll() * 0.8, turn: roll() * 7, kind: 'tuft' }); }
+  for (let i = 0; i < 46; i++) { const size = 2.5 + roll() * 6; all.push({ x: (roll() < 0.5 ? -1 : 1) * (size + 3 + 60 * roll()), z: place(), size, turn: 0, kind: 'field' }); }
+  if (ride === 'tram') for (let i = 0; i < 10; i++) all.push({ x: 0, z: (i / 10 - 0.5) * SPAN, size: 1, turn: 0, kind: 'pole' });
+  if (ride === 'van') for (let i = 0; i < 20; i++) all.push({ x: i % 2 ? ROAD[1] + 0.8 : ROAD[0] - 0.8, z: (Math.floor(i / 2) / 10 - 0.5) * SPAN, size: 1, turn: 0, kind: 'post' });
+  return all;
+}
+/** Where something is once so many metres have been driven: it goes backwards, towards +z. */
+export const passed = (z: number, gone: number): number => { const at = (z + gone + SPAN / 2) % SPAN; return at - SPAN / 2; };
+
+const COLOURS = ['land', 'spruce', 'birch', 'near', 'far', 'bed', 'sleeper', 'rail', 'road', 'line', 'cabin', 'field', 'tuft', 'pole', 'post'] as const;
+export type Palette = Record<(typeof COLOURS)[number], string>;
+const LANDS: Record<Time, Palette> = {
+  day: { land: '#5b7050', spruce: '#2f5140', birch: '#5a7a42', near: '#46654f', far: '#536a6f', bed: '#80796c', sleeper: '#4d453d', rail: '#cfd6da', road: '#4a4e52', line: '#e2e0d6', cabin: '#8e3b30', field: '#536949', tuft: '#456141', pole: '#343c41', post: '#c9cdc8' },
+  evening: { land: '#5a4c46', spruce: '#2c3236', birch: '#5b4a35', near: '#463f49', far: '#54495a', bed: '#76655c', sleeper: '#3f3433', rail: '#e8bf9c', road: '#3f3a40', line: '#d9b99e', cabin: '#7a3029', field: '#52443f', tuft: '#483b37', pole: '#2b282e', post: '#c2a392' },
+  night: { land: '#18232a', spruce: '#0e181d', birch: '#1b2827', near: '#131d27', far: '#182233', bed: '#2f3338', sleeper: '#1b1d20', rail: '#77828e', road: '#20252b', line: '#737a82', cabin: '#3a1c1c', field: '#142027', tuft: '#111b20', pole: '#0c1216', post: '#5e666d' },
+};
+const mix = new THREE.Color(), other = new THREE.Color();
+/** What everything is painted in: under snow as white as the ground there (`snow`), and in rain nearer to the sky (`ground`). */
+export function palette(time: Time, weather: Weather, ground: string, snow: string): Palette {
+  const own = LANDS[time], to = (color: string, by: string, share: number) => `#${mix.set(color).lerp(other.set(by), share).getHexString()}`;
+  if (weather === 'clear') return own;
+  const share: Partial<Palette> & Record<string, unknown> = {}, wet: Partial<Record<keyof Palette, number>> = { spruce: 0.12, birch: 0.2, near: 0.35, far: 0.55, land: 0.25, field: 0.25, tuft: 0.2 }, white: Partial<Record<keyof Palette, number>> = { land: 1, field: 0.93, tuft: 0.45, bed: 0.55, sleeper: 0.12, road: 0.35 };
+  for (const name of COLOURS) share[name] = weather === 'rain' ? to(own[name], ground, wet[name] ?? 0) : to(own[name], name in white ? snow : ground, white[name] ?? wet[name] ?? 0);
+  return share as Palette;
+}
+const SUNS: Record<Time, [disc: string, glow: string]> = { day: ['255 226 140', '255 214 130'], evening: ['255 170 92', '255 140 70'], night: ['232 238 248', '170 190 230'] };
+
+const { smoothstep, clamp } = THREE.MathUtils;
+/** Comes up a little too far and settles. */
+const spring = (t: number) => { const u = clamp(t, 0, 1) - 1; return 1 + 2.4 * u ** 3 + 1.4 * u ** 2; };
+
+type Flat = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+/** On the ground: drawn one over the other in this order, after what stands on it. */
+const laid = (order: number, fades = false): Flat => { const m = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ ...flat, vertexColors: fades, side: THREE.DoubleSide })); m.renderOrder = order; m.frustumCulled = false; return m; };
+/**
+ * Bands along the way, from so far to so far to the side of its middle, ahead (`to` is -1) or behind; or, with `every`, pieces of a band so long, and so far apart. The triangles come in the
+ * order of the way. What is narrow fades out further off, where it would be thinner than a pixel and break up into dots.
+ */
+function band(to: number, sides: [from: number, to: number][], every = { long: 4, apart: 4 }): THREE.BufferGeometry {
+  const at: number[] = [], ink: number[] = [];
+  for (let s = 0; s < REACH - 10; s += every.apart) for (const [a, b] of sides) {
+    const [z, y] = [s * to, (s + every.long) * to]; at.push(a, 0, z, b, 0, z, b, 0, y, a, 0, z, b, 0, y, a, 0, y);
+    const [i, j] = [s, s + every.long].map((far) => 1 - smoothstep(far, 34, 95)); for (const alpha of [i, i, j, i, j, j]) ink.push(1, 1, 1, alpha);
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)).setAttribute('color', new THREE.Float32BufferAttribute(ink, 4));
+}
+/** Something solid of flat faces, each as light as the way it faces: [corners], and how light it is besides. */
+function solid(parts: [THREE.BufferGeometry, light?: number][]): THREE.BufferGeometry {
+  const at: number[] = [], shade: number[] = [], [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3()), sun = new THREE.Vector3(0.55, 0.75, -0.35).normalize();
+  for (const [part, light = 1] of parts) {
+    const p = part.toNonIndexed().attributes.position;
+    for (let i = 0; i < p.count; i += 3) {
+      a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2); at.push(...a, ...b, ...c);
+      const lit = light * (0.86 + 0.2 * b.sub(a).cross(c.sub(a)).normalize().dot(sun)); for (let k = 0; k < 9; k++) shade.push(lit);
+    }
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)).setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+}
+const cone = (r: number, h: number, up: number, sides = 7) => new THREE.ConeGeometry(r, h, sides, 1).translate(0, up + h / 2, 0);
+const box = (w: number, h: number, l: number, x: number, y: number) => new THREE.BoxGeometry(w, h, l).translate(x, y, 0);
+const OVER = WIRE - RAIL;
+const SHAPES: Record<Kind, () => THREE.BufferGeometry> = {
+  spruce: () => solid([[cone(2.1, 3.6, 0.7), 0.88], [cone(1.65, 3.4, 2.6), 0.96], [cone(1.1, 3, 4.7), 1.06], [new THREE.CylinderGeometry(0.2, 0.25, 1, 5).translate(0, 0.4, 0), 0.6]]),
+  birch: () => solid([[new THREE.IcosahedronGeometry(1.9, 1).scale(1, 1.25, 1).translate(0, 4.4, 0)], [new THREE.CylinderGeometry(0.12, 0.16, 2.6, 5).translate(0, 1.3, 0), 1.7]]),
+  cabin: () => solid([[box(6, 2.8, 4.4, 0, 1.4)], [new THREE.CylinderGeometry(3.1, 3.1, 6.6, 3, 1).rotateX(-Math.PI / 2).rotateY(Math.PI / 2).scale(1, 0.52, 1).translate(0, 3.5, 0), 0.42]]),
+  tuft: () => solid([[new THREE.IcosahedronGeometry(0.42, 0).scale(1, 0.75, 1).translate(0, 0.14, 0)]]),
+  field: () => new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2).scale(1, 1, 2.6),
+  pole: () => solid([[new THREE.CylinderGeometry(0.09, 0.13, OVER + 1.1, 6).translate(-2.7, (OVER + 1.1) / 2, 0)], [box(2.9, 0.07, 0.07, -1.3, OVER + 0.45)], [box(0.05, 0.45, 0.05, 0, OVER + 0.22)]]),
+  post: () => solid([[box(0.13, 1, 0.08, 0, 0.5)], [box(0.14, 0.18, 0.09, 0, 0.8), 0.25]]),
+};
+/** How high the land is, in the land itself, from about -2 to 2. */
+const heaves = (x: number, z: number) => Math.sin(x * 0.031 + z * 0.043 + 1) + 0.6 * Math.sin(z * 0.071 - x * 0.02 + 2) + 0.35 * Math.sin(z * 0.13 + x * 0.09);
+/** The highest hill there can be, in metres. */
+const TOP = 15 + 4.2 * 1.95, ROUND = 180;
+/** A ridge all the way round, lighter towards its foot, where the air is thick. */
+class Ridge extends THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
+  constructor(r: number, private readonly high: (x: number, z: number, gone: number) => number) {
+    const at: number[] = [], shade: number[] = [], index: number[] = [];
+    for (let i = 0; i <= ROUND; i++) { const a = (i / ROUND) * Math.PI * 2; for (const light of [1.05, 0.93]) { at.push(r * Math.cos(a), -1, r * Math.sin(a)); shade.push(light, light, light); } if (i < ROUND) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); }
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3).setUsage(THREE.DynamicDrawUsage)).setAttribute('color', new THREE.Float32BufferAttribute(shade, 3)); g.setIndex(index);
+    super(g, standing()); this.frustumCulled = false;
+  }
+  /** As it is seen once so many metres have been driven, `tall` times as high as it is. */
+  pass(gone: number, tall: number): void {
+    const p = this.geometry.attributes.position; this.visible = tall > 0.001;
+    for (let i = 1; i < p.count; i += 2) p.setY(i, this.high(p.getX(i), p.getZ(i), gone) * tall);
+    p.needsUpdate = true;
+  }
+}
+const standing = () => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false, side: THREE.DoubleSide });
+
+export class Outing {
+  readonly group = new THREE.Group();
+  /** How far out it is, in seconds, and whether it is to be. */
+  private t = 0; private out = false;
+  /** How many metres have been driven. */
+  gone = 0;
+  private made?: Ride; private painted = '';
+  private readonly land = laid(-20);
+  /** Ahead of it, and behind. */
+  private readonly ways = [-1, 1].map((to) => ({ to, bed: laid(-18), ties: laid(-17, true), rails: laid(-16, true) }));
+  private readonly near = new Ridge(NEAR, (x, z, gone) => 7.5 + 2.6 * heaves(x, z - gone)); private readonly far = new Ridge(FAR, (x, z, gone) => 15 + 4.2 * heaves(x * 0.6, (z - gone * 0.35) * 0.6));
+  private readonly stock: Record<Kind, THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>;
+  private readonly wire = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, OVER, -REACH, 0, OVER, REACH], 3)), new THREE.LineBasicMaterial({ fog: false, toneMapped: false }));
+  private things: Thing[] = [];
+  private readonly sun = new THREE.Sprite(new THREE.SpriteMaterial({ ...flat }));
+  private readonly suns = new Map<string, THREE.Texture>();
+
+  constructor() {
+    const many = (kind: Kind) => { const m = new THREE.InstancedMesh(SHAPES[kind](), kind === 'field' ? new THREE.MeshBasicMaterial({ ...flat, side: THREE.DoubleSide }) : standing(), 260); m.frustumCulled = false; m.count = 0; return m; };
+    this.stock = Object.fromEntries(KINDS.map((kind) => [kind, many(kind)])) as typeof this.stock; this.stock.field.renderOrder = -19;
+    this.land.geometry = new THREE.CircleGeometry(REACH, 96).rotateX(-Math.PI / 2);
+    this.sun.renderOrder = -22; // behind the hills, which are drawn before it and hide it
+    this.wire.frustumCulled = false;
+    this.group.add(this.land, ...this.ways.flatMap(({ bed, ties, rails }) => [bed, ties, rails]), this.near, this.far, ...Object.values(this.stock), this.wire, this.sun);
+    this.group.visible = false;
+  }
+
+  /** Sends it out, or takes it in. */
+  go(out: boolean): void { this.out = out; }
+  /** Whether it is on its way out or in. */
+  get moving(): boolean { return this.out ? this.t < LASTS : this.t > 0; }
+  /** Whether any of it is to be seen: then it drives. */
+  get on(): boolean { return this.out || this.t > 0; }
+  /** How much of the ground is out, and how fast it drives against how fast it will, both from 0 to 1. */
+  get share(): number { return smoothstep(this.t, 0.35, 1.7); }
+  get pace(): number { return smoothstep(this.t, 0.5, LASTS); }
+  /** `still`: for those who want nothing to move, it is there at once, and stands. */
+  tick(dt: number, still: boolean): void {
+    this.t = still ? (this.out ? LASTS : 0) : clamp(this.t + (this.out ? dt : -dt * BACK), 0, LASTS);
+    if (!still) this.gone += this.pace * CRUISE * dt;
+  }
+
+  /** The light it lies in. The page's own words stand on the sky, which is `ground`. */
+  paint(time: Time, weather: Weather, ground: string, snow: string): void {
+    const now = `${time} ${weather} ${ground}`; if (now === this.painted) return;
+    this.painted = now; const p = palette(time, weather, ground, snow), van = this.made === 'van', wet = weather === 'rain';
+    const put = (m: { material: THREE.MeshBasicMaterial }, color: string) => m.material.color.set(color);
+    put(this.land, p.land); put(this.near, p.near); put(this.far, p.far); for (const kind of KINDS) put(this.stock[kind], p[kind]);
+    for (const { bed, ties, rails } of this.ways) { put(bed, van ? p.road : p.bed); put(ties, van ? p.line : p.sleeper); put(rails, van ? p.line : p.rail); bed.material.opacity = wet ? 0.85 : 1; }
+    this.wire.material.color.set(p.pole); this.land.material.opacity = this.stock.field.material.opacity = wet ? 0.8 : 1; // the wet ground mirrors the vehicle
+    this.sun.material.opacity = weather === 'clear' ? 1 : 0.3; this.sun.material.map = this.disc(time);
+  }
+  private disc(time: Time): THREE.Texture {
+    let t = this.suns.get(time); if (t) return t;
+    const [disc, glow] = SUNS[time];
+    this.suns.set(time, t = drawn(256, 256, (g) => {
+      soft(g, 128, 128, 128, time === 'night' ? 0.28 : 0.5, glow); g.fillStyle = `rgb(${disc})`; g.beginPath(); g.arc(128, 128, 44, 0, 7); g.fill();
+      if (time === 'night') { g.globalCompositeOperation = 'source-atop'; for (const [x, y, r] of [[114, 116, 20], [144, 138, 16], [122, 150, 12]]) soft(g, x, y, r, 0.35, '120 136 170'); }
+    })); return t;
+  }
+
+  /** Lays out what this one runs on, and what stands along it. */
+  lay(ride: Ride): void {
+    if (ride === this.made) return;
+    this.made = ride; this.painted = ''; this.things = along(ride); this.wire.visible = ride === 'tram'; const van = ride === 'van';
+    for (const { to, bed, ties, rails } of this.ways) {
+      for (const m of [bed, ties, rails]) m.geometry.dispose();
+      bed.geometry = band(to, [van ? [...ROAD] : [-1.55, 1.55]]);
+      ties.geometry = van ? band(to, [[-1.78, -1.62]], { long: 3, apart: APART.van }) : band(to, [[-1.2, 1.2]], { long: 0.26, apart: APART.rails }); ties.material.vertexColors = !van; ties.material.needsUpdate = true; // the marks are wide enough, and each goes far before the next takes its place
+      rails.geometry = band(to, van ? [[ROAD[0] + 0.3, ROAD[0] + 0.42], [ROAD[1] - 0.42, ROAD[1] - 0.3]] : [[-0.76, -0.68], [0.68, 0.76]]);
+    }
+  }
+
+  /**
+   * Puts everything where it is by now. The highest hill is so many metres high (`top`), or the van, seen from closer by, would have mountains behind it. The sun stands that way
+   * round (`way`, from +z towards -x) and `up` over the horizon, both as angles, and is so `big`. `eye` is where it is all seen from: nothing tall comes close before it.
+   */
+  place(top: number, way: number, up: number, big: number, eye: THREE.Vector3): void {
+    const { t, gone, group } = this; group.visible = t > 0; if (!group.visible) return;
+    const share = Math.max(1e-3, this.share), tall = top / TOP, low = clamp(tall * 1.25, 0.5, 1); this.land.scale.set(share, 1, share);
+    const run = (m: Flat, from: number) => { const all = m.geometry.attributes.position.count; m.geometry.setDrawRange(0, Math.floor((all * smoothstep(t, from, from + 1.7)) / 6) * 6); };
+    for (const { bed, ties, rails } of this.ways) { run(bed, 0); run(ties, 0.12); run(rails, 0.24); ties.position.z = gone % (this.made === 'van' ? APART.van : APART.rails); }
+    this.near.pass(gone, t > 1 ? tall * spring((t - 1) / 0.8) : 0); this.far.pass(gone, t > 1.2 ? tall * spring((t - 1.2) / 0.9) : 0);
+    const count = Object.fromEntries(KINDS.map((k) => [k, 0])) as Record<Kind, number>, off = Math.hypot(eye.x, eye.z) || 1;
+    for (const p of this.things) {
+      const { kind } = p, z = passed(p.z, gone), r = Math.hypot(p.x, z), tree = kind === 'spruce' || kind === 'birch' || kind === 'cabin';
+      const up = spring((t - 0.65 - r / 130) / 0.55) * (1 - smoothstep(r, NEAR - 18, NEAR - 4)); // as the ground reaches them
+      const close = tree ? smoothstep(off - (p.x * eye.x + z * eye.z) / off, off * 0.5, off * 0.75) : 1;
+      if (up <= 0.01 || close <= 0.01) continue;
+      const k = tree ? p.size * low * close : p.size, wood = this.stock[kind];
+      wood.setMatrixAt(count[kind]++, spot.compose(at.set(p.x, 0, z), turn.setFromAxisAngle(UP, p.turn), kind === 'field' ? size.set(k * up, 1, k * up) : size.set(k, k * up, k)));
+    }
+    for (const kind of KINDS) { this.stock[kind].count = count[kind]; this.stock[kind].instanceMatrix.needsUpdate = true; }
+    this.wire.scale.z = smoothstep(t, 0.6, 2);
+    const rise = smoothstep(t, 1.15, LASTS), high = THREE.MathUtils.lerp(-big, up, 1 - (1 - rise) ** 2), far = 300;
+    this.sun.visible = t > 1.15; this.sun.position.set(-Math.sin(way) * far, Math.tan(high) * far, Math.cos(way) * far); this.sun.scale.setScalar(far * big * (256 / 44));
+  }
+}
+/** From one sleeper to the next, and from one mark on the road to the next. */
+const APART = { rails: 0.75, van: 9 };
+const spot = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);

@@ -16,10 +16,21 @@ import { OWN as STWEST } from './stwest/plan';
 import { OWN as LIDS } from '../metro/lids';
 import { OWN as STOVNER } from './undergrounds/stovner/plan';
 import { OWN as STEAST } from './steast/plan';
+import { OWN as WEST } from './districts/west/plan';
+import { OWN as NORTH } from './districts/north/plan';
+import { OWN as GRORUD } from './districts/grorud/plan';
+import { OWN as ALNA } from './districts/alna/plan';
+import { OWN as OSTENSJO } from './districts/ostensjo/plan';
+import { OWN as SOUTH } from './districts/south/plan';
+import { OWN as FJORD } from './districts/fjord/plan';
+import { OWN as RING } from './districts/ring/plan';
+import { OWN as BLINDERN } from './districts/blindern/plan';
+import { OWN as CENTRE } from './districts/centre/plan';
+import { OWN as BAERUM } from './districts/baerum/plan';
 import { SHEDS } from '../stops/stations';
 
 /** Houses of the map that an area draws itself, each known by a spot inside its outline. The chunk worker leaves them out. */
-const OWN: readonly (readonly [number, number])[] = [...BOGSTAD, ...STEAST, ...FROGNERPARKEN, ...GRAVLUND, ...GRONLAND, ...ENERHAUGEN, ...CHURCHES, ...LMWEST, ...LIABAKKEN, ...ROA, ...STWEST, ...YOUNGSTORGET, ...AMERIKALINJEN, ...LMEAST, ...LIDS, ...STHANSHAUGEN, ...STOVNER, ...SHEDS];
+const OWN: readonly (readonly [number, number])[] = [...BOGSTAD, ...STEAST, ...FROGNERPARKEN, ...GRAVLUND, ...GRONLAND, ...ENERHAUGEN, ...CHURCHES, ...LMWEST, ...LIABAKKEN, ...ROA, ...STWEST, ...YOUNGSTORGET, ...AMERIKALINJEN, ...LMEAST, ...LIDS, ...STHANSHAUGEN, ...STOVNER, ...SHEDS, ...WEST, ...NORTH, ...GRORUD, ...ALNA, ...OSTENSJO, ...SOUTH, ...FJORD, ...RING, ...BLINDERN, ...CENTRE, ...BAERUM];
 export const owned = (p: number[]): boolean => OWN.some(([x, z]) => inside(x, z, p));
 /** Those of them that nothing stands on as high as the map has it, only stands and steel above the ground, so that it is not dark there as inside a house. */
 export const open = (p: readonly number[]): boolean => KOLLEN.in.some(([x, z]) => inside(x, z, p as number[]));

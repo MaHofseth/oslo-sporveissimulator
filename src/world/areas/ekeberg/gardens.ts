@@ -12,7 +12,8 @@ export interface Plot { side: 'left' | 'right'; from: number; to: number; d: num
 
 /** Along the gardens of Nordstrand, from Sportsplassen on. Metres from Oslo Hospital. */
 export const GARDENS = { from: 2480, to: 6420 } as const;
-const OFF = 3.9, KINDS: readonly Fence[] = ['hedge', 'hedge', 'picket', 'hedge', 'boards', 'hedge', 'wire', 'picket', 'hedge', 'hedge'];
+/** Behind the fence along the track (src/world/lineside.ts). */
+const OFF = 4.7, KINDS: readonly Fence[] = ['hedge', 'hedge', 'picket', 'hedge', 'boards', 'hedge', 'wire', 'picket', 'hedge', 'hedge'];
 
 /**
  * Hedges and fences between the track and the gardens behind it, wherever the map has room for them. That there are hedges and

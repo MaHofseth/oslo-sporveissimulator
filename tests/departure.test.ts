@@ -49,7 +49,15 @@ it('every vehicle has its picture on the stage in every light and weather, in th
   }
 });
 it('every paint has its picture', () => {
-  for (const { skins } of VEHICLES) for (const { id } of skins) expect(existsSync(`src/pictures/${id}.png`), id).toBe(true);
+  for (const { skins } of VEHICLES) for (const { id } of skins) for (const file of [`src/pictures/${id}.png`, `src/pictures/dark/${id}.png`]) expect(existsSync(file), file).toBe(true);
+});
+it('the pictures for dark mode show the same vehicles as large, and the page fetches one set only', () => {
+  const size = (file: string) => { const png = readFileSync(file); return [png.readUInt32BE(16), png.readUInt32BE(20)]; };
+  for (const { skins } of VEHICLES) for (const { id } of skins) expect(size(`src/pictures/dark/${id}.png`), id).toEqual(size(`src/pictures/${id}.png`));
+  const page = readFileSync('index.html', 'utf8'), sets = [...page.matchAll(/<template>([^]*?)<\/template>/g)].map(([, links]) => [...links.matchAll(/href="\/src\/pictures\/([\w/]+)\.png"/g)].map((m) => m[1]));
+  const worn = VEHICLES.map(({ skins }) => skins[0].id as string);
+  expect(sets).toEqual([worn, worn.map((id) => `dark/${id}`)]);
+  expect(page.replace(/<template>[^]*?<\/template>/g, '')).not.toContain('src/pictures/');
 });
 it('the pictures of the vehicles are all as long: the front of a tram or a train, or the whole van', () => {
   const van = (5.14 + 2 * SIDE.air) * SIDE.van;

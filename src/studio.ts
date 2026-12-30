@@ -32,15 +32,23 @@ export function lightOf(time: Time, weather: Weather): Light {
     : { ...l, ...grey, sun: l.sun * 0.5, fill: l.fill * 1.15, shadow: l.shadow && 0.24, lamps: Math.max(0.5, l.lamps), snow: time === 'evening' ? '#b9b6c6' : l.snow };
 }
 
-const flat = { transparent: true, depthWrite: false, fog: false, toneMapped: false };
+export const flat = { transparent: true, depthWrite: false, fog: false, toneMapped: false };
 const level = (w: number, l: number) => new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2);
-function drawn(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+export function drawn(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d')!);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 /** The same blots every time. */
-function chance(seed: number): () => number { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
-const soft = (g: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, ink = '255 255 255') => { const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, `rgb(${ink} / ${a})`); f.addColorStop(0.5, `rgb(${ink} / ${a * 0.45})`); f.addColorStop(1, `rgb(${ink} / 0)`); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); };
+export function chance(seed: number): () => number { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+export const soft = (g: CanvasRenderingContext2D, x: number, y: number, r: number, a: number, ink = '255 255 255') => { const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, `rgb(${ink} / ${a})`); f.addColorStop(0.5, `rgb(${ink} / ${a * 0.45})`); f.addColorStop(1, `rgb(${ink} / 0)`); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); };
+/** A lamp seen from in front: bright in the middle, with a glow that fades to nothing so slowly that no rim shows. */
+const shining = () => drawn(256, 256, (g) => {
+  const f = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (let i = 0; i <= 32; i++) { const r = i / 32, core = Math.max(0, 1 - (r / 0.2) ** 2) ** 2; f.addColorStop(r, `rgb(255 ${Math.round(226 + 26 * core)} ${Math.round(170 + 70 * core)} / ${(core + (1 - core) * 0.42 * (1 - r) ** 3).toFixed(4)})`); }
+  g.fillStyle = f; g.fillRect(0, 0, 256, 256);
+});
+/** How far towards the camera a lamp's glow is drawn, m: clear of the lamp's own glass and the front round it, but behind whatever stands before them. */
+const FORE = 0.3;
 /** What two headlights throw on the ground: brightest a little ahead, and wider and weaker further off. Upwards is ahead. */
 const thrown = () => drawn(128, 256, (g) => { for (let i = 0; i < 26; i++) { const t = i / 25; for (const s of [-1, 1]) soft(g, 64 + s * (9 + t * 7), 244 - t * 200, 12 + t * 36, 0.3 * (1 - t) ** 1.3 + 0.012); } });
 /** Draws only the soft shadow of what is drawn, as not every browser can blur a canvas in another way. */
@@ -63,10 +71,11 @@ export interface Lens { at: THREE.Vector3; out: THREE.Vector3 }
 /** Finds both of a vehicle that stands with its nose at -long / 2: what is met first from straight ahead, so far to each side and so high. */
 export const lenses = (...of: Parameters<typeof lensesSoon>): Lens[] => atOnce(lensesSoon(...of));
 export function* lensesSoon(vehicle: THREE.Object3D, long: number, [side, up]: readonly [number, number]): Pieces<Lens[]> {
-  const meshes: THREE.Object3D[] = [], ray = new THREE.Raycaster(); vehicle.updateMatrixWorld(true); vehicle.traverseVisible((m) => { if ((m as THREE.Mesh).isMesh) meshes.push(m); });
+  const meshes: THREE.Object3D[] = [], ray = new THREE.Raycaster(); vehicle.updateMatrixWorld(true);
+  for (const part of vehicle.children) part.traverseVisible((m) => { if ((m as THREE.Mesh).isMesh) meshes.push(m); }); // it may be hidden itself: it is got ready while another one stands on the stage
   const found: Lens[] = [];
   for (const s of [-1, 1]) {
-    ray.set(new THREE.Vector3(s * side, up + vehicle.position.y, -long / 2 - 3), new THREE.Vector3(0, 0, 1)); ray.far = 6;
+    ray.set(new THREE.Vector3(s * side, up, -long / 2 - 3), new THREE.Vector3(0, 0, 1)); ray.far = 6;
     let hit: THREE.Intersection | undefined; // the nearest, one thing at a time
     for (const m of meshes) { yield; const [first] = ray.intersectObject(m, false); if (first && !(hit && hit.distance <= first.distance)) hit = first; }
     const out = hit?.normal?.clone().transformDirection(hit.object.matrixWorld);
@@ -88,8 +97,8 @@ export class Surroundings {
   private readonly fall: { x: number; y: number; z: number; v: number; sway: number }[]; private clock = 0;
 
   constructor(private readonly studio: Studio, private readonly shade: THREE.ShadowMaterial) {
-    const glow = drawn(128, 128, (g) => { soft(g, 64, 64, 64, 0.5, '255 226 170'); soft(g, 64, 64, 22, 0.9, '255 246 220'); soft(g, 64, 64, 9, 1); });
-    for (let i = 0; i < 2; i++) this.halos.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, ...flat, depthTest: false, blending: THREE.AdditiveBlending })));
+    const glow = shining();
+    for (let i = 0; i < 2; i++) this.halos.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, ...flat, blending: THREE.AdditiveBlending })));
     this.beam.material.map = thrown(); this.snow.material.map = snowfield(); this.film.material.alphaMap = puddles();
     const pool = spill(); for (const s of this.sides) s.material.map = pool;
     this.film.position.y = -0.03; this.film.renderOrder = -6; this.snow.position.y = -0.015; this.snow.renderOrder = -5; this.beam.position.y = 0.004; this.beam.renderOrder = -4; for (const s of this.sides) { s.position.y = 0.006; s.renderOrder = -4; }
@@ -108,6 +117,8 @@ export class Surroundings {
     this.film.visible = l.wet > 0; this.snow.visible = this.flakes.visible = weather === 'snow'; this.rain.visible = weather === 'rain';
     this.snow.material.color.set(l.snow); this.rain.material.opacity = time === 'day' ? 0.42 : 0.26; this.flakes.material.opacity = time === 'night' ? 0.6 : 0.95;
   }
+  /** What lies on the bare ground makes way as other ground spreads over it, which has its own snow and mirrors by itself. */
+  under(share: number): void { this.film.material.opacity = this.snow.material.opacity = 1 - share; }
   /** Whether something is falling, so that every picture is another. */
   get falls(): boolean { return this.weather !== 'clear' && this.air.visible; }
   get wet(): boolean { return this.light.wet > 0; }
@@ -118,7 +129,7 @@ export class Surroundings {
     this.studio.over(eye.y, this.weather === 'snow' ? roof : 0);
     this.film.material.color.set(ground); this.snow.scale.set(58, 1, long + 62);
     this.halos.rotation.y = this.beam.rotation.y = turned; near.copy(eye).applyAxisAngle(UP, -turned); // the lamps are told as if it had not been turned
-    this.halos.children.forEach((h, i) => { const { at, out } = lamps[i], facing = THREE.MathUtils.smoothstep(way.copy(near).sub(at).normalize().dot(out), 0, 0.5); h.position.copy(at).addScaledVector(out, 0.04); h.scale.setScalar(0.4 + (0.4 + 1.2 * l.dark) * l.lamps); (h as THREE.Sprite).material.opacity = Math.min(1, l.lamps * 1.1) * facing; });
+    this.halos.children.forEach((h, i) => { const { at, out } = lamps[i], facing = THREE.MathUtils.smoothstep(way.copy(near).sub(at).normalize().dot(out), 0, 0.5); h.position.copy(at).addScaledVector(out, 0.04); const off = near.distanceTo(h.position), fore = Math.min(FORE, off * 0.2); h.position.lerp(near, fore / off); h.scale.setScalar((0.5 + 0.5 * l.dark) * (1 - fore / off)); (h as THREE.Sprite).material.opacity = Math.min(1, l.lamps * 1.1) * facing; });
     this.halos.visible = l.lamps > 0;
     this.beam.visible = l.dark > 0; const ahead = -long / 2 - 8.2; this.beam.position.x = Math.sin(turned) * ahead; this.beam.position.z = Math.cos(turned) * ahead; this.beam.material.color.copy(warm(0.72)); this.beam.material.opacity = 0.95 * l.lamps * l.dark;
     this.sides.forEach((s, i) => { s.visible = windows && l.windows > 0; s.position.x = (i ? 1 : -1) * (wide / 2 + 1.7); s.scale.z = long * 1.16; s.material.color.copy(warm(0.6)); s.material.opacity = l.windows; });

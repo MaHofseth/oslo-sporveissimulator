@@ -6,6 +6,7 @@ import type { ChunkData, NetworkData } from '../src/map';
 import { fengsel, footing, kirke, politihuset } from '../src/world/areas/gronland/buildings';
 import { OWN as ENERHAUGEN } from '../src/world/areas/enerhaugen/plan';
 import { OWN as LMEAST } from '../src/world/areas/lmeast/plan';
+import { DISTRICT_OWN } from './districtown';
 import { block, prism, spots, type Set } from '../src/world/areas/gronland/kit';
 import { BOX, CHURCH, ENTRANCE, FENGSEL, KIRKE, OWN, POLITIHUSET } from '../src/world/areas/gronland/plan';
 import { near, railing, rounds, shopfronts, stalls } from '../src/world/areas/gronland/street';
@@ -34,7 +35,7 @@ const houses = ([[POLITIHUSET, 'police'], [KIRKE, 'church'], [FENGSEL, 'prison']
 describe('the houses of Grønland', () => {
   it('each take the place of one house of the map, and of no other', () => {
     for (const s of OWN) expect(all.flatMap((c) => c.buildings).filter((b) => inside(s[0], s[1], b.p)).length, `${s}`).toBe(1);
-    const others = [...ENERHAUGEN, ...LMEAST].filter((s) => find(...s)).length; // those of areas/enerhaugen.ts and areas/lmeast.ts in the same chunks
+    const others = [...ENERHAUGEN, ...LMEAST, ...DISTRICT_OWN].filter((s) => find(...s)).length; // those of areas/enerhaugen.ts, areas/lmeast.ts and areas/districts/ in the same chunks
     expect(all.flatMap((c) => c.buildings).filter((b) => owned(b.p)).length).toBe(OWN.length + others);
     expect(houses.find((h) => h.name === 'police')!.b.h).toBe(30);
   });

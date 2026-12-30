@@ -1,37 +1,85 @@
 /**
- * Fences along the metro's open tracks. Wherever a train takes its current from a rail beside the track the line is fenced off, but just where the
- * fences stand is a guess: OpenStreetMap has them in some places only, and there its own are kept. No graphics: gardens.ts draws them.
+ * Fences along open tracks: the metro's, wherever a train takes its current from a rail beside the track, and those of the old suburban tramways, lines 13
+ * and 19 outside the town. Just where they stand is a guess: OpenStreetMap has them in some places only, and there its own are kept. That a low fence of
+ * wire mesh stands along line 13 on both sides, before the hedges too, and is open only at crossings and stops is from photographs (Kastellet, 2016).
+ * No graphics: gardens.ts draws them.
  */
 import type { ChunkData } from '../map';
+import { aloft } from './areas/saeter/plan';
+import { CENTRE } from './ground';
+import { inside } from './index2d';
+import type { Pose } from './wire';
 import type { Tracks } from './tracks';
 
-/** So far from the middle of the nearest track, how high, how far from a fence, hedge or wall of the map, and how far above or under the rails at most. */
-const OFF = 4.3, HIGH = 1.5, OWN = 5, BANK = 1.7, LEAST = 5;
-export interface Ground { height(x: number, z: number): number; street(x: number, z: number): boolean; house(x: number, z: number): boolean }
+/** How a kind of line is fenced: metres from the middle of the track where it can choose, other places nearer to it, the least room to any track, how high, how far from a platform, and from the edge of a road or path. */
+interface Kind { off: number; nearer: readonly number[]; room: number; high: number; stop: number; edge: number }
+const METRO_LINE: Kind = { off: 4.3, nearer: [4.1], room: 4.05, high: 1.5, stop: 2, edge: 0.65 };
+/** Outside the masts, which stand at 2.7 m. One gets on and off at the ends of a platform too. */
+const TRAM_LINE: Kind = { off: 3.6, nearer: [3.3, 3.1], room: 3.05, high: 1.15, stop: 5, edge: 0.35 };
+/** The tramways that have their own ground outside the town. The others lie in streets, or close beside a path or a street with no room for a fence. */
+const SUBURBAN: readonly string[] = ['13', '19'];
+/** So many metres out to look for the other side of a loop (the one at Ljabru is up to 70 m long), or another track. */
+const ACROSS = Array.from({ length: 11 }, (_, i) => 9 + i * 7);
+/** The hillside up to Ekeberg, where rock, walls and guard rails are modelled (areas/ekeberg/hill.ts): x and z, from and to. */
+const HILL = [1600, 2420, 1250, 3310] as const;
+/** How far from a fence or wall of the map, and from the middle of a hedge; how far above or under the rails at most, unless the slope ends there; how far out it looks for that, in what steps, how steep is flat, and how high it may stand on a slope that does not end. */
+const OWN = 5, HEDGE = 0.75, BANK = 1.7, FAR = 14, STEP = 0.7, FLAT = 0.25, SLOPE = 4;
+/** Metres to each side when asking for streets, as gardens.ts does; the fewest points in a run, and how far it may step sideways from one to the next. */
+const WIDE = 0.6, LEAST = 5, JUMP = 2.5;
+export interface Ground { height(x: number, z: number): number; street(x: number, z: number): boolean; house(x: number, z: number): boolean; /** Whether a tram's track lies on stones there, and not in a street or a lawn. */ stones?(x: number, z: number): boolean }
+export interface Fence { p: number[]; h: number; k: 4 }
+type Lines = Pick<ChunkData, 'roads' | 'hedges'>;
 
-/** The fences of the track in and just outside a chunk (gardens.ts draws what lies in it), as `hedges` in src/map.ts. */
-export function fences(tracks: Tracks, key: string, data: Pick<ChunkData, 'roads' | 'hedges'> | undefined, at: Ground): { p: number[]; h: number; k: 4 }[] {
-  const out: { p: number[]; h: number; k: 4 }[] = [], runs = (tracks.touching.get(key) ?? []).filter(({ edge }) => { const e = tracks.net.edges[edge]; return e.third && !e.tunnel && !e.bridge && !e.depot; });
+/** The fences of the metro's track in and just outside a chunk (gardens.ts draws what lies in it), as `hedges` in src/map.ts. */
+export function fences(tracks: Tracks, key: string, data: Lines | undefined, at: Ground): Fence[] {
+  const out: Fence[] = [];
   between(tracks, key, at, out);
-  if (!runs.length || !data) return out;
-  const lines = [...(data.hedges ?? []).map(({ p }) => ({ p, by: OWN })), ...data.roads.map(({ p, w }) => ({ p, by: w / 2 + 0.7 }))].map((l) => ({ ...l, box: box(l.p, l.by) }));
+  if (data) along(tracks, key, data, at, METRO_LINE, (e) => !!e.third, () => true, out);
+  return out;
+}
+/** The same along the tramways that have their own ground, 13 and 19. */
+export function tramside(tracks: Tracks, key: string, data: Lines | undefined, at: Ground): Fence[] {
+  const out: Fence[] = [], [x0, x1, z0, z1] = HILL;
+  if (data) along(tracks, key, data, at, TRAM_LINE, (e) => !e.metro && !!e.lines?.some((l) => SUBURBAN.includes(l)),
+    ({ x, z, dx, dz }, side) => at.stones?.(x, z) !== false && !inside(x, z, CENTRE) && !aloft(x, z) && !(x > x0 && x < x1 && z > z0 && z < z1)
+      // Nobody fences in the grass within a loop, or between two tracks.
+      && !ACROSS.some((o) => tracks.distance(x - dz * o * side, z + dx * o * side) < 4.5), out);
+  return out;
+}
+
+function along(tracks: Tracks, key: string, data: Lines, at: Ground, kind: Kind, wanted: (e: Tracks['net']['edges'][number]) => boolean, open: (a: Pose, side: number) => boolean, out: Fence[]): void {
+  const runs = (tracks.touching.get(key) ?? []).filter(({ edge }) => { const e = tracks.net.edges[edge]; return wanted(e) && !e.tunnel && !e.bridge && !e.depot; });
+  if (!runs.length) return;
+  const lines = (list: readonly { p: readonly number[]; by: number }[]): ((x: number, z: number) => boolean) => { const all = list.map((l) => ({ ...l, box: box(l.p, l.by) })); return (x, z) => all.some(({ p, by, box: [l, t, r, b] }) => x > l && x < r && z > t && z < b && beside(p, x, z, by)); };
+  const own = lines((data.hedges ?? []).flatMap(({ p, k }) => (k ? [{ p, by: OWN }] : []))), hedge = lines((data.hedges ?? []).flatMap(({ p, k }) => (k ? [] : [{ p, by: HEDGE }]))), road = lines(data.roads.map(({ p, w }) => ({ p, by: w / 2 + kind.edge })));
   for (const { edge, from, to } of runs) for (const side of [-1, 1]) {
-    let run: number[] | undefined;
+    let run: number[] | undefined, last = 0;
     for (let i = from; i <= to; i++) {
-      const a = tracks.at(edge, i), x = a.x - a.dz * OFF * side, z = a.z + a.dx * OFF * side;
-      const free = tracks.distance(x, z) > OFF - 0.25 && tracks.platform(x, z) > 2 && !tracks.cutting.within(x, z, 1.5) && Math.abs(at.height(x, z) - a.y) < BANK && !at.street(x, z) && !at.house(x, z)
-        && !lines.some(({ p, by, box: [l, t, r, b] }) => x > l && x < r && z > t && z < b && beside(p, x, z, by));
-      if (!free) { run = undefined; continue; }
-      if (run) run.push(x, z); else out.push({ p: run = [x, z], h: HIGH, k: 4 });
+      const a = tracks.at(edge, i), nx = -a.dz * side, nz = a.dx * side, spot = (r: number): [number, number] => [a.x + nx * r, a.z + nz * r];
+      const free = (r: number): boolean => { const [x, z] = spot(r); return tracks.distance(x, z) >= kind.room && tracks.platform(x, z) > kind.stop && !tracks.cutting.within(x, z, 1.5) && !tracks.bank.within(x, z, 1) && !at.house(x, z) && ![0, -WIDE, WIDE].some((o) => at.street(...spot(r + o))) && !road(x, z) && !hedge(x, z); };
+      const r = tracks.platform(...spot(kind.nearer[kind.nearer.length - 1])) > kind.stop && open(a, side) ? place(kind, last, free, (o) => at.height(...spot(o)) - a.y) : undefined;
+      const [x, z] = spot(r ?? 0);
+      if (r === undefined || own(x, z)) { run = undefined; last = 0; continue; }
+      if (run && Math.abs(r - last) <= JUMP) run.push(x, z); else out.push({ p: run = [x, z], h: kind.high, k: 4 });
+      last = r;
     }
   }
-  return out.filter(({ p }) => p.length >= LEAST * 2);
+  for (let i = out.length - 1; i >= 0; i--) if (out[i].h === kind.high && out[i].p.length < LEAST * 2) out.splice(i, 1);
+}
+/** How far out the fence stands: where it should if that is free and near the height of the rails, else where the one before stands; else beyond the slope, as on top of a cutting; else nearer, between a path and the rails. Never beyond a street, a house or another track. */
+function place(kind: Kind, last: number, free: (r: number) => boolean, over: (r: number) => number): number | undefined {
+  const level = (r: number): boolean => { const h = over(r); return Math.abs(h) < BANK || Math.abs(over(r + 1) - h) < FLAT; };
+  if (!free(kind.off)) return kind.nearer.find((r) => free(r) && Math.abs(over(r)) < BANK);
+  if (level(kind.off)) return kind.off;
+  let clear = kind.off; for (let r = kind.off + STEP; r <= FAR && free(r); r += STEP) { if (level(r) && !(last > r && last - r < STEP * 1.5)) return r; clear = r; }
+  if (last && last <= clear && level(last)) return last;
+  return Math.abs(over(kind.off)) < SLOPE ? kind.off : undefined;
 }
 /** The trams' own tracks beside the metro's, at Jar and Bekkestua, with a fence between them wherever it leaves room for both (photographs, 2014 to 2016): so far from the trams' at the least, and from the metro's. */
 const TRAMS = 1.7, METRO = 2.05, NEAR = 7;
 /** The same from the trams' where they lie on a bank: past the foot of it. */
 const FOOT = 2.9;
-export function between(tracks: Tracks, key: string, at: Ground, out: { p: number[]; h: number; k: 4 }[]): void {
+export function between(tracks: Tracks, key: string, at: Ground, out: Fence[]): void {
   const { edges } = tracks.net;
   for (const { edge, from, to } of tracks.touching.get(key) ?? []) {
     const e = edges[edge]; if (!e.metro || e.third || e.tunnel || e.bridge) continue;
@@ -42,7 +90,7 @@ export function between(tracks: Tracks, key: string, at: Ground, out: { p: numbe
         const x = a.x - a.dz * (o ?? 0) * side, z = a.z + a.dx * (o ?? 0) * side;
         // Not where another track is nearer, on a platform, or in a bridge's pier.
         if (o === undefined || !edges[off!.edge].third || tracks.distance(x, z) < TRAMS - 0.05 || tracks.platform(x, z) < 1.6 || at.house(x, z)) { run = undefined; continue; }
-        if (run) run.push(x, z); else out.push({ p: run = [x, z], h: HIGH, k: 4 });
+        if (run) run.push(x, z); else out.push({ p: run = [x, z], h: METRO_LINE.high, k: 4 });
       }
     }
   }

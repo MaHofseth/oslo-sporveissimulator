@@ -22,7 +22,7 @@ export interface Panel { kmh: number; gear: 'D' | 'R' | 'P'; near: string; tram:
 
 /** The fagleder's van: outside, and the driver's place inside. Purely visual. */
 export class CarModel {
-  readonly group = new THREE.Group();
+  readonly group = Object.assign(new THREE.Group(), { userData: { vehicle: true } });
   /** Leans on its springs, so everything but the wheels is in here. */
   private readonly body = new THREE.Group();
   private readonly outside = new THREE.Group();

@@ -88,7 +88,7 @@ export class Glass {
           gl_FragColor = vec4(c, a);
         }`,
     }));
-    this.panes.renderOrder = 3;
+    this.panes.renderOrder = 3; this.panes.material.userData.pane = true; // a shot breaks it: see world/struck.ts
     this.blade.setAttribute('position', new THREE.BufferAttribute(new Float32Array(strips.reduce((n, k) => n + k, 0) * 2 * 3), 3));
     const index: number[] = [];
     let from = 0;

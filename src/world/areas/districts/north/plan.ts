@@ -1,0 +1,19 @@
+/**
+ * Buildings one knows the north: Nydalen, Gaustad, Nordberg, Grefsen and Kjelsås, in place of the map's plain houses.
+ * Outlines are OpenStreetMap's, heights Kartverket's laser survey, and what they look like is from photographs.
+ *
+ * Each stands in a frame of its own: u along the building and v to the left of that, both in metres.
+ */
+import type { Site } from '../../churches/plan';
+
+export const SITES: readonly Site[] = [
+  { id: 'grefsen-kirke', x: 2866.24, z: -3979.12, ux: 1, uz: -0.0042, ground: 182.7, in: [2866.2, -3979.1] }, // way 66136796
+  { id: 'bakkehaugen-kirke', x: 1455.75, z: -3392.81, ux: 0.5904, uz: -0.8071, ground: 107.2, in: [1455.8, -3392.8] }, // way 118089563
+  { id: 'bakkehaugen-klokker', x: 1441.56, z: -3390.59, ux: 0.8052, uz: 0.593, ground: 107, in: [1441.6, -3390.6] }, // way 511907468
+  { id: 'tonsen-kirke', x: 4312.65, z: -2718.83, ux: 0.9999, uz: 0.0162, ground: 168, in: [4312.6, -2718.8] }, // way 81196672
+  { id: 'nordberg-kirke', x: 816.17, z: -4957.83, ux: 0.0559, uz: -0.9984, ground: 197.4, in: [796.9, -4948.3] }, // way 150567480
+  { id: 'bi-nydalen', x: 2269.19, z: -3327.9, ux: 0.3394, uz: 0.9406, ground: 99.5, in: [2269.2, -3327.9] }, // way 38316703
+  { id: 'grefsen-kapell', x: 2411.64, z: -4107.85, ux: 0.0284, uz: 0.9996, ground: 170.6, in: [2411.6, -4107.9] }, // way 107063803
+];
+/** Spots inside the houses of the map that these take the place of. */
+export const OWN: readonly (readonly [number, number])[] = SITES.map((s) => s.in);

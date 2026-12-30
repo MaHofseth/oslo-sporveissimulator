@@ -14,6 +14,7 @@ import { fountain, market, monuments, serving, squareRounds } from '../src/world
 import { along, beds, place, plant, streetRounds } from '../src/world/areas/youngstorget/torggata';
 import { drape } from '../src/world/areas/bislett/kit';
 import { inside } from '../src/world/index2d';
+import { DISTRICT_OWN } from './districtown';
 import { Mesher } from '../src/world/mesh';
 import { bilinear, faceted } from '../src/world/terrain';
 
@@ -38,7 +39,8 @@ const mean = (p: number[]): number => { const s = spots(p); return s.reduce((a, 
 describe('the houses of Youngstorget', () => {
   it('take the place of Folkets Hus and its congress hall, and of no other house of the map', () => {
     for (const s of OWN) expect(houses.filter((b) => inside(s[0], s[1], b.p)).length, `${s}`).toBe(1);
-    expect(houses.filter((b) => owned(b.p) && b.p.some((v, i) => i % 2 === 0 && v > BOX[0] && v < BOX[2] && b.p[i + 1] > BOX[1] && b.p[i + 1] < BOX[3])).length).toBe(OWN.length);
+    const close = houses.filter((b) => b.p.some((v, i) => i % 2 === 0 && v > BOX[0] && v < BOX[2] && b.p[i + 1] > BOX[1] && b.p[i + 1] < BOX[3])), others = close.filter((b) => DISTRICT_OWN.some((s) => inside(s[0], s[1], b.p))).length; // those of areas/districts/ in the same place
+    expect(close.filter((b) => owned(b.p)).length).toBe(OWN.length + others);
     expect(hus.h).toBeCloseTo(40.8, 1); expect(hall.h).toBeCloseTo(24.3, 1);
   });
   it('are as high as the map has them, and Basarene stand under Møllergata', () => {

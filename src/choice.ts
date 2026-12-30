@@ -63,6 +63,8 @@ export interface Fresh {
   onMood: (time: Time, weather: Weather) => void;
   /** What its signs say. */
   onSign: (line: string, to: string) => void;
+  /** Whether one roams, and the landscape is to come out round it. */
+  onRoam: (on: boolean) => void;
   /** Wants a picture of the vehicle as it stands, over the whole of a canvas: the real one makes way for the town. */
   onStill: (to: HTMLCanvasElement) => void;
   /** The vehicle itself has been drawn. */

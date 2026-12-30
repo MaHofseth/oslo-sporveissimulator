@@ -193,8 +193,8 @@ function gate(p: { lit: Mesher; signs: Mesher }, d: number, e: 1 | -1, z: (d: nu
     flat(to, [V(s * half, FLOOR, f), V(s * half, FLOOR, end), V(s * half, 3.2, end), V(s * half, 3.2, f)], C.trim, V(-s, 0, 0));
     flat(to, [V(s * (half + 0.004), FLOOR, f - e * 0.004), V(s * (WALL - 0.02), FLOOR, f - e * 0.004), V(s * (WALL - 0.02), FLOOR + 0.13, f - e * 0.004), V(s * (half + 0.004), FLOOR + 0.13, f - e * 0.004)], C.kick, V(0, 0, -e));
   }
-  // The frame from behind, for whoever comes from the other car.
-  for (const [x0, x1, y0] of [[-WALL - 0.08, -half, FLOOR], [half, WALL + 0.08, FLOOR], [-half, half, high]]) flat(to, [V(x0, y0, end), V(x1, y0, end), V(x1, CEILING + 0.12, end), V(x0, CEILING + 0.12, end)], C.trim, V(0, 0, e));
+  // The frame from behind, for whoever comes from the other car. No wider than the bellows, or its edge would shine outside them in the dark.
+  for (const [x0, x1, y0] of [[-WALL + 0.04, -half, FLOOR], [half, WALL - 0.04, FLOOR], [-half, half, high]]) flat(to, [V(x0, y0, end), V(x1, y0, end), V(x1, CEILING + 0.12, end), V(x0, CEILING + 0.12, end)], C.trim, V(0, 0, e));
   flat(to, [V(-half, high, front), V(half, high, front), V(half, CEILING + 0.01, front), V(-half, CEILING + 0.01, front)], C.wall, V(0, 0, -e));
   flat(to, [V(-half, high, front), V(half, high, front), V(half, high, end), V(-half, high, end)], C.trim, V(0, -1, 0));
   to.box(half * 2, 0.012, 0.34, C.plate, 0, FLOOR + 0.006, q - e * 0.17);

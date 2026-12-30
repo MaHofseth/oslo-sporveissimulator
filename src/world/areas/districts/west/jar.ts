@@ -1,0 +1,25 @@
+/** Jar kirke (Morseth, Gedde and Qvam, 1961). */
+import { PLAIN, face, type Plan } from '../../../jernbanetorget/kit';
+import type { Face } from '../../../landmarks/builder';
+import type { Site } from '../../churches/plan';
+import { PANE } from '../../lmeast/textures';
+import { House } from '../kit';
+
+/** A tent of green copper nearly down to the ground, between two walls of yellow brick bent like the bow of a ship; low rooms round a yard, and the bells in a frame of their own. */
+export function jar(site: Site): House {
+  const m = new House(site), YELLOW = '#d9b57c', CU = '#7fa294', DARK = '#3b3f3d', CON = '#c9c7bd', WHITE = '#e8e6dd', V = -21.3, R = 18.1, E = 3.7, LOW = { wall: YELLOW, layer: 'brick', roof: '#6e7371', metal: true, edge: WHITE, over: 0.7 } as const; m.deep = 5;
+  const P: Plan = [[-17.8, -29.9], [17.8, -29.9], [20.2, V], [17.8, -12.5], [-17.8, -12.5], [-20.2, V]], w = m.sided(P, [E, E, R, E, E, R], { wall: YELLOW, layer: 'brick' }); for (const s of [0, 0.25, 0.5, 0.75]) { const h = 8.75 * (1 - s) - 1; m.block([-18, V - h, 18, V + h], m.h(E), m.h(E + (R - E) * (s + 0.12))); }
+  // The two slopes, with thick white edges at the ends, and seven small gables that light the nave.
+  for (const s of [-1, 1]) { const y0 = V + s * 9.55, e = 2.3, a: [number, number, number] = [s * 18.3, y0, e], b: [number, number, number] = [-s * 18.3, y0, e], c: [number, number, number] = [-s * 20.8, V, R + 0.15], d: [number, number, number] = [s * 20.8, V, R + 0.15]; m.tilt([a, b, c, d], CU, 38);
+    const f = w[s < 0 ? 0 : 3]; m.lights(f, 0.4, f.len - 0.4, 14, 2.2, 2.5, 3.2, PANE.ribbon, DARK); m.slab('stone', House.face(s < 0 ? [-18.3, y0] : [18.3, y0], s < 0 ? [18.3, y0] : [-18.3, y0]), 0, 36.6, m.h(e - 0.22), m.h(e + 0.04), -0.2, 0.06, WHITE); }
+  for (const i of [1, 2, 4, 5]) { const f = w[i], up = i === 1 || i === 4; m.rake('stone', f, up ? [-0.6, m.h(E - 1)] : [0, m.h(R + 0.25)], up ? [f.len, m.h(R + 0.25)] : [f.len + 0.6, m.h(E - 1)], 0.36, -0.2, 0.5, WHITE); }
+  for (let k = 0; k < 7; k++) { const u = 13.8 - k * 4.4, y = 14.6, v = V + ((R - y) / (R - 2.3)) * 9.55, top = V + ((R - y - 2.1) / (R - 2.3)) * 9.55; m.tilt([[u + 0.85, v + 0.5, y], [u, v + 0.5, y + 2.1], [u, top, y + 2.1], [u + 0.2, V + 1.9, y + 0.6]], CU); m.tilt([[u, v + 0.5, y + 2.1], [u - 0.85, v + 0.5, y], [u - 0.2, V + 1.9, y + 0.6], [u, top, y + 2.1]], '#6f9284'); const f: Face = face([u + 0.85, v + 0.45], [u - 0.85, v + 0.45]); m.shape('stone', f, [[0, m.h(y - 0.1)], [1.7, m.h(y - 0.1)], [0.85, m.h(y + 2)]], 0, DARK); }
+  // The door between the two halves of the front, carved wood under a small white gable.
+  { const f = face([19.95, V - 3], [19.95, V + 3]), x = 3; m.panel('stone', f, x - 2.2, x + 2.2, m.h(-0.2), m.h(2.9), 0.5, '#8a5d33', 1, PLAIN); for (let i = 0; i < 9; i++) { const a = x - 2.1 + i * 0.48; m.rake('stone', f, [a, m.h(i % 2 ? 0.1 : 1.5)], [a + 0.4, m.h(i % 2 ? 1.5 : 2.8)], 0.09, 0.5, 0.58, '#c79a62'); } for (const q of [-1, 1]) { m.crate('brick', f, x + q * 2.5 - 0.3, x + q * 2.5 + 0.3, m.h(-1), m.h(2.9), -0.6, 1.3, YELLOW); } for (const [p, q] of [[[x - 3.2, 2.7], [x, 4]], [[x, 4], [x + 3.2, 2.7]]] as const) m.rake('stone', f, [p[0], m.h(p[1])], [q[0], m.h(q[1])], 0.3, -0.7, 1.8, WHITE); m.slab('stone', f, x - 3.4, x + 3.4, m.h(-1), m.h(-0.05), 0, 2.6, '#a9a79f'); }
+  { const f = w[3]; m.panel('stone', f, 2.2, 3.7, m.h(0), m.h(2.1), 0.05, '#8a5d33', 1, PLAIN); }
+  // The wing with the rooms of the congregation, and the hall at its far end.
+  const a = m.pitched([-17.7, -12.6, -6.65, 18.1], 3.6, 5.3, 'v', LOW), h = m.pitched([-18.7, 18, 3.7, 29.9], 4.9, 8.2, 'u', LOW); for (const f of [a[1], a[3]]) { m.lights(f, 1.4, f.len - 1.4, 8, 2.6, 0.9, 2.6, PANE.front, DARK); for (let x = 1; x < f.len; x += 3.6) { const p = m.at(f, x, 0, 0.55); m.post(p[0], p[2], m.h(-2), m.h(3.5), 0.07, WHITE, 5); } } for (const f of [h[0], h[2]]) m.lights(f, f === h[0] ? 12.5 : 1.4, f.len - 1.4, f === h[0] ? 3 : 6, 2.4, 1.2, 3.4, PANE.front, DARK); m.lights(h[1], 1.4, h[1].len - 1.4, 3, 2.4, 1.2, 3.4, PANE.front, DARK);
+  // The bells, on three posts of concrete under a small tent of their own.
+  { const [u, v] = [32.5, -34.6]; for (const d of [-2, 0, 2]) m.box('stone', [u + d - 0.16, v - 0.16, u + d + 0.16, v + 0.16], m.h(-3), m.h(d ? 5.6 : 9.4), CON); for (const y of [3, 5.4]) m.box('stone', [u - 3.4 + (y - 3) * 0.5, v - 0.12, u + 3.4 - (y - 3) * 0.5, v + 0.12], m.h(y), m.h(y + 0.28), CON); for (const s of [-1, 1]) m.tilt(s > 0 ? [[u + 3.9, v - 1.3, 2.9], [u + 3.9, v + 1.3, 2.9], [u, v + 1.3, 9.7], [u, v - 1.3, 9.7]] : [[u - 3.9, v + 1.3, 2.9], [u - 3.9, v - 1.3, 2.9], [u, v - 1.3, 9.7], [u, v + 1.3, 9.7]], '#3c4140', 6); for (const d of [-1, 1]) m.lathe('stone', [u + d, v], [[0.55, m.h(3.7)], [0.5, m.h(3.85)], [0.36, m.h(4.3)], [0.3, m.h(4.8)], [0.05, m.h(5)]], '#5c574b', 10); for (let d = -1.5; d <= 1.5; d += 0.3) m.box('stone', [u + d - 0.05, v - 0.9, u + d + 0.05, v - 0.8], m.h(5.6), m.h(9.3 - Math.abs(d) * 1.8), '#4b4a45'); }
+  return m;
+}

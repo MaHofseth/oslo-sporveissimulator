@@ -65,7 +65,7 @@ export interface Mover extends Thing {
 }
 interface Parked extends Thing { group: number; /** Its place in the map, for a bicycle that nobody has moved. */ home?: Stand }
 /** What has been hit, on its way through the air. `rests`: it does not go up in flames but stays where it falls, to be picked up again. */
-export interface Wreck extends Thing { vx: number; vy: number; vz: number; spin: number; tumble: number; age: number; rests?: boolean; down?: boolean;
+export interface Wreck extends Thing { /** What it was until then. */ was?: Thing; vx: number; vy: number; vz: number; spin: number; tumble: number; age: number; rests?: boolean; down?: boolean;
   /** Hit by a tram: how hard, m/s, whether it was the player's, and how much is left of its width and its length. */
   blow?: { hard: number; own: boolean; wide: number; long: number };
   /** The weight of one that a tram has hit and that will go up in flames. */
@@ -555,9 +555,12 @@ export class Drivers {
     }
   }
 
-  /** A shot from `o` towards `d`. Only vehicles can be hit, never anybody on foot, and riders come down by parachute as ever. Returns how far it got. */
-  shoot(o: Spot, d: Spot, max: number): { far: number; hit: boolean } {
-    const { far, found } = this.meets(o, d, max);
+  /**
+   * A shot from `o` towards `d`. Only vehicles are hit here, and riders come down by parachute as ever. Returns how far it got.
+   * `seen`: it is known already whether it ends in a car, `max` away, and in which, so that only what is lighter has to be looked for.
+   */
+  shoot(o: Spot, d: Spot, max: number, seen?: { car?: Thing }): { far: number; hit: boolean } {
+    const { far, found = seen?.car && this.where(seen.car) } = this.meets(o, d, max, !!seen);
     if (!found) return { far, hit: false };
     const { list, i } = found, c = list[i];
     c.shot = (c.shot ?? 0) + 1;
@@ -565,11 +568,16 @@ export class Drivers {
     else if (list === this.movers) (c as Mover).shaken = 2;
     return { far, hit: true };
   }
-  /** The first car or scooter in a direction, no further than `max`. */
-  meets(o: Spot, d: Spot, max: number): { far: number; found?: { list: Thing[]; i: number } } {
+  private where(o: Thing): { list: Thing[]; i: number } | undefined {
+    for (const list of [this.movers, this.parked] as Thing[][]) { const i = list.indexOf(o); if (i >= 0) return { list, i }; }
+    return undefined;
+  }
+  /** The first car or scooter in a direction, no further than `max`. `only`: no cars. */
+  meets(o: Spot, d: Spot, max: number, only = false): { far: number; found?: { list: Thing[]; i: number } } {
     let far = max, found: { list: Thing[]; i: number } | undefined;
     for (const list of [this.movers, this.parked] as Thing[][]) list.forEach((c, i) => {
-      const light = small(c.kind), r = light ? 0.65 : SIZE[c.kind].r + 0.1, up = light ? 0.6 : 0.75;
+      const light = small(c.kind); if (only && !light) return;
+      const r = light ? 0.65 : SIZE[c.kind].r + 0.1, up = light ? 0.6 : 0.75;
       for (const k of SIZE[c.kind].reach) {
         const x = c.x - Math.sin(c.yaw) * k - o.x, y = c.y + up - o.y, z = c.z - Math.cos(c.yaw) * k - o.z, t = x * d.x + y * d.y + z * d.z, off = Math.hypot(x - d.x * t, y - d.y * t, z - d.z * t);
         if (t < 0 || off >= r) continue;
@@ -588,9 +596,9 @@ export class Drivers {
 
   /** Off into the air with it, and down by parachute with whoever was on it. */
   private wreck(list: Thing[], i: number, vx: number, vy: number, vz: number, riderX: number, riderZ: number, turns = 1, before?: (w: Wreck) => void): void {
-    const { kind, color, city, keep, x, y, z, yaw, pitch, roll } = list[i], upright = Math.abs(roll) < 1;
+    const was = list[i], { kind, color, city, keep, x, y, z, yaw, pitch, roll } = was, upright = Math.abs(roll) < 1;
     list.splice(i, 1);
-    const w: Wreck = { kind, color, city, keep, rests: kind === 'bike' || keep, x, y: y + 0.3, z, yaw, pitch, roll, age: 0, vx, vy, vz, spin: (this.random() - 0.5) * 9 * turns, tumble: (this.random() < 0.5 ? -1 : 1) * (3 + this.random() * 5) * turns };
+    const w: Wreck = { was, kind, color, city, keep, rests: kind === 'bike' || keep, x, y: y + 0.3, z, yaw, pitch, roll, age: 0, vx, vy, vz, spin: (this.random() - 0.5) * 9 * turns, tumble: (this.random() < 0.5 ? -1 : 1) * (3 + this.random() * 5) * turns };
     before?.(w);
     this.wrecks.push(w);
     if (list === this.movers && small(kind) && upright) this.riders.push({ x, y: y + 0.5, z, yaw, color, vx: riderX, vz: riderZ, vy: 7.5, age: 0, landed: false });

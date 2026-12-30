@@ -52,7 +52,7 @@ export class Trams {
   }
   /** Forgets what is still in the air. */
   clear(): void { for (const c of this.cars) if (c.wreck) this.sweep(c); }
-  private sweep(car: Car): void { car.wreck = undefined; car.vehicle.strew(); car.vehicle.group.visible = false; }
+  private sweep(car: Car): void { car.wreck = undefined; car.vehicle.group.userData.who = undefined; car.vehicle.strew(); car.vehicle.group.visible = false; }
 
   fly(dt: number, ground: (x: number, z: number, y: number) => number | undefined, onExplode: (p: Piece) => void): void {
     if (dt) for (const c of this.cars) if (c.wreck) { c.wreck.step(dt, ground, onExplode); if (c.wreck.over) this.sweep(c); else c.vehicle.strew(c.wreck.pieces); }
@@ -86,7 +86,7 @@ export class Trams {
     this.player = player;
     const near = runners.map((runner) => { const { path, tram } = runner.service, p = path.pose(tram.s - tram.type.length / 2); return { runner, away: Math.hypot(p.x - camera.x, p.z - camera.z) }; })
       .filter((r) => r.away < fog + SEEN).sort((a, b) => a.away - b.away).slice(0, MOST);
-    for (const c of this.cars) if (c.runner && !near.some((r) => r.runner === c.runner)) { c.runner = undefined; c.vehicle.group.visible = false; }
+    for (const c of this.cars) if (c.runner && !near.some((r) => r.runner === c.runner)) { c.runner = c.vehicle.group.userData.who = undefined; c.vehicle.group.visible = false; }
     let made = false;
     for (const { runner, away } of near) {
       let car = this.cars.find((c) => c.runner === runner);
@@ -94,7 +94,7 @@ export class Trams {
         const kind = kindOf(runner.service.tram.type);
         car = this.cars.find((c) => !c.runner && !c.wreck && c.vehicle.kind === kind);
         if (!car) { if (made) continue; made = true; car = this.make(kind); } // one a frame
-        car.runner = runner;
+        car.runner = car.vehicle.group.userData.who = runner; // whose it is, for the marks on it
         car.vehicle.group.visible = true;
       }
       const sign = `${runner.leaving ? '' : runner.trip.line} ${runner.to}`;

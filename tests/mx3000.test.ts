@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { nameOf, typeOf, VEHICLES } from '../src/livery';
 import { Vehicle } from '../src/vehicle';
-import { drawnAs, KINDS } from '../src/vehicle/kinds';
+import { drawnAs, KINDS, MX6_KIND } from '../src/vehicle/kinds';
 import { frames, lay } from '../src/vehicle/plan';
 import { voiceOf } from '../src/vehicle/voice';
 import { MX3000 } from '../src/sim/drives';
+import { GLOW, moving, SL18_AT } from '../src/shade/lamps';
 import { Service } from '../src/sim/service';
 import { Tram } from '../src/sim/tram';
 import type { Mode, Pose, RailView } from '../src/sim/types';
@@ -42,6 +43,23 @@ describe('the MX3000', () => {
     // The three windows in the mask, and the cab's openings are the same ones.
     expect(DESK.panes.slice(0, 3).map((p) => p.y[1])).toEqual([CENTRE.y[1], SCREEN.y[1], SCREEN.y[1]]);
     for (const { s, y } of DESK.panes.slice(0, 3)) { expect(Math.max(...s.map(Math.abs))).toBeLessThan(MASK.s); expect(y[0]).toBeGreaterThan(MASK.y[0]); expect(y[1]).toBeLessThan(MASK.y[1]); }
+  });
+
+  it('and every other kind has the glow at its lamps on a slope, too: up, down and on the level', () => {
+    const at = new THREE.Vector3(), lamp = new THREE.Vector3();
+    try {
+      moving.dark = 1;
+      for (const kind of [KINDS.sl18, KINDS.sl95, KINDS.sl79, mx, MX6_KIND]) for (const grade of [0, 0.06, -0.06]) {
+        const hill: RailView = { ...flat, pose: (s) => ({ x: 0, y: s * grade, z: -s, dx: 0, dz: -1 }), grade: () => grade }, v = new Vehicle(hill, kind), t = new Tram(hill, 'clear', kind.drive), { sections } = kind.plan, name = `${kind.kind}, ${sections.length} sections, ${grade}`;
+        t.s = 200; moving.clear(); v.update(t, 30, false, 0); v.group.updateMatrixWorld(true); expect(moving.glows.count, name).toBe(4);
+        const bones = (v as unknown as { sections: THREE.Object3D[] }).sections;
+        for (let i = 0; i < 4; i++) {
+          const rear = i > 1, of = rear ? sections.at(-1)! : sections[0], [side, up, back = 0] = (rear ? kind.glow?.rear : kind.glow?.front) ?? SL18_AT, z = rear ? of.to - of.centre - back : of.from - of.centre + back;
+          at.fromArray(moving.glows.data, i * GLOW); lamp.set(Math.sign(at.x) * side, up, z).applyMatrix4(bones[rear ? bones.length - 1 : 0].matrixWorld);
+          expect(at.distanceTo(lamp), `${name}, lamp ${i}`).toBeLessThan(0.02);
+        }
+      }
+    } finally { moving.dark = 0; moving.clear(); }
   });
 
   it('pulls away, keeps to 70 km/h and stops as the real one does, and harder in an emergency', () => {

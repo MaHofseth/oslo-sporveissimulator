@@ -27,8 +27,15 @@ const FONT = '"Schibsted Grotesk", "Avenir Next", "Segoe UI", sans-serif';
 export const PLAIN = '#6b7277';
 const INK = '#16181a';
 /** Every paint from the side, nose to the right, 40 pixels a metre (the van 72). ARCHITECTURE.md says how they are made. */
-const PICTURES = import.meta.glob<string>('./pictures/*.png', { eager: true, query: '?url', import: 'default' });
-export const pictureOf = (id: Choosable): string => PICTURES[`./pictures/${id}.png`];
+const PICTURES = import.meta.glob<string>(['./pictures/*.png', './pictures/dark/*.png'], { eager: true, query: '?url', import: 'default' });
+const NIGHT = '(prefers-color-scheme: dark)';
+/** Whether the page is dark: as chosen in Settings, or else as the computer has it. */
+const isDark = (): boolean => { const { theme } = document.documentElement.dataset; return theme === 'dark' || theme !== 'light' && matchMedia(NIGHT).matches; };
+const pictureOf = (id: string): string => PICTURES[`./pictures/${isDark() ? 'dark/' : ''}${id}.png`];
+/** A vehicle from the side. On a dark page its windows and what is black on it are lighter; only the pictures in use are fetched. */
+export const sideOf = (id: Choosable, more = ''): string => `<img data-side="${id}" src="${pictureOf(id)}" alt="" draggable="false"${more}>`;
+/** All those on the page, when it has turned dark or light. */
+function repaint(): void { for (const img of document.querySelectorAll<HTMLImageElement>('img[data-side]')) { const src = pictureOf(img.dataset.side!); if (img.getAttribute('src') !== src) img.src = src; } }
 /** Every paint as it stands on the stage in every light and weather, in place of the model until that is built, and how much wider than high each of these pictures is. */
 const FRONTS = import.meta.glob<string>('./pictures/front/*/*.png', { eager: true, query: '?url', import: 'default' });
 export const SHAPE: Record<string, number> = { standard: 3.034, christmas: 3.034, sl95: 2.993, sl79: 2.288, original79: 2.288, christmas79: 2.288, mx3000: 4.743, 'mx3000-6': 6.04, car: 1.687 };
@@ -106,7 +113,7 @@ export class Departure {
   onPage: (page: 'vehicle' | 'drive', dark: number) => void = () => {};
   /** Fires when anything about where or what to drive is picked, and when the menu opens. */
   onChoice: (mode: Mode | CarShift) => void = () => {};
-  readonly fresh: Fresh = { covered: false, onGround: () => {}, onMood: () => {}, onSign: () => {}, onStill: () => {}, seen: (id, cars) => { if (`${id}${cars}` === this.seen || (id !== 'mx3000' && id === this.vehicle)) { this.stage.classList.toggle('swift', performance.now() - this.since < 250); this.stage.classList.add('live'); } } };
+  readonly fresh: Fresh = { covered: false, onGround: () => {}, onMood: () => {}, onSign: () => {}, onRoam: () => {}, onStill: () => {}, seen: (id, cars) => { if (`${id}${cars}` === this.seen || (id !== 'mx3000' && id === this.vehicle)) { this.stage.classList.toggle('swift', performance.now() - this.since < 250); this.stage.classList.add('live'); } } };
 
   readonly stage: HTMLElement;
   /** How far the loading on the start button is, 0 to 1. */
@@ -336,6 +343,7 @@ export class Departure {
       d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); // beside it
       d.querySelector('.shut')!.addEventListener('click', () => d.close());
     }
+    matchMedia(NIGHT).addEventListener('change', repaint);
     document.addEventListener('keydown', (e) => { if (root.hidden) return; root.classList.remove('calm'); if (e.key === 'Escape' && !root.querySelector('dialog[open]') && this.where.classList.contains('wide')) { e.preventDefault(); this.widen(false); } });
 
     const input = this.find.querySelector('input')!;
@@ -389,7 +397,7 @@ export class Departure {
   private markup(): string {
     const { net } = this, radio = (name: string, value: string | number, inner: string, attrs = '') => `<label ${attrs}><input type="radio" name="${name}" value="${esc(String(value))}">${inner}</label>`;
     const line = (l: LineData, of: string) => { const c = color(l.id), d = l.dirs[0]; return radio('what', l.id, `<b>${esc(l.id)}</b><span><strong><span>${esc(d.from)} –</span> ${esc(d.to)}</strong><small${CLOSED.includes(l.id) ? ' title="Does not run in real life, but can be driven here"' : ''}>${VIA[l.id] ? `via ${esc(VIA[l.id])}` : ''}${CLOSED.includes(l.id) ? ' (closed)' : ''}</small></span>`, `data-of="${of}" style="--c:${c};--w:${wordsOn(c)}"`); };
-    const fleet = VEHICLES.map(({ id, name, skins }) => `<div data-for="${id}">${radio('vehicle', id, `${skins.map((s, i) => `<img data-of="${s.id}" src="${pictureOf(s.id)}" alt="" draggable="false"${i ? ' fetchpriority="low"' : ''}>`).join('')}<span>${esc(name)}</span>`, 'class="car"')}</div>`).join('');
+    const fleet = VEHICLES.map(({ id, name, skins }) => `<div data-for="${id}">${radio('vehicle', id, `${skins.map((s, i) => sideOf(s.id, i ? ' fetchpriority="low"' : '')).join('')}<span>${esc(name)}</span>`, 'class="car"')}</div>`).join('');
     const group = (title: string, choices: string) => `<div class="setting" role="radiogroup" aria-label="${title}"><span aria-hidden="true">${title}</span><div class="seg">${choices}</div></div>`;
     const setting = (title: string, name: string, list: [string, string][]) => group(title, list.map(([v, text]) => radio(name, v, `<span>${text}</span>`)).join(''));
     const hours = TIMES.map(([v, text]) => radio('time', v, `<span>${text}</span>`)).join(''), skies = WEATHER.map(([v, text]) => radio('weather', v, sky(v, text), `title="${text}"`)).join('');
@@ -433,7 +441,7 @@ export class Departure {
     for (const [name, value] of Object.entries({ what: line?.id, rail: view, vehicle: id })) for (const input of all<HTMLInputElement>(`input[name="${name}"]`)) input.checked = input.value === String(value);
     for (const box of all('.fleet > div')) {
       const own = box.dataset.for!, worn = own === 'mx3000' || own === 'car' ? undefined : this.worn.get(own);
-      box.querySelectorAll('img').forEach((p, i) => { p.hidden = worn ? p.dataset.of !== worn : i > 0; });
+      box.querySelectorAll('img').forEach((p, i) => { p.hidden = worn ? p.dataset.side !== worn : i > 0; });
     }
     root.querySelector<HTMLElement>('.rail')!.hidden = car;
     root.querySelector<HTMLElement>('.lines')!.hidden = !line; if (line) this.list(view);
@@ -476,6 +484,7 @@ export class Departure {
     const { line, dir, vehicle } = this, { cars } = this.train(), now = `${vehicle}${cars}`;
     this.fresh.onGround(this.ground);
     this.fresh.onSign(line?.id ?? '', dir?.to ?? 'Ikke i trafikk');
+    this.fresh.onRoam(!line);
     if (now === this.seen) return;
     this.front(); this.seen = now; this.since = performance.now(); this.stage.classList.remove('live');
     this.onVehicle(vehicle, cars);
@@ -533,7 +542,7 @@ export class Departure {
 
   private settings(): void {
     const c = this.choice;
-    document.documentElement.dataset.theme = c.theme; // for departure.css
+    document.documentElement.dataset.theme = c.theme; repaint(); // for departure.css
     if (!this.root.hidden) document.body.style.background = this.ground;
     this.fresh.onGround(this.ground); this.fresh.onMood(c.time, c.weather); this.airs();
     if (!this.stage.classList.contains('live')) this.front();

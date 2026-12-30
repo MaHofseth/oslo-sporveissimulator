@@ -44,6 +44,8 @@ export class Shapes {
 }
 
 const GLASS = '#11181e', LAMP = '#fffbe8', TAIL = '#c3140c', DARK = '#1b1e21', PAINT = '#ffffff';
+/** Is this corner of the trim one of the windows? */
+export const isPane = (g: THREE.BufferGeometry, i: number): boolean => { const c = g.attributes.color, w = new THREE.Color(GLASS); return Math.abs(c.getX(i) - w.r) + Math.abs(c.getY(i) - w.g) + Math.abs(c.getZ(i) - w.b) < 1e-4; };
 /** `paint` takes the colour of each car; `trim` looks the same on all. */
 export const car = () => ({
   paint: new Shapes().taper(0.28, 0.78, 0.9, 0.88, 2.12, 2.05, 2.1, 2.06, PAINT).taper(0.78, 0.95, 0.88, 0.82, 2.05, 1.05, 2.06, 1.95, PAINT).taper(1.42, 1.48, 0.66, 0.6, 0.32, 0.2, 1.36, 1.2, PAINT).build(),

@@ -37,6 +37,7 @@ export class Stage {
     menu.fresh.onMood = (time, weather) => this.showroom.setMood(time, weather);
     menu.fresh.onGround = (color) => this.showroom.setGround(color);
     menu.fresh.onSign = (line, to) => this.showroom.setSign(line, to);
+    menu.fresh.onRoam = (on) => this.showroom.roam(on);
     menu.fresh.onStill = (to) => this.showroom.snap(to);
     menu.onPage = (page) => { if (page === 'drive') canvas.style.visibility = 'hidden'; };
     menu.tell();

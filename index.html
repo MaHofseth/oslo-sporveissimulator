@@ -7,16 +7,26 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M10 1h12M12 1l4 4 4-4M9 28l-3 4M23 28l3 4' fill='none' stroke='%237b8791' stroke-width='2'/><path d='M4 10q0-6 6-6h12q6 0 6 6v18h-24z' fill='%235fa3da'/><path d='M4 10q0-3 2-4h20q2 1 2 4z' fill='%23e2e6e9'/><path d='M2 12h2v6h-2zM28 12h2v6h-2z' fill='%237b8791'/><path d='M8 6h16v4h1v10h-18v-10h1z' fill='%23101315'/><path d='M10 8h2M14 8h8' stroke='%23ffa62b' stroke-width='2'/><path d='M8 11h16v8h-16z' fill='%23d3e6f0'/><path d='M8 22h16v2h-16z' fill='%23101315'/><path d='M8 23h4M20 23h4' stroke='%23fffbea' stroke-width='2'/><path d='M4 26h24v2h-24z' fill='%23e2e6e9'/></svg>">
   <!-- Dark mode as chosen in Settings (src/choice.ts), before anything is drawn. Without it the page follows the computer. -->
   <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage.getItem('oslo-tram-sim.choice')).theme ?? 'auto'; } catch { /* first visit, or no storage */ }</script>
+  <!-- The five vehicles down the left side, in the paint they mostly wear: those for a light page or those for a dark one, never both. Before the styles, which a script would wait for. -->
+  <template>
+    <link rel="preload" as="image" href="/src/pictures/standard.png">
+    <link rel="preload" as="image" href="/src/pictures/sl95.png">
+    <link rel="preload" as="image" href="/src/pictures/sl79.png">
+    <link rel="preload" as="image" href="/src/pictures/mx3000.png">
+    <link rel="preload" as="image" href="/src/pictures/car.png">
+  </template>
+  <template>
+    <link rel="preload" as="image" href="/src/pictures/dark/standard.png">
+    <link rel="preload" as="image" href="/src/pictures/dark/sl95.png">
+    <link rel="preload" as="image" href="/src/pictures/dark/sl79.png">
+    <link rel="preload" as="image" href="/src/pictures/dark/mx3000.png">
+    <link rel="preload" as="image" href="/src/pictures/dark/car.png">
+  </template>
+  <script>{ const { theme } = document.documentElement.dataset, dark = theme === 'dark' || theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches; document.head.append(document.querySelectorAll('template')[+dark].content); }</script>
   <link rel="stylesheet" href="/src/style.css">
   <link rel="stylesheet" href="/src/hud.css">
   <link rel="stylesheet" href="/src/departure.css">
   <link rel="preload" as="font" type="font/woff2" crossorigin href="/src/fonts/SchibstedGrotesk.woff2">
-  <!-- The five vehicles down the left side, in the paint they mostly wear. -->
-  <link rel="preload" as="image" href="/src/pictures/standard.png">
-  <link rel="preload" as="image" href="/src/pictures/sl95.png">
-  <link rel="preload" as="image" href="/src/pictures/sl79.png">
-  <link rel="preload" as="image" href="/src/pictures/mx3000.png">
-  <link rel="preload" as="image" href="/src/pictures/car.png">
   <script async src="https://martinhofseth.com/js/analytics.js"></script>
 </head>
 <body>

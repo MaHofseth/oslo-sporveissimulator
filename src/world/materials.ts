@@ -163,6 +163,7 @@ export class Materials {
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.generateMipmaps = true; tex.anisotropy = this.anisotropy;
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.87 });
+    m.userData.paneAt = (u: number, v: number, layer: number): boolean => data[((layer > 4 ? layer - 1 : Math.min(layer, 3)) * H + Math.floor((v - Math.floor(v)) * H)) * W * 4 + Math.floor((u - Math.floor(u)) * W) * 4 + 3] === 0; // for shots: see world/struck.ts
     m.onBeforeCompile = (s) => {
       s.uniforms.facades = { value: tex }; s.uniforms.roofTint = this.roofTint;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBay = uv;');

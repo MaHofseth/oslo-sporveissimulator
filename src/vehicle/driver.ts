@@ -66,7 +66,7 @@ export class Driver {
     this.mesh.bind(new THREE.Skeleton(all), new THREE.Matrix4());
     this.mesh.boundingSphere = new THREE.Sphere(V(0, 1.8, 0.2), 1);
     this.mesh.position.copy(PLACE); this.mesh.rotation.y = Math.PI;
-    this.group.add(this.mesh);
+    this.group.add(this.mesh); this.group.userData.flesh = true;
     this.greeter = new Greeter(CAST[0]);
     this.group.visible = false;
   }

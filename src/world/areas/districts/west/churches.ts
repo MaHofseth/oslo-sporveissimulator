@@ -1,0 +1,64 @@
+/** Churches of the west: Holmenkollen kapell of tarred timber (Arne Sødal, 1996, after Holger Sinding-Larsen's of 1903), Røa kirke (Gottfred Greve and Kurt Jørgensen, 1939) and Voksen kirke (Arild Lauvland, 1995). */
+import { PLAIN, face, walls, type Plan } from '../../../jernbanetorget/kit';
+import type { Site } from '../../churches/plan';
+import { PANE } from '../../lmeast/textures';
+import { ngon } from '../../stortorvet/kit';
+import { House, box } from '../kit';
+
+export function holmenkollen(site: Site): House {
+  const m = new House(site), TAR = '#4a382b', SLATE = '#7d8583', POST = '#372920', C = { wall: TAR, roof: SLATE, edge: POST, over: 0.45, foot: '#c4ab8d' } as const;
+  // Boards that stand up, on every wall.
+  const boards = (f: ReturnType<typeof face>, y0: number, y1: number, x0 = 0, x1 = f.len): void => { for (let x = x0 + 0.3; x < x1; x += 0.62) m.slab('stone', f, x - 0.04, x + 0.04, m.h(y0), m.h(y1), 0, 0.06, POST, 1, false); };
+  const cross = (u: number, v: number, y: number, across: 'u' | 'v'): void => { const f = across === 'u' ? face([u - 0.45, v], [u + 0.45, v]) : face([u, v - 0.45], [u, v + 0.45]); m.post(u, v, m.h(y - 0.4), m.h(y + 1.5), 0.07, POST, 4); m.slab('stone', f, 0, 0.9, m.h(y + 0.85), m.h(y + 1), -0.06, 0.06, POST); };
+  const n = m.pitched([-12.6, -4.3, 4, 4.3], 7.3, 14.1, 'u', C), t = m.shell(box(2.75, -7.2, 11.25, 7.2), 7.2, C), s = m.lean([-12.7, -6.4, 2.8, -4.2], 3.6, 6.4, 'v', C), r = m.lean([-12.7, 4.2, 2.8, 6.4], 6.4, 3.6, 'v', C), a = m.lean([2.7, -8.9, 11.3, -7.1], 3.3, 6, 'v', C), b = m.lean([2.7, 7.1, 11.3, 8.9], 6, 3.3, 'v', C);
+  for (const [f, y] of [[s[0], 3.3], [r[2], 3.3], [a[0], 3], [b[2], 3], [t[1], 6.8], [t[3], 6.8]] as const) boards(f, 0.6, y); for (const f of [t[0], t[2], n[3]]) boards(f, 6.4, 7.4); for (const [f, k] of [[s[0], 7], [r[2], 7], [a[0], 4], [b[2], 4]] as const) m.lights(f, 0.8, f.len - 0.8, k, 1.4, 1.9, 2.8, PANE.nine, POST);
+  // The roof across, whose gables are cut off at the top.
+  m.block([2.75, -7.2, 11.25, 7.2], m.h(-4), m.h(9)); for (const f of [t[0], t[2]]) { const x = f.len / 2, o = 0.55, E = m.h(7.2), H = m.h(11.5); m.shape('stone', f, [[0, E], [f.len, E], [x + 1.6, H], [x - 1.6, H]], 0, TAR); m.rake('stone', f, [-0.4, m.h(6.7)], [x - 1.6, H], 0.26, 0.4, o, POST); m.rake('stone', f, [x + 1.6, H], [f.len + 0.4, m.h(6.7)], 0.26, 0.4, o, POST); m.slab('stone', f, x - 1.7, x + 1.7, m.h(11.4), m.h(11.65), 0.4, o, POST); }
+  { type P3 = [number, number, number]; const y = [6.65, 11.6, 14.2].map((q) => m.h(q)), o = 7.65, r = 5.1, k = 1.62; for (const s of [1, -1]) { const at = (d: number, h: number, v: number): P3 => [7 + s * d, h, s * v]; m.slope(at(4.65, y[0], -o), at(4.65, y[0], o), at(k, y[1], o), at(k, y[1], -o), SLATE); m.slope(at(k, y[1], -o), at(k, y[1], o), at(0, y[2], r), at(0, y[2], -r), SLATE); const e: P3 = [7, y[2], s * r]; m.slope([7 + s * k, y[1], s * o], [7 - s * k, y[1], s * o], e, e, SLATE); } }
+  // Great windows of small panes in the gables.
+  for (const f of [t[0], t[2], n[3]]) for (const [y, w] of [[6.6, 3], [8.3, 3], [10, f === n[3] ? 3 : 1]] as const) m.lights(f, f.len / 2 - w * 0.62, f.len / 2 + w * 0.62, w, 1.05, y, y + 1.5, PANE.nine, POST);
+  // The porch: a gable over the door and a smaller one at each side.
+  { const p = m.pitched([-14.2, -2, -12.5, 2], 3.3, 5.7, 'u', C)[3]; m.panel('stone', p, 0.9, 3.1, m.h(0.2), m.h(3.1), 0.06, '#8c9b9c', 1, PLAIN); m.slab('stone', p, 1.97, 2.03, m.h(0.2), m.h(3.1), 0, 0.1, POST); for (const x of [0.55, 3.45]) m.slab('stone', p, x - 0.3, x + 0.3, m.h(0.2), m.h(3.4), 0, 0.2, '#8a4b35'); cross(-14.4, 0, 5.8, 'v'); for (const v of [-4.6, 4.6]) { const g = m.pitched([-13.4, v - 1.7, -12.5, v + 1.7], 3.2, 5, 'u', C)[3]; m.lights(g, 0.4, 3, 3, 0.7, 1.9, 2.9, PANE.one, POST); cross(-13.6, v, 5.1, 'v'); } }
+  cross(-12.9, 0, 14.3, 'v'); cross(7, -5.1, 14.3, 'u'); cross(7, 5.1, 14.3, 'u'); for (let u = -12.4; u < 4; u += 0.7) m.slab('stone', face([u, 0], [u + 0.45, 0]), 0, 0.45, m.h(14.2), m.h(14.55), -0.04, 0.04, POST, 1, false);
+  // The round choir under two roofs.
+  const O: [number, number] = [11.5, -0.2]; m.lathe('stone', O, [[2.75, m.h(-4)], [2.75, m.h(5.2)]], TAR, 14); m.lathe('top', O, [[3.15, m.h(5)], [2.2, m.h(7)], [1.9, m.h(8)]], SLATE, 14, undefined, undefined, true); m.lathe('stone', O, [[1.9, m.h(7.6)], [1.9, m.h(9)]], TAR, 14); m.lathe('top', O, [[2.3, m.h(8.9)], [1.2, m.h(11.2)], [0, m.h(15)]], SLATE, 14, undefined, undefined, true); m.block([9.5, -2.6, 13.9, 2.2], m.h(-4), m.h(5.2)); for (let k = -4; k <= 4; k++) m.post(O[0] + 2.8 * Math.cos(k * 0.3), O[1] + 2.8 * Math.sin(k * 0.3), m.h(-1), m.h(5), 0.06, POST, 4);
+  // The ridge tower.
+  { const U = 7, V = -0.2, R = 2.35, T = box(U - R, V - R, U + R, V + R); for (const f of m.shell(T, 18.8, { wall: TAR }, 9)) { boards(f, 12, 16.6); m.lights(f, 0.4, f.len - 0.4, 4, 0.7, 17, 18.2, PANE.dark, POST); m.slab('stone', f, -0.1, f.len + 0.1, m.h(16.6), m.h(16.8), 0, 0.14, POST); } m.loft(box(U - 3.1, V - 3.1, U + 3.1, V + 3.1), m.h(18.5), box(U - 1.9, V - 1.9, U + 1.9, V + 1.9), m.h(20.6), SLATE, false); m.spire(box(U - 1.9, V - 1.9, U + 1.9, V + 1.9), m.h(20.6), m.h(32), SLATE); m.post(U, V, m.h(31.6), m.h(33.4), 0.05, POST, 5); }
+  return m;
+}
+
+const RED = '#c98f7b';
+export function roa(site: Site): House {
+  const m = new House(site), C = { wall: RED, layer: 'brick', roof: '#4b4947', edge: '#3d4a45', over: 0.25 } as const, FRAME = '#e9e6dc', IRON = '#59605e';
+  const n = m.pitched([-15.1, 2.1, 15.5, 13.7], 9, 12.2, 'u', C);
+  // Tall windows down the nave, a round one over the door, and a tall one behind the altar.
+  for (const f of [n[0], n[2]]) m.lights(f, 2, f.len - 9, 5, 1.1, 2.4, 8.2, PANE.strip, IRON); m.lights(n[1], 5, 6.6, 1, 1.3, 2.6, 7.6, PANE.strip, FRAME);
+  { const f = n[3], pts = (r: number): [number, number][] => Array.from({ length: 16 }, (_, k) => [5.8 + r * Math.cos((k / 16) * Math.PI * 2), m.h(7.4) + r * Math.sin((k / 16) * Math.PI * 2)]); m.shape('stone', f, pts(1.35), 0.04, FRAME); m.shape('stone', f, pts(1.2), 0.06, '#51606a'); for (const d of [-0.4, 0.4]) { m.slab('stone', f, 5.8 + d - 0.03, 5.8 + d + 0.03, m.h(6.25), m.h(8.55), 0, 0.09, IRON); m.slab('stone', f, 4.65, 6.95, m.h(7.4 + d) - 0.03, m.h(7.4 + d) + 0.03, 0, 0.09, IRON); } }
+  // The porch of glass in front, under a roof that turns up at the edge.
+  { const p = m.flatted(box(-17.4, 4.2, -15, 11.2), 3, { wall: '#d9d5c9', roof: '#5a5c5a', edge: '#d9d5c9' }); for (const f of [p[3], p[0], p[2]]) m.lights(f, 0.1, f.len - 0.1, Math.round(f.len / 1.15), 1, 0.2, 2.7, PANE.nine, FRAME); m.lean([-18.2, 3.4, -15, 12], 3.7, 3.1, 'u', { wall: '#d9d5c9', roof: '#5a5c5a', edge: '#c9c5b9' }, 2.95); }
+  // The low halls on both sides, and the wing with rooms down towards the road.
+  const l = m.lean([-15.1, 13.6, 12.8, 21.5], 5.2, 3.6, 'v', C), w = m.pitched([4.7, -15, 14.8, 2.2], 5, 7.3, 'v', C), k = m.pitched([-15.4, -21.8, 14.7, -14.4], 3, 4.2, 'u', C); m.flatted(box(14.6, -21.5, 18.1, -8.9), 3.3, C);
+  m.lights(l[2], 1.5, 26, 7, 1.3, 1, 2.9, PANE.nine, FRAME); m.lights(l[3], 1, 7, 2, 1.3, 1, 2.6, PANE.nine, FRAME); for (const f of [w[1], w[3]]) { m.lights(f, 1.6, f.len - 1.6, 5, 1.2, 3, 4.4, PANE.nine, FRAME); m.lights(f, 1.6, f.len - 1.6, 5, 1, 0.7, 1.7, PANE.nine, FRAME); } m.lights(k[0], 1.5, k[0].len - 1.5, 9, 1.3, 0.9, 2.3, PANE.nine, FRAME); m.lights(k[2], 1.5, 18, 6, 1.3, 0.9, 2.3, PANE.nine, FRAME);
+  // The tower.
+  { const [u0, v0, u1, v1] = [12.9, 15.1, 17.95, 20.8], T = box(u0, v0, u1, v1), t = m.shell(T, 20, C); m.block([u0, v0, u1, v1], m.h(-4), m.h(20)); for (const f of t) { m.panel('stone', f, f.len / 2 - 0.95, f.len / 2 + 0.95, m.h(12.6), m.h(18.8), 0.03, FRAME, 1, PLAIN); for (const x of [-0.46, 0.46]) m.panel('stone', f, f.len / 2 + x - 0.36, f.len / 2 + x + 0.36, m.h(12.75), m.h(18.65), 0.06, '#3a2c27', 1, PLAIN); m.lights(f, f.len / 2 - 0.4, f.len / 2 + 0.4, 1, 0.7, 2.2, 3.1, PANE.nine, FRAME); m.slab('stone', f, -0.3, f.len + 0.3, m.h(19.8), m.h(20.05), -0.2, 0.3, C.edge); } m.spire(box(u0 - 0.3, v0 - 0.3, u1 + 0.3, v1 + 0.3), m.h(20.05), m.h(21.5), '#6f8f82'); const [U, V] = [(u0 + u1) / 2, (v0 + v1) / 2]; m.post(U, V, m.h(21.2), m.h(24), 0.08, '#6f8f82', 5); m.slab('stone', face([U, V - 0.6], [U, V + 0.6]), 0, 1.2, m.h(23), m.h(23.16), -0.07, 0.07, '#6f8f82'); }
+  return m;
+}
+
+/** A roof that spreads like a fan from a tower with a lantern of glass, in two steps with a band of windows between. */
+export function voksen(site: Site): House {
+  const m = new House(site), C = { wall: '#c48a78', layer: 'brick', edge: '#35373a', roof: '#565a5e' } as const, FRAME = '#e6e6e2', ZINC = '#565a5e', DARK = '#3b3f44'; m.deep = 5;
+  // The church itself: its walls rise towards the tower.
+  const A = [-1.6, -1.6, 13.1] as const, IN: Plan = [[-9.5, -10.3], [-9.5, -15], [-7.2, -17.9], [2.3, -17.9], [15.5, -4.7], [15.5, 4.7], [-1.8, 4.7], [-4.2, 1.3]], ys = [10.4, 9.7, 9, 9, 9, 9, 10.6, 12.2], w = m.sided(IN, ys, C, 0);
+  for (let i = 0; i < IN.length; i++) { const j = (i + 1) % IN.length, a = IN[i], b = IN[j]; m.tilt([[a[0], a[1], ys[i] + 0.1], [b[0], b[1], ys[j] + 0.1], A], ZINC, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 1.3)); const f = w[i]; m.rake('stone', f, [0, m.h(ys[i] + 0.12)], [f.len, m.h(ys[j] + 0.12)], 0.3, -0.05, 0.3, C.edge); }
+  for (const i of [2, 3, 4]) { const f = w[i]; m.panel('stone', f, 0.1, f.len - 0.1, m.h(7.3), m.h(8.6), 0.02, DARK, 1, PLAIN); m.lights(f, 0.1, f.len - 0.1, Math.round(f.len / 1.6), 1.4, 7.4, 8.5, PANE.sky); } for (const y of [5, 7]) m.lights(w[7], 2, 6, 2, 0.6, y, y + 1.2, PANE.nine, FRAME);
+  // The lower roof round it, over a wall of windows between piers.
+  const OUT: Plan = [[-7.2, -17.8], [-3.7, -17.8], [-3.7, -25.1], [5.2, -25.1], [22.6, -7.6], [22.6, 1.2], [21.6, 6.8], [15.5, 6.8], [15.5, 13.1], [0.5, 13.1], [-4.1, 8.3], [-4.1, 4.7], [15.5, 4.7], [15.5, -4.7], [2.3, -17.9], [-7.2, -17.9]], o = walls(OUT).slice(0, 11), LOW = 4.9;
+  for (const f of o) { m.panel('brick', f, 0, f.len, m.h(-5), m.h(LOW), 0, C.wall); m.slab('stone', f, -0.3, f.len + 0.3, m.h(LOW - 0.25), m.h(LOW), -0.1, 0.5, C.edge); }
+  for (const [i, n] of [[2, 4], [3, 11], [4, 4], [8, 6], [9, 2]] as const) { const f = o[i]; m.panel('stone', f, 0.5, f.len - 0.5, m.h(0.3), m.h(LOW - 0.4), 0.02, DARK, 1, PLAIN); m.lights(f, 0.5, f.len - 0.5, n, (f.len - 1) / n - 0.55, 0.4, LOW - 0.5, PANE.front, FRAME); for (let k = 0; k <= n; k++) m.slab('brick', f, 0.5 + (k * (f.len - 1)) / n - 0.24, 0.5 + (k * (f.len - 1)) / n + 0.24, m.h(-1), m.h(LOW - 0.2), 0, 0.14, C.wall); }
+  const e = LOW + 0.05, t = 7.2; m.tilt([[-3.9, -25.4, e], [5.4, -25.4, e], [2.3, -17.9, t], [-3.9, -17.9, t]], ZINC, 7); m.tilt([[5.4, -25.4, e], [22.9, -7.7, e], [15.5, -4.7, t], [2.3, -17.9, t]], ZINC, 16); m.tilt([[22.9, -7.7, e], [22.9, 1.3, e], [21.7, 7.1, e], [15.5, 4.7, t], [15.5, -4.7, t]], ZINC); m.tilt([[21.7, 7.1, e], [15.8, 13.4, 4.2], [15.5, 4.7, t]], ZINC); m.tilt([[15.8, 13.4, 4.2], [0.4, 13.4, 4.2], [-1.8, 4.7, 6.4], [15.5, 4.7, 6.4]], ZINC, 12); m.tilt([[0.4, 13.4, 4.2], [-4.4, 8.4, 4], [-4.2, 4.6, 4.6], [-1.8, 4.7, 6.4]], ZINC); m.flatted([[17.3, 6.8], [19.5, 8.5], [19.5, 13.1], [15.4, 13.1], [15.4, 6.8]], 4.4, C); m.block([-3.7, -25, 5, -17.5], m.h(-5), m.h(LOW)); m.block([5, -17, 15, -8], m.h(-5), m.h(LOW)); m.block([15, -8, 22.5, 6.8], m.h(-5), m.h(LOW)); m.block([0, 4.6, 15.5, 13], m.h(-5), m.h(4.2));
+  // The tower with its lantern.
+  { const [U, V] = [-2.3, 1.3], sq = (r: number): Plan => ngon(U, V, r * Math.SQRT2, 4, 0), T = sq(1.85); m.shell(T, 17.2, C); m.cap(T, m.h(17.2), DARK); m.prism(T, m.h(-5), m.h(17.2)); for (const f of walls(sq(1.75))) { m.panel('glass', f, 0.1, f.len - 0.1, m.h(17.3), m.h(20.3), -0.05, '#e8f0f0', 1, PANE.nine); for (const x of [0, f.len / 2 - 0.12, f.len - 0.24]) m.slab('stone', f, x, x + 0.24, m.h(17.2), m.h(20.4), -0.1, 0.06, FRAME); m.slab('stone', f, 0, f.len, m.h(20.1), m.h(20.5), -0.1, 0.06, FRAME); m.slab('stone', f, 0, f.len, m.h(17.2), m.h(17.4), -0.1, 0.06, FRAME); } m.spire(sq(1.8), m.h(20.5), m.h(22), '#a9bcc0'); m.post(U, V, m.h(21.8), m.h(23.8), 0.05, FRAME, 5); m.slab('stone', face([U - 0.4, V], [U + 0.4, V]), 0, 0.8, m.h(23), m.h(23.1), -0.05, 0.05, FRAME); }
+  // The chapel down the slope, turned to the corner, and the passage to it.
+  { const P: Plan = [[-14.9, 25.1], [-22.6, 17.4], [-22, 13.4], [-18.4, 9.7], [-13.6, 9.6], [-6.6, 16.7]], y = ([u, v]: readonly [number, number]): number => 5.6 - 0.2 * (u + 22 + v - 13.4), h = P.map(y); m.sided(P, h, C).forEach((f, i) => { m.rake('stone', f, [0, m.h(h[i] + 0.12)], [f.len, m.h(h[(i + 1) % P.length] + 0.12)], 0.3, -0.05, 0.25, C.edge); if (i === 0 || i === 5) m.lights(f, 1, f.len - 1, 4, 1.2, -1.2, 0.4, PANE.nine, FRAME); }); m.tilt(P.map((p) => [p[0], p[1], y(p) + 0.1] as const), ZINC); m.flatted([[-12.4, 11], [-4.4, 3.2], [-4, 8.3], [-8.7, 12.8]], 2, C); }
+  return m;
+}

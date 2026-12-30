@@ -11,7 +11,7 @@ import { open, owned } from './areas/own';
 import { buildings } from './buildings';
 import { hedges } from './gardens';
 import { strips, tufts, verge, type Row } from './verge';
-import { fences } from './lineside';
+import { fences, tramside } from './lineside';
 import { canopyOf } from './greenery';
 import { Painter, finerFor, patch, split } from './ground';
 import { Index2d, inside, Near } from './index2d';
@@ -166,7 +166,8 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE): P
   const own = walksOf(cell), { strips: paving } = own, feet = footing(paving, x0, z0, size), known = !!(data?.garden || data?.canopy), paved = new Walks();
   paved.open(size, () => {}); paved.add(key, own.over.length ? footing([...paving, ...own.over], x0, z0, size) : feet); // with what reaches in from beside
   const onStreet = (x: number, z: number): boolean => local(x, z).road(x, z, 0.4) || paved.rise(x, z) > 0;
-  const sown = [...(data?.hedges ?? []), ...verges(x0, z0, size), ...fences(tracks, key, data, { height: drawn, street: onStreet, house: surroundings.building })]; // and those along the tracks in Dronning Eufemias gate
+  const sides = { height: drawn, street: onStreet, house: surroundings.building, stones: (x: number, z: number) => stonesOf(cell).has(`${x}_${z}`) };
+  const sown = [...(data?.hedges ?? []), ...verges(x0, z0, size), ...fences(tracks, key, data, sides), ...tramside(tracks, key, data, sides)]; // and those along the tracks in Dronning Eufemias gate
   if (sown.length) add('facade', hedges(sown, x0, z0, size, { height: drawn, street: onStreet, house: surroundings.building, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z) }));
   // Just behind a tunnel's mouth the land may lie lower than its roof: what grew there would hang in the opening (Berg).
   const shafts = tubes.map(({ q, high }) => ({ p: q.flatMap((c) => [c.x, c.z]), high, x: q[0].x, z: q[0].z }));

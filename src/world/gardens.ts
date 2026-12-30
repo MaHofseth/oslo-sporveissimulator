@@ -29,8 +29,8 @@ export function placed(p: readonly number[], at: Round): ([number, number] | und
 
 /** Both feet and both upper edges of one end of a piece, and a hedge's shoulders, below its top. */
 type Cut = { l: Vec; r: Vec; tl: Vec; tr: Vec; sl?: Vec; sr?: Vec };
-/** What a fence looks like by default: a wall, pickets with gaps between them, boards, wire mesh. */
-const EDGE = { 1: '#96918a', 2: '#e9e7e1', 3: '#6b4a39', 4: '#7c837f' } as const;
+/** What a fence looks like by default: a wall, pickets with gaps between them, boards, wire mesh. The last is dark, or one does not see it before grass in the sun. */
+const EDGE = { 1: '#96918a', 2: '#e9e7e1', 3: '#6b4a39', 4: '#1f2523' } as const;
 /** The hedges of one chunk: as walls of leaves, a little uneven and round at the top, which nobody gets through. Walls and fences (`k`) are straight. Only what lies within the chunk, as its neighbour draws the rest. */
 export function hedges(list: readonly { p: number[]; h: number; k?: 1 | 2 | 3 | 4; c?: string }[], x0: number, z0: number, size: number, at: Round): Part | undefined {
   const out = new Mesher(x0, z0, true), own = (x: number, z: number): boolean => x >= x0 && z >= z0 && x < x0 + size && z < z0 + size;
@@ -81,5 +81,5 @@ function pickets(out: Mesher, a: Cut, b: Cut, h: number, c: RGB): void {
 function mesh(out: Mesher, a: Cut, b: Cut, h: number, c: RGB): void {
   const at = (t: number, up: number): Vec => [a.l[0] + (b.l[0] - a.l[0]) * t, a.l[1] + (b.l[1] - a.l[1]) * t + 0.5 + up, a.l[2] + (b.l[2] - a.l[2]) * t], l = Math.hypot(b.l[0] - a.l[0], b.l[2] - a.l[2]) || 1;
   const strip = (t0: number, t1: number, y0: number, y1: number): void => { const p = [at(t0, y0), at(t1, y0), at(t1, y1), at(t0, y1)]; out.quad(p[0], p[1], p[2], p[3], c, PLAIN); out.quad(p[1], p[0], p[3], p[2], c, PLAIN); };
-  strip(0, 0.055 / l, -0.3, h); for (const [y, w] of [[0.08, 0.025], [h * 0.36, 0.018], [h * 0.68, 0.018], [h - 0.04, 0.04]]) strip(0, 1, y, y + w);
+  strip(0, 0.075 / l, -0.3, h); for (const [y, w] of [[0.08, 0.03], [h * 0.36, 0.024], [h * 0.68, 0.024], [h - 0.055, 0.055]]) strip(0, 1, y, y + w);
 }

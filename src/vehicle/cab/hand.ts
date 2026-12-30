@@ -42,7 +42,7 @@ export class LeverHand {
   private drawn = '';
   readonly wrist = V(); readonly elbow = V(); readonly shoulder = V(); private readonly turn = new THREE.Quaternion();
 
-  constructor(private readonly lever: Lever) { this.mesh.visible = false; this.mesh.frustumCulled = false; }
+  constructor(private readonly lever: Lever) { this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.userData.flesh = true; }
   /** What to draw it with, lit as all else in that cab. Gives what is to be hung in the cab. */
   wear(m: THREE.MeshStandardMaterial): THREE.Object3D { this.mesh.material = this.material = m; return this.mesh; }
 

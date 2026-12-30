@@ -32,7 +32,8 @@ describe('where it can be had', () => {
     for (const file of ['kit', 'index', 'wheel']) expect(readFileSync(`src/hands/${file}.ts`, 'utf8'), file).not.toMatch(/refuse|\bwhere\(/);
     expect(main).not.toMatch(/Not in the (tram|shop)|No smoking|No drinking/);
   });
-  it('lets a shot out of the tram one stands in, but not through it from outside', () => { expect(main).toContain('(walker || driving) && !inTram() ? [ours()] : []'); });
+  // Out by the windows of one's own tram but not through its walls, from inside or outside: tests/marks.test.ts shoots at every kind of tram.
+  it('ends a shot at the very surface that is drawn, one\'s own tram among them', () => { expect(main).toContain('shots.fire(from, dir)'); expect(main).not.toMatch(/new Shots\([^;]*vehicle/); });
 });
 
 describe('at the controls', () => {

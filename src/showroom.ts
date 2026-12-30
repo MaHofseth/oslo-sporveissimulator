@@ -20,6 +20,7 @@ import type { RailView } from './sim/types';
 import { Vehicle } from './vehicle';
 import { drawnAs, modelSoon, type TramKind } from './vehicle/kinds';
 import { RAIL } from './vehicle/plan';
+import { Outing } from './outing';
 import { lenses, lensesSoon, PROFILE, Surroundings, type Lens } from './studio';
 import { skin } from './vehicle/cab/shape';
 import type { Time } from './choice';
@@ -65,14 +66,14 @@ export function orbit(id: string, size: Size, yaw: number, first: number, sw: nu
   return { focus, off, x: ((x0 + x1) / 2) * focus, y: ((y0 + y1) / 2) * focus, w: (x1 - x0) * focus, h: (y1 - y0) * focus };
 }
 
-interface Exhibit { group: THREE.Object3D; size: Size; /** Its headlamps: how far to each side, and how high; and from what height up snow lies on it. */ lamps: readonly [number, number]; lenses?: Lens[]; roof: number; headlights?(on: boolean): void; tick(dt: number, shown: Choosable, sign?: [string, string]): void }
+interface Exhibit { group: THREE.Object3D; size: Size; /** Its headlamps: how far to each side, and how high; and from what height up snow lies on it. */ lamps: readonly [number, number]; lenses?: Lens[]; roof: number; headlights?(on: boolean): void; /** As if it had driven so many metres, at this share of its speed. */ drive?(gone: number, pace: number): void; tick(dt: number, shown: Choosable, sign?: [string, string]): void }
 
 export class Showroom {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(FOV, 1, 1, 400);
   /** For the cards: straight at the front, flat. */
   private readonly face = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 100);
-  private readonly light: ReturnType<typeof Sky.studio>; private around!: Surroundings;
+  private readonly light: ReturnType<typeof Sky.studio>; private around!: Surroundings; private readonly outing = new Outing();
   /** Stands along the middle of the vehicle in the pictures from the side: the rooms behind the windows are dark, and the page does not show through them. */
   private readonly dim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateY(Math.PI / 2).setAttribute('color', new THREE.Float32BufferAttribute(['#3f5562', '#3f5562', '#0d1418', '#0d1418'].flatMap((c) => new THREE.Color(c).toArray()), 3)), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }));
   private readonly shade = new FloorShade(); private readonly carpet: THREE.Object3D;
@@ -102,7 +103,7 @@ export class Showroom {
     shade.receiveShadow = true; shade.position.y = 0.01;
     shade.renderOrder = 0.5; // after the beacon's glow on the floor, which would light it up, and before the glass
     this.dim.visible = false; this.scene.add(shade, this.dim);
-    const around = this.around = new Surroundings(this.light, this.shade); this.setMood('day', 'clear'); this.scene.add(around.group, around.halos);
+    const around = this.around = new Surroundings(this.light, this.shade); this.setMood('day', 'clear'); around.group.add(this.outing.group); this.scene.add(around.group, around.halos);
     this.steer();
   }
 
@@ -160,7 +161,7 @@ export class Showroom {
   /** Whether a new picture would differ from the last one, which stays on the screen until then: a menu that is only looked at costs nothing. */
   get due(): boolean {
     if (!this.there) return false;
-    if (!this.ready || !this.told || this.flight || this.free) return true;
+    if (!this.ready || !this.told || this.flight || this.free || (this.still() ? this.outing.moving : this.outing.on)) return true;
     if (!this.still() && (this.around.falls || this.shown === 'car' || this.shown.startsWith('christmas'))) return true; // rain and snow, the beacon, the strings of lights
     return this.table.moving || this.drawn !== this.now();
   }
@@ -174,10 +175,12 @@ export class Showroom {
     const { left, top, width, height } = this.stage.getBoundingClientRect(), { domElement: c } = this.renderer;
     return [this.shown, this.cars, this.turned, this.ground, this.sign, this.mood, left, top, width, height, c.width, c.height].join();
   }
-  private mood = '';
+  private mood = ''; private hour: [Time, Weather] = ['day', 'clear'];
   /** The time of day and the weather. */
-  setMood(time: Time, weather: Weather): void { const mood = `${time} ${weather}`; if (mood !== this.mood) { this.mood = mood; this.around.set(time, weather); } }
+  setMood(time: Time, weather: Weather): void { const mood = `${time} ${weather}`; if (mood !== this.mood) { this.mood = mood; this.hour = [time, weather]; this.around.set(time, weather); } }
   setGround(color: string): void { this.ground = color; }
+  /** Free roam: track, land and a sunrise come out round the vehicle. */
+  roam(on: boolean): void { this.outing.go(on); }
   setSign(line: string, to: string): void { this.sign = [line, to]; }
   /** Copies what stands behind a canvas onto it. */
   snap(to: HTMLCanvasElement): void {
@@ -235,6 +238,7 @@ export class Showroom {
     for (const other of this.made.values()) other.group.visible = other === e;
     this.carpet.rotation.y = 0;
     this.shade.fit(e.size.wide, e.size.long, this.around.light.dark === 1);
+    const { gone, pace } = this.outing; e.drive?.(gone, pace);
     e.tick(dt, id, this.sign);
     return e;
   }
@@ -310,7 +314,7 @@ export class Showroom {
   /** Draws it with the weather round it, and on wet ground first what that mirrors. */
   private weathered(dt: number): void {
     const { renderer, scene, camera, around } = this, e = this.exhibit(this.shown), { long, wide } = e.size, own = e.group.position.y;
-    around.group.visible = true; around.fit(long, wide, this.ground, e.lenses ??= lenses(e.group, long, e.lamps), e.roof, this.shown !== 'car', camera.position, e.group.rotation.y); around.tick(this.still() ? 0 : dt, long); e.headlights?.(around.light.lamps > 0);
+    around.group.visible = true; around.fit(long, wide, this.ground, e.lenses ??= lenses(e.group, long, e.lamps), e.roof, this.shown !== 'car', camera.position, e.group.rotation.y); around.tick(this.still() ? 0 : dt, long); this.outside(dt, e.group.rotation.y); e.headlights?.(around.light.lamps > 0);
     if (this.bare) { around.group.visible = around.halos.visible = false; this.shade.visible = false; renderer.render(scene, camera); this.shade.visible = true; return; }
     if (around.wet) {
       const flip = (by: number) => { e.group.scale.y = by; e.group.position.y = own * by; around.halos.scale.y = by; }, clears = renderer.autoClear;
@@ -321,6 +325,16 @@ export class Showroom {
       try { scene.background = null; renderer.autoClear = false; renderer.clearDepth(); renderer.render(scene, camera); } finally { renderer.autoClear = clears; }
     } else renderer.render(scene, camera);
     around.group.visible = around.halos.visible = false; // the pictures for the cards have none of it
+  }
+
+  /** The land round it, for free roam. The sun comes up between the words at the top of the page, wherever the vehicle is seen from: behind them they could not be read. */
+  private outside(dt: number, turned: number): void {
+    const { outing, camera, around } = this, { height } = this.stage.getBoundingClientRect(), { left, width } = (this.stage.parentElement ?? this.stage).getBoundingClientRect(), dot = (2 * Math.tan((camera.fov * Math.PI) / 360)) / innerHeight; // the angle of a pixel
+    outing.tick(dt, this.still()); outing.lay(this.shown === 'car' ? 'van' : this.shown === 'mx3000' ? 'metro' : 'tram'); outing.paint(...this.hour, this.ground, around.light.snow); around.under(outing.share);
+    camera.updateMatrixWorld(); sunny.set(((left + width * 0.64) / innerWidth) * 2 - 1, 0, 0.5).unproject(camera).sub(camera.position);
+    const hill = height * 0.17, sun = Math.min(32, height * 0.12);
+    outing.group.rotation.y = turned; // the van takes its road along when it is turned
+    outing.place(camera.position.y + hill * dot * 260, Math.atan2(-sunny.x, sunny.z) + turned, Math.atan((hill * 0.75 + sun * 0.95) * dot), sun * dot, sunny.copy(camera.position).applyAxisAngle(outing.group.up, -turned));
   }
 
   /** In a corner of the window, and from there onto the card. What is drawn next covers it before anybody has seen it. */
@@ -365,7 +379,7 @@ export class Showroom {
     to.classList.add('in');
   }
 }
-const tint = new THREE.Color();
+const tint = new THREE.Color(), sunny = new THREE.Vector3();
 /** A name for each that is got ready by itself. */
 const called = (id: Choosable, cars: Cars): string => (id === 'mx3000' ? id + cars : id);
 /** On this floor `FloorShade` draws all the shade, not the patches it has in town; and its windows throw shade too, or the shadow is full of holes. */
@@ -385,7 +399,7 @@ function tram(of: TramKind): Exhibit {
   vehicle.group.position.y = -RAIL;
   let livery: Choosable | undefined, said = '';
   return {
-    group: vehicle.group, size: { long, wide: 2.65, high: 4 }, lamps: lamp ? [lamp[0], lamp[1]] : [skin(0.8, 0.9).x, skin(0.8, 0.9).y], roof: 2.8, headlights: (on) => vehicle.headlights(on),
+    group: vehicle.group, size: { long, wide: 2.65, high: 4 }, lamps: lamp ? [lamp[0], lamp[1]] : [skin(0.8, 0.9).x, skin(0.8, 0.9).y], roof: 2.8, drive: (gone, pace) => { vehicle.group.rotation.z = pace * (0.0035 * Math.sin(gone * 0.17) + 0.0015 * Math.sin(gone * 0.41)); }, headlights: (on) => vehicle.headlights(on),
     tick(dt, shown, sign) {
       if (shown !== livery && shown !== 'car') { livery = shown; vehicle.setLivery(shown); said = ''; }
       const [line, to] = sign ?? SIGNS[livery === undefined || livery === 'car' ? 'standard' : livery];
@@ -395,6 +409,6 @@ function tram(of: TramKind): Exhibit {
   };
 }
 function van(): Exhibit {
-  const model = new CarModel(document.createElement('canvas')), at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, ax: 0, ay: 0, rolled: 0, steer: 0, braking: false, reversing: false };
-  return { group: model.group, size: { long: 5.14, wide: 2.1, high: 2.12 }, lamps: [0.76, 0.78], roof: 1.6, tick: (dt) => model.update(at, { inside: false, beacon: dt > 0, wet: false, panel: { kmh: 0, gear: 'P', near: '', tram: '' } }, dt) };
+  const model = new CarModel(document.createElement('canvas')), at = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, ax: 0, ay: 0, rolled: 0, steer: 0, braking: false, reversing: false, heave: 0 };
+  return { group: model.group, size: { long: 5.14, wide: 2.1, high: 2.12 }, lamps: [0.76, 0.78], roof: 1.6, drive: (gone, pace) => { at.ax = pace > 0 && pace < 1 ? 5 : 0; at.rolled = gone; at.heave = pace * (0.007 * Math.sin(gone * 0.7) + 0.004 * Math.sin(gone * 1.9)); }, tick: (dt) => model.update(at, { inside: false, beacon: dt > 0, wet: false, panel: { kmh: 0, gear: 'P', near: '', tram: '' } }, dt) };
 }
