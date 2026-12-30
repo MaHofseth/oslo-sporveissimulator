@@ -3,7 +3,7 @@ import { under } from '../shade/under';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Shapes } from '../world/traffic/models';
 import { ARCH, AXLES, BOTTOM, BROW, COWL, end, FRONT, HUB, patch, REAR, shell, side, surround, top, WHEEL, wells } from './body';
-import { AMBER, BLACK, flank, glow, tail } from './livery';
+import { AMBER, BLACK, flank, glow, plate, tail } from './livery';
 import { CarMirrors } from './mirrors';
 import type { Car } from './physics';
 
@@ -60,6 +60,8 @@ export class CarModel {
     }
     mesh(this.outside, new THREE.PlaneGeometry(1.7, 1.45).translate(0, 1.07, REAR + 0.006), new THREE.MeshStandardMaterial({ map: tail(), transparent: true, roughness: 0.45 })).receiveShadow = true;
     mesh(this.outside, trim(), dull, true);
+    const number = new THREE.MeshStandardMaterial({ map: plate(), roughness: 0.45 });
+    for (const [z, y] of PLATES) mesh(this.outside, new THREE.PlaneGeometry(0.52, 0.11).translate(0, 0, 0.008).rotateY(z < 0 ? Math.PI : 0).translate(0, y, z), number);
     const day = new Shapes();
     for (const x of [-1, 1]) lamp(x, (w, h, at, dy = 0, color = '#ffffff') => day.add(new THREE.BoxGeometry(w, h, 0.006).applyMatrix4(at.clone().multiply(new THREE.Matrix4().makeTranslation(0, dy, -0.022))), color));
     mesh(this.outside, day.build(), bright);
@@ -250,6 +252,8 @@ function lamp(x: number, lit?: (w: number, h: number, on: THREE.Matrix4, dy?: nu
 const FLARE = 0.06, dip = Math.asin((HUB - BOTTOM) / (ARCH + FLARE));
 /** Where a door line can start: at the sill, or over the flare of a wheel. */
 const over = (z: number) => Math.max(0.32, ...AXLES.map((a) => (Math.abs(z - a) < ARCH + FLARE ? HUB + Math.sqrt((ARCH + FLARE) ** 2 - (z - a) ** 2) + 0.005 : 0)));
+/** The middle of the number plates, front and back: z and height. */
+const PLATES = [[-2.505, 0.46], [2.54, 0.56]] as const;
 /** Bumpers, wheel wells and their flares, mirrors, plates and door lines. */
 function trim(): THREE.BufferGeometry {
   const s = new Shapes().add(wells(), '#060708', [0, 0, 0], true);
@@ -267,7 +271,7 @@ function trim(): THREE.BufferGeometry {
     s.add(patch(x, -0.1, 2.3, () => 1.71, () => 1.725, 0.007), '#000'); // the rail of the sliding door
     mirrorCase(s, x);
   }
-  for (const [z, y] of [[-2.505, 0.46], [2.54, 0.56]]) s.box(0.52, 0.11, 0.012, '#f4f4ef', [0, y, z]).box(0.045, 0.11, 0.016, '#1f4fa0', [-0.24, y, z]); // plates, without a number
+  for (const [z, y] of PLATES) s.box(0.52, 0.11, 0.012, '#f4f4ef', [0, y, z]); // what the number plates are printed on
   return s.build();
 }
 

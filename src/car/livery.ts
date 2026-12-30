@@ -61,6 +61,14 @@ export const tail = () => texture(544, 464, (c) => {
   mark(c, 300, 190, 72, AMBER, ORANGE);
   c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.font = `500 46px ${FONT}`; c.fillText('Fagleder', 60, 226);
 });
+/** A number plate, 52 cm by 11 cm, with the blue strip on the left as it is read. The words are made up. */
+export const plate = () => texture(1040, 220, (c) => {
+  c.fillStyle = '#f4f4ef'; c.fillRect(0, 0, 1040, 220);
+  c.fillStyle = '#1f4fa0'; c.fillRect(0, 0, 90, 220);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#fff'; c.font = `700 64px ${FONT}`; c.fillText('N', 45, 168);
+  c.fillStyle = '#121316'; c.font = `700 154px ${FONT}`; c.fillText('ELEKTRIKK', 565, 118, 900);
+});
 /** A soft round glow, for the beacon. */
 export const glow = () => texture(64, 64, (c) => {
   const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
