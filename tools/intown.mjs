@@ -3,6 +3,7 @@
 // roofs, colours, fronts, hedges nor most trees. tools/intown.json has what is measured: from Kartverket's models of the ground and of all that
 // stands on it (dtm1 and dom1, December 2026) the eaves and the rise of every roof beside the tracks, whether it has hips (1) or a ridge across (2),
 // the bearing from the house to the line, and a 1 for those in the first row.
+import { told } from './guess.mjs';
 import { readFileSync } from 'node:fs';
 import { plant } from './survey.mjs';
 
@@ -82,7 +83,7 @@ export function intown(index, geo, area, except) {
     const [wall, front = small ? 5 : villa ? (garden || some(id, [1, 0, 0], 5) ? 1 : 5) : work ? (eaves > 180 ? 2 : 1) : west || z < -1600 ? 1 : eaves > 205 ? 6 : 4, ground, roof, rail] = SEEN[id] ?? [];
     const ridge = villa && !wall && first && rise >= 10 && form !== 1 && !t['x:t'] ? middle(ring, size) : undefined, plain = !wall && t['building:colour'];
     e.tags = {
-      ...t, height: `${eaves / 10}`, 'x:g': ground && ground[0] !== '-' ? '2' : '1', ...(front && { 'x:f': `${front}` }), ...(!plain && { 'building:colour': faded(wall ?? some(id, list), front === 4 ? 0.34 : 0.24) }), ...(ground && { 'x:gc': faded(ground.replace('-', '')) }),
+      ...t, ...told(wall, SEEN[id]?.[1]), height: `${eaves / 10}`, 'x:g': ground && ground[0] !== '-' ? '2' : '1', ...(front && { 'x:f': `${front}` }), ...(!plain && { 'building:colour': faded(wall ?? some(id, list), front === 4 ? 0.34 : 0.24) }), ...(ground && { 'x:gc': faded(ground.replace('-', '')) }),
       ...(rise && { 'x:r': `${rise / 10}`, 'x:rc': roof ?? (front === 4 ? SLATE : some(id, ROOFS, 3)) }), ...(rise && form !== 1 && { 'x:rs': form === 2 ? '2' : '1' }), ...(rail && { 'x:b': `${rail},${bearing}` }), ...(ridge && { 'x:t': JSON.stringify([[3, ...ridge, 0.7, 1.4, some(id, ['#8a5647', '#a9a59b', '#6f4a40'], 7), 0, (rise - 7) / 10]]) }),
     };
   }

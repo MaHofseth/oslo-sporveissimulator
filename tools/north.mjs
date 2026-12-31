@@ -2,6 +2,7 @@
 // any heights, roofs or colours, and neither the gardens nor the trees in them. tools/north.json has what is measured: from Kartverket's
 // models of the ground and of all that stands on it (dtm1 and dom1, December 2026) the eaves and the rise of the roof of every house within
 // 170 m of the tracks, trees and hedges beside them, and the land every 10 m from Disen up, where it falls off steeply on both sides.
+import { told } from './guess.mjs';
 import { readFileSync } from 'node:fs';
 
 const { houses, trees, hedges, land } = JSON.parse(readFileSync(new URL('north.json', import.meta.url), 'utf8'));
@@ -83,7 +84,7 @@ export function north(index, geo, area, except) {
     const mid = wood && rise >= 10 && form !== 1 && !t['x:t'] ? middle(ring, size) : undefined, r1 = (v) => Math.round(v * 10) / 10;
     const stack = mid && off(...mid) < 75 ? [[3, r1(mid[0]), r1(mid[1]), 0.7, 1.5, some(id, ['#8a5647', '#a9a59b', '#6f4a40'], 5), 0, r1((rise - 7) / 10)]] : undefined;
     e.tags = {
-      ...t, ...(stack && { 'x:t': JSON.stringify(stack) }), ...(eaves && { height: `${eaves / 10}`, 'x:r': `${rise / 10}` }), ...(rise && form !== 1 && { 'x:rs': form === 2 ? '2' : '1' }), ...(roof && rise && { 'x:rc': roof }),
+      ...t, ...told(s[0], FRONTS.has(id)), ...(stack && { 'x:t': JSON.stringify(stack) }), ...(eaves && { height: `${eaves / 10}`, 'x:r': `${rise / 10}` }), ...(rise && form !== 1 && { 'x:rs': form === 2 ? '2' : '1' }), ...(roof && rise && { 'x:rc': roof }),
       ...(wall && !t['building:colour'] && { 'building:colour': mix(wall, FADED, 0.24) }), ...(s[1] && { 'x:gc': mix(s[1], wall, 0.4), 'x:g': '2' }), ...(wood && !s[1] && { 'x:g': '1' }), ...(front && { 'x:f': front }), ...(BALCONIES[id] && { 'x:b': BALCONIES[id] }),
     };
   }

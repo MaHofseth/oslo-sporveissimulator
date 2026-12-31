@@ -2,6 +2,7 @@
 // villas are offices to it (the embassies), and it has neither the gardens nor the cuttings. tools/west.json has what is measured from Kartverket's
 // models of the ground and of all that stands on it (dtm1 and dom1, December 2026): eaves and rise of the roof of every house within 175 m of the
 // tracks, the trees, hedges beside the rails, and the land every 10 m. The hedges and walls along Drammensveien are after photographs.
+import { told } from './guess.mjs';
 import { readFileSync } from 'node:fs';
 import { layer, plant } from './survey.mjs';
 
@@ -77,7 +78,7 @@ export function west(index, geo, area, except) {
     const wall = s[0] ?? (villa ? some(id, VILLA) : tall ? some(id, PLASTER) : /garage|shed|carport|outbuilding/.test(t.building) ? some(id, ['#8d877c', '#6b4a39', '#b9b3a6', '#75473b']) : undefined), roof = rise ? s[2] ?? (home ? some(id, villa ? TILES : [RED, SLATE, '#5d4a43'], 3) : undefined) : undefined;
     const front = FRONTS.get(id) ?? (wood ? '5' : tall && eaves > 100 && x > -1260 && rise >= 15 ? '4' : home && size >= 60 ? '1' : undefined);
     e.tags = {
-      ...t, ...(lived && { building: 'residential', office: '' }), ...(eaves && { height: `${eaves / 10}`, 'x:r': `${rise / 10}` }), ...(rise && form !== 1 && { 'x:rs': form === 2 ? '2' : '1' }), ...(roof && { 'x:rc': roof }),
+      ...t, ...told(s[0], FRONTS.has(id)), ...(lived && { building: 'residential', office: '' }), ...(eaves && { height: `${eaves / 10}`, 'x:r': `${rise / 10}` }), ...(rise && form !== 1 && { 'x:rs': form === 2 ? '2' : '1' }), ...(roof && { 'x:rc': roof }),
       ...(wall && { 'building:colour': wall }), ...(s[1] && { 'x:gc': s[1] }), 'x:g': s[1] && !PLINTH.has(id) ? '2' : '1', ...(front && { 'x:f': front }), ...(BALCONIES[id] && { 'x:b': BALCONIES[id] }),
     };
   }

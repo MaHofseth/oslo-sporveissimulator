@@ -1,3 +1,4 @@
+import { BOARDED } from './homes';
 import * as THREE from 'three';
 import type { ChunkData } from '../../map';
 import { rgb, type Mesher, type RGB, type Vec } from '../mesh';
@@ -108,7 +109,7 @@ export class Roof {
     line.forEach((q, i) => { const o = line[(i + line.length - 1) % line.length]; if (o[1] > 0 !== q[1] > 0) { const s = o[1] / (o[1] - q[1]); over.push([o[0] + (q[0] - o[0]) * s, 0]); } if (q[1] >= 0) over.push(q); });
     const shape = over.filter((q, i) => { const o = over[(i + 1) % over.length]; return Math.abs(q[0] - o[0]) + Math.abs(q[1] - o[1]) > 1e-3; }); if (shape.length < 3) return;
     const tris = fill(shape); if (!tris) return;
-    const first = out.count, boards = layer === 9; // of its four bays the last has no window (houses/fronts.ts)
+    const first = out.count, boards = BOARDED.includes(layer); // of its four bays the last has no window (houses/fronts.ts)
     for (const [q, h] of shape) out.vertex(a[0] + ux * q, y + h, a[1] + uz * q, uz, 0, -ux, color, boards ? layer : PLAIN, 0.8 + 0.15 * (q / l), h / 2.9);
     for (const [i, j, k] of tris) out.idx.push(first + i, first + k, first + j);
   }

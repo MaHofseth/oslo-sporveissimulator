@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildings } from '../src/world/buildings';
 import { PICTURES } from '../src/world/houses/fronts';
 import { HALLS, HALLWAYS } from '../src/world/houses/halls';
+import { HOMES, HOUSES } from '../src/world/houses/homes';
 import { begins, SILLS } from '../src/world/houses/shape';
 import type { Part } from '../src/world/mesh';
 import { box, covered, doors, KINDS, print, quads, squares, type House } from './slopes';
@@ -10,8 +11,11 @@ import { box, covered, doors, KINDS, print, quads, squares, type House } from '.
 const SLOPES: [string, (x: number, z: number) => number][] = [['along', (x) => 20 + x * 0.3], ['across', (_, z) => 20 + z * 0.4], ['both ways', (x, z) => 30 - x * 0.25 + z * 0.3], ['a steep bank', (_, z) => 20 + Math.max(0, z - 6) * 1.2]];
 const draw = (b: House, height: (x: number, z: number) => number, shop?: Parameters<typeof buildings>[6]): Part[] => buildings([b], 0, 0, 500, height, () => false, shop);
 
+/** The homes of homes.ts, with window frames of each colour. */
+const HOMELIKE = [19, 20, 21, 22, 23, 24, 25].map((f, i): [string, House] => [`front ${f}`, { ...box, h: f < 23 ? 6 : 12, k: 0, f, g: 1, fr: (i % 3) as 0 | 1 | 2, c: '#d8cfa0' } as unknown as House]);
+
 describe('houses on slopes', () => {
-  for (const [name, b] of KINDS) for (const [way, height] of SLOPES) it(`${name}, ${way}: every window is clear of the ground`, () => {
+  for (const [name, b] of [...KINDS, ...HOMELIKE]) for (const [way, height] of SLOPES) it(`${name}, ${way}: every window is clear of the ground`, () => {
     const parts = draw(b, height), { looked, bad } = covered(parts, 0, 0, height, 0.02); expect(looked).toBeGreaterThan(5); expect(bad).toEqual([]);
   });
   it('the walls have no holes: what is no window is bare wall down to the ground', () => {
@@ -41,7 +45,7 @@ describe('houses on slopes', () => {
   it('on level ground they are just as before', () => expect(Object.fromEntries(KINDS.map(([n, b]) => [n, print(draw(b, () => 20))]))).toEqual({ 'a villa': '038d2591be9b', 'a block': '8811fc00c94b', 'one with shops': 'dbcbdc82a484', 'an office': '927c78782748', 'one of the 1890s': '51b1c8997a9f', 'one with a yard': '90d96386154b', 'one with a ground floor of its own colour': 'd26196e70f4a', 'one with balconies': '0ad60ec3ecfa', 'a yard inside': 'a4247ab44608' }));
   it('where the glass begins is as the pictures have it', () => {
     const glass = (paint: (c: CanvasRenderingContext2D, i: number) => void): number => { let low = 0; for (let i = 0; i < 4; i++) { const sheen = {}, c = new Proxy({ fillStyle: undefined as unknown } as Record<string, unknown>, { get: (t, k) => (k === 'createLinearGradient' ? () => Object.assign(sheen, { addColorStop: () => {} }) : k === 'fillRect' ? (_x: number, y: number, _w: number, h: number) => { if (t.fillStyle === sheen) low = Math.max(low, y + h); } : k in t ? t[k as string] : () => {}), set: (t, k, v) => { t[k as string] = v; return true; } }); paint(c as unknown as CanvasRenderingContext2D, i); } return low ? 1 - low / 256 : NaN; };
-    PICTURES.forEach((p, i) => expect(Math.abs(SILLS[5 + i] - glass(p)), `picture ${5 + i}`).toBeLessThan(0.02)); HALLWAYS.forEach((p, i) => { if (i === 3) expect(SILLS[HALLS + i]).toBeCloseTo(glass(p), 1); });
+    PICTURES.forEach((p, i) => expect(Math.abs(SILLS[5 + i] - glass(p)), `picture ${5 + i}`).toBeLessThan(0.02)); HOUSES.forEach((p, i) => expect(Math.abs(SILLS[HOMES + i] - glass(p)), `picture ${HOMES + i}`).toBeLessThan(0.02)); HALLWAYS.forEach((p, i) => { if (i === 3) expect(SILLS[HALLS + i]).toBeCloseTo(glass(p), 1); });
   });
 });
 

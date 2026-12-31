@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import type { ChunkData } from '../src/map';
 import { buildings } from '../src/world/buildings';
+import { BOARDED, layerOf } from '../src/world/houses/homes';
 import { ENTRIES, SILLS } from '../src/world/houses/shape';
 import { inside } from '../src/world/index2d';
 import { land } from '../src/world/land';
@@ -21,12 +22,12 @@ export function covered(parts: readonly Part[], x0: number, z0: number, height: 
   const bad: Covered[] = []; let looked = 0;
   for (const part of parts) for (const i of quads(part)) {
     const { pos: p, uv, col, to } = part; if (to || !uv || !col) continue;
-    const layer = col[i * 4 + 3], sill = SILLS[layer]; if (sill === undefined) continue;
+    const layer = layerOf(col[i * 4 + 3]), sill = SILLS[layer]; if (sill === undefined) continue;
     const at = (k: number): [number, number, number] => [p[(i + k) * 3], p[(i + k) * 3 + 1], p[(i + k) * 3 + 2]], [a, b, c] = [at(0), at(1), at(2)], v0 = uv[i * 2 + 1], v1 = uv[i * 2 + 5], u0 = uv[i * 2] * 4, u1 = uv[i * 2 + 2] * 4;
     if (Math.abs(a[1] - b[1]) > 0.01 || c[1] - a[1] < 0.05 || v1 <= v0 || Math.abs(b[0] - c[0]) + Math.abs(b[2] - c[2]) > 0.01) continue; // roofs and gables
     const l = Math.hypot(b[0] - a[0], b[2] - a[2]), out = [(a[2] - b[2]) / l, (b[0] - a[0]) / l], glass = Math.max(0, Math.floor(v0 + 1e-4) + sill - v0), y = a[1] + ((c[1] - a[1]) * glass) / (v1 - v0); if (y > c[1]) continue;
     for (let k = Math.floor(u0 + 1e-3); k < u1 - 1e-3; k++) for (const s of [0.2, 0.5, 0.8]) {
-      if (k + s < u0 || k + s > u1 || (layer === 9 && (k + 4) % 4 === 3) /* boards: the last bay of that picture has no window */) continue; const t = (k + s - u0) / (u1 - u0), x = x0 + a[0] + (b[0] - a[0]) * t + out[0] * 0.4, z = z0 + a[2] + (b[2] - a[2]) * t + out[1] * 0.4; looked++;
+      if (k + s < u0 || k + s > u1 || (BOARDED.includes(layer) && (k + 4) % 4 === 3) /* boards: the last bay of that picture has no window */) continue; const t = (k + s - u0) / (u1 - u0), x = x0 + a[0] + (b[0] - a[0]) * t + out[0] * 0.4, z = z0 + a[2] + (b[2] - a[2]) * t + out[1] * 0.4; looked++;
       const by = height(x, z) - y; if (by > least && !house(x, z)) bad.push({ x, z, by, layer });
     }
   }
@@ -37,7 +38,7 @@ export function covered(parts: readonly Part[], x0: number, z0: number, height: 
 export function doors(parts: readonly Part[], x0: number, z0: number, height: Height, most = 0.65, house: (x: number, z: number) => boolean = () => false): { looked: number; bad: Covered[] } {
   const bad: Covered[] = []; let looked = 0;
   for (const part of parts) for (const i of quads(part)) {
-    const { pos: p, uv, col, to } = part; if (to || !uv || !col) continue; const layer = col[i * 4 + 3], entries = ENTRIES[layer]; if (!entries || uv[i * 2 + 1] > 0.01) continue;
+    const { pos: p, uv, col, to } = part; if (to || !uv || !col) continue; const layer = layerOf(col[i * 4 + 3]), entries = ENTRIES[layer]; if (!entries || uv[i * 2 + 1] > 0.01) continue;
     const u0 = uv[i * 2] * 4, u1 = uv[i * 2 + 2] * 4, a = i * 3, b = a + 3, l = Math.hypot(p[b] - p[a], p[b + 2] - p[a + 2]);
     for (let k = Math.floor(u0 + 1e-3); k < u1 - 1e-3; k++) { if (!entries.includes(k % 4) || k + 0.5 < u0 || k + 0.5 > u1) continue; looked++; const t = (k + 0.5 - u0) / (u1 - u0), x = x0 + p[a] + (p[b] - p[a]) * t + ((p[a + 2] - p[b + 2]) / l) * 0.4, z = z0 + p[a + 2] + (p[b + 2] - p[a + 2]) * t + ((p[b] - p[a]) / l) * 0.4, by = p[a + 1] - height(x, z); if (by > most && !house(x, z)) bad.push({ x, z, by, layer }); }
   }

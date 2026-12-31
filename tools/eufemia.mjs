@@ -1,6 +1,7 @@
 // The houses on the south side of Dronning Eufemias gate, which the map has as plain outlines with a height. As seen in photographs
 // of the street (Wikimedia Commons, 2022 and 2026; Mapillary, 2020): wall, kind of front (src/world/houses/fronts.ts), colour of the
 // ground floor with shops (a - before it: with windows instead), and balconies towards the street, every so many bays.
+import { told } from './guess.mjs';
 const STREET = 25; // the bearing from these houses to the street
 const SEEN = {
   621094377: ['#d4d6d8', 6, '#3f4245'], // light grey metal panels and odd windows, shops under awnings
@@ -22,7 +23,7 @@ export function eufemia(index, except) {
   for (const id of SPLIT) { const e = index.get(`way/${id}`); if (e?.tags) e.tags = { ...e.tags, building: 'no' }; }
   for (const [key, [wall, front, ground, rail]] of Object.entries(SEEN)) {
     const id = +key, e = index.get(`way/${id}`); if (!e?.tags || except.has(id)) continue;
-    e.tags = { ...e.tags, 'building:colour': faded(wall), 'x:f': `${front}`, 'x:g': ground[0] === '-' ? '1' : '2', 'x:gc': faded(ground.replace('-', '')), ...(rail && { 'x:b': `${rail},${STREET}` }) };
+    e.tags = { ...e.tags, ...told(wall, front), 'building:colour': faded(wall), 'x:f': `${front}`, 'x:g': ground[0] === '-' ? '1' : '2', 'x:gc': faded(ground.replace('-', '')), ...(rail && { 'x:b': `${rail},${STREET}` }) };
   }
 }
 

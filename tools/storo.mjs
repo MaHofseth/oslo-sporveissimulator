@@ -1,5 +1,6 @@
 // What the map has to know about the junction at Storo (src/world/areas/storo/), and what OpenStreetMap says differently or not at all.
 
+import { told } from './guess.mjs';
 /** Ring 3 in its cutting and its tunnel. They lie below the streets of the same place, so they are kept apart from them: cars drive there, but nothing is painted or built along them on top. */
 export const LOW = new Set([8127593, 27467426, 27467428, 27467430]);
 /** Modelled by hand: Storogården, the shopping centre, and the office block at the bend of Vitaminveien. */
@@ -13,7 +14,7 @@ const HEIGHTS = { 38732345: 30.5, 38732356: 33.5, 38732378: 32.5, 32608955: 10 }
 export function storo(index) {
   const set = (id, tags) => { const w = index.get(`way/${id}`); if (w) w.tags = { ...w.tags, ...tags }; };
   for (const [id, w] of Object.entries(WIDTHS)) set(id, { width: `${w}` });
-  for (const [id, c] of Object.entries(WALLS)) set(id, { 'building:colour': c });
+  for (const [id, c] of Object.entries(WALLS)) set(id, { ...told(c), 'building:colour': c });
   for (const [id, h] of Object.entries(HEIGHTS)) set(id, { height: `${h}` });
 }
 

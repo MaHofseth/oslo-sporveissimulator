@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { ChunkData, NetworkData } from '../src/map';
 import { FRONTS, PICTURES } from '../src/world/houses/fronts';
 import { HALLS, HALLWAYS } from '../src/world/houses/halls';
+import { HOUSES } from '../src/world/houses/homes';
 import { balconies, cornice, grown, hipped, topped } from '../src/world/houses/shape';
 import { LETTERS } from '../src/world/areas/trondheimsveien';
 import { Mesher } from '../src/world/mesh';
@@ -40,7 +41,7 @@ describe('shapes of ordinary houses', () => {
     const p = b.part()!.pos; for (let i = 0; i < p.length; i += 3) expect(p[i]).toBeGreaterThan(9.99); // east is +x
     const c = new Mesher(0, 0, true); cornice(c, ring, 10, 0.5, 0.45, [1, 1, 1]); const q = c.part()!.pos; for (let i = 0; i < q.length; i += 3) expect(Math.max(Math.abs(q[i]), Math.abs(q[i + 2]))).toBeGreaterThan(9.99);
   });
-  it('has a picture for every kind of front', () => { for (const f of Object.values(FRONTS)) expect((f.layer - 5 < PICTURES.length && f.layer > 4) || (f.layer >= HALLS && f.layer < HALLS + HALLWAYS.length), `${f.layer}`).toBe(true); });
+  it('has a picture for every kind of front', () => { for (const f of Object.values(FRONTS)) expect((f.layer - 5 < PICTURES.length && f.layer > 4) || (f.layer >= HALLS && f.layer < HALLS + HALLWAYS.length + HOUSES.length), `${f.layer}`).toBe(true); });
 });
 
 describe('Trondheimsveien', () => {

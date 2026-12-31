@@ -200,8 +200,8 @@ const UNDER = 83200157;
 const USUAL = [[/^(house|detached|semidetached_house|terrace|cabin|farm|barn|stable|farm_auxiliary|bungalow)$/, 6], [/^(garages?|carport|shed|hut|greenhouse|service|container|kiosk|parking)$/, 3], [/^(kindergarten|toilets|changing_rooms)$/, 4.5], [/^(sports_centre|sports_hall|school|warehouse|industrial|retail|supermarket|hangar|riding_hall)$/, 8]];
 export const heightOf = ({ id, tags: t }, size) => { const levels = parseFloat(t['building:levels']); return HEIGHTS[id] ?? (parseFloat(t.height) || (levels ? levels * 3.3 + 1.2 : size < 60 ? 3 : size < 180 ? 7 : USUAL.find(([k]) => k.test(t.building))?.[1] ?? 15)); };
 
-/** What a list of houses (storo.mjs and its like) says of a front, see `buildings` in src/map.ts: tags f, g, gc, r, rs, rc, y, b, t and s with `x:` before them. */
-const fine = (t) => Object.fromEntries(['f', 'g', 'r', 'rs', 'gc', 'rc', 'y', 'b', 't', 's'].filter((k) => t[`x:${k}`]).map((k) => { const v = t[`x:${k}`]; return [k, k === 't' || k === 's' ? JSON.parse(v) : k === 'b' ? v.split(',').map((q) => (q[0] === '#' ? q : +q)) : /c$/.test(k) ? v : +v]; }));
+/** What a list of houses (storo.mjs and its like) says of a front, see `buildings` in src/map.ts: tags f, fr, g, gc, r, rs, rc, y, b, t and s with `x:` before them. */
+const fine = (t) => Object.fromEntries(['f', 'fr', 'g', 'r', 'rs', 'gc', 'rc', 'y', 'b', 't', 's'].filter((k) => t[`x:${k}`]).map((k) => { const v = t[`x:${k}`]; return [k, k === 't' || k === 's' ? JSON.parse(v) : k === 'b' ? v.split(',').map((q) => (q[0] === '#' ? q : +q)) : /c$/.test(k) ? v : +v]; }));
 
 export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heights, skip, yards, cellars = [], low = new Set(), ways = new Map(), houses = [], city, more = [], roadHeights, made }) {
   const { line, polygons, closed } = geo, notes = [], dressed = beside(made);

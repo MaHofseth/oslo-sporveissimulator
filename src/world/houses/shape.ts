@@ -39,7 +39,7 @@ export function bends(ring: P[], bay: number, short: number): Map<number, [bays:
 /** Storeys of a wall with the same picture, from `y0` to `y1`, in `rows` rows. */
 export interface Storeys { y0: number; y1: number; rows: number; c: RGB; layer: number }
 /** By picture (LAYER in buildings.ts, FRONTS in fronts.ts): how much of a row lies under its glass. Pictures that are not here have no windows. */
-export const SILLS: Readonly<Record<number, number>> = { 0: 0.19, 1: 0.21, 2: 0.15, 5: 0.34, 6: 0.29, 7: 0.18, 8: 0.16, 9: 0.27, 10: 0.12, 11: 0.33, 12: 0.27, 13: 0.29, 14: 0.27, 15: 0.3, 16: 0.32, 17: 0.23, 18: 0.28, 32: 0.13, 33: 0.13, 34: 0.49 };
+export const SILLS: Readonly<Record<number, number>> = { 0: 0.19, 1: 0.21, 2: 0.15, 5: 0.34, 6: 0.29, 7: 0.18, 8: 0.16, 9: 0.27, 10: 0.12, 11: 0.33, 12: 0.27, 13: 0.29, 14: 0.27, 15: 0.3, 16: 0.32, 17: 0.23, 18: 0.28, 32: 0.13, 33: 0.13, 34: 0.49, 35: 0.29, 36: 0.35, 37: 0.34, 38: 0.24, 39: 0.32, 40: 0.39 };
 const SHOP = 2, HIGH = 1, STEP = 1.2; // a shop window that the ground reaches less than HIGH up has a higher foot, STEP over the street; with more there is none
 
 /** Where the windows of a wall begin when the ground before it is at `g`: over the highest row whose glass it reaches. */

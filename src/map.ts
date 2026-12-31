@@ -129,6 +129,8 @@ export interface ChunkData {
     d?: 1;
     /** Kind of front, see FRONTS in src/world/houses/fronts.ts; without it as size and `k` suggest. */
     f?: number;
+    /** Window frames: 0 white, 1 brown, 2 dark. Without it as is common for that kind of front. */
+    fr?: 0 | 1 | 2;
     /** Ground floor: 1 without shops, 2 with, else by the place; `gc` is its colour. */
     g?: 1 | 2; gc?: string;
     /** Metres the roof rises over the eaves at `h`, sloping on all sides or (`rs`) with a ridge along the house (1) or across it (2), and its colour. */

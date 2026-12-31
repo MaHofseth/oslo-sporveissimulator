@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import type { ChunkData } from '../map';
 import { BLANK, FRONTS } from './houses/fronts';
+import { FRAME, HOMES as OUTER } from './houses/homes';
 import { Neighbours } from './houses/neighbours';
+import { porch, type Step } from './houses/porch';
 import { USE } from './houses/roofplan';
+import { ROOFING } from './houses/roofing';
 import { Roof } from './houses/roofs';
 import { balconies, bay, bends, besides, hanging, lifted, topped, type Lift, type Storeys } from './houses/shape';
 import { inQuad } from './areas/undergrounds/laid';
@@ -42,13 +45,16 @@ export function buildings(list: ChunkData['buildings'], x0: number, z0: number, 
     const shops = b.g ? b.g === 2 : (b.k === 1 || (b.k === 0 && !villa && b.h >= 9)) && town(b.p[0], b.p[1]), shop4 = front?.shop ?? SHOP, floor = front?.floor ?? FLOOR, rows = (from: number): number => Math.max(1, Math.round((top - from) / floor));
 
     const lifts = new Map<number, Lift>(); // of the outer walls
+    const chance = (k: number): number => { const v = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); }, brown = front?.brown ?? 0, r = chance(1);
+    frames = FRAME * (b.fr ?? (r < brown ? 1 : r < brown + (front?.dark ?? 0) ? 2 : 0));
+    const lived = b.y && b.y % 10 ? b.y % 10 <= 2 : villa, entry: Step[] | undefined = front && front.layer >= OUTER && lived && b.k === 0 && !shops && size2 > 45 && b.h < 11 && !b.s?.length ? [] : undefined; // a home that no list has a door for
     for (const [ring, inner] of [[outer, false], ...holes.map((h) => [h, true] as const)] as [P[], boolean][]) {
       const hut = b.y ? b.y % 10 === USE.shed : b.k === 2, shared = hut ? undefined : bends(ring, front?.bay ?? BAY, 1.6);
       const doors = b.d && !inner ? gates(ring, drive) : undefined;
       ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length], len = p.distanceTo(q);
         if (len < 0.05) return;
-        const [bays, shift] = shared?.get(i) ?? [len < 1.6 ? 0 : Math.max(1, Math.round(len / (front?.bay ?? BAY))), 0];
+        const curved = shared?.get(i), bays = curved?.[0] ?? (len < 1.6 ? 0 : Math.max(1, Math.round(len / (front?.bay ?? BAY)))), shift = curved?.[1] ?? (front && front.layer >= OUTER ? (bays === 1 ? (n + i) % 3 : (n + i * 3) % 4) / 4 : 0); // the new pictures begin at another window on each wall
         if (doors?.has(i)) { wall(out, p, q, low - 1, street, 1, 1, STONE, LAYER.plain); return wall(out, p, q, street, top, Math.max(1, Math.round(len / GARAGE)), 1, color, GARAGES); }
         if (hut && b.f === 5) return wall(out, p, q, low - 1, top, 0.6, (top - low + 1) / 2.9, color, front!.layer, 0.8); // sheds of boards: of the four bays of that picture the last has no window
         if (hut || (!bays && (inner || b.d || b.w?.includes(i))) || b.h < (b.f ? 2.4 : 4.5)) return wall(out, p, q, low - 1, top, 1, 1, color, LAYER.plain);
@@ -81,6 +87,7 @@ export function buildings(list: ChunkData['buildings'], x0: number, z0: number, 
         }
         wall(out, p, q, low - 1, least, 1, 1, least > from ? bare : foot, LAYER.plain);
         if (lift) { if (!inner) lifts.set(i, lift); for (const [t0, t1, y] of lift) if (y > least) wall(out, p, q, least, y, 1, 1, bare, LAYER.plain, 0, [[t0, t1, least]]); }
+        if (entry && !yard && !inner && !lift && len > 3 && u === Math.round(u) && !hidden(p.x, p.y, q.x, q.y)) entry.push({ x: p.x, z: p.y, ux: (q.x - p.x) / len, uz: (q.y - p.y) / len, l: len, bays: u, y0: from, y1: from + (list[0].y1 - from) / list[0].rows, c: list[0].c, layer: list[0].layer });
         const hung = inner ? [] : hanging(p, q, list[0], u, shift, height, hidden, Math.min(heights[i], heights[(i + 1) % ring.length])); // on the lower side the bay beside it is drawn instead, without a door
         list.forEach(({ y0, y1, rows, c, layer }, k) => {
           if (k || !hung.length) return wall(out, p, q, y0, y1, u, rows, c, layer, shift, lift);
@@ -91,10 +98,11 @@ export function buildings(list: ChunkData['buildings'], x0: number, z0: number, 
     }
     if ((b.f === 9 || b.f === 10 || b.f === 12) && top - street > shop4 + 2.4) roof.crown(small[quarter], street + shop4 + 0.12, rgb(wallCss, 1.2), 0.24, 0.18); // between the ground floor and the first
     if (b.f === 4 || (roof.plan.old && b.f !== 13 && b.f !== 15)) roof.crown(b.f === 4 ? out : small[quarter], top, rgb(wallCss, 1.3));
+    if (entry?.length) enter(small[quarter], entry, n, height, drive);
     if (b.s) for (const s of b.s) streetfront(small[quarter], s, height, below);
     if (b.b) { const from = street + (shops ? shop4 : 0.3), n = rows(from); balconies(out, outer, b.b, front?.bay ?? BAY, from + (shops ? 0 : (top - from) / n), (top - from) / n, n - (shops ? 0 : 1), (i, s, y) => !!lifts.get(i)?.some(([t0, t1, up]) => s > t0 && s < t1 && y < up - 0.01)); }
-    if (b.t) { topped(out, top, b.t); for (const t of b.t) if (t[0] === 5) { const c = rgb(t[5], front ? front.tone ** -2.2 : 1); bay(small[quarter], top, t, c, rgb(t[5]), front?.layer ?? LAYER.home, floor); } }
-    roof.turret(out, top, color);
+    if (b.t) { topped(out, top, b.t); for (const t of b.t) if (t[0] === 5) { const c = rgb(t[5], front ? front.tone ** -2.2 : 1); bay(small[quarter], top, t, c, rgb(t[5]), front ? front.layer + frames : LAYER.home, floor); } }
+    frames = 0; roof.turret(out, top, color);
     roof.draw(out, small[quarter], top, { color: front?.layer === 9 ? painted : color, layer: front?.layer ?? -1 });
   }
   return [...quarters.flatMap((q) => q.part() ?? []), ...small.flatMap((q) => { const p = q.part(); return p ? { ...p, to: FINE } : []; })];
@@ -126,6 +134,17 @@ function toPoints(p: number[]): P[] {
 }
 export const orient = (p: P[], positive: boolean) => (THREE.ShapeUtils.area(p) > 0 === positive ? p : p.reverse());
 
+/** Puts the door in one of the walls that may have it: one with a street or a drive before it if there is any, or else any of them, at a window where the ground is level with the floor. */
+function enter(out: Mesher, walls: readonly Step[], n: number, height: (x: number, z: number) => number, drive?: (x: number, z: number, by: number) => boolean): void {
+  const far = (w: Step): number => { for (let d = 2; d < 15; d += 3) if (drive?.(w.x + w.ux * w.l * 0.5 + w.uz * d, w.z + w.uz * w.l * 0.5 - w.ux * d, 0.5)) return d; return 20; };
+  for (const { w } of walls.map((w, i) => ({ w, d: far(w) * 10 + ((n + i * 7) % 9) })).sort((a, b) => a.d - b.d)) for (let j = 0; j < w.bays; j++) {
+    const k = (Math.floor(w.bays / 2) + (n % 3) - 1 + j + w.bays) % w.bays, s = ((k + 0.5) * w.l) / w.bays, g = height(w.x + w.ux * s + w.uz * 0.8, w.z + w.uz * s - w.ux * 0.8);
+    if (w.l / w.bays > 1.8 && g > w.y0 - 0.9 && g < w.y0 + 0.15) return porch(out, w, k, g, n);
+  }
+}
+
+/** What the window frames of the house that is being drawn add to the layers of its pictures (FRAME in houses/homes.ts). */
+let frames = 0;
 /** The pieces of tunnel under the house that is being drawn: its walls stop over them. */
 let under: readonly Burrow[] = [];
 
@@ -142,6 +161,6 @@ function wall(m: Mesher, p: P, q: P, y0: number, y1: number, u: number, v: numbe
     const [t0, t1, a, b] = r, u0 = Math.max(t0, s0), u1 = Math.min(t1, s1), v0 = Math.max(a, low), v1 = Math.min(b, high); if (u1 - u0 < 1e-3 || v1 - v0 < 1e-3) return [r];
     return ([[t0, u0, a, b], [u1, t1, a, b], [u0, u1, a, v0], [u0, u1, v1, b]] as typeof parts).filter((k) => k[1] - k[0] > 1e-3 && k[3] - k[2] > 0.01);
   });
-  const h = (y: number): number => (v * (y - y0)) / (y1 - y0);
-  for (const [t0, t1, a, b] of parts) m.quad([p.x + ux * t1, a, p.y + uz * t1], [p.x + ux * t0, a, p.y + uz * t0], [p.x + ux * t0, b, p.y + uz * t0], [p.x + ux * t1, b, p.y + uz * t1], c, layer, [shift + (u / 4) * (1 - t1 / l), h(a), shift + (u / 4) * (1 - t0 / l), h(b)]);
+  const h = (y: number): number => (v * (y - y0)) / (y1 - y0), look = layer > LAYER.roof && (layer < ROOFING || layer >= OUTER) ? layer + frames : layer;
+  for (const [t0, t1, a, b] of parts) m.quad([p.x + ux * t1, a, p.y + uz * t1], [p.x + ux * t0, a, p.y + uz * t0], [p.x + ux * t0, b, p.y + uz * t0], [p.x + ux * t1, b, p.y + uz * t1], c, look, [shift + (u / 4) * (1 - t1 / l), h(a), shift + (u / 4) * (1 - t0 / l), h(b)]);
 }

@@ -1,4 +1,5 @@
 import { SPORT, STORE, WAREHOUSE } from './halls';
+import { HOMELY } from './homes';
 import { BRICKWORK, FLOORS, NINETIES } from './streetfront';
 
 /**
@@ -9,7 +10,7 @@ const WHITE = '#d8ffd8'; // greenish here, so that the material can tell it from
 type Ctx = CanvasRenderingContext2D;
 
 /** Kinds of fronts a house in the map may ask for (`f` in src/map.ts). `bay` and `floor` are in metres, `layer` counts as in buildings.ts, and `tone` is how light the walls are painted, so that mouldings can be lighter. */
-export const FRONTS: Record<number, { layer: number; bay: number; floor: number; tone: number; shop: number; /** Other pictures for the ground floor and the one above it. */ foot?: number; first?: number }> = {
+export const FRONTS: Record<number, { layer: number; bay: number; floor: number; tone: number; shop: number; /** Other pictures for the ground floor and the one above it. */ foot?: number; first?: number; /** Shares of the houses whose window frames are brown or dark, where the map does not say. */ brown?: number; dark?: number }> = {
   1: { layer: 5, bay: 3, floor: 2.95, tone: 1, shop: 3.9 }, // brick or plaster of the 1930s to the 1950s
   2: { layer: 6, bay: 3.2, floor: 3.5, tone: 1, shop: 3.9 }, // long bands of windows
   3: { layer: 7, bay: 3.8, floor: 4.1, tone: 1, shop: 4.2 }, // factory
@@ -28,6 +29,13 @@ export const FRONTS: Record<number, { layer: number; bay: number; floor: number;
   16: WAREHOUSE, // hall of sheet metal with gates
   17: STORE, // the same with glass at the ground
   18: SPORT, // hall for sport, with a band of glass high up
+  19: HOMELY.old, // wooden villa of about 1900, with tall windows of small panes
+  20: HOMELY.wide, // wooden house of the 1950s and 1960s, with wide windows of unequal parts
+  21: HOMELY.smooth, // functionalism: smooth plaster and low, wide windows
+  22: HOMELY.stained, // dark wooden terrace of the 1970s, with few windows
+  23: HOMELY.lamella, // plastered block of 1945 to 1965
+  24: HOMELY.bands, // block of the 1960s and 1970s: bands of windows over parapets
+  25: { layer: 18, bay: 2.7, floor: 3.05, tone: 0.9, shop: 3.8 }, // block of the 1920s with small white panes, the picture of 14
 };
 
 /** Those of the pictures that are lit like offices in the evening, besides 6 and 7. */
@@ -98,4 +106,6 @@ export const BLANK: Record<number, readonly [left: number, right: number, whole:
   14: [212, 300, 0.7835, 0.9530], 15: [228, 282, 0.6272, 0.8636], 16: [242, 270, 0.4680, 0.8420],
   17: [0, 0, 0.2118, 1.0000], 18: [212, 300, 0.7181, 0.7899], 31: [800, 960, 0.9306, 0.9324],
   32: [800, 816, 0.7689, 0.8916], 33: [800, 816, 0.4056, 0.8916], 34: [0, 0, 0.6725, 1.0000],
+  35: [800, 960, 0.6942, 0.7713], 36: [800, 960, 0.7024, 0.7935], 37: [750, 806, 0.7452, 0.9331],
+  38: [800, 960, 0.7078, 0.7869], 39: [214, 300, 0.8491, 1.0000], 40: [0, 20, 0.5176, 1.0000],
 };

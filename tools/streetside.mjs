@@ -4,6 +4,7 @@
 // December 2026, CC BY 4.0); ten times the storeys (OpenStreetMap, ODbL); and what kind of building it is (Matrikkelen - Bygningspunkt, Kartverket,
 // CC BY 4.0: 14x flats, 31x offices, 32x shops, 18x garages, 61x schools), 0 where nothing is known.
 // `shops` and `numbers` are where OpenStreetMap has shops and house numbers. Names, doors' colours and what is not in SEEN are made up to fit.
+import { told } from './guess.mjs';
 import { readFileSync } from 'node:fs';
 
 const ALONG = JSON.parse(readFileSync(new URL('streetside.json', import.meta.url), 'utf8'));
@@ -219,7 +220,7 @@ export function streetside(index, geo, area, except, { houses, shops, numbers, S
     }
     const up = h.form !== 0 && h.rise > 0.5;
     h.tags = {
-      ...t, height: `${eaves}`, 'building:colour': faded(css), 'x:f': `${front}`, 'x:g': ground[0] === '-' ? '1' : '2', 'x:y': `${use + 10 * [1, 3, 2, 5][h.form]}`, ...(tone && { 'x:gc': tone }), 'x:r': up ? `${h.rise}` : undefined, 'x:rc': up ? roof ?? pick(ROOFS, luck(id, 8)) : undefined, 'x:rs': up && h.form === 2 ? '1' : undefined, // older lists may have guessed a roof
+      ...t, ...told(wall, (seen ?? LIKE[h.key])?.[1]), height: `${eaves}`, 'building:colour': faded(css), 'x:f': `${front}`, 'x:g': ground[0] === '-' ? '1' : '2', 'x:y': `${use + 10 * [1, 3, 2, 5][h.form]}`, ...(tone && { 'x:gc': tone }), 'x:r': up ? `${h.rise}` : undefined, 'x:rc': up ? roof ?? pick(ROOFS, luck(id, 8)) : undefined, 'x:rs': up && h.form === 2 ? '1' : undefined, // older lists may have guessed a roof
       ...(rail && main && { 'x:b': `${rail},${bearing(main)}` }), ...(things.length && { 'x:t': JSON.stringify(things) }), ...(pieces.length && { 'x:s': JSON.stringify(pieces) }),
     };
   }

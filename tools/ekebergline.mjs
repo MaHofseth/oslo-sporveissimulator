@@ -2,6 +2,7 @@
 // high, and knows neither roofs, colours, trees nor hedges. tools/ekebergline.json has what is measured: from Kartverket's models of the ground and
 // of all that stands on it (dtm1 and dom1, December 2026) the eaves and the rise of the roof of every house within 175 m of the tracks, the trees and
 // hedges beside them, and from Oslo Hospital up the land every 10 m.
+import { told } from './guess.mjs';
 import { readFileSync } from 'node:fs';
 import { layer, plant } from './survey.mjs';
 
@@ -80,7 +81,7 @@ export function ekebergline(index, geo, area, except) {
     const front = FRONTS.get(id) ?? (wood ? '5' : (home && size >= 60) ? '1' : undefined), r1 = (v) => Math.round(v * 10) / 10;
     const mid = villa && rise >= 10 && form !== 1 && !t['x:t'] ? middle(ring, size) : undefined, stack = mid && off(...mid) < 70 ? [[3, r1(mid[0]), r1(mid[1]), 0.7, 1.5, some(id, ['#8a5647', '#a9a59b', '#6f4a40'], 5), 0, r1((rise - 7) / 10)]] : undefined;
     e.tags = {
-      ...t, ...(stack && { 'x:t': JSON.stringify(stack) }), ...(eaves && { height: `${eaves / 10}`, 'x:r': `${rise / 10}` }), ...(rise && form !== 1 && { 'x:rs': form === 2 ? '2' : '1' }), ...(roof && { 'x:rc': roof }), ...(wall && (s[0] || !t['building:colour']) && { 'building:colour': wall }),
+      ...t, ...told(s[0], FRONTS.has(id)), ...(stack && { 'x:t': JSON.stringify(stack) }), ...(eaves && { height: `${eaves / 10}`, 'x:r': `${rise / 10}` }), ...(rise && form !== 1 && { 'x:rs': form === 2 ? '2' : '1' }), ...(roof && { 'x:rc': roof }), ...(wall && (s[0] || !t['building:colour']) && { 'building:colour': wall }),
       ...(s[1] && { 'x:gc': s[1] }), 'x:g': s[1] && !PLINTH.has(id) ? '2' : '1', ...(front && { 'x:f': `${front}` }), ...(BALCONIES[id] && { 'x:b': BALCONIES[id] }),
     };
   }

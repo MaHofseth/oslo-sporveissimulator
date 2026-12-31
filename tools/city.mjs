@@ -108,6 +108,8 @@ const loud = (css) => { const c = [1, 3, 5].map((i) => parseInt(css.slice(i, i +
 
 /** Kind of front and colour of houses somebody has looked at in photographs, by OSM's id: a file for each district in tools/seen. */
 const SEEN = Object.assign({}, ...readdirSync(new URL('./seen/', import.meta.url)).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(`./seen/${f}`, import.meta.url), 'utf8'))));
+/** The same with those that liabakken.mjs knows, for guess.mjs: others nearby may be like them. */
+export const LOOKED = { ...SEEN, ...KNOWN };
 
 /** The town of before 1905, inside which flats of unknown age are of the 1880s and 1890s. */
 const OLD = [[-2000, 700], [-1900, -900], [-900, -1500], [200, -1700], [900, -2400], [1900, -2300], [2600, -1200], [3500, 400], [3600, 1600], [2800, 2300], [600, 1200], [-600, 1300]];
@@ -146,6 +148,8 @@ const packed = (p, x0, z0) => { let u = Math.round(x0 * 10), v = Math.round(z0 *
 
 /** The key a house's measured heights are kept by: its first corner. */
 export const spotOf = ([x, z]) => `${Math.round(x * 10)},${Math.round(z * 10)}`;
+/** How high the laser saw the eaves of a house, and how high its roof rises over them, in metres: for guess.mjs. */
+export const laser = () => { const measured = read(`${RAW}/houses.json`, {}); return (first, area) => { const m = seenOf(measured, first, area); return m && [m[0] / 10, m[2] ? m[1] / 10 : 0]; }; };
 /** What the laser saw of a house. Houses that touch may begin at the same corner: those are kept as a list, each with its size, under `#` and that corner. */
 const seenOf = (measured, first, area) => { const spot = spotOf(first), twins = measured[`#${spot}`]; return twins ? twins.reduce((a, b) => (Math.abs(b[0] - area) < Math.abs(a[0] - area) ? b : a)).slice(1) : measured[spot]; };
 
@@ -164,14 +168,14 @@ export function believable(rise, form, p, small, church = false) {
 
 /** What a house looks like that nobody has made by hand: front, colour, height of its eaves, rise and form of its roof (measure), and `y` of src/map.ts. `m` is what the laser saw of it, if anything. */
 export function dress(id, t, area, ring, guess, m) {
-  const eaves0 = m ? m[0] / 10 : guess, by = looks(id, t, area, eaves0, ring[0]), { use, small } = by, [front, wall] = KNOWN[id] ?? SEEN[id] ?? [by.front, by.css], level = eaves0 > 24 || ([2, 6, 13].includes(front) && (area > 500 || eaves0 > 11)), // tall and modern houses are flat, whatever the laser saw stand on them
+  const eaves0 = m ? m[0] / 10 : guess, by = looks(id, t, area, eaves0, ring[0]), { use, small } = by, look = t['x:look'] ? JSON.parse(t['x:look']) : {}, [front, wall] = [look.f ?? (KNOWN[id] ?? SEEN[id])?.[0] ?? by.front, look.c ?? (KNOWN[id] ?? SEEN[id])?.[1] ?? by.css], level = eaves0 > 24 || ([2, 6, 13].includes(front) && (area > 500 || eaves0 > 11)), // tall and modern houses are flat, whatever the laser saw stand on them
     eaves = Math.max(small ? 2.1 : 2.6, Math.min(eaves0 + (level && m?.[2] ? m[1] / 20 : 0), small ? (area < 25 ? 3.2 : 4.5) : 120)), up = m && m[2] && !level ? m[1] / 10 : 0, seen = m?.[2] === 3 && (small || area < 130) ? 2 : m?.[2], form = !up ? 0 : /^(hipped|pyramidal)$/.test(t['roof:shape']) ? 1 : t['roof:shape'] === 'gabled' && seen < 4 ? 2 : seen, rise = believable(up, form, ring, small, use === 8);
-  return { front, wall, use, small, doors: by.doors, eaves, rise, form, y: use + (m ? 10 * [1, 3, 2, 5, 2][form] : 0) };
+  return { front, wall, look, use, small, doors: by.doors, eaves, rise, form, y: use + (m ? 10 * [1, 3, 2, 5, 2][form] : 0) };
 }
 /** The same for a house that stands in steps (tools/parts.mjs), as a list with the outline of each part in `ring`: one front and one colour, but heights and roofs of their own. `undefined` if it is whole. */
 function inSteps(steps, id, t, area, ring, guess, m) {
   const l = steps(ring[0].map((v) => Math.round(v * 10) / 10), area, ring); if (!l) return undefined;
-  const whole = dress(id, t, area, ring, guess, m); return whole.small ? undefined : l.map((q) => ({ ...dress(id, t, area, q.ring, guess, q.m), front: whole.front, wall: whole.wall, use: whole.use, ring: q.ring }));
+  const whole = dress(id, t, area, ring, guess, m); return whole.small ? undefined : l.map((q) => ({ ...dress(id, t, area, q.ring, guess, q.m), front: whole.front, wall: whole.wall, look: { ...whole.look, b: undefined }, use: whole.use, ring: q.ring }));
 }
 /** A ring that begins at a corner for which `ok` holds, or `undefined` if there is none. */
 const from = (p, ok) => { const i = p.findIndex(ok); return i < 0 ? undefined : [...p.slice(i), ...p.slice(0, i)]; };
@@ -188,7 +192,7 @@ export function onWalls(s, ring) {
 /** Houses beside the lines without anything of their own, as the laser saw them: what world.mjs puts into the map for one, or `null` if nothing stands there any more. */
 export function beside(made = () => false) {
   const measured = read(`${RAW}/houses.json`, {}), steps = partsOf(), count = { houses: 0, measured: 0, steps: 0 };
-  const entry = (e, d, wall) => { const r = Math.round(d.rise * 10) / 10; return { h: Math.round(d.eaves * 10) / 10, k: d.use === 4 ? 2 : d.use >= 5 ? 1 : 0, f: d.front, c: wall ?? d.wall, y: d.y, ...(r && { r, rc: ROOFS[d.use >= 5 && d.use !== 7 ? 1 : 0][Math.floor(luck(e.id, 9) * ROOFS[d.use >= 5 && d.use !== 7 ? 1 : 0].length)] }), ...(r && Math.floor(d.y / 10) === 2 && { rs: d.form === 4 ? 2 : 1 }), ...((d.use !== 3 && d.use !== 5) || d.front > 15 ? { g: 1 } : {}), ...(d.doors && { d: 1 }) }; };
+  const entry = (e, d, wall) => { const r = Math.round(d.rise * 10) / 10; return { h: Math.round(d.eaves * 10) / 10, k: d.use === 4 ? 2 : d.use >= 5 ? 1 : 0, f: d.front, c: d.look?.c ?? wall ?? d.wall, ...(d.look?.fr !== undefined && { fr: d.look.fr }), ...(d.look?.gc && { gc: d.look.gc }), ...(d.look?.b && { b: d.look.b }), y: d.y, ...(r && { r, rc: d.look?.rc ?? ROOFS[d.use >= 5 && d.use !== 7 ? 1 : 0][Math.floor(luck(e.id, 9) * ROOFS[d.use >= 5 && d.use !== 7 ? 1 : 0].length)] }), ...(r && Math.floor(d.y / 10) === 2 && { rs: d.form === 4 ? 2 : 1 }), ...((d.use !== 3 && d.use !== 5) || (d.front > 15 && d.front < 19) ? { g: 1 } : {}), ...(d.doors && { d: 1 }) }; };
   /** What the laser saw of the house: `null` if nothing, else the houses to draw, each with its `ring`. More than one if it stands in steps; its yards then lie between them. */
   return { count,
     /** The parts of a house that has a front and a colour of its own (`own`: what others found out about it), if it stands in steps: each with its own height and roof. */

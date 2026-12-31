@@ -9,6 +9,7 @@ import { GLASS, windows as wares } from './areas/karljohansgate/textures';
 import { HEDGE } from './gardens';
 import { PICTURES, WORK } from './houses/fronts';
 import { HALLS, HALLWAYS } from './houses/halls';
+import { FRAME, HOMES, HOUSES, layerOf } from './houses/homes';
 import { ROOFING, ROOFS } from './houses/roofing';
 import { garages, LIT, pictures as streetfronts, STONED, STREET } from './houses/streetfront';
 import { PALETTES } from './palette';
@@ -144,7 +145,7 @@ export class Materials {
   finish!: () => Pieces<void>;
   /** All facades in one array texture, so a block of houses is a single draw call. */
   private facades(): THREE.MeshStandardMaterial {
-    const K = lean?.paint ?? 1, W = 1024 * K, H = 256 * K; let shop!: HTMLCanvasElement; const pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, shop.width * 250 / 2048, shop.width * 250 / 2048, 0, 0, 256, 256); }), garages, ...HALLWAYS]; let data = new Uint8Array(W * H * 4 * pictures.length).fill(255), panes: Uint8Array | undefined;
+    const K = lean?.paint ?? 1, W = 1024 * K, H = 256 * K; let shop!: HTMLCanvasElement; const pictures = [home, office, shopfront, undefined, ...PICTURES, ...ROOFS, ...streetfronts((c, name) => { const [u0, , , v1] = GLASS[name]; c.drawImage(shop, Math.round(u0 * shop.width) + 2, Math.round((1 - v1) * shop.height) + 2, shop.width * 250 / 2048, shop.width * 250 / 2048, 0, 0, 256, 256); }), garages, ...HALLWAYS, ...HOUSES]; let data = new Uint8Array(W * H * 4 * pictures.length).fill(255), panes: Uint8Array | undefined;
     this.finish = function* () {
       shop = wares().image as HTMLCanvasElement;
       for (const [layer, draw] of pictures.entries()) { yield; paint(draw, layer); }
@@ -174,17 +175,17 @@ export class Materials {
       tex.userData.sent = () => { if (!data.length) return; panes = Uint8Array.from({ length: data.length / 4 }, (_, i) => data[i * 4 + 3]); data = new Uint8Array(0); };
     }
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.87 });
-    m.userData.paneAt = (u: number, v: number, layer: number): boolean => { const at = ((layer > 4 ? layer - 1 : Math.min(layer, 3)) * H + Math.floor((v - Math.floor(v)) * H)) * W + Math.floor((u - Math.floor(u)) * W); return (data.length ? data[at * 4 + 3] : panes![at]) === 0; }; // for shots: see world/struck.ts
+    m.userData.paneAt = (u: number, v: number, alpha: number): boolean => { const layer = layerOf(alpha), at = ((layer > 4 ? layer - 1 : Math.min(layer, 3)) * H + Math.floor((v - Math.floor(v)) * H)) * W + Math.floor((u - Math.floor(u)) * W); return (data.length ? data[at * 4 + 3] : panes![at]) === 0; }; // for shots: see world/struck.ts
     m.onBeforeCompile = (s) => {
       s.uniforms.facades = { value: tex }; s.uniforms.roofTint = this.roofTint;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBay = uv;');
       // The alpha of the vertex colour says which layer to use: see LAYER in buildings.ts.
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vBay; uniform sampler2DArray facades; uniform vec3 roofTint;').replace('#include <clipping_planes_pars_fragment>', LEAVES + '\n#include <clipping_planes_pars_fragment>')
-        .replace('#include <color_fragment>', `float layer = floor(vColor.a * 255. + .5);
+        .replace('#include <color_fragment>', `float layer = floor(vColor.a * 255. + .5), frames = layer < ${3 * FRAME}. - .5 ? floor(layer / ${FRAME}.) : 0.; layer -= frames * ${FRAME}.; // see FRAME in houses/homes.ts
           bool more = layer > 4.5, roof = layer > ${ROOFING}. - .5 && layer < ${STREET}. - .5; // one of houses/fronts.ts or houses/roofing.ts
           vec4 bay = texture(facades, vec3(vBay, more ? layer - 1. : min(layer, 3.)));
           vec3 paint = layer > ${STONED}. - .5 && layer < ${STONED}. + .5 && fract(vBay.y) < .2 ? vec3(.62, .6, .56) : vColor.rgb; // a foot of stone
-          diffuseColor.rgb *= more && !roof ? mix(paint * bay.rgb, vec3(.8, .79, .75), clamp((bay.g - bay.r) * 3.2, 0., 1.) * bay.a) : vColor.rgb * bay.rgb; // greenish is the white of window frames
+          diffuseColor.rgb *= more && !roof ? mix(paint * bay.rgb, frames < .5 ? vec3(.8, .79, .75) : frames < 1.5 ? vec3(.16, .075, .04) : vec3(.03, .035, .04), clamp((bay.g - bay.r) * 3.2, 0., 1.) * bay.a) : vColor.rgb * bay.rgb; // greenish is the white of window frames
           float pane = layer < 2.5 || (more && !roof) ? 1. - bay.a : 0., niche = 0.;
           #ifdef AIR_LIT
             // Panes lie a hand's breadth inside the wall: whatever of it lies towards the sun, or above, throws its shade on them.
@@ -195,7 +196,7 @@ export class Materials {
               diffuseColor.rgb *= 1. - .6 * niche;
             }
           #endif
-          if (roof) layer = 4.; else if (more) layer = layer > ${LIT[0]}. - .5 && layer < ${LIT[1]}. + .5 ? 2. : (layer > 5.5 && layer < 7.5) || (layer > ${WORK[0]}. - .5 && layer < ${WORK[1]}. + .5) || layer > ${HALLS}. - .5 ? 1. : 0.; // bands, factories and the like are lit like offices, the rest like homes
+          if (roof) layer = 4.; else if (more) layer = layer > ${LIT[0]}. - .5 && layer < ${LIT[1]}. + .5 ? 2. : (layer > 5.5 && layer < 7.5) || (layer > ${WORK[0]}. - .5 && layer < ${WORK[1]}. + .5) || (layer > ${HALLS}. - .5 && layer < ${HOMES}. - .5) ? 1. : 0.; // bands, factories and the like are lit like offices, the rest like homes
           if (layer > 3.5) diffuseColor.rgb = roofTint.r > 1.5 ? roofTint * clamp(dot(diffuseColor.rgb, vec3(.3, .6, .1)), .125, .16) : diffuseColor.rgb * roofTint; // snow is as white on red tiles as on slate
           else if (layer < 2.5) diffuseColor.rgb *= 1. - .3 * exp(-4. * max(vBay.y, 0.)); // less light gets down to the pavement
           #ifdef AIR_LIT

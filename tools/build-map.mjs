@@ -33,7 +33,8 @@ import { GRONLAND, MODELLED, lawns } from './gronland.mjs';
 import { bridgeland, surveyedGround, townDecks } from './bridges.mjs'; // CITY
 import { lialand } from './liabakken.mjs';
 import { bogland, painted as paintedBy } from './bogstad.mjs';
-import { CITY, KEPT, cityChunks, fill, moreHeights, newChunks, withTiles } from './city.mjs'; // CITY
+import { guess } from './guess.mjs';
+import { CITY, KEPT, cityChunks, fill, moreHeights, newChunks, withTiles, LOOKED, laser } from './city.mjs'; // CITY
 import { streetside } from './streetside.mjs';
 import { tjuvholmen } from './tjuvholmen.mjs';
 import { tvgardens, tvparts, tveien } from './tveien.mjs';
@@ -413,8 +414,11 @@ for (const s of stops) {
   for (const q of KEPT) mark(...q);
   land.learn(townHeights(), (x, z) => spots.has(`${Math.floor(x / 50)}_${Math.floor(z / 50)}`));
 }
+const hand = await byHand();
+// By today's tracks only, so that a house looks the same on the map of the old lines.
+{ const n = guess(osm.index, geo, area, edges.filter((e) => !e.tunnel && !e.segs.some((g) => g.way.tags['x:old'])).map((e) => e.xz), { more: LOOKED, heights: laser(), made: hand, except: new Set([...DEPOT_WAYS, ...LANDMARKS.map((l) => l.relation ?? l.way)]) }); console.log(`fronts and colours: ${n.rows} houses by tools/fronts.json, ${n.seen} seen in all, ${n.dressed} within 90 m of the tracks after those`); }
 const city = cityChunks(), all = withTiles(osm), wide = new Map(ways); { const g = geometry(all.index); for (const [id, w] of roadways({ index: all.index, geo: g })) if (!wide.has(id)) wide.set(id, w); }
-const surveyed = roadHeights(), hand = await byHand(), world = buildWorld({ made: hand, roadHeights: surveyed, osm: all, geo: geometry(all.index), city, more: newChunks(), edges, heights: lialand(bogland(heights)), ways: wide, low, skip: new Set([GROUNDS, ...DEPOT_WAYS, ...PARTS, ...cleared, ...LANDMARKS.map((l) => l.relation ?? l.way)]), yards: sites.flatMap((d) => (d.ring ? [d.ring] : [])), cellars: [{ y: 12.6, ring: shopFloor }], houses: landmarks.map(({ shape }) => shape.outer) });
+const surveyed = roadHeights(), world = buildWorld({ made: hand, roadHeights: surveyed, osm: all, geo: geometry(all.index), city, more: newChunks(), edges, heights: lialand(bogland(heights)), ways: wide, low, skip: new Set([GROUNDS, ...DEPOT_WAYS, ...PARTS, ...cleared, ...LANDMARKS.map((l) => l.relation ?? l.way)]), yards: sites.flatMap((d) => (d.ring ? [d.ring] : [])), cellars: [{ y: 12.6, ring: shopFloor }], houses: landmarks.map(({ shape }) => shape.outer) });
 if (surveyed?.unknown.size) log(`${surveyed.unknown.size} roads lie on the coarse land, as their heights are not known or their length has changed (ways ${[...surveyed.unknown].slice(0, 8).join(', ')}${surveyed.unknown.size > 8 ? ' ...' : ''}): build with ROAD_LINES=lines.json, then node tools/roadheights.mjs lines.json`);
 log(`the ground round the bridges in the town away from the lines: ${bridgeland(world.chunks, world.chunkSize, by.stays)} points`); // CITY
 gardens(world.chunks, world.chunkSize);

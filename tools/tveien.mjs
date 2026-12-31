@@ -3,6 +3,7 @@
 // the ground and of all that stands on it (December 2026): eaves and rise of the roof in tenths of a metre, the kind of front that goes with its
 // age and use, and the bearing from the house to the line. Then the trees along it, which the map
 // has only part of: place and height, and the place alone of those beside the pavements.
+import { told } from './guess.mjs';
 import { readFileSync } from 'node:fs';
 import { plant } from './survey.mjs';
 
@@ -110,13 +111,13 @@ const faded = (css, much = 0.26) => { const v = [1, 3, 5].map((i) => parseInt(cs
 /** Writes what is known into the map before it is built. Houses in `except` are drawn by hand. */
 export function tveien(index, except) {
   for (const id of SPLIT) { const e = index.get(`way/${id}`) ?? index.get(`relation/${id}`); e.tags = { ...e.tags, building: 'no' }; }
-  for (const [id, [wall, front, eaves, rise, roof, along]] of Object.entries(AKER)) { const e = index.get(`way/${id}`) ?? index.get(`relation/${id}`); if (e?.tags) e.tags = { ...e.tags, height: `${eaves}`, 'building:colour': faded(wall), 'x:f': `${front}`, 'x:g': '1', 'x:r': `${rise}`, ...(roof && { 'x:rc': roof }), ...(along && { 'x:rs': '1' }) }; }
+  for (const [id, [wall, front, eaves, rise, roof, along]] of Object.entries(AKER)) { const e = index.get(`way/${id}`) ?? index.get(`relation/${id}`); if (e?.tags) e.tags = { ...e.tags, ...told(wall, front), height: `${eaves}`, 'building:colour': faded(wall), 'x:f': `${front}`, 'x:g': '1', 'x:r': `${rise}`, ...(roof && { 'x:rc': roof }), ...(along && { 'x:rs': '1' }) }; }
   for (const [key, [high, up, guess, bearing]] of Object.entries(houses)) {
     const id = +key, [eaves, rise] = EAVES[id] ?? [high, up], e = index.get(`way/${id}`) ?? index.get(`relation/${id}`);
     if (!e?.tags || except.has(id) || SPLIT.includes(id)) continue;
     const [wall, front = guess, ground, roof, rail] = SEEN[id] ?? [], t = e.tags, shops = ground && ground[0] !== '-', list = { 1: BRICK, 4: OLD, 5: WOOD }[front];
     e.tags = {
-      ...t, height: `${eaves / 10}`, 'x:r': `${rise / 10}`, ...(rise && { 'x:rc': roof ?? (front === 4 ? SLATE : TILE) }), ...(rise && front === 5 && { 'x:rs': '1' }),
+      ...t, ...told(wall, SEEN[id]?.[1]), height: `${eaves / 10}`, 'x:r': `${rise / 10}`, ...(rise && { 'x:rc': roof ?? (front === 4 ? SLATE : TILE) }), ...(rise && front === 5 && { 'x:rs': '1' }),
       ...((wall ?? (!t['building:colour'] && list)) && { 'building:colour': faded(wall ?? some(id, list), front === 4 ? 0.42 : 0.26) }), ...(front && { 'x:f': `${front}` }), 'x:g': shops ? '2' : '1', ...(ground && { 'x:gc': faded(ground.replace('-', '')) }), ...(rail && { 'x:b': `${rail},${bearing}` }), ...(TOPS[id] && { 'x:t': JSON.stringify(TOPS[id]) }),
     };
   }
