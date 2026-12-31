@@ -279,8 +279,9 @@ export function stairFloor(x: number, z: number): number | undefined {
   for (const d of STAIR_DECKS) { const f = d.find(x, z); if (f && (y === undefined || f.y > y)) y = f.y; }
   return y;
 }
-/** On the map with the old tracks: leaves the railings of the bridges out where an old track runs through them. */
+/** On the map with the old tracks: leaves the railings of the bridges out where an old track runs through them, and the path from Galleri Oslo, which is not there. */
 export function openForTracks(edges: NetworkData['edges']): void {
+  for (const [k, l] of grid) if (l.some((d) => d.plan === BUSPATH)) grid.set(k, l.filter((d) => d.plan !== BUSPATH));
   const cut = new Map<number[][], number[]>();
   for (const e of edges) if (e.old && !e.tunnel) for (let k = 1; k < e.y.length; k++) for (const t of [0, 0.5]) {
     const x = e.p[k * 2 - 2] * (1 - t) + e.p[k * 2] * t, z = e.p[k * 2 - 1] * (1 - t) + e.p[k * 2 + 1] * t;

@@ -161,7 +161,12 @@ function behind(b: Builder): void {
     for (const [i, g] of faces(rect).entries()) {
       const door = i === 2 && rect[3] > 85;
       b.wall('yellow', g, 0, g.len, DEEP, top, BRICK, door ? [{ x: g.len / 2, w: 1.9, y0: 9, y1: 12, depth: 0.5, fill: GLASS.wood }] : i % 2 ? seq(3, g.len / 2 - 2.2, 2.2).map((x) => ({ x, w: 1.2, y0: 10.6, y1: 12.3, depth: 0.25, fill: GLASS.sash })).filter((o) => o.x > 1 && o.x < g.len - 1) : []);
-      b.slab('stone', g, -0.1, g.len + 0.1, DEEP, 9.6, 0, door ? 0 : 0.12, GRANITE); b.slab('stone', g, -0.3, g.len + 0.3, top - 0.35, top + 0.15, 0, 0.3, PALE);
+      // Stop the plinth at the jambs so the recessed door reaches the steps.
+      if (door) {
+        b.slab('stone', g, -0.1, g.len / 2 - 0.95, DEEP, 9.6, 0, 0.12, GRANITE);
+        b.slab('stone', g, g.len / 2 + 0.95, g.len + 0.1, DEEP, 9.6, 0, 0.12, GRANITE);
+      } else b.slab('stone', g, -0.1, g.len + 0.1, DEEP, 9.6, 0, 0.12, GRANITE);
+      b.slab('stone', g, -0.3, g.len + 0.3, top - 0.35, top + 0.15, 0, 0.3, PALE);
       if (door) {
         for (const e of [-1.4, 1.4]) b.slab('stone', g, g.len / 2 + e - 0.45, g.len / 2 + e + 0.45, DEEP, 12.4, 0, 0.6, PALE);
         b.slab('stone', g, g.len / 2 - 2, g.len / 2 + 2, 12.4, 14.4, 0, 0.7, PALE); b.archivolt('stone', g, g.len / 2, 14.4, 0.7, 0.5, 0.6, PALE); group(b, b.at(g, g.len / 2, 14.6, 0.1), 1.1);

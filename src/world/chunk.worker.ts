@@ -1,5 +1,5 @@
 /** Builds chunks away from the main thread: geometry as arrays, ground textures as bitmaps. */
-import { standing as busesStand, taken as terminal } from './areas/busterminal/plan';
+import { taken as terminal } from './areas/busterminal/plan';
 import * as THREE from 'three';
 import type { ChunkData, NetworkData } from '../map';
 import { lean } from '../phone';
@@ -254,7 +254,7 @@ function transferables(r: ChunkResult): Transferable[] {
 
 async function handle(m: Request): Promise<void> {
   if (m.type === 'init') {
-    known(m.net, JSON.parse(platformRooms)); busesStand(m.net);
+    known(m.net, JSON.parse(platformRooms));
     if (m.net.changed) { openForTracks(m.net.edges); clearStreet(); }
     terrain = new Terrain(m.net, m.base, dress, m.tries); // the houses and yards of Grünerløkka
     scenery = new Scenery(m.net, terrain);

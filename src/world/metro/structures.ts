@@ -12,15 +12,17 @@ import { insides } from '../../shade/dark';
 import type { NetworkData } from '../../map';
 import type { Weather } from '../../sim/tram';
 import type { Area } from '../areas';
+import type { Cut, Hood } from '../cuts/cut';
 import { drawCut, lampsIn } from '../cuts/model';
-import { DeckLook, Works, drawDeck, geometry } from '../decks/model';
+import { DeckLook, Works, drawDeck, geometry, railing } from '../decks/model';
+import { tracksUnder } from '../decks/tracks';
 import { inside } from '../index2d';
 import { chartingToo, land } from '../land';
 import { Mesher, rgb, type RGB, type Vec } from '../mesh';
 import { lend } from '../street/bed';
 import { Terrain } from '../terrain';
-import { OVER_PLACES, UNDER_PLACES } from './bridges/crossings';
-import { STAIR_DECKS } from '../decks';
+import { LAP, OVER_PLACES, UNDER_PLACES } from './bridges/crossings';
+import { Deck, STAIR_DECKS, out as across } from '../decks';
 import { PLACES, TAKEN } from './bridges/land';
 import { LEVEL_PLACES } from './bridges/levels';
 import { LIDS, type Lid } from './lids';
@@ -191,6 +193,28 @@ export function drawAbutment(to: Works, b: Abutment, ground: (x: number, z: numb
   return true;
 }
 
+/** A slab over the way by the mouth of its tunnel (cuts/cut.ts): on walls of its own to either side, and across its end a beam with a railing on it, where one could fall down. */
+export function drawHood(to: Works, cut: Cut, h: Hood): void {
+  const { deck, plan } = cut, first = plan.covered.some(([a]) => Math.abs(a - h.to) < 0.01), end = first ? h.from : h.to, n = Math.max(1, Math.ceil(h.to - h.from)), RIM = 0.35, KERB = 0.16;
+  const at = (s: number, side: -1 | 0 | 1, y: number, out = 0): Vec => { const q = deck.at(s), [x, , z] = across(q, side * ((side < 0 ? q.l : q.r) + out)); return [x, y, z]; }, floor = (s: number): number => deck.at(s).y;
+  for (let k = 0; k < n; k++) {
+    const a = h.from + ((h.to - h.from) * k) / n, b = h.from + ((h.to - h.from) * (k + 1)) / n, { dx, dz } = deck.at((a + b) / 2), head = (s: number): number => floor(s) + plan.clear;
+    face(to.stone, at(a, -1, h.y, LAP), at(a, 1, h.y, LAP), at(b, 1, h.y, LAP), at(b, -1, h.y, LAP), CONCRETE, [0, 1, 0]);
+    face(to.stone, at(a, -1, head(a)), at(a, 1, head(a)), at(b, 1, head(b)), at(b, -1, head(b)), SOFFIT, [0, -1, 0]);
+    for (const side of [-1, 1] as const) {
+      const outward: [number, number, number] = [-dz * side, 0, dx * side];
+      face(to.stone, at(a, side, floor(a) - 0.5, LAP), at(b, side, floor(b) - 0.5, LAP), at(b, side, h.y, LAP), at(a, side, h.y, LAP), CONCRETE, outward);
+      face(to.stone, at(a, side, floor(a) - 0.5, -0.01), at(b, side, floor(b) - 0.5, -0.01), at(b, side, head(b), -0.01), at(a, side, head(a), -0.01), DARK, [-outward[0], 0, -outward[2]]);
+    }
+  }
+  // Its end: the beam over the way, the two walls beside it, and a kerb on top.
+  const q = deck.at(end), way = first ? -1 : 1, front: [number, number, number] = [q.dx * way, 0, q.dz * way], lid = floor(end) + plan.clear, top = h.y + KERB, on = (side: -1 | 1, y: number, deep: number, out = LAP): Vec => { const p = at(end, side, y, out); return [p[0] - front[0] * deep, y, p[2] - front[2] * deep]; };
+  face(to.stone, on(-1, lid, 0), on(1, lid, 0), on(1, top, 0), on(-1, top, 0), CONCRETE, front);
+  for (const side of [-1, 1] as const) { face(to.stone, on(side, floor(end) - 0.5, 0, -0.01), on(side, floor(end) - 0.5, 0), on(side, lid, 0), on(side, lid, 0, -0.01), CONCRETE, front); face(to.stone, on(side, h.y, 0), on(side, h.y, RIM), on(side, top, RIM), on(side, top, 0), CONCRETE, [-q.dz * side, 0, q.dx * side]); }
+  face(to.stone, on(-1, top, 0), on(1, top, 0), on(1, top, RIM), on(-1, top, RIM), COPING, [0, 1, 0]); face(to.stone, on(-1, h.y, RIM), on(1, h.y, RIM), on(1, top, RIM), on(-1, top, RIM), CONCRETE, [-front[0], 0, -front[2]]);
+  const [a, b] = ([-1, 1] as const).map((side) => on(side, top, RIM / 2, LAP - 0.05)); railing(to, new Deck({ name: '', line: [[a[0], a[2], a[1]], [b[0], b[2], b[1]]], half: [0, 0], beam: 0 }), plan.rail ?? 'bars', () => 0);
+}
+
 /** Corners of an outline, x and z pairs, counter-clockwise seen from above (x east, z south), as THREE's shapes want them. */
 function ring(p: readonly number[]): THREE.Vector2[] {
   const out: THREE.Vector2[] = [];
@@ -294,13 +318,13 @@ export class MetroStructures implements Area {
       // The roads over the track, with the walls of its cutting under them, and the paths under it in their tunnels.
       ...OVER_PLACES.map((p): Site => {
         const b = p.site.box;
-        return { x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, r: Math.max(b[2] - b[0], b[3] - b[1]) / 2, draw: (to, ground, inner) => { if (p.cut) drawCut(to, inner, p.cut); drawDeck(to, p.deck, ground); } };
+        return { x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, r: Math.max(b[2] - b[0], b[3] - b[1]) / 2, draw: (to, ground, inner) => { if (p.cut) drawCut(to, inner, p.cut); drawDeck(to, p.deck, ground, tracksUnder(net.edges, p.deck.box)); } };
       }),
       // The stairs and the footbridge at Bekkestua.
       ...STAIR_DECKS.map((d): Site => { const b = d.box; return { x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, r: Math.max(b[2] - b[0], b[3] - b[1]) / 2, draw: (to, ground) => drawDeck(to, d, ground) }; }),
       ...UNDER_PLACES.filter((p) => !TAKEN.has(p)).map((p): Site => {
         const b = p.site.box;
-        return { x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, r: Math.max(b[2] - b[0], b[3] - b[1]) / 2, draw: (to, _ground, inner) => { drawCut(to, inner, p.cut); lampsIn(to, p.cut); } };
+        return { x: (b[0] + b[2]) / 2, z: (b[1] + b[3]) / 2, r: Math.max(b[2] - b[0], b[3] - b[1]) / 2, draw: (to, _ground, inner) => { drawCut(to, inner, p.cut); lampsIn(to, p.cut); for (const h of p.cut.hoods) drawHood(to, p.cut, h); } };
       }),
       ...LIDS.map((lid): Site => {
         const xs = lid.p.filter((_, i) => i % 2 === 0), zs = lid.p.filter((_, i) => i % 2 === 1);

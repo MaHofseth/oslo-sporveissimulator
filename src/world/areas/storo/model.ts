@@ -7,7 +7,8 @@ import { bench, bin, name, post, roundel, type Boards } from '../../metro/furnit
 import { line, platform, track, type Into } from '../../metro/track';
 import { Mesher, rgb, type RGB, type Vec } from '../../mesh';
 import { BRIDGE, COVER, ENTRANCES, HALL, PLATFORM, STAIRS } from './plan';
-import { RAILS, underground } from './rails';
+import { cover, spur } from '../../metro/thirdrail';
+import { RAILS, SIDINGS, underground } from './rails';
 
 const BRICK = rgb('#7c4a3c'), STONE = rgb('#b4b1a8'), YELLOW = rgb('#e8b41c'), /** Cloth of steel over the ways in. */ MESH = rgb('#c3cf4e'), PALE = rgb('#dfe3e0'), WOOD = rgb('#b08a5c'), GREEN = rgb('#4f6b3a'), LEAF = rgb('#5f7a45'), DARK = rgb('#3a3d40');
 
@@ -27,14 +28,15 @@ export function crossings(to: Works, bridge: Deck): void {
   word(to, bridge, 26, 6.85, 'Ring 3'); word(to, bridge, 27.6, 13.9, 'Ring 3'); word(to, bridge, 25, 13.9, 'E6');
 }
 
-/** The tracks of the underground with a third rail, and those of Gjøvikbanen without. */
+/** The tracks of the underground and of Gjøvikbanen. The third rail beside those that trains run on is drawn with the rest of the metro's (tracks.ts). */
 export function* tracks(to: Into, net: Pick<NetworkData, 'edges'>): Generator<void> {
   for (const [k, p] of Object.entries({ ...RAILS, ...underground(net) })) {
-    const d = line(`Track ${k}`, p), metro = /west|east|yard/.test(k), near = (z0: number, z1: number): [number, number] => { const s = d.stations.filter((q) => q.z > z0 && q.z < z1); return s.length ? [s[0].s, s[s.length - 1].s] : [0, 0]; };
-    const [a, b] = near(-3180, -2780), third = metro ? (k.startsWith('west') ? -1 : 1) : 0;
-    if (b > a) { track(to, d, { third, from: a, till: b, half: 1.7, bank: 0.35 }); yield; }
-    if (a > 1) track(to, d, { third, from: 0, till: a, half: 1.7, bank: 0.6, sleepers: false });
-    if (b < d.length - 1) track(to, d, { third, from: b, till: d.length, half: 1.7, bank: 0.6, sleepers: false });
+    const d = line(`Track ${k}`, p), near = (z0: number, z1: number): [number, number] => { const s = d.stations.filter((q) => q.z > z0 && q.z < z1); return s.length ? [s[0].s, s[s.length - 1].s] : [0, 0]; };
+    const [a, b] = near(-3180, -2780);
+    if (k in SIDINGS) for (const c of spur(k as keyof typeof SIDINGS, net, d, 1)) cover(to.steel, c, 1, (s) => d.at(s), d.stations.filter((_, i) => i % 2 === 0).map((q) => q.s), c.from, c.to, -0.2);
+    if (b > a) { track(to, d, { from: a, till: b, half: 1.7, bank: 0.35 }); yield; }
+    if (a > 1) track(to, d, { from: 0, till: a, half: 1.7, bank: 0.6, sleepers: false });
+    if (b < d.length - 1) track(to, d, { from: b, till: d.length, half: 1.7, bank: 0.6, sleepers: false });
     yield;
   }
 }

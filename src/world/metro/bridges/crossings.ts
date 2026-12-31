@@ -5,7 +5,7 @@
  * own through the bank, and on through a tunnel under the track, with a portal at each end. No graphics: the worker that makes the ground
  * uses it too.
  */
-import { Cut } from '../../cuts/cut';
+import { Cut, type Hood } from '../../cuts/cut';
 import { FINE_STEP, Site, type Rails, surveyed } from '../../cuts/site';
 import { Deck, type DeckPlan, type Spot3, type Station } from '../../decks';
 import { inside } from '../../index2d';
@@ -356,11 +356,35 @@ function underpass(u: Under, deeper = 0): UnderPlace | undefined {
       // Where the land by the track is too low for the tunnel to reach out from under it, the whole of it lies a little deeper (Haslum).
       const bare = u.tracks.some((t) => points(t).some((r) => { const f = cut.deck.find(r.x, r.z, 1.5); return !!f && !cut.covers(f.s); }));
       const lower = bare && deeper < 1.2 ? underpass(u, deeper + 0.3) : undefined; if (lower) return lower;
-      return b - a > 6 ? { under: u, site, cut } : undefined;
+      if (b - a <= 6) return undefined;
+      cut.hoods = hoods(cut, tracks); return { under: u, site, cut };
     }
     if (lowA) a += 0.5;
     if (lowB) b -= 0.5;
   }
+}
+/** Half the width of a train and a little: a tunnel whose mouth stands nearer a track goes on under a slab of concrete until that ends so far from every track, with what stands on it. */
+const TRAIN = 1.6, FREE = 2.3;
+/** How far a slab reaches past the walls to either side, and how far under the rails its top lies. */
+export const LAP = 0.3;
+/** Where the land falls away so soon beside a track that the tunnel under it ends right there, aslant to it (Haslum), or half under it (Holmenkollen). */
+function hoods(cut: Cut, tracks: readonly (readonly P[])[]): Hood[] {
+  const { deck } = cut, rails = (s: number): { d: number; y: number } => {
+    let best = { d: Infinity, y: 0 }; const q = deck.at(s), n = 6;
+    for (let k = 0; k <= n; k++) { const o = -q.l - LAP + ((q.l + q.r + 2 * LAP) * k) / n, x = q.x - q.dz * o, z = q.z + q.dx * o; for (const t of tracks) { const r = beside(t, x, z); if (r.d < best.d) best = r; } }
+    return best;
+  };
+  return cut.plan.covered.flatMap(([a, b]) => [[a, -1], [b, 1]].flatMap(([s, way]): Hood[] => {
+    if (s < 0.1 || s > deck.length - 0.1 || rails(s).d > TRAIN) return [];
+    let end = s, y = Infinity; while (end > 0 && end < deck.length) { const r = rails(end); if (r.d > FREE) break; y = Math.min(y, r.y); end += way * 0.1; }
+    return end > 0 && end < deck.length ? [{ from: Math.min(s, end), to: Math.max(s, end), y: y - FLOOR }] : []; // none where the track goes on beside the path (Holstein)
+  }));
+}
+/** How far a place is from a track, and the height of the rails there. */
+function beside(t: readonly P[], x: number, z: number): { d: number; y: number } {
+  let best = { d: Infinity, y: 0 };
+  for (let i = 1; i < t.length; i++) { const a = t[i - 1], b = t[i], ux = b.x - a.x, uz = b.z - a.z, k = Math.max(0, Math.min(1, ((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz || 1))), d = Math.hypot(a.x + ux * k - x, a.z + uz * k - z); if (d < best.d) best = { d, y: a.y + (b.y - a.y) * k }; }
+  return best;
 }
 /** The place where a path crosses the line of the rails nearest it. */
 function nearestOn(rails: readonly P[], line: readonly Spot3[]): [number, number] {

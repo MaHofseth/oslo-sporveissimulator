@@ -83,9 +83,9 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
 export function sills(to: Works, cut: Cut): void {
   const { deck, plan } = cut;
   for (const [s, way] of [[0, -1], [deck.length, 1]]) {
-    const q = deck.at(s), at = (k: number): readonly [number, number, number] => {
-      const o = -q.l + ((q.l + q.r) * k) / 6, p = out(q, o), up = cut.lean(s, o), past = land(p[0] + q.dx * way * PAST, p[2] + q.dz * way * PAST, q.y + up) - q.y; const top = plan.shut || plan.kind === 'path' ? past : Math.min(past, own(p[0], p[2], q.y + up) - q.y);
-      return [o, Math.min(up, past) - 0.1, Math.min(Math.max(up - (plan.lean ? 0.01 : 0), top), (plan.low?.(p[0], p[2]) ?? Infinity) - q.y)]; // as high as the higher of the two, or one sees the sky through the crack between them
+    const q = deck.at(s), held = (o: number): number => { const p = out(q, o); return plan.low?.(p[0], p[2]) ?? Infinity; }, at = (o: number): readonly [number, number, number] => {
+      const p = out(q, o), up = cut.lean(s, o), past = land(p[0] + q.dx * way * PAST, p[2] + q.dz * way * PAST, q.y + up) - q.y; const top = plan.shut || plan.kind === 'path' ? past : Math.min(past, own(p[0], p[2], q.y + up) - q.y);
+      return [o, Math.min(up, past) - 0.1, Math.min(Math.max(up - (plan.lean ? 0.01 : 0), top), held(o) - q.y)]; // as high as the higher of the two, or one sees the sky through the crack between them
     };
     if (way > 0 && plan.on) { // but for the tubes that go on there, which are higher than this one
       const wall = (a: number, b: number, low: number): void => { for (const [o, p] of [[a, b], [b, a]]) to.stone.quad(out(q, o, low), out(q, p, low), out(q, p, plan.clear + 2.4), out(q, o, plan.clear + 2.4), DARK); };
@@ -97,7 +97,14 @@ export function sills(to: Works, cut: Cut): void {
       };
       let o = -q.l; for (const [i, [a, b]] of plan.on.entries()) { wall(o, a, -0.1); if (i) pier(o, a); wall(a, b, plan.clear); o = b; } wall(o, q.r, -0.1); continue;
     }
-    for (let k = 1; k <= 6; k++) for (const [a, b] of [[at(k - 1), at(k)], [at(k), at(k - 1)]]) to.stone.quad(out(q, a[0], a[1]), out(q, b[0], b[1]), out(q, b[0], b[2]), out(q, a[0], a[2]), DARK);
+    const all: (readonly [ReturnType<typeof at>, ReturnType<typeof at>])[] = [];
+    for (let k = 1; k <= 6; k++) {
+      const side = (j: number): number => -q.l + ((q.l + q.r) * j) / 6, a = at(side(k - 1)), b = at(side(k)); let c = a, d = b;
+      // By a track, which holds one end of it down, a step where the land has one or the track's hold ends: a slope to its far end would lean into the train (Lambertseter).
+      if (held(a[0]) < Infinity !== held(b[0]) < Infinity) for (let n = 0; n < 9; n++) { const m = at((c[0] + d[0]) / 2); if (Math.abs(m[2] - c[2]) > Math.abs(d[2] - m[2])) d = m; else c = m; }
+      if (c !== a && d !== b && Math.abs(d[2] - c[2]) > 0.5) all.push([a, c], [d, b]); else all.push([a, b]);
+    }
+    for (const [c, d] of all) for (const [a, b] of [[c, d], [d, c]]) to.stone.quad(out(q, a[0], a[1]), out(q, b[0], b[1]), out(q, b[0], b[2]), out(q, a[0], a[2]), DARK);
   }
 }
 

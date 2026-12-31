@@ -15,6 +15,6 @@ export function solids(): number[] {
   for (let i = 1; i < CURVE.length; i++) up(CURVE[i - 1], CURVE[i], 2, 3.5 + CURVE_UP);
   round([[FOOT.u - FOOT.half, FOOT.v0], [FOOT.u + FOOT.half, FOOT.v0], [FOOT.u + FOOT.half, FOOT.v1], [FOOT.u - FOOT.half, FOOT.v1]], FOOT.y - 0.5, FOOT.top);
   // The fence between the lane of the buses and that along the street.
-  up([12.6, 33.75], [105.6, 33.75], 2, 4.4);
+  up([12.6, 33.52], [105.6, 33.52], 2, 4.4);
   return pos;
 }

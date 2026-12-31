@@ -5,6 +5,7 @@ import type { Weather } from '../../sim/tram';
 import { KERB, out, type Deck, type DeckPlan, type Rail, type Station } from '../decks';
 import { Mesher, rgb, type Part, type RGB, type Vec } from '../mesh';
 import { PALETTES } from '../palette';
+import type { Under } from './tracks';
 import { letters } from '../street/letters';
 import { street } from '../street/look';
 
@@ -18,8 +19,11 @@ export class Works {
   constructor(readonly x0: number, readonly z0: number) { const m = (): Mesher => new Mesher(x0, z0); this.road = m(); this.stone = m(); this.steel = m(); this.paint = m(); this.lamp = m(); }
 }
 
-/** Everything of one deck. `ground` gives the height under it, for columns and end walls. */
-export function drawDeck(to: Works, d: Deck, ground: (x: number, z: number) => number): void {
+/** Half the width of a tunnel with its walls, how far under its road a wall over one goes (into the lid, which lies close under the land there), and its lowest roof over the rails (../tracks.ts). */
+const TUBE = 3, LID = 0.5, ROOF = 4.4, /** Half a train and a little: no end wall stands so near the middle of a track in the open. */ CLEAR = 1.6;
+
+/** Everything of one deck. `ground` gives the height under it, for columns and end walls, and `tracks` the rails there, which no wall may stand on. */
+export function drawDeck(to: Works, d: Deck, ground: (x: number, z: number) => number, tracks?: Under): void {
   const { plan, thick, beam } = d, l = d.stations, bridge = (i: number): boolean => d.open(l[i - 1].s) && d.open(l[i].s), rails = plan.rails ?? ['guard', 'guard'];
   for (let i = 1; i < l.length; i++) {
     const a = l[i - 1], b = l[i];
@@ -46,8 +50,10 @@ export function drawDeck(to: Works, d: Deck, ground: (x: number, z: number) => n
     railing(to, d, rail, (q) => w(q) + o / 2, 0, d.length, side < 0 ? 0 : 1);
   }
   for (const [from, till] of plan.solid ?? []) for (let i = 1; i < l.length; i++) if (l[i].s > from + 0.01 && l[i].s <= till + 0.01) for (const side of [-1, 1] as const) {
-    const [a, b] = side > 0 ? [l[i - 1], l[i]] : [l[i], l[i - 1]], foot = (q: Station): Vec => { const p = out(q, (side < 0 ? -q.l - beam : q.r + beam) * 0.995); return [p[0], Math.min(q.y, ground(p[0], p[2])) - 0.6, p[2]]; }, head = (q: Station): Vec => out(q, (side < 0 ? -q.l - beam : q.r + beam) * 0.995, -0.4);
-    to.stone.quad(foot(a), foot(b), head(b), head(a), SHADE);
+    const at = (q: Station, y = 0): Vec => out(q, (side < 0 ? -q.l - beam : q.r + beam) * 0.995, y), tube = (q: Station): number | undefined => { const [x, , z] = at(q), r = tracks?.(x, z, q.y, TUBE); return r?.tunnel ? r.y : undefined; };
+    // Down to the ground, but over a tunnel only into its lid: the map's land may lie as low as the rails there (Mortensrud).
+    const foot = (q: Station, over?: number): Vec => { const p = at(q), y = Math.min(q.y, ground(p[0], p[2])) - 0.6; return [p[0], over === undefined ? y : Math.max(y, over + ROOF, q.y - thick - LID), p[2]]; };
+    for (const [p, q, over] of parted(d, l[i - 1], l[i], tube)) { const [a, b] = side > 0 ? [p, q] : [q, p]; to.stone.quad(foot(a, over), foot(b, over), at(b, -0.4), at(a, -0.4), SHADE); }
   }
   if (plan.stepped) steps(to, d);
   (plan.shut ?? []).forEach((shut, k) => {
@@ -66,9 +72,18 @@ export function drawDeck(to: Works, d: Deck, ground: (x: number, z: number) => n
   if (till > from) [from, till].forEach((s, k) => {
     if (!(plan.abut?.[k] ?? true)) return;
     const q = d.at(s), face = k ? -1 : 1, left = out(q, -q.l - beam + 0.02), right = out(q, q.r + beam - 0.02), [a, b] = k ? [left, right] : [right, left], low = Math.min(...[a, b].flatMap((c) => [0, 2].map((f) => ground(c[0] + q.dx * face * f, c[2] + q.dz * face * f)))) - 1.5;
+    // None across a track: there the deck ends on another one, which carries it (Traktorveien at Manglerud, the cycleway at Brynseng).
+    if (tracks) for (let t = 0, n = Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.5); t <= n; t++) { const r = tracks(a[0] + ((b[0] - a[0]) * t) / n, a[2] + ((b[2] - a[2]) * t) / n, q.y, CLEAR); if (r && !r.tunnel) return; }
     to.stone.quad([a[0], low, a[2]], [b[0], low, b[2]], [b[0], q.y - 0.1, b[2]], [a[0], q.y - 0.1, a[2]], SHADE);
   });
   for (const [s, side] of plan.lamps ?? []) lamp(to, d.at(s), side);
+}
+
+/** A piece of a deck between two stations, parted where a tunnel begins and ends to pass under its edge: the rails in that, if there is one. */
+function parted(d: Deck, a: Station, b: Station, tube: (q: Station) => number | undefined): [Station, Station, number | undefined][] {
+  const n = Math.max(1, Math.ceil((b.s - a.s) / 0.25)), at = (k: number): Station => (k === 0 ? a : k === n ? b : d.at(a.s + ((b.s - a.s) * k) / n)), under = Array.from({ length: n }, (_, k) => tube(at(k + 0.5))), out: ReturnType<typeof parted> = [];
+  for (let k = 0, from = 0; k < n; k++) if (k === n - 1 || (under[k] === undefined) !== (under[k + 1] === undefined)) { out.push([at(from), at(k + 1), under[k]]); from = k + 1; }
+  return out;
 }
 
 /** Steps on a deck as steep as stairs, each a tread level with its upper end and the riser before it, a hand's breadth over the slope at the most. */

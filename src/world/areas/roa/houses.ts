@@ -2,7 +2,7 @@ import { lamps } from '../../../shade/lamps';
 import { rgb, type Mesher, type RGB, type Vec } from '../../mesh';
 import { bar, dice, flat, lid, on, panes, prism, sides, type Side, type Spot } from '../gronland/kit';
 import { box, tube, v, type Built } from './model';
-import { HALL, HOUSES, spot } from './plan';
+import { HALL, HOUSES, place, spot } from './plan';
 
 /**
  * The houses by Røa station: Samfunnshuset with its bands of brick and glass, the low red one over the tunnel's mouth, the grey-blue one with
@@ -38,12 +38,19 @@ function* samfunnshus(b: Built): Generator<void> {
   const name = facing(l, 24, 20, [24, 0]), y = floor + high + 2.8; b.signs.push({ row: 2, at: [on(name, 2.6, y, 0.17), on(name, 7.4, y, 0.17), on(name, 7.4, y + 0.42, 0.17), on(name, 2.6, y + 0.42, 0.17)] }); yield;
 }
 
+/** The foot of a house down into the ground, but over the tunnel, so far to either side of its middle, only into its lid: the trains run right under it. */
+const TUNNEL = 5.2, LID = 148;
+function foot(m: Mesher, q: Side, low: number, high: number, css: RGB, out?: number): void {
+  const n = Math.ceil(q.long / 0.25), t = (k: number): number => (q.long * k) / n, over = (k: number): boolean => { const [x, , z] = on(q, t(k + 0.5), 0, 0); return Math.abs(place(x, z)[1]) < TUNNEL; };
+  for (let k = 0, from = 0; k < n; k++) if (k === n - 1 || over(k) !== over(k + 1)) { flat(m, q, t(from), t(k + 1), over(k) ? Math.max(low, LID) : low, high, css, out); from = k + 1; }
+}
+
 /** The low red house over the mouth: boards with battens on a foot of concrete, a deep brown edge of the roof, and a banner towards the platforms. */
 function* red(b: Built): Generator<void> {
-  const { p, low, top } = HOUSES.red, l = sides(p as readonly Spot[]), m = b.works.stone, foot = 149.55, edge = top - 0.95;
+  const { p, low, top } = HOUSES.red, l = sides(p as readonly Spot[]), m = b.works.stone, base = 149.55, edge = top - 0.95;
   for (const q of l) {
-    flat(m, q, 0, q.long, low - 1, foot, CON, 0.05); m.quad(on(q, 0, foot, 0.05), on(q, q.long, foot, 0.05), on(q, q.long, foot, 0), on(q, 0, foot, 0), CON); flat(m, q, 0, q.long, foot, edge + 0.1, RED);
-    for (let t = 0.12, n = Math.round(q.long / 0.3); t < q.long - 0.05; t += q.long / Math.max(1, n)) flat(m, q, t, t + 0.055, foot, edge, REDS, 0.022);
+    foot(m, q, low - 1, base, CON, 0.05); m.quad(on(q, 0, base, 0.05), on(q, q.long, base, 0.05), on(q, q.long, base, 0), on(q, 0, base, 0), CON); flat(m, q, 0, q.long, base, edge + 0.1, RED);
+    for (let t = 0.12, n = Math.round(q.long / 0.3); t < q.long - 0.05; t += q.long / Math.max(1, n)) flat(m, q, t, t + 0.055, base, edge, REDS, 0.022);
     bar(m, q, -0.4, q.long + 0.4, edge, top, 0.4, BROWN); m.quad(on(q, q.long + 0.4, edge, 0), on(q, q.long + 0.4, edge, 0.4), on(q, -0.4, edge, 0.4), on(q, -0.4, edge, 0), BROWN); flat(m, q, -0.4, q.long + 0.4, top - 0.08, top, DARK, 0.405);
   }
   lid(b.top, p as readonly Spot[], top, PLATE); yield;
@@ -59,7 +66,7 @@ function* red(b: Built): Generator<void> {
 function* blue(b: Built): Generator<void> {
   const { p, low, eaves, ridge } = HOUSES.blue, l = sides(p as readonly Spot[]), m = b.works.stone, set = { wall: m, glass: b.glass }, floor = 148.6;
   for (const q of l) {
-    flat(m, q, 0, q.long, low - 1, floor + 0.35, CON, 0.03); flat(m, q, 0, q.long, floor + 0.35, eaves, BLUE); for (let y = floor + 3.3; y < eaves; y += 0.2) flat(m, q, 0, q.long, y, y + 0.03, BLUES, 0.012);
+    foot(m, q, low - 1, floor + 0.35, CON, 0.03); flat(m, q, 0, q.long, floor + 0.35, eaves, BLUE); for (let y = floor + 3.3; y < eaves; y += 0.2) flat(m, q, 0, q.long, y, y + 0.03, BLUES, 0.012);
     const n = Math.max(1, Math.round(q.long / 3.4)), w = q.long / n;
     for (let i = 0; i < n; i++) {
       const c = w * (i + 0.5); bar(m, q, c - 1.35, c + 1.35, floor + 0.4, floor + 2.75, 0.03, WHITE); panes(set, q, c - 1.27, c + 1.27, floor + 0.5, floor + 2.65, 1.3, 0.04);

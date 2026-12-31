@@ -146,4 +146,6 @@ export function* station(out: Sheets, land: Height): Generator<void> {
   }
 }
 /** Top of the rails anywhere along them. Outside the cutting they lie on the land. */
-export const railY = (s: number, n: 0 | 1, land: Height): number => { if (s <= CUT - 12) return rails(s); const q = land(...at(s, track(n, s))) + 0.1 + STONES, t = Math.min(1, (s - CUT + 12) / 24); return s < CUT + 12 ? rails(Math.min(s, CUT)) * (1 - t) + q * t : q; };
+export const railY = (s: number, n: 0 | 1, land: Height): number => railAt(s, at(s, track(n, s)), land);
+/** The same at any place `s` metres along: also on the other way of the points at the far end. */
+export const railAt = (s: number, spot: Spot, land: Height): number => { if (s <= CUT - 12) return rails(s); const q = land(...spot) + 0.1 + STONES, t = Math.min(1, (s - CUT + 12) / 24); return s < CUT + 12 ? rails(Math.min(s, CUT)) * (1 - t) + q * t : q; };

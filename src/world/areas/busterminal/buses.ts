@@ -114,7 +114,7 @@ export class Buses {
   private seen = false;
 
   constructor(private readonly land: (u: number, v: number) => number) {
-    const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.12 }), trim = rooms(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.15 }), { many: 0.97, strength: 0.3 }), lit = new THREE.MeshBasicMaterial({ vertexColors: true }), many = new Map<Kind, number>();
+    const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.12 }), trim = rooms(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.15 }), { many: 0.97, strength: 0.2 }), lit = new THREE.MeshBasicMaterial({ vertexColors: true }), many = new Map<Kind, number>();
     for (const { parts } of [...this.standing, ...this.driving.map((b) => ({ parts: b.sections() }))]) for (const p of parts) many.set(p.kind, (many.get(p.kind) ?? 0) + 1);
     for (const [kind, n] of many) {
       const g = bus(kind), list = [new THREE.InstancedMesh(g.paint, paint, n), new THREE.InstancedMesh(g.trim, trim, n), new THREE.InstancedMesh(g.lit, lit, n)]; underAll(list[0], HALF * 2, BUILDS[kind].long, 0.5);

@@ -1,5 +1,7 @@
 /** The fences along the open tracks on the ground of the real map: that they are there where the lines have ground of their own, and open where one crosses the rails or gets on. */
 import { describe, expect, it } from 'vitest';
+import type { ChunkData } from '../src/map';
+import { hedges, placed } from '../src/world/gardens';
 import { inside, Index2d } from '../src/world/index2d';
 import { CENTRE, split } from '../src/world/ground';
 import { fences, tramside } from '../src/world/lineside';
@@ -9,8 +11,7 @@ import { footing } from '../src/world/sidewalks/walks';
 import { drawn, laid, net, terrain, tracks } from './sidewalks.town';
 
 const size = net.chunkSize;
-type Line = { p: number[]; k?: number };
-interface Chunk { key: string; tram: number[][]; metro: number[][]; roads: { p: number[]; w: number }[]; had: Line[]; street(x: number, z: number): boolean; house(x: number, z: number): boolean }
+interface Chunk { key: string; tram: number[][]; metro: number[][]; roads: { p: number[]; w: number }[]; had: NonNullable<ChunkData['hedges']>; street(x: number, z: number): boolean; house(x: number, z: number): boolean }
 const made = new Map<string, Promise<Chunk>>();
 /** One chunk as chunk.worker.ts makes it. */
 const chunk = (key: string): Promise<Chunk> => { let c = made.get(key); if (!c) made.set(key, c = make(key)); return c; };
@@ -76,4 +77,37 @@ describe('the fences along the tracks', () => {
     console.log('tram fences', metres.toFixed(0), 'm;', wrong.length, 'wrong');
     expect(metres).toBeGreaterThan(5000); expect(wrong.slice(0, 12)).toEqual([]);
   });
+});
+
+it('puts a post at each end of every wire run, including openings but excluding square seams', async () => {
+  let runs = 0, panels = 0, triangles = 0;
+  for (const key of ['7_12', '-3_1', '6_-7', '-2_-1', '8_13']) {
+    const { street, house, tram, metro, had } = await chunk(key), [x0, z0] = key.split('_').map(Number).map((v) => v * size);
+    const at = { street, house, height: drawn, rails: (x: number, z: number) => tracks.distance(x, z), platform: (x: number, z: number) => tracks.platform(x, z) };
+    const wire: Chunk['had'] = [...tram, ...metro].map((p) => ({ p, k: 4, h: 1.5 }));
+    for (const fence of [...wire, ...had.filter((f) => f.k === 4)]) {
+      const spots = placed(fence.p, at, fence.w), part = hedges([fence], x0, z0, size, at);
+      const posts: number[][] = [];
+      if (part) {
+        const { pos } = part;
+        triangles += part.idx!.length / 3;
+        // Each strip has two faces. Only uprights span the full height.
+        for (let j = 0; j < pos.length; j += 24) if (pos[j + 10] - pos[j + 1] >= fence.h - 0.01)
+          posts.push([x0 + (pos[j] + pos[j + 3]) / 2, z0 + (pos[j + 2] + pos[j + 5]) / 2]);
+      }
+      let count = 0;
+      for (let i = 1; i < spots.length; i++) {
+        const a = spots[i - 1], b = spots[i];
+        if (!a || !b || keyOf(...b) !== key) continue;
+        panels++; count++;
+        if (!spots[i + 1]) { runs++; count++; }
+        for (const [x, z] of [...(!spots[i - 2] ? [a] : []), ...(!spots[i + 1] ? [b] : [])])
+          expect(posts.some(([u, v]) => Math.hypot(x - u, z - v) < 0.1), `post at ${x}, ${z}`).toBe(true);
+      }
+      expect(posts).toHaveLength(count);
+    }
+  }
+  console.log({ runs, panels, triangles });
+  expect(runs).toBeGreaterThan(0);
+  expect(triangles).toBe(20 * panels + 4 * runs);
 });

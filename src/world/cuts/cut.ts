@@ -32,7 +32,11 @@ export interface CutPlan {
   /** For a road: the middle of its carriageways, and half their width between the white lines (5.75 and 3.6 m), and how many lanes each has (2). `wall` is half the thickness of a wall between them in the tunnel. */
   lanes?: readonly [middle: number, half: number, many?: number]; wall?: number;
 }
+/** A slab over an open stretch by the mouth of a tunnel, metres along, and how high its top lies: where the land is too low to carry the track that passes there. */
+export interface Hood { from: number; to: number; y: number }
 export class Cut {
+  /** Nothing of the walls or the mouth under them stands up through these. */
+  hoods: readonly Hood[] = [];
   readonly deck: Deck;
   /** Stretches open to the sky and covered ones, in order. */
   readonly parts: readonly { from: number; to: number; open: boolean; stations: readonly Station[] }[];
@@ -57,11 +61,12 @@ export class Cut {
   flush(side: number, s: number): boolean { return !!this.plan.flush?.some(([o, a, b]) => o === side && s > a && s < b); }
   /** Whether a road lies on top of its wall there, on any bridge: beside its own there may be more, each with a cutting that runs on under the others (Stordamveien). `top` is the land above. */
   carries(side: number, s: number, top: (x: number, z: number, y: number) => number): boolean {
-    if (this.flush(side, s)) return true;
+    if (this.flush(side, s) || this.hoods.some((h) => s > h.from && s < h.to)) return true;
     const q = this.deck.at(s), [x, , z] = out(q, side * ((side < 0 ? q.l : q.r) + 0.2)); const y = Math.max(q.y, top(x, z, q.y)); return deckHeight(x, z, y) !== undefined || deckHeight(x, z, y + 1.1) !== undefined; // nor one that a railing would come up through
   }
   /** The road of a bridge that lies over the mouth of a tunnel there, at its lowest, if there is one: nothing of the mouth stands up through it. `top` is the land above. */
   roofed(s: number, top: (x: number, z: number, y: number) => number): number | undefined {
+    const hood = this.hoods.find((h) => s > h.from - 0.01 && s < h.to + 0.01); if (hood) return hood.y;
     const q = this.deck.at(s), on = [-q.l, -q.l / 2, 0, q.r / 2, q.r].flatMap((o) => { const [x, , z] = out(q, o); return deckHeight(x, z, Math.max(q.y + this.plan.clear, top(x, z, q.y))) ?? []; });
     return on.length ? Math.min(...on) : undefined;
   }

@@ -21,7 +21,7 @@ export const BED = 2.8, DEEP = 0.45;
 /** The cycle path beside the tram over the stream, and the two footbridges further up. They begin and end on the banks. */
 export const HOFF_CYCLES: DeckPlan = {
   name: 'Cycle path over Hoffselva at Hoff', foot: true, walk: true, line: [[-2806.5, -678.2, 5.13], [-2799.4, -679, 5.08], [-2789, -680, 4.93]], half: [1.4, 1.4],
-  span: [3.4, 10.9], thick: 0.7, beam: 0.25, rails: ['bars', 'bars'],
+  span: [3.4, 10.9], thick: 0.7, beam: 0.25, rails: ['bars', 'bars'], openings: [[1, 0, 2.9]], // clear of the trams, whose track it leaves here
 };
 export const HOFF_FOOT: DeckPlan = {
   name: 'Footbridge over Hoffselva at Hoff', foot: true, line: [[-2811.2, -719.6, 4.77], [-2802, -723.1, 4.7], [-2795.9, -725.3, 4.66]], half: [1.2, 1.2], span: [6, 13.6], thick: 0.6, beam: 0.2, rails: ['bars', 'bars'],

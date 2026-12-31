@@ -14,7 +14,7 @@ export const from = (x: number, z: number): [u: number, v: number] => [(x - O[0]
 /** The way `u` runs, on the map. */
 export const ALONG = E;
 
-/** Whether it stands at all: not on the map with the old tracks, whose tracks run where it is. Told by whoever has the network (`standing`). */
+/** Whether it stands at all: not on the map with the old tracks, whose tracks run where it is. Told by whoever has the network (`standing`), first of all terrain.ts. */
 export const place = { there: true };
 /** The number of its outline among the landmarks of the network. */
 const ID = 'os-4757710';
@@ -29,6 +29,8 @@ const box = (u0: number, u1: number, v0: number, v1: number): Spot2[] => [[u0, v
 export const SOFFIT = 7.85, STORE = 7.55;
 /** The floor of the storey above, how high a storey is, and the roofs: towards the yard, towards the street, and west of Vaterland. */
 export const FIRST = 8.6, STOREY = 3.27, NORTH = 19.95, SOUTH = 23.3, TALL = 30.05;
+/** The box all of it lies in, on the map. */
+export const BOX = [1500, 690, 1905, 850] as const;
 /** How far a platform lies above the lanes. */
 export const KERB = 0.16;
 
@@ -53,7 +55,7 @@ export const PLATFORMS: readonly { name: string; ring: readonly Spot2[] }[] = [
     [-57.5, 6.7], [-52.4, 4.9], [-48.4, 1.2], ...wider(DRUM, 1.4).reverse().slice(1)] },
   { name: 'C2', ring: [[-77.5, 0.8], [-75.9, 2.2], [-62.9, 2], [-61, 0.8], [-62.9, -0.7], [-75.9, -0.6]] },
   { name: 'C3', ring: [[-65.6, -4.4], [-53.6, -4.4], [-51.9, -6], [-52.7, -7.1], [-63, -7.1]] },
-  { name: 'street', ring: [[17, 31.2], [104, 31.2], [109, 33.4], [109, 33.9], [12, 33.9], [12, 33.4]] },
+  { name: 'street', ring: [[17, 31.2], [104, 31.2], [109, 33.3], [109, 33.7], [12, 33.7], [12, 33.3]] },
 ];
 
 // ---------- the house ----------
@@ -88,9 +90,9 @@ export const PILLARS: readonly { at: Spot2; r: number; high: number }[] = [
 
 // ---------- the yard ----------
 /** The low curved wall between the yard and the path that comes down from the house to the tunnel under the ramp. */
-export const CURVE: readonly Spot2[] = spots('-97.9,-3 -97.4,-8 -95.6,-12 -92.4,-15.4 -88.2,-17.9 -83,-19.2 -77,-19.6 -73,-19.2 -70.8,-18.3'), CURVE_UP = 1.7;
+export const CURVE: readonly Spot2[] = spots('-97.7,-7.8 -97.2,-9.6 -95.6,-12 -92.4,-15.4 -88.2,-17.9 -83,-19.2 -77,-19.6 -73,-19.2 -70.8,-18.3'), CURVE_UP = 1.7;
 /** Asphalt from wall to wall: the yard and all that lies under the house. */
-export const YARD: readonly Spot2[] = [[-98.3, 33], [-98.3, 0], ...CURVE.slice(0, 7), [-72, -20.5], [-66, -23.5], [-55, -28], [-40, -32], [-12, -32], [6, -27], [16, -25], [40, -27.8], [67, -28.6], [118, -28.7], [131.5, -27.5], [140.2, -24], [145.8, -17.2], [150.5, -8], [151.5, 0], [152, 33.9], [142.8, 34.6], [138, 34.4], [118, 33.9], [12.2, 33.4], [-5.9, 33.4], [-8, 35.5], [-41, 35.2], [-43.4, 32.3], [-84.7, 32.6]];
+export const YARD: readonly Spot2[] = [[-98.3, 33], [-98.3, 0], [-98.8, -3], ...CURVE.slice(0, 7), [-72, -20.5], [-66, -23.5], [-55, -28], [-40, -32], [-12, -32], [6, -27], [16, -25], [40, -27.8], [67, -28.6], [118, -28.7], [131.5, -27.5], [140.2, -24], [145.8, -17.2], [150.5, -8], [151.5, 0], [152, 33.9], [142.8, 34.6], [138, 34.4], [118, 33.9], [12.2, 33.4], [-5.9, 33.4], [-8, 35.5], [-41, 35.2], [-43.4, 32.3], [-84.7, 32.6]];
 
 /** Tall lamps along the far side of the yard. */
 export const POSTS: readonly Spot2[] = [[-90.6, -15.6], [-69.2, -20.4], [33, -26.6], [62, -27.9], [148.6, -11.5]];
@@ -109,14 +111,37 @@ export const ROUND: readonly Spot2[] = spots('133,45 128,42 123.5,39 116.5,33.9 
 export const TURN: readonly Spot2[] = spots('141.6,34 144.6,39 148.5,46.4 151,52.5 157.1,55 163.2,52.5 165.7,46.4 163.2,40.3 157.1,37.8 151,40.3 145.6,44.4 139,46 133,45');
 /** Those that stop towards the west end: past C1, C2 and C3. */
 export const LOOPS: readonly (readonly Spot2[])[] = [spots('-93.5,9.5 -91.8,6.5 -88,5.1 -66.7,5.1 -62,4.7 -56.5,2.4 -51.2,-2.2 -47,-7.4 -42.6,-13.4 -37,-16.4 -30,-16.7'), spots('-93.4,0 -92.6,-3.6 -88.6,-5 -83.5,-3.6 -78,-2.2 -62,-2.2 -54.5,-2.4 -48.6,-5.4 -45.3,-10.8 -39.6,-15.6 -32,-16.6'), spots('-93.4,-2 -91.6,-6 -88,-8.2 -82,-8.7 -76.2,-8.7 -52,-8.7 -46.5,-11 -41,-15 -34,-16.6')];
-/** What else can be driven there: from Vaterland into the yard, along the street, and out to it again. */
-const MORE: readonly (readonly Spot2[])[] = [spots('-108.5,6.3 -104,1.8 -100,-1.5 -96.4,-5 -92.4,-8.5'), spots('10.2,27.5 6.4,29.2 3.8,30.8 -0.4,33.6 -4,37'), spots('117.7,34.8 12.3,34.8 0.1,35.6')];
+/** What else can be driven there: from Vaterland into the yard, out to the street, and along it. */
+export const MORE: readonly (readonly Spot2[])[] = [spots('-108.5,6.3 -104,1.8 -100,-1.5 -96.4,-4.7 -91.6,-7.9 -87.3,-10.9'), spots('10.2,27.5 6.4,29.2 3.8,30.8 -0.4,33.6 -4,37'), spots('117.7,35.2 12.3,35.2 0.1,35.8')];
 /** The lanes on the map, as lists of x and z, for the small map. */
 export const LANES: { w: number; p: number[] }[] = [ROUND, ...LOOPS, ...MORE, ...Array.from({ length: BAYS - 1 }, (_, i) => [bay(i + 1, -20), bay(i + 1, 3)])].map((l) => ({ w: 4, p: l.flatMap(([u, v]) => at(u, v)) }));
 
+// ---------- the ground ----------
+/** The ground of the yard and the lanes at points of the map's 10 m grid, in centimetres, from Kartverket's laser survey (dtm1): the map has it up to 1 m too high in the east. By rows of z and from an x on, both in tens of metres. */
+const HEIGHTS = `
+69: @160 375 377 404 282 317
+70: @159 348 346 310 290 278 302
+71: @159 368 356 359 347 329 322
+72: @159 366 364 368 371 366 @169 326 334
+73: @158 344 358 362 367 370 373 @169 309 321 327 332 335 339 @176 348 324
+74: @158 325 340 363 366 368 372 @168 375 327 323 311 316 322 327 331 334 330 319 309 305
+75: @161 335 340 363 @168 342 324 315 313 318 321 311 316 319 323 322 316 294 307 314 292
+76: @168 315 313 310 310 313 312 309 310 316 317 306 290 269 272 283 282 291 282
+77: @168 294 291 305 307 309 308 306 308 308 304 293 280 259 259 272 274 277 284
+78: @171 273 285 303 303 305 300 289 278 266 258 259 259 257 262 292
+79: @171 270 270 270 268 266 280 266 262 256 253 255 258 264 272 275
+80: @174 258 245 240 241 235 249 251 249 255 258 265
+81: @177 237 221 221 234 232 245 248 261
+82: @180 236 226 284 230 228`;
+const heights = new Map<number, number>();
+for (const r of HEIGHTS.trim().split('\n')) { const [z, list] = r.split(': '); let x = 0; for (const w of list.split(' ')) if (w[0] === '@') x = Number(w.slice(1)); else heights.set(x++ * 1000 + Number(z), Number(w) / 100); }
+/** Puts them into the heights of a square of the map whose corner is at (x0, z0). */
+export function settle(h: Float32Array, n: number, x0: number, z0: number, size: number): void {
+  if (!place.there || size / n !== 10 || x0 > BOX[2] || z0 > BOX[3] || x0 + size < BOX[0] || z0 + size < BOX[1]) return;
+  for (let b = 0, k = 0; b <= n; b++) for (let a = 0; a <= n; a++, k++) { const y = heights.get((x0 / 10 + a) * 1000 + z0 / 10 + b); if (y !== undefined) h[k] = y; }
+}
+
 // ---------- questions ----------
-/** The box all of it lies in, on the map. */
-export const BOX = [1500, 690, 1905, 850] as const;
 const far = (x: number, z: number): boolean => x < BOX[0] || x > BOX[2] || z < BOX[1] || z > BOX[3];
 /** The underside of the house or the store over a place, if it is under one. */
 export function overhead(x: number, z: number): number | undefined {
@@ -128,6 +153,8 @@ export function taken(x: number, z: number): boolean {
   if (far(x, z)) return false;
   const [u, v] = from(x, z); return inRing(DEPOT, u, v) || (place.there && (inRing(YARD, u, v) || LIDS.some((r) => inRing(r, u, v)) || FEET.some((f) => inRing(f.ring, u, v)) || BLOCKS.some((f) => inRing(f.ring, u, v))));
 }
+/** The pointed islands between the lanes in the east and the street: the yard would cut their sidewalks off in rags, so they lie level with the street. */
+export function level(x: number, z: number): boolean { if (!place.there || far(x, z)) return false; const [u, v] = from(x, z); return u > 108 && u < 146 && v > 33 && v < 42.5; }
 const boxes = PLATFORMS.map(({ ring }) => [Math.min(...ring.map((p) => p[0])) - 0.4, Math.max(...ring.map((p) => p[0])) + 0.4, Math.min(...ring.map((p) => p[1])) - 0.4, Math.max(...ring.map((p) => p[1])) + 0.4]);
 /** How far a platform lies over the ground at a place; with `soft`, as feet and wheels feel it, a little before the kerb already. */
 export function raised(x: number, z: number, soft = false): number {

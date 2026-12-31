@@ -1,7 +1,9 @@
 import type { ChunkData, NetworkData } from '../map';
 import { carve } from './areas/akershus/ground';
+import { underCliffs } from './areas/ekeberg/foot';
 import { shelve } from './areas/forskningsparken/plan';
 import { bowlOut } from './areas/lmwest/land';
+import { settle as busyard, standing } from './areas/busterminal/plan';
 import { level } from './areas/oslos/plan';
 import { settle } from './areas/vestbanen/plan';
 import { opened } from './heights';
@@ -36,7 +38,7 @@ export class Terrain {
   constructor(net: NetworkData, private readonly base: string, private readonly dress?: (key: string, data: ChunkData) => void, private readonly tries?: number) {
     this.size = net.chunkSize;
     this.known = new Set(net.chunks);
-    this.old = new Set(net.changed);
+    this.old = new Set(net.changed); standing(net);
   }
 
   /** A cell, from the map or filled in. After a failure it is refused at once for PAUSE ms, so whoever needs it may simply ask again. */
@@ -119,9 +121,10 @@ export class Terrain {
     const h = Float32Array.from(data.terrain.h, (v) => v / 100);
     settle(h, data.terrain.n, i * this.size, j * this.size, this.size);
     shelve(h, data.terrain.n, i * this.size, j * this.size, this.size); // the underground past Forskningsparken
-    level(h, data.terrain.n, i * this.size, j * this.size, this.size); // the railway yard of Oslo S
+    level(h, data.terrain.n, i * this.size, j * this.size, this.size); busyard(h, data.terrain.n, i * this.size, j * this.size, this.size); // the railway yard of Oslo S, and that of the bus terminal
     bowlOut(h, data.terrain.n, i * this.size, j * this.size, this.size); // the slope of Holmenkollbakken and its stands
     carve(i, j, data.terrain.n, this.size, h, true); // the rock of Akershus is steeper than the map knows
+    underCliffs(h, data.terrain.n, i * this.size, j * this.size, this.size);
     return { key, i, j, n: data.terrain.n, h, data };
   }
 

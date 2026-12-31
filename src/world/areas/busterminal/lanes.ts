@@ -1,12 +1,13 @@
 /** The bus terminal under Galleri Oslo: ceiling, pillars and lamps over the lanes, platforms with their kerbs, what is painted on the asphalt, the glass hall with what is seen of its inside, and the signs. */
 import { Kind, lamps } from '../../../shade/lamps';
+import { DECKS, out } from '../../decks';
 import type { Works } from '../../decks/model';
 import { rgb, type RGB } from '../../mesh';
-import { BAYS, CURVE, CURVE_UP, FOOT, HALL, KERB, PILLARS, PITCH, POSTS, PLATFORMS, SOFFIT, STORE, WAY, at, bay, inRing, tongue, type Spot2 } from './plan';
+import { BAYS, CURVE, CURVE_UP, HALL, KERB, PILLARS, PITCH, POSTS, PLATFORMS, SOFFIT, STORE, WAY, YARD, at, bay, from, inRing, tongue, type Spot2 } from './plan';
 import { SLAB, type Ground } from './house';
 import { WHITE, bar, block, cell, lid, outward, post, pt, sheet, sign, type Kit, type Uv } from './look';
 
-const YELLOW = rgb('#e2b33a'), PAINT = rgb('#d9d9d2'), RED = rgb('#b3262b'), STONE = rgb('#b7b4ab'), DARK = rgb('#2d3136'), CONCRETE = rgb('#a5a197'), BLACK = rgb('#191c1f'), BIN = rgb('#3c4145'), SEAT = rgb('#8a5f3c'), COUNTER = rgb('#e9e6de'), FLOOR = rgb('#a69d8c'), TILE: RGB = [255, 255, 255];
+const YELLOW = rgb('#e2b33a'), PAINT = rgb('#d9d9d2'), RED = rgb('#b3262b'), STONE = rgb('#b7b4ab'), DARK = rgb('#2d3136'), CONCRETE = rgb('#a5a197'), BLACK = rgb('#191c1f'), BIN = rgb('#3c4145'), STEEL = rgb('#8f979b'), SEAT = rgb('#8a5f3c'), COUNTER = rgb('#e9e6de'), FLOOR = rgb('#a69d8c'), TILE: RGB = [255, 255, 255];
 const mix = (a: Spot2, b: Spot2, t: number): Spot2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], long = (a: Spot2, b: Spot2): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
 /** An outline in strips across `u`, each with straight sides, so that a floor can follow the ground: where it begins and ends, and its edges there. */
@@ -24,6 +25,9 @@ function floor(put: (a: ReturnType<typeof pt>, b: ReturnType<typeof pt>, c: Retu
   strips(ring, step, (u0, u1, a, b) => { const n = Math.max(1, Math.ceil(Math.max(b[0] - a[0], b[1] - a[1]) / 5)), y = (u: number, v: number) => pt([u, v], land(u, v) + up); for (let k = 0; k < n; k++) { const v = (p: number, i: 0 | 1): number => a[i] + ((b[i] - a[i]) * p) / n; put(y(u0, v(k + 1, 0)), y(u1, v(k + 1, 1)), y(u1, v(k, 1)), y(u0, v(k, 0))); } });
 }
 
+/** The columns of the store in the yard: white as high as a bus, with a band of yellow. */
+export function columns(k: Kit, land: Ground): void { for (const { at: p, r, high } of PILLARS) if (p[1] < -10) { const y = land(...p) - 0.4; post(k.front, p, y, r, 5, rgb('#dcdcd6'), 14); post(k.front, p, y + 5, r, high - y - 5, CONCRETE, 14); post(k.front, p, y + 1.75, r + 0.01, 0.16, rgb('#c9d63a'), 14); } }
+
 export function* under(k: Kit, land: Ground): Generator<void> {
   // The ceiling: boards of dark wool, in fields between the beams.
   const m = k.shade, fields = (u0: number, u1: number, v0: number, v1: number): void => { const n = Math.round((u1 - u0) / 6.7), q = Math.round((v1 - v0) / 6.7), w = (u1 - u0) / n, d = (v1 - v0) / q; for (let i = 0; i < n; i++) for (let j = 0; j < q; j++) { const u = u0 + i * w, v = v0 + j * d; m.quad(pt([u, v], SLAB), pt([u + w, v], SLAB), pt([u + w, v + d], SLAB), pt([u, v + d], SLAB), WHITE, 255, cell('ceiling')); } };
@@ -37,8 +41,14 @@ export function* under(k: Kit, land: Ground): Generator<void> {
   for (const [u, v] of [[-104, 15], [-104, 27], [-116, 15], [-116, 27], [148, 8], [148, 17], [165, 8], [165, 17]]) square(u, v, SLAB - 0.03, true);
   for (let i = 0; i < 10; i++) for (const v of [-18, -24]) square(76 + i * 6.7, v, STORE - 0.03, i % 2 === 0 && v === -18); yield;
   for (const [u, v] of POSTS) { const y = land(u, v), [x, z] = at(u, v), s = v < -15 ? 1 : -1; post(k.front, [u, v], y - 0.3, 0.09, 8.3, DARK, 8); block(k.front, u, v + 0.5 * s, y + 7.95, 0.34, 1.1, 0.14, 'flat', DARK); block(k.lit, u, v + 0.6 * s, y + 7.9, 0.26, 0.7, 0.05, 'light', rgb('#fff2d6')); lamps.add(x, y + 7.8, z, { power: 1.15, reach: 1.9 }); }
+  // Floodlights under the edge of the roof light the yard, and the hall what lies before its glass.
+  const spill = (u: number, v: number, y: number, power: number, reach: number): void => { const [x, z] = at(u, v); lamps.add(x, y, z, { kind: Kind.stop, power, reach }); };
+  for (const u of [-85, -62, 12, 39, 66, 93, 120, 147]) { block(k.front, u, -0.45, 19.55, 0.5, 0.7, 0.3, 'flat', DARK); k.lit.quad(pt([u - 0.2, -0.75], 19.53), pt([u + 0.2, -0.75], 19.53), pt([u + 0.2, -0.2], 19.53), pt([u - 0.2, -0.2], 19.53), rgb('#fff2d6'), 255, cell('light')); spill(u, -9, 9, 1.5, 2.3); }
+  for (let u = 4; u < 128; u += PITCH * 2) { spill(u, 6.5, 5.5, 1.15, 1.1); spill(u, 21.5, 5.5, 1.15, 1.1); } for (const u of [-52, -66, -80]) { spill(u, 8, 5.5, 1.15, 1.1); spill(u, 21, 5.5, 1.15, 1.1); }
+  // The pillars of the bridges that stand in the yard are white there, with a band of red.
+  for (const d of DECKS) for (const p of d.plan.piers ?? []) if (typeof p.size === 'number') for (const o of p.at) { const [x, , z] = out(d.at(p.s), o), [u, v] = from(x, z); if (!inRing(YARD, u, v) || inRing(HALL, u, v)) continue; const y = land(u, v); post(k.front, [u, v], y - 0.3, p.size + 0.02, 4.6, rgb('#d9d9d3'), 14); post(k.front, [u, v], y + 1.5, p.size + 0.03, 0.75, RED, 14); }
   // Pillars: dark along the bays with a band of yellow, plain towards the street, and white below under the store.
-  for (const { at: p, r, high } of PILLARS) { const y = land(...p) - 0.4, to = p[1] < -10 ? k.front : m; if (p[1] < -10) { post(to, p, y, r, 5, rgb('#dcdcd6'), 14); post(to, p, y + 5, r, high - y - 5, CONCRETE, 14); } else post(to, p, y, r, high + 0.3 - y, p[1] < 10 && p[0] > -92 ? DARK : CONCRETE, 14); if (p[1] < 10) post(to, p, y + 1.75, r + 0.01, 0.16, rgb('#c9d63a'), 14); }
+  for (const { at: p, r, high } of PILLARS) { if (p[1] < -10) continue; const y = land(...p) - 0.4, to = m; post(to, p, y, r, high + 0.3 - y, p[1] < 10 && p[0] > -92 ? DARK : CONCRETE, 14); if (p[1] < 10) post(to, p, y + 1.75, r + 0.01, 0.16, rgb('#c9d63a'), 14); }
   yield;
 }
 
@@ -53,7 +63,7 @@ export function* platforms(to: Works, k: Kit, land: Ground): Generator<void> {
   // The curved wall beside the path in the west, with a coping, and the fence along the street.
   for (let i = 1; i < CURVE.length; i++) { const [a, b] = [CURVE[i - 1], CURVE[i]], d: Spot2 = [(a[1] - b[1]) / long(a, b) * 0.25, (b[0] - a[0]) / long(a, b) * 0.25], y = (p: Spot2): number => land(...p), s = (p: Spot2, w: number): Spot2 => [p[0] + d[0] * w, p[1] + d[1] * w]; to.stone.quad(pt(b, y(b) - 0.4), pt(a, y(a) - 0.4), pt(a, y(a) + CURVE_UP), pt(b, y(b) + CURVE_UP), rgb('#8f9190')); to.stone.quad(pt(s(b, 1), y(b) - 0.4), pt(s(a, 1), y(a) - 0.4), pt(s(a, 1), y(a) + CURVE_UP), pt(s(b, 1), y(b) + CURVE_UP), rgb('#8f9190')); to.stone.quad(pt(s(a, 1), y(a) - 0.4), pt(s(b, 1), y(b) - 0.4), pt(s(b, 1), y(b) + CURVE_UP), pt(s(a, 1), y(a) + CURVE_UP), rgb('#8f9190')); to.stone.quad(pt(a, y(a) + CURVE_UP), pt(s(a, 1), y(a) + CURVE_UP), pt(s(b, 1), y(b) + CURVE_UP), pt(b, y(b) + CURVE_UP), rgb('#a9aaa7')); to.stone.quad(pt(a, y(a) + CURVE_UP), pt(b, y(b) + CURVE_UP), pt(s(b, 1), y(b) + CURVE_UP), pt(s(a, 1), y(a) + CURVE_UP), rgb('#a9aaa7')); }
   yield;
-  for (let i = 0; i < 32; i++) { const a: Spot2 = [12.6 + i * 3, 33.75], b: Spot2 = [a[0] + 3, 33.75], y = (p: Spot2, h: number): ReturnType<typeof pt> => pt(p, land(...p) + KERB + h); bar(k.front, y(a, 0), y(a, 1.05), 0.035, BLACK); if (i === 31) break; for (const h of [0.3, 0.68, 1.05]) bar(k.front, y(a, h), y(b, h), 0.025, BLACK); }
+  for (let i = 0; i < 32; i++) { const a: Spot2 = [12.6 + i * 3, 33.52], b: Spot2 = [a[0] + 3, 33.52], y = (p: Spot2, h: number): ReturnType<typeof pt> => pt(p, land(...p) + KERB + h); bar(k.front, y(a, 0), y(a, 1.05), 0.035, BLACK); if (i === 31) break; for (const h of [0.3, 0.68, 1.05]) bar(k.front, y(a, h), y(b, h), 0.025, BLACK); }
   yield;
 }
 
@@ -91,6 +101,7 @@ export function* hall(k: Kit, land: Ground): Generator<void> {
     const n = Math.max(1, Math.round(l / 4.7)); for (let j = 0; j < n; j++) wall(mix(a, b, j / n), mix(a, b, (j + 1) / n), n > 2 && j % 3 === 1 ? 'door' : 'pane', l < 3.6 ? l / 4.7 : 1);
   }
   yield;
+  for (let u = -46; u > -78; u -= 4) sheet(m, [u, 10.35], [u - 4, 10.35], land(u, 10) + KERB, land(u, 10) + KERB + 0.8, cell('flat'), rgb('#d0641f')); // a strip of orange behind the lowest panes in the west
   const g = (u: number, v: number): number => land(u, v) + KERB, box = (u: number, v: number, w: number, d: number, up: number, c: RGB, y = 0): void => block(m, u, v, g(u, v) + y, w, d, up, 'flat', c), some = (i: number): number => { const v = Math.sin(i * 33.1 + 5) * 43758.5; return v - Math.floor(v); };
   // Rods of light, at different heights.
   let i = 0; for (const [u0, u1, v0, v1] of [[-85, -45, 11.6, 17.8], [-40, -11, -4, 17.6], [-4, 129, 10.4, 17.8]]) { for (let u = u0; u < u1; u += 2.9) for (let v = v0; v < v1; v += 2.4) { const a = u + some(i) * 1.6, b = v + some(i + 500) * 1.2, y = 5.9 + some(i++ + 900) * 0.7; if (inRing(HALL, a, b)) bar(k.lit, pt([a, b], y), pt([a, b], y + 1.05), 0.035, rgb('#fff6e4')); } yield; }
@@ -132,9 +143,9 @@ export function* signs(k: Kit, land: Ground): Generator<void> {
   { const u = -138.72, y = g(-139, 15); sheet(k.front, [u, 10.9], [u, 19.2], y - 0.4, 7.7, cell('entrance')); sheet(k.cut, [u - 0.15, 12.7], [u - 0.15, 16.7], 13.6, 17.6, cell('bus')); sheet(k.cut, [u - 0.15, 12.2], [u - 0.15, 18], 7.9, 9.3, cell('galleri')); }
   { const a: Spot2 = [-142.9, 7.45], b: Spot2 = [-139.75, 10.45], y = g(-142, 10) - 0.4, d: Spot2 = [-0.05, 0.05]; sheet(k.front, a, b, y, y + 9.8, cell('slats', [0, 0, 1, 1])); sheet(k.cut, [a[0] + 0.5 + d[0], a[1] + 0.48 + d[1]], [b[0] - 0.5 + d[0], b[1] - 0.48 + d[1]], 9.6, 10.15, cell('name')); }
   yield;
-  // Heights at the edges of the bridge, the store and the house, the sign to the bays, and one to go slowly.
-  const round = (u: number, v: number, y: number, name: 'm41' | 'm42' | 'm44' | 'stop', south = false): void => { const s = south ? 1 : -1; sheet(k.cut, [u - s * 0.55, v], [u + s * 0.55, v], y, y + 1.1, cell(name)); };
-  round(77.6, -14.54, 5.6, 'm41', true); round(FOOT.u, FOOT.v0 + 6, 7.4, 'm42', true); sheet(k.cut, [-42.7, -15.4], [-42.7, -14.3], 8.45, 9.55, cell('m44')); sheet(k.sign, [-42.7, -13.4], [-42.7, -9], 8.6, 9.4, cell('to123')); round(114.7, 34.5, 6.4, 'm42', true); round(138.9, 34.6, 4.6, 'stop', true);
+  // How high it is under the store and the bridge, the sign to the bays, and one to go slowly.
+  sheet(k.web, [77.14, -15.45], [77.14, -14.55], 5.7, 6.6, cell('m41')); sheet(k.web, [-42.7, -15.4], [-42.7, -14.3], 8.45, 9.55, cell('m44')); sheet(k.sign, [-42.7, -13.4], [-42.7, -9], 8.6, 9.4, cell('to123'));
+  for (const u of [138.2, 145.2]) { bar(k.front, pt([u, 35.1], land(u, 35.1)), pt([u, 35.1], land(u, 35.1) + 2.9), 0.04, STEEL); sheet(k.web, [u - 0.32, 35.16], [u + 0.32, 35.16], land(u, 35.1) + 2.25, land(u, 35.1) + 2.89, cell('stop')); } // no way in where they come out
   { const p = PILLARS.find((q) => q.at[0] === -48.5)!; sheet(k.sign, [p.at[0] - 0.42, p.at[1] - 0.5], [p.at[0] - 0.42, p.at[1] + 0.5], 5.1, 6.4, cell('slow')); }
   for (const [u, s] of [[-44, 1], [-8, -1]] as const) { sheet(k.lit, [u, 14 + s * 3.4], [u, 14 - s * 3.4], 5.6, 7, cell('hall'), rgb('#cfcfcf')); }
   yield;

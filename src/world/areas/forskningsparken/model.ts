@@ -68,7 +68,7 @@ export function* build(net: NetworkData, ground: (x: number, z: number) => numbe
   const spots = [[-346, -2833.5], [-459, -2762]] as const, gap = [[-103.9, -2916], [-118.6, -2910.5]] as const;
   for (const [d, l, o] of [[inward, INWARD, 1], [outward, OUTWARD, -1]] as const) {
     const [a, b] = spots.map((p) => on(d, l, p)), [c, e] = gap.map((p) => on(d, l, p)), wide = (far: number): [number, number] => (o > 0 ? [2.02, far] : [far, 2.02]), bank = (deep: number): [number, number] => (o > 0 ? [0, deep] : [deep, 0]);
-    for (const [from, till, far, deep] of [[0, c, 1.6, 0.7], [c, e, 2, 0], [e, a, 1.6, 0.7], [a, b, 1.85, 0], [b, d.length, 1.6, 0.7]] as const) { track(into, d, { third: o > 0 ? -1 : 1, from, till, half: wide(far), bank: bank(deep) }); yield; }
+    for (const [from, till, far, deep] of [[0, c, 1.6, 0.7], [c, e, 2, 0], [e, a, 1.6, 0.7], [a, b, 1.85, 0], [b, d.length, 1.6, 0.7]] as const) { track(into, d, { from, till, half: wide(far), bank: bank(deep) }); yield; }
   }
 
   // ---------- the bridge ----------

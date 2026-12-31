@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs';
+import { Notes } from '../src/world/knock/things';
 import { Vector3 } from 'three';
 import { HEDGE, hedges } from '../src/world/gardens';
 // @ts-expect-error a tool without types
@@ -39,6 +40,14 @@ describe('hedges between gardens', () => {
 
 describe('garden faces seen from outside', () => {
   const flat = { height: () => 0, street: () => false, house: () => false, rails: () => 99, platform: () => 99 };
+  it('keeps the last post with its panel and adds none at a square seam', () => {
+    const wire = [{ p: [6, 2, 8.5, 2, 11, 2], h: 1.5, k: 4 as const }];
+    for (const [x, triangles] of [[0, 20], [10, 24]]) {
+      const notes = new Notes(), part = hedges(wire, x, 0, 10, flat, notes)!;
+      expect(part.idx).toHaveLength(triangles * 3);
+      expect(notes.rows.slice(7, 11)).toEqual([0, part.pos.length / 3, 0, part.idx!.length]);
+    }
+  });
   const straight = [2, 2, 4.5, 2];
   it.each([
     { name: 'straight hedge', p: straight, k: undefined, triangles: 18 },

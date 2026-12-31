@@ -1,5 +1,6 @@
 import { lamps } from '../../../shade/lamps';
-import type { Deck } from '../../decks';
+import type { NetworkData } from '../../../map';
+import type { Deck, Spot3 } from '../../decks';
 import { out as beside } from '../../decks';
 import { drawDeck, type Works as Steel } from '../../decks/model';
 import { rgb } from '../../mesh';
@@ -8,8 +9,8 @@ import { line, track as rail } from '../../metro/track';
 import { Works, type Plan } from '../karljohan/kit';
 import { face, walls as sides } from '../../jernbanetorget/kit';
 import { GLASS as PANE } from '../karljohansgate/textures';
-import { railY, type Height } from './ground';
-import { BACK, EDGE, END, FROM, KERB, STATION, STEPS, STONES, TO, TUNNEL, at, floor, rails, track, yard } from './plan';
+import { railAt, type Height } from './ground';
+import { BACK, EDGE, END, FROM, KERB, STATION, STEPS, STONES, TO, TUNNEL, at, floor, rails, toStation, yard } from './plan';
 
 /*
  * The underground station behind Majorstuhuset, in its own frame: u is metres along the tracks from the portals, v to the left of the
@@ -148,9 +149,15 @@ export function houses(b: Yard): void {
   b.cap(P, g + 4.6, SLATE); b.belt(P, g + 4.5, g + 4.85, 0.14, '#3b3d3f'); b.prism(P, g - 2, g + 4.8);
 }
 
-/** Tracks and the footbridge, in world coordinates. */
-export function tracks(land: Height): Deck[] { return [0, 1].map((n) => { const s: number[] = []; for (let q = -40; q < END; q += 8) s.push(q); s.push(END); return line(`Majorstuen ${n}`, s.map((q) => [...at(q, track(n as 0 | 1, q)), railY(q, n as 0 | 1, land)])); }); }
-export function lay(to: Steel, decks: readonly Deck[]): void { decks.forEach((d, n) => rail(to, d, { third: (s) => (s - 40 > FROM - 3 && s - 40 < TO + 3 ? (n ? -1 : 1) : n ? 1 : -1), bank: 0, half: 0.1 })); }
+/** The tracks where trains run, on the stones as they are drawn, where network.json leaves them to the station (`own`), with both ways of the points at its far end; in world coordinates, as the footbridge is. */
+export function tracks(net: Pick<NetworkData, 'edges'>, land: Height): Deck[] {
+  return net.edges.flatMap(({ p, third, own }) => (third && own ? own : []).flatMap((from, k, l) => {
+    if (k % 2) return []; const [s, d] = toStation(p[2 * from], p[2 * from + 1]); if (s < -60 || s > END || Math.abs(d) > 30) return [];
+    const spots: Spot3[] = []; for (let i = from; i <= l[k + 1]; i = i < l[k + 1] ? Math.min(i + 2, l[k + 1]) : i + 1) { const x = p[2 * i], z = p[2 * i + 1]; spots.push([x, z, railAt(toStation(x, z)[0], [x, z], land)]); }
+    return [line('Majorstuen', spots)];
+  }));
+}
+export function lay(to: Steel, decks: readonly Deck[]): void { for (const d of decks) rail(to, d, { bank: 0, half: 0.1 }); }
 
 /** The bridge and its stairs, with treads on the two that are steep. */
 export function bridge(to: Steel, decks: readonly Deck[], ground: Height): void {

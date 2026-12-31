@@ -9,6 +9,7 @@ import type { ChunkData, NetworkData } from '../src/map';
 import { drawCut } from '../src/world/cuts/model';
 import { DECKS, deckHeight, STAIR_DECKS, streetHeight } from '../src/world/decks';
 import { drawDeck, Works } from '../src/world/decks/model';
+import { tracksUnder } from '../src/world/decks/tracks';
 import { HOLES as SHORES } from '../src/world/areas/tjuvholmen/land';
 import { cutAway, drawnFor, patch } from '../src/world/ground';
 import { Index2d, Near } from '../src/world/index2d';
@@ -111,7 +112,7 @@ export async function town(): Promise<{ net: NetworkData; /** The ground of a sq
   // What stands all over the map, made once.
   const fixtures: { name: string; part: Part; x0: number; z0: number }[] = [];
   const works = (name: string, to: Works, inner?: Mesher): void => { for (const m of [to.stone, to.road, to.steel, inner]) { const part = m?.part(); if (part) fixtures.push({ name, part, x0: to.x0, z0: to.z0 }); } };
-  for (const d of DECKS) { const q = d.stations[0], to = new Works(Math.round(q.x), Math.round(q.z)); drawDeck(to, d, drawn); works(`the bridge ${d.plan.name}`, to); }
+  for (const d of DECKS) { const q = d.stations[0], to = new Works(Math.round(q.x), Math.round(q.z)); drawDeck(to, d, drawn, tracksUnder(net.edges, d.box)); works(`the bridge ${d.plan.name}`, to); }
   for (const s of SITES) for (const c of s.cuts) { const q = c.deck.stations[0], to = new Works(Math.round(q.x), Math.round(q.z)), inner = new Mesher(to.x0, to.z0); drawCut(to, inner, c); works(`the cutting ${c.plan.name}`, to, inner); }
   for (const p of PORTALS) { const to = new Works(Math.round(p.x), Math.round(p.z)); drawMouth(to, p); works('a portal', to); }
   for (const s of (new MetroStructures(net) as unknown as { sites: { x: number; z: number; r: number; draw(to: Works, ground: typeof height, inner: Mesher): void }[] }).sites) { const to = new Works(Math.round(s.x), Math.round(s.z)), inner = new Mesher(to.x0, to.z0); s.draw(to, drawn, inner); works('a structure of the metro', to, inner); }

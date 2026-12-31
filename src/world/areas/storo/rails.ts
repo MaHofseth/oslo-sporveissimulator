@@ -16,6 +16,8 @@ export const RAILS = {
   yard3: [[2871.9, -2709.4, 109.71], [2877.3, -2686, 109.71], [2882.7, -2662.5, 109.7], [2888, -2639.1, 109.68], [2893.4, -2615.6, 109.65], [2898.8, -2592.2, 109.63], [2904.1, -2569.1, 109.61], [2909.3, -2546.1, 109.62], [2914.6, -2523.1, 109.64], [2919.8, -2500, 109.66]],
   yard4: [[2898.8, -2592.2, 109.56], [2901, -2584, 109.58], [2903.6, -2575.8, 109.6], [2907.6, -2563.7, 109.61], [2909.7, -2558.3, 109.63], [2911.7, -2552.3, 109.65], [2914.7, -2540.5, 109.67]],
 } satisfies Record<string, readonly Spot3[]>;
+/** Those of the underground that no train runs on, so that network.json lacks them. Their third rails keep clear of the others, and the others' of them (metro/thirdrail.ts). */
+export const SIDINGS = { yard: RAILS.yard, yard2: RAILS.yard2, yard3: RAILS.yard3, yard4: RAILS.yard4 } satisfies Record<string, readonly Spot3[]>;
 /**
  * The two tracks of the underground as the trains run on them: where they begin to dive under Storogården the map says how high they lie (the
  * `own` stretches of network.json, which end where `west` and `east` do), and tracks.ts draws them on from there.

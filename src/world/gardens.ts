@@ -96,8 +96,8 @@ export function hedges(list: readonly { p: number[]; h: number; w?: number; k?: 
       return { l: off(-w * 0.94, y - 0.5), r: off(w * 0.94, y - 0.5), sl: off(lean - w, s), sr: off(lean + w, s), tl: off(lean - w * 0.55, t), tr: off(lean + w * 0.55, t) };
     };
     const piece = (a: Cut, b: Cut, c: RGB, top: RGB, first: boolean, last: boolean): void => {
-      if (k === 2) { pickets(out, a, b, h, c); return; }
-      if (k === 4) { mesh(out, a, b, h, c); return; }
+      if (k === 2) { pickets(out, a, b, h, c, first, last); return; }
+      if (k === 4) { mesh(out, a, b, h, c, last); return; }
       if (a.sl && a.sr && b.sl && b.sr) {
         const turn = c.map((v, i) => (v + top[i]) / 2) as unknown as RGB; // the shoulders
         // Keep the first three quads in step: ENDS and UNDER in knock.ts use their corner numbers.
@@ -126,15 +126,22 @@ export function hedges(list: readonly { p: number[]; h: number; w?: number; k?: 
 /** Whether the land falls away on either side of a fence, as at a quay or over a road: that one is put up to hold. */
 function brink(at: Round, x: number, z: number, ex: number, ez: number, y: number): boolean { const l = Math.hypot(ex, ez) || 1; return [-2, -1, 1, 2].some((o) => at.height(x - (ez / l) * o, z + (ex / l) * o) < y - DROP); }
 /** Two rails with upright boards before them, seen from both sides. */
-function pickets(out: Mesher, a: Cut, b: Cut, h: number, c: RGB): void {
+function pickets(out: Mesher, a: Cut, b: Cut, h: number, c: RGB, first: boolean, last: boolean): void {
   const at = (t: number, right: boolean, up: number): Vec => { const p = right ? a.r : a.l, q = right ? b.r : b.l; return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t + 0.5 + up, p[2] + (q[2] - p[2]) * t]; };
   const strip = (t0: number, t1: number, y0: number, y1: number): void => { for (const s of [true, false]) { const [p, q] = s ? [t1, t0] : [t0, t1]; out.quad(at(p, s, y0), at(q, s, y0), at(q, s, y1), at(p, s, y1), c, PLAIN); } };
   strip(0, 1, h * 0.22, h * 0.3); strip(0, 1, h * 0.74, h * 0.82);
-  const n = Math.max(2, Math.round(Math.hypot(b.l[0] - a.l[0], b.l[2] - a.l[2]) / 0.28)); for (let i = 0; i < n; i++) strip((i + 0.2) / n, (i + 0.62) / n, 0, h);
+  const n = Math.max(2, Math.round(Math.hypot(b.l[0] - a.l[0], b.l[2] - a.l[2]) / 0.28));
+  for (let i = 0; i < n; i++) {
+    const start = first && !i ? 0 : last && i === n - 1 ? n - 0.42 : i + 0.2;
+    strip(start / n, (start + 0.42) / n, 0, h);
+  }
 }
 /** Wire mesh as it looks from a train: a post every piece, a rail on top, one below and two wires between, and through it one sees the land. */
-function mesh(out: Mesher, a: Cut, b: Cut, h: number, c: RGB): void {
+function mesh(out: Mesher, a: Cut, b: Cut, h: number, c: RGB, last: boolean): void {
   const at = (t: number, up: number): Vec => [a.l[0] + (b.l[0] - a.l[0]) * t, a.l[1] + (b.l[1] - a.l[1]) * t + 0.5 + up, a.l[2] + (b.l[2] - a.l[2]) * t], l = Math.hypot(b.l[0] - a.l[0], b.l[2] - a.l[2]) || 1;
   const strip = (t0: number, t1: number, y0: number, y1: number): void => { const p = [at(t0, y0), at(t1, y0), at(t1, y1), at(t0, y1)]; out.quad(p[0], p[1], p[2], p[3], c, PLAIN); out.quad(p[1], p[0], p[3], p[2], c, PLAIN); };
-  strip(0, 0.075 / l, -0.3, h); for (const [y, w] of [[0.08, 0.03], [h * 0.36, 0.024], [h * 0.68, 0.024], [h - 0.055, 0.055]]) strip(0, 1, y, y + w);
+  const post = Math.min(0.075 / l, 0.5);
+  strip(0, post, -0.3, h);
+  if (last) strip(1 - post, 1, -0.3, h);
+  for (const [y, w] of [[0.08, 0.03], [h * 0.36, 0.024], [h * 0.68, 0.024], [h - 0.055, 0.055]]) strip(0, 1, y, y + w);
 }

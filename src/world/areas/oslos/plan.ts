@@ -167,7 +167,7 @@ const neck: DeckPlan = {
 };
 /** The roundabout, round and closed. It is as high as the roads that run into it where they do. */
 const ringed: Spot3[] = [[1655.2, 700, 9.3], [1657.6, 705.5, 9.35], [1662.5, 711, 9.4], [1671, 714, 9.3], [1680, 713, 9.15], [1687.5, 709, 8.9], [1693, 703.5, 8.8], [1696, 696.5, 8.85], [1696, 689, 9.05], [1692.5, 682.5, 9.2], [1686, 678.5, 9.3], [1678, 677, 9.3], [1670, 679, 9.3], [1662.5, 683.5, 9.25], [1657, 691, 9.25], [1655.2, 700, 9.3]];
-const round: DeckPlan = { ...open, name: 'Roundabout on Nylandsbrua', line: ringed, half: [8, 5.5], rails: ['none', 'bars'], knot: true, island: 0.6, marks: [{ at: 5, w: 0.15 }, { at: 0, dash: [1, 3] }], piers: [8, 30, 52, 74, 96, 118].map((s) => ({ s, at: [2], size: 0.7 })) };
+const round: DeckPlan = { ...open, name: 'Roundabout on Nylandsbrua', line: ringed, half: [8, 5.5], rails: ['none', 'bars'], knot: true, island: 0.6, marks: [{ at: 5, w: 0.15 }, { at: 0, dash: [1, 3] }], piers: [8, 30, 52, 74, 96, 118].map((s) => ({ s, at: [s < 40 ? -3 : 2], size: 0.7 })) }; // the first two stand clear of the lane of the buses under it
 const north: DeckPlan = {
   name: 'Nylandsveien', rails: ['bars', 'bars'], thick: 1.2, abut: [false, true], knot: true, half: [[0, 10, 8], [6, 14, 15], [25, 13.2, 13.2], [230, 13, 13]], span: [0, 186], solid: [[186, 222]],
   line: [[1685.5, 674, 9.3], [1690.5, 655, 9.7], [1698, 637, 10.1], [1708, 614, 10.5], [1718, 592, 10.75], [1732, 562, 10.6], [1742, 540, 9.9], [1751, 520, 9], [1758.5, 503.5, 7.9], [1764, 491, 6.8], [1770, 477, 5.7]],

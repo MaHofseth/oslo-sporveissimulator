@@ -33,7 +33,7 @@ export function brynseng(): Station {
   });
   // Its flat roof, on columns on the far side of the passage, and the box on it.
   m.lid(roof, UNDER, TOP, 0.55, '#e3e0d6', '#6b6c69', '#cfccc2'); m.belt(outline(BRYNSENG, ROOF).map(([u, v]): P2 => [u, v]), TOP - 0.04, TOP + 0.03, 0.62, '#8d9191');
-  for (const [x, z] of [[4751.75, 1016.6], [4751.35, 1020.6], [4750.95, 1024.4], [4750.6, 1028.2]]) { const [u, v] = toFrame(BRYNSENG, x, z); m.post(u, v, 83.5, UNDER, 0.13, '#c9cccb', 8); m.block([u - 0.13, v - 0.13, u + 0.13, v + 0.13], G - 1, UNDER); }
+  for (const [x, z] of [[4751.75, 1016.6], [4751.35, 1020.6], [4750.95, 1024.4], [4751.9, 1027.6]] /* the last one a little in, clear of the trains */) { const [u, v] = toFrame(BRYNSENG, x, z); m.post(u, v, 83.5, UNDER, 0.13, '#c9cccb', 8); m.block([u - 0.13, v - 0.13, u + 0.13, v + 0.13], G - 1, UNDER); }
   { const [u, v] = toFrame(BRYNSENG, 4761, 1022.5); m.box('stone', [u - 2.2, v - 1.6, u + 2.2, v + 1.6], TOP - 0.05, 95, '#c4c5c0'); m.box('stone', [u + 4, v - 0.6, u + 5.2, v + 0.6], TOP - 0.05, TOP + 0.6, '#9ea3a3'); }
   // The sign over each end of the passage.
   for (const [a, b] of [[roof[0], roof[1]], [roof[2], roof[3]]]) { const f = face(a, b), t = f.du > 0 ? toFrame(BRYNSENG, 4753.2, 1029) : toFrame(BRYNSENG, 4754, 1016), x = (t[0] - f.u) * f.du + (t[1] - f.v) * f.dv; m.panel('decal', f, x - 1.4, x + 1.4, UNDER + 0.03, UNDER + 0.47, 0.57, WHITE, 1, SIGN.name('Brynseng')); }

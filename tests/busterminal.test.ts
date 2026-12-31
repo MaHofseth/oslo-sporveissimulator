@@ -7,19 +7,19 @@ import { readSquare } from '../tools/squares.mjs';
 import { CityGround } from '../src/car/ground';
 import { Car, IDLE } from '../src/car/physics';
 import { Walls } from '../src/car/walls';
-import { ceiling } from '../src/world/decks';
+import { DECKS, ceiling, out } from '../src/world/decks';
 import { cover, roof } from '../src/world/land';
 import { faceted } from '../src/world/terrain';
 import { BUILDS, HALF, bus, type Kind } from '../src/world/areas/busterminal/busmodel';
 import { Bus, STANDS, line, on, toBay, toStop } from '../src/world/areas/busterminal/buses';
-import { BAYS, BLOCKS, DEPOT, FEET, HALL, KERB, LOOPS, PILLARS, PLATFORMS, ROUND, SOFFIT, STORE, TURN, at, bay, from, inRing, overhead, place, raised, standing, taken, type Spot2 } from '../src/world/areas/busterminal/plan';
+import { BAYS, BLOCKS, DEPOT, FEET, HALL, KERB, LOOPS, MORE, PILLARS, PLATFORMS, ROUND, SOFFIT, STORE, TURN, at, bay, from, inRing, overhead, place, raised, settle, standing, taken, type Spot2 } from '../src/world/areas/busterminal/plan';
 import { solids } from '../src/world/areas/busterminal/solid';
 
 const net = JSON.parse(readFileSync(new URL('../public/map/network.json', import.meta.url), 'utf8')) as NetworkData, size = net.chunkSize, cells = new Map<string, { n: number; h: Float32Array }>();
-const ground = (x: number, z: number): number => { const i = Math.floor(x / size), j = Math.floor(z / size), k = `${i}_${j}`; let c = cells.get(k); if (!c) { const { terrain } = readSquare(new URL(`../public/map/chunks/${k}.json`, import.meta.url)); cells.set(k, c = { n: terrain.n, h: Float32Array.from(terrain.h as number[], (v) => v / 100) }); } return faceted(c.h, c.n, size, x - i * size, z - j * size); };
+const ground = (x: number, z: number): number => { const i = Math.floor(x / size), j = Math.floor(z / size), k = `${i}_${j}`; let c = cells.get(k); if (!c) { const { terrain } = readSquare(new URL(`../public/map/chunks/${k}.json`, import.meta.url)); const h = Float32Array.from(terrain.h as number[], (v) => v / 100); settle(h, terrain.n, i * size, j * size, size); cells.set(k, c = { n: terrain.n, h }); } return faceted(c.h, c.n, size, x - i * size, z - j * size); };
 const land = (u: number, v: number): number => ground(...at(u, v));
 const walls = new Walls(); walls.addShape('terminal', Float32Array.from(solids()), undefined, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], 0, solids().length / 3);
-const LINES = [...LOOPS.map((l) => line(l, 6)), line([...ROUND, ...TURN.slice(1)])];
+const LINES = [...LOOPS.map((l) => line(l, 6)), line([...ROUND, ...TURN.slice(1)]), ...MORE.map((l) => line(l, 6))];
 afterEach(() => { place.there = true; });
 
 /** The corners and sides of a bus with the middle of its front at (u, v). */
@@ -30,6 +30,11 @@ describe('the lanes of the bus terminal', () => {
     const wrong = new Set<string>();
     for (const [i, l] of LINES.entries()) for (let s = 8; s < l.length; s += 1) { const a = on(l, s - 5.9), b = on(l, s), d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, [du, dv] = [(b[0] - a[0]) / d, (b[1] - a[1]) / d]; for (const p of outline('town', b[0] + du * 2.7, b[1] + dv * 2.7, du, dv)) { const [x, z] = at(...p), y = ground(x, z); if (walls.touch(x, z, 0.1, y + 0.3, y + 3.3)) wrong.add(`wall at ${p.map((q) => q.toFixed(1))} on ${i}`); } for (const o of [-1, 0, 1]) if (raised(...at(b[0] - dv * o, b[1] + du * o)) > 0) wrong.add(`platform at ${b.map((q) => q.toFixed(1))} on ${i}`); }
     expect([...wrong]).toEqual([]);
+  });
+  it('pass between the pillars of the bridges over the yard', () => {
+    const wrong = new Set<string>(); let n = 0;
+    for (const d of DECKS) for (const p of d.plan.piers ?? []) for (const o of p.at) { const [x, , z] = out(d.at(p.s), o), [u, v] = from(x, z), r = typeof p.size === 'number' ? p.size : Math.max(...p.size) / 2; if (u < -110 || u > 180 || v < -40 || v > 70) continue; n++; for (const [i, l] of LINES.entries()) for (let s = 0; s < l.length; s += 0.5) { const q = on(l, s), e = Math.hypot(q[0] - u, q[1] - v); if (e < r + HALF + 0.25) wrong.add(`${d.plan.name} at ${u.toFixed(1)}, ${v.toFixed(1)}: ${e.toFixed(1)} m from lane ${i}`); } }
+    expect(n).toBeGreaterThan(8); expect([...wrong]).toEqual([]);
   });
   it('are as high as the signs say, under the house, the store and the bridges', () => {
     let low = Infinity; for (const l of LINES) for (let s = 0; s < l.length; s += 1) { const [x, z] = at(...on(l, s)), y = ground(x, z), r = roof(x, z, y + 1); if (r !== undefined) low = Math.min(low, r - y); }

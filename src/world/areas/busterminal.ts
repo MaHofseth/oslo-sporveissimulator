@@ -10,7 +10,7 @@ import { Terrain } from '../terrain';
 import { share } from '../turns';
 import { Buses } from './busterminal/buses';
 import { depot, footbridge, fronts, roofs, trusses } from './busterminal/house';
-import { hall, markings, platforms, signs, under } from './busterminal/lanes';
+import { columns, hall, markings, platforms, signs, under } from './busterminal/lanes';
 import { Look, kit, type Kit, type Skin } from './busterminal/look';
 import { LANES, PATH, at, place, standing } from './busterminal/plan';
 import { solids } from './busterminal/solid';
@@ -62,7 +62,7 @@ export class Busterminal implements Area {
     this.look = new Look(); yield; this.decks = new DeckLook(); for (const s of ['road', 'stone', 'paint'] as const) { const m = this.decks.mats[s]; m.defines = { ...m.defines, AIR_GROUND: '' }; } // no snow under the house: see shade/chunks.ts
     this.setWeather(this.weather);
     const land = (u: number, v: number): number => ground(...at(u, v)), out = (k: Kit): void => { for (const skin of Object.keys(k) as Skin[]) this.lay(k, skin); };
-    let k = kit(X, Z); depot(k, land); if (!place.there) return out(k); // on the old map only the store in the yard stands
+    let k = kit(X, Z); depot(k, land); columns(k, land); if (!place.there) return out(k); // on the old map only the store in the yard stands
     yield; for (const _ of fronts(k, land)) yield; for (const _ of roofs(k)) yield; trusses(k.front); footbridge(k.front); yield; out(k); yield;
     k = kit(X, Z); for (const _ of under(k, land)) yield; out(k); yield;
     k = kit(X, Z); const to = new Works(X, Z); for (const _ of platforms(to, k, land)) yield; for (const _ of markings(to, land)) yield; for (const _ of hall(k, land)) yield; for (const _ of signs(k, land)) yield;

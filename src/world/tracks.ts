@@ -15,6 +15,7 @@ import { PALETTES } from './palette';
 import { buried, roof, placeAt } from './land';
 import { Cutting } from './metro/cutting';
 import { Bank } from './metro/bank';
+import { cover as thirdCover, ThirdRail } from './metro/thirdrail';
 import { buffers, DERAILERS, drawBuffers, drawDerailer } from './metro/tramstops';
 import { cover, sides as sidesOf, type Shell, type Side } from './areas/undergrounds/shells';
 import { holes as cuts } from './areas/undergrounds/laid';
@@ -95,8 +96,8 @@ const BARE = rgb('#8d959a');
 /** The outside of tubes, decks and portals. */
 export const CONCRETE = rgb('#9b978f');
 const SHADE = rgb('#6f6c67'), DECK = rgb('#77746f'), LAMP = rgb('#fff1cf'), BLADE_ON = rgb('#f1f4f6'), BLADE_OFF = rgb('#7d858b');
-/** The metro's own track: ballast, the sleepers seen as one band, the yellow cover of the third rail, and the tiled walls of its stations. */
-const BALLAST = rgb('#7d756a'), SLAB = rgb('#6b6863'), SLEEPERS = rgb('#6a645b'), COVER = rgb('#bfae6c'), TILES = rgb('#cfcabd'), BAND = rgb('#2f5a8a');
+/** The metro's own track: ballast, the sleepers seen as one band, and the tiled walls of its stations. */
+const BALLAST = rgb('#7d756a'), SLAB = rgb('#6b6863'), SLEEPERS = rgb('#6a645b'), TILES = rgb('#cfcabd'), BAND = rgb('#2f5a8a');
 /** The top of the ballast under the metro's rails, just over the ground beside them (BED in tools/world.mjs), and the floor of its tunnels. */
 const BED = 0.015, FLOOR = -0.35;
 /** The ballast on a tram's deck, over the track's height, metres from one sleeper to the next as they are painted on the ground, and how many samples it goes on past the deck. */
@@ -158,6 +159,8 @@ export class Tracks {
   readonly cutting: Cutting;
   /** The bank of the trams' own track at Bekkestua. */
   readonly bank: Bank;
+  /** Where the metro's third rail lies, and its gaps. */
+  readonly third: ThirdRail;
   /** Holes in the ground over the ways up from the metro's halls. */
   private readonly wells: number[][];
 
@@ -172,6 +175,7 @@ export class Tracks {
     const size = net.chunkSize, add = <T>(m: Map<string, T[]>, x: number, z: number, v: T) => push(m, `${Math.floor(x / size)}_${Math.floor(z / size)}`, v);
     this.step = net.edges.map((e) => e.length / (e.y.length - 1));
     this.cutting = new Cutting(net); this.bank = new Bank(net);
+    this.third = new ThirdRail(net, { pose: (edge, s) => this.pose(edge, s), close: (x, z) => this.around(this.segments, x, z) });
     this.wells = laid(net).flatMap((u) => cuts(u.strips));
     net.edges.forEach((e, edge) => {
       for (let i = 1; i < e.y.length; i++) {
@@ -401,6 +405,7 @@ export class Tracks {
     const rails = new Mesher(x0, z0), props = new Mesher(x0, z0), gravel = new Mesher(x0, z0), signs = new Mesher(x0, z0, true), lights = new Mesher(x0, z0), wire: number[] = [], lamps: number[] = [], notes = new Notes();
     const line = (a: Vec, b: Vec) => wire.push(a[0] - x0, a[1], a[2] - z0, b[0] - x0, b[1], b[2] - z0);
     const runs = this.runs.get(key) ?? [], roof = this.roofs(near.height);
+    for (const r of runs) if (this.net.edges[r.edge].third) this.cover(props, r);
     for (const whole of runs) for (const r of this.drawn(whole)) {
       const e = this.net.edges[r.edge];
       this.rail(rails, r);
@@ -523,21 +528,19 @@ export class Tracks {
     }
   }
 
-  /**
-   * The metro's track on its ballast, with the sleepers as one dark band and the covered third rail beside it: away from the platforms, else on
-   * the right of the way trains run. Few faces, as there are many kilometres of it.
-   */
+  /** The covered third rail beside the metro's track, where that lies (metro/thirdrail.ts), also where the scenery draws the track itself: its ballast lies lower. */
+  private cover(out: Mesher, r: Run): void {
+    const step = this.step[r.edge], n = Math.max(1, Math.round(4 / step)), foot = this.net.edges[r.edge].own ? -0.2 : -0.1, every = Array.from({ length: Math.ceil((r.to - r.from) / n) }, (_, k) => (r.from + k * n) * step);
+    for (const c of this.third.pieces(r.edge)) thirdCover(out, c, this.third.side(r.edge), (s) => this.pose(r.edge, s), every, r.from * step, r.to * step, foot);
+  }
+
+  /** The metro's track on its ballast, with the sleepers as one dark band. Few faces, as there are many kilometres of it. */
   private bed(out: Mesher, r: Run): void {
-    const e = this.net.edges[r.edge], stop = this.net.stops.find((s) => s.edge === r.edge), third = stop ? -stop.side * stop.dir : e.way || 1;
-    const n = Math.max(1, Math.round(4 / this.step[r.edge]));
+    const n = Math.max(1, Math.round(4 / this.step[r.edge])), q = beside;
     for (let i = r.from; i < r.to; i += n) {
-      const a = this.at(r.edge, i), b = this.at(r.edge, Math.min(r.to, i + n)), q = (p: Pose, o: number, u: number) => beside(p, o, u);
+      const a = this.at(r.edge, i), b = this.at(r.edge, Math.min(r.to, i + n));
       out.quad(q(a, -1.6, -BED), q(a, 1.6, -BED), q(b, 1.6, -BED), q(b, -1.6, -BED), BALLAST);
       out.quad(q(a, -1.25, -0.008), q(a, 1.25, -0.008), q(b, 1.25, -0.008), q(b, -1.25, -0.008), SLEEPERS);
-      const lo = third * 1.42 - 0.11, hi = third * 1.42 + 0.11;
-      out.quad(q(a, lo, 0.24), q(a, hi, 0.24), q(b, hi, 0.24), q(b, lo, 0.24), COVER);
-      if (third > 0) out.quad(q(a, hi, -0.1), q(b, hi, -0.1), q(b, hi, 0.24), q(a, hi, 0.24), COVER); // the side away from the track
-      else out.quad(q(b, lo, -0.1), q(a, lo, -0.1), q(a, lo, 0.24), q(b, lo, 0.24), COVER);
     }
   }
 

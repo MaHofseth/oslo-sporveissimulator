@@ -9,6 +9,7 @@ import type { Weather } from '../../sim/tram';
 import type { Area } from '../areas';
 import { DECKS, type Deck } from '../decks';
 import { DeckLook, Works, drawDeck } from '../decks/model';
+import { tracksUnder } from '../decks/tracks';
 import { Terrain } from '../terrain';
 import { share } from '../turns';
 import { drawMouth } from './town/mouths';
@@ -27,7 +28,7 @@ class Group {
   private loading = false;
   readonly x: number; readonly z: number;
 
-  constructor(private readonly cell: Cell, private readonly look: DeckLook, private readonly terrain: Terrain) {
+  constructor(private readonly cell: Cell, private readonly look: DeckLook, private readonly terrain: Terrain, private readonly net: Pick<NetworkData, 'edges'>) {
     const all = [...cell.decks.map((d) => middle(d)), ...cell.mouths.map((m) => [m.x, m.z] as const)], at = (a: 0 | 1): number => all.reduce((sum, q) => sum + q[a], 0) / all.length;
     this.x = Math.round(at(0)); this.z = Math.round(at(1)); this.group.visible = false;
   }
@@ -40,7 +41,7 @@ class Group {
   private *make(): Generator<void> {
     const works = new Works(this.x, this.z);
     for (const m of this.cell.mouths) drawMouth(works, m);
-    for (const d of this.cell.decks) { drawDeck(works, d, (x, z) => this.terrain.drawn(x, z) ?? d.stations[0].y - 6); yield; }
+    for (const d of this.cell.decks) { drawDeck(works, d, (x, z) => this.terrain.drawn(x, z) ?? d.stations[0].y - 6, tracksUnder(this.net.edges, d.box)); yield; }
     for (const m of this.look.meshes(works)) { this.group.add(m); yield; }
   }
   update(camera: THREE.Vector3, sight: number): void {
@@ -58,6 +59,6 @@ export function town(net: NetworkData): Area {
   const cell = ([x, z]: readonly [number, number]): Cell => { const k = `${Math.floor(x / CELL)}_${Math.floor(z / CELL)}`; let c = cells.get(k); if (!c) cells.set(k, c = { decks: [], mouths: [] }); return c; };
   for (const d of DECKS) if (TOWN.includes(d.plan)) cell(middle(d)).decks.push(d);
   for (const m of PORTALS) cell([m.x, m.z]).mouths.push(m);
-  const all = [...cells.values()].map((l) => new Group(l, look, terrain)), group = new THREE.Group(); group.add(...all.map((g) => g.group));
+  const all = [...cells.values()].map((l) => new Group(l, look, terrain, net)), group = new THREE.Group(); group.add(...all.map((g) => g.group));
   return { group, solids: [], setWeather: (w) => { sight = SIGHT[w]; look.setWeather(w); }, update: (c) => { for (const g of all) g.update(c, afar(sight)); } };
 }

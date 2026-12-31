@@ -116,7 +116,7 @@ function brewery(b: Works, y: Height): void {
     const n = Math.max(1, Math.round(f.len / 2.8)), holes = [...row(0.4, f.len - 0.4, n, 1.6, g + 0.9, g + 3.8, GLASS.cafe, 0.8), ...row(0.4, f.len - 0.4, n, 1.2, g + 5.6, g + 7.9, GLASS.white), ...row(0.4, f.len - 0.4, n, 1.2, g + 9.2, g + 11.4, GLASS.white)];
     b.pierce('yellow', f, 0, f.len, low, eave, Y, holes);
     for (const o of holes) if (o.rise) b.hood('stone', f, o, 0.25, 0.08, trim, o.y0); else b.trim(f, o, 0.18, trim, o.y0 < g + 9 ? 0.22 : 0);
-    for (const x of [0.3, f.len - 0.3]) b.bar(f, x - 0.3, x + 0.3, g, eave - 0.4, 0, 0.08, trim);
+    for (const x of [0.3, f.len - 0.3]) b.bar(f, x - 0.3, x + 0.3, g + 0.5, eave - 0.4, 0, 0.08, trim);
     b.bar(f, 0, f.len, g + 4.6, g + 4.9, 0, 0.16, trim); b.bar(f, 0, f.len, low, g + 0.5, 0, 0.08, GRANITE);
   });
   b.cornice(plaster, eave - 0.45, [[0.2, 0.2], [0.3, 0.45]], trim); slopes(b, plaster, eave + 0.05, 2.2, 3, SLATE);
