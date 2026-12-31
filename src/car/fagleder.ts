@@ -133,7 +133,7 @@ export class Fagleder implements VanView {
     }
     if (hard < 2) return;
     if (hard > 7) { car.vy = Math.min(6, hard * 0.35); car.airborne = true; }
-    if (this.told <= 0) { this.told = 6; this.onNotice(say('Hit by a tram. Trams always win'), 'bad'); }
+    if (this.told <= 0) { this.told = 6; this.onNotice(tram.bus ? say('Hit by a bus') : say('Hit by a tram. Trams always win'), 'bad'); }
   }
 
   near(to: { x: number; z: number } = this.car): { name: string; away: number } { return this.around.near(to); }

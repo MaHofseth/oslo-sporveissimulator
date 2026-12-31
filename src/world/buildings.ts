@@ -4,7 +4,7 @@ import { FRONTS } from './houses/fronts';
 import { Neighbours } from './houses/neighbours';
 import { USE } from './houses/roofplan';
 import { Roof } from './houses/roofs';
-import { balconies, bay, bends, lifted, topped, type Lift, type Storeys } from './houses/shape';
+import { balconies, bay, bends, besides, hanging, lifted, topped, type Lift, type Storeys } from './houses/shape';
 import { inQuad } from './areas/undergrounds/laid';
 import { BURROWS, DOORWAYS, type Burrow } from './areas/undergrounds/plans';
 import { GARAGE, GARAGES, streetfront } from './houses/streetfront';
@@ -66,10 +66,14 @@ export function buildings(list: ChunkData['buildings'], x0: number, z0: number, 
           list.push({ y0: first, y1: top, rows: first > split ? floors - 1 : floors, c: painted, layer });
         }
         // The foot goes down to sloping ground, and on the upper side as far up as the ground covers windows.
-        const [nx, nz] = [(q.y - p.y) / len, (p.x - q.x) / len], lift = lifted(p, q, u, list, height, (ax, az, bx, bz) => next.shared(b, ax, az, bx, bz, nx, nz, 3) === 1, inner ? undefined : Math.max(heights[i], heights[(i + 1) % ring.length])), from = list[0].y0, least = lift ? Math.min(...lift.map((r) => r[2])) : from;
+        const [nx, nz] = [(q.y - p.y) / len, (p.x - q.x) / len], hidden = (ax: number, az: number, bx: number, bz: number): boolean => next.shared(b, ax, az, bx, bz, nx, nz, 3) === 1, lift = lifted(p, q, u, list, height, hidden, inner ? undefined : Math.max(heights[i], heights[(i + 1) % ring.length])), from = list[0].y0, least = lift ? Math.min(...lift.map((r) => r[2])) : from;
         wall(out, p, q, low - 1, least, 1, 1, least > from ? bare : foot, LAYER.plain);
         if (lift) { if (!inner) lifts.set(i, lift); for (const [t0, t1, y] of lift) if (y > least) wall(out, p, q, least, y, 1, 1, bare, LAYER.plain, 0, [[t0, t1, least]]); }
-        for (const { y0, y1, rows, c, layer } of list) wall(out, p, q, y0, y1, u, rows, c, layer, shift, lift);
+        const hung = inner ? [] : hanging(p, q, list[0], u, shift, height, hidden, Math.min(heights[i], heights[(i + 1) % ring.length])); // on the lower side the bay beside it is drawn instead, without a door
+        list.forEach(({ y0, y1, rows, c, layer }, k) => {
+          if (k || !hung.length) return wall(out, p, q, y0, y1, u, rows, c, layer, shift, lift);
+          wall(out, p, q, y0, y1, u, rows, c, layer, shift, besides(lift ?? [[0, len, y0]], hung)); wall(out, p, q, y0, y1, u, rows, c, layer, shift + 0.75, hung.map(([t0, t1]) => [t0, t1, y0]));
+        });
         if (shops && !yard && !inner && len >= 1.6) for (const [t0, t1, y] of lift ?? [[0, len, street]]) if (y < split) shop?.(lift ? { ax: p.x - nz * t0, az: p.y + nx * t0, bx: p.x - nz * t1, bz: p.y + nx * t1, y: street } : { ax: p.x, az: p.y, bx: q.x, bz: q.y, y: street });
       });
     }

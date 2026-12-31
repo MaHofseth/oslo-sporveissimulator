@@ -194,7 +194,7 @@ const turn: DeckPlan = { name: 'Ramp to the footbridge at Nordenga bru', foot: t
 const up: DeckPlan = { name: 'Stairs between Nordenga bru and the footbridge', foot: true, thick: 0.35, beam: 0.1, half: [1.4, 1.4], rails: ['bars', 'bars'], abut: [false, false], line: [[1985.5, 1014.5, 14.2], [1997, 1019.5, 13.3], [2008, 1024.2, 12.8]] };
 
 /** Oslo gate and the tram on Geitabru, over the railway. The tram's own tracks keep their heights, and the road is laid level with them. */
-export const geitabru: DeckPlan = { name: 'Geitabru', rails: ['bars', 'bars'], thick: 0.95, half: [[0, 9.8, 9.8], [50, 7, 7]], line: [[2166.3, 1590.2, 14.15], [2180, 1609, 13.72], [2197.5, 1636.5, 13.05]], lamps: [[4, 9.5], [44, 6.8]] };
+export const geitabru: DeckPlan = { name: 'Geitabru', rails: ['bars', 'bars'], thick: 0.95, half: [[0, 9.8, 9.8], [50, 7, 7]], line: [[2166.3, 1590.2, 14.25], [2172.26, 1598.23, 14.11], [2178.15, 1606.31, 13.92], [2183.71, 1614.62, 13.69], [2189.07, 1623.06, 13.42], [2194.37, 1631.54, 13.14], [2197.5, 1636.5, 12.96]], lamps: [[4, 9.5], [44, 6.8]] };
 
 const decks: readonly DeckPlan[] = [nyland, neck, round, north, west, slip, east, akrobaten, stepsN, stepsS, nordenga, cycle, turn, up, geitabru];
 

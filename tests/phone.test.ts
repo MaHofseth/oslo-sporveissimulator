@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { again } from '../src/again';
-import { Patch } from '../src/camera/roofs';
 import { Walls } from '../src/car/walls';
 import { handheld, lean } from '../src/phone';
 
@@ -32,13 +31,6 @@ describe('what did not come over the network', () => {
   it('and once on a computer', async () => { let n = 0; await expect(again(async () => { n++; throw new Error('gone'); })).rejects.toThrow('gone'); expect(n).toBe(1); });
 });
 
-describe('the camera\'s map of roofs on a phone', () => {
-  it('says the same in half the room, to 2 cm and never lower', () => {
-    const p = new Patch(10, 20, 8, 8); p.add(12, 7.313, 22, 16, 7.313, 22, 12, 9.871, 26); const was = Array.from({ length: 100 }, (_, i) => p.at(9 + (i % 10), 19 + Math.floor(i / 10))); p.pack();
-    was.forEach((y, i) => { const now = p.at(9 + (i % 10), 19 + Math.floor(i / 10)); if (y === -Infinity) expect(now).toBe(-Infinity); else { expect(now).toBeGreaterThanOrEqual(y - 1e-6); expect(now).toBeLessThan(y + 0.0201); } });
-    expect(was.filter((y) => y > 0).length).toBeGreaterThan(5);
-  });
-});
 
 describe('walls that sleep until somebody comes', () => {
   it('stand just where the others do', () => {

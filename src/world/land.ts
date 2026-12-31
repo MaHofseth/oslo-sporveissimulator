@@ -5,6 +5,7 @@
 import { SITES as AKERSELVA } from './areas/akerselva/land';
 import { SITES as FROGNERPARKEN } from './areas/frognerparken/land';
 import { paved as terraced } from './areas/frognerparken/plan';
+import { overhead, taken } from './areas/busterminal/plan';
 import { SITE as FILIPSTAD } from './areas/filipstad/land';
 import { PLACE as FORSKNINGSPARKEN, SMALL_PLACE as TYRIHANSVEIEN } from './areas/forskningsparken/land';
 import { swept } from './areas/forskningsparken/plan';
@@ -101,7 +102,7 @@ export const bottom = (x: number, z: number): number | undefined => floor(x, z, 
 export const sunk = (x: number, z: number): boolean => floor(x, z)?.cut.plan.kind === 'road';
 /** The lowest thing overhead above y, of a bridge or a tunnel. */
 export function roof(x: number, z: number, y: number): number | undefined {
-  const a = ceiling(x, z, y), f = floor(x, z, true), b = f && f.y < y + 1 && f.y + f.cut.plan.clear > y ? f.y + f.cut.plan.clear : undefined;
+  const c = ceiling(x, z, y), o = overhead(x, z), a = o !== undefined && o > y && (c === undefined || o < c) ? o : c, f = floor(x, z, true), b = f && f.y < y + 1 && f.y + f.cut.plan.clear > y ? f.y + f.cut.plan.clear : undefined;
   return a === undefined ? b : b === undefined ? a : Math.min(a, b);
 }
 /** The tunnel a point is in, between its floor and its roof. */
@@ -112,10 +113,13 @@ export const support = (x: number, y: number, z: number, h: number): number => w
 export function lens(x: number, y: number, z: number, h: number, up: number, from?: number): number {
   const t = within(x, y, z); if (t) return Math.max(t.low + 0.4, Math.min(t.high - 0.3, y));
   y = Math.max(y, h + up);
+  const o = overhead(x, z); if (o !== undefined && (from ?? y) < o) y = Math.min(y, o - 0.3);
   const a = ceiling(x, z, Math.max(h, from ?? -Infinity)); if (a === undefined || y < a - 0.3) return y;
   if (from !== undefined) return Math.max(h + 0.3, a - 0.3);
   return y < a + 2 ? a + 2 : y; // an underside and the road on top of it are at most 1.5 m apart
 }
+/** The same for a camera out in the open, for which bridges are no hindrance, as they give way in the picture (shade/aside.ts). */
+export function aloft(x: number, y: number, z: number, h: number, up: number): number { const t = within(x, y, z); return t ? Math.max(t.low + 0.4, Math.min(t.high - 0.3, y)) : h + up; }
 /** Whether a tunnel, a bridge or the edge of a cutting hides one place from another. `height` is the map's. */
 export function hidden(ax: number, ay: number, az: number, bx: number, by: number, bz: number, height: (x: number, z: number) => number | undefined): boolean {
   if (within(ax, ay, az)) return true;
@@ -127,14 +131,14 @@ export function hidden(ax: number, ay: number, az: number, bx: number, by: numbe
   return false;
 }
 /** Below this it neither rains nor snows: the underside of a bridge, or the land over a tunnel. */
-export function cover(x: number, z: number): number | undefined { const f = floor(x, z, true); return f ? f.y + f.cut.plan.clear : ceiling(x, z, -1e3); }
+export function cover(x: number, z: number): number | undefined { const f = floor(x, z, true); if (f) return f.y + f.cut.plan.clear; const c = ceiling(x, z, -1e3), o = overhead(x, z); return c === undefined ? o : o === undefined ? c : Math.min(c, o); }
 /** Whether a post that stands at height y would be in the earth, in a tunnel or under a low bridge. */
 export function buried(x: number, z: number, y: number, up = 3.4): boolean {
   if (inBox(x, z) && land(x, z, y) > y + 0.7) return true;
   const r = roof(x, z, y + 1); return r !== undefined && r < y + up;
 }
 /** No trees and no houses made up here: they would stand in a cutting or grow through a bridge. */
-export function built(x: number, z: number): boolean { return dug?.(x, z) !== undefined || swept(x, z) || ceiling(x, z, -1e3) !== undefined || yard(x, z) || clear(x, z) || platform(x, z) !== undefined || besideRails(x, z) || kept(x, z) || terraced(x, z) || walled(x, z) || (inBox(x, z) && [0, 2, -2].some((a) => [0, 2, -2].some((b) => floor(x + a, z + b)))); }
+export function built(x: number, z: number): boolean { return dug?.(x, z) !== undefined || swept(x, z) || ceiling(x, z, -1e3) !== undefined || yard(x, z) || taken(x, z) || clear(x, z) || platform(x, z) !== undefined || besideRails(x, z) || kept(x, z) || terraced(x, z) || walled(x, z) || (inBox(x, z) && [0, 2, -2].some((a) => [0, 2, -2].some((b) => floor(x + a, z + b)))); }
 
 /** Squares of the map's grid that are drawn finer, and cut open: see cuts/site.ts. */
 export const FINE = SITES.map((s) => s.box);

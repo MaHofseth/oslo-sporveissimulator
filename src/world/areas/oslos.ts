@@ -13,7 +13,7 @@ import { acrobat, island, nets, nordengaTruss } from './oslos/bridges';
 import { Look, lid, outward } from './oslos/look';
 import { BOLLARDS, BRIDGES, HALL, OSLOS, STAGES, akrobaten, fences, floor, nordenga, type Spot2 } from './oslos/plan';
 import { concourse, fittings, paving, roofs, stairs } from './oslos/platform';
-import { COLUMNS, MASSES, SOUTH, block, galleri, posthuset, station } from './oslos/station';
+import { COLUMNS, MASSES, SOUTH, block, posthuset, station } from './oslos/station';
 import { buffers, cuttings, overStreet, overhead, portalsOfTunnels, tracks, type Piece } from './oslos/track';
 import { PARKED, Runner, parked } from './oslos/trains';
 import { share } from '../turns';
@@ -112,7 +112,7 @@ export class OsloS implements Area {
     // What is seen first from Jernbanetorget: the houses.
     let to = new Works(1600, 800), fronts = new Mesher(1600, 800, true);
     for (const _ of station(fronts, to)) yield;
-    posthuset(fronts, to); yield; block(fronts, to); galleri(fronts, to); yield;
+    posthuset(fronts, to); yield; block(fronts, to); yield;
     this.add(look.mesh(fronts, 1600, 800, 'front')); yield; out(to); yield;
     // The tracks.
     const pieces = new Map<string, Piece>(); for (const _ of tracks(pieces)) yield;

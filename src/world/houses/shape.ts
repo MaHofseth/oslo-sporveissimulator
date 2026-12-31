@@ -75,6 +75,23 @@ export function lifted(p: P, q: P, bays: number, list: readonly Storeys[], heigh
   }
   return any ? out : undefined;
 }
+/** By picture: which of its four bays have a door or a gate. The bay before each has none. */
+export const ENTRIES: Readonly<Record<number, readonly number[]>> = { 2: [3], 32: [0, 2], 33: [1] };
+const HANGS = 0.6; // metres from a door down to the ground that are too many
+
+/** The painted doors of a wall that would hang over the ground on the lower side of a slope, as metres from its beginning. `corners` is the lower ground of its two corners. */
+export function hanging(p: P, q: P, { y0, layer }: Storeys, bays: number, shift: number, height: (x: number, z: number) => number, hidden: (ax: number, az: number, bx: number, bz: number) => boolean, corners: number): [t0: number, t1: number][] {
+  const l = p.distanceTo(q), entries = ENTRIES[layer], out: [number, number][] = []; if (!entries || corners - 0.4 - l * 0.04 > y0 - HANGS) return out;
+  const [nx, nz] = way(p, q), u0 = shift * 4, u1 = u0 + bays;
+  for (let k = Math.ceil(u1 - 1e-6) - 1; k > u0 - 1 + 1e-6; k--) { // the picture runs from the end of a wall to its beginning
+    if (!entries.includes(k % 4)) continue; const t0 = Math.max(0, ((u1 - k - 1) * l) / bays), t1 = Math.min(l, ((u1 - k) * l) / bays), t = (t0 + t1) / 2 / l;
+    if (height(p.x + (q.x - p.x) * t + nx * OUT, p.y + (q.y - p.y) * t + nz * OUT) < y0 - HANGS && !hidden(p.x - nz * t0, p.y + nx * t0, p.x - nz * t1, p.y + nx * t1)) out.push([t0, t1]);
+  }
+  return out;
+}
+/** What is left of some pieces of a wall without others. */
+export const besides = (lift: Lift, holes: readonly [number, number][]): Lift => holes.reduce<Lift>((all, [a, b]) => all.flatMap(([t0, t1, y]) => ([[t0, Math.min(t1, a), y], [Math.max(t0, b), t1, y]] as Lift).filter((r) => r[1] - r[0] > 1e-3)), lift);
+
 const OUT = 0.4, SIDE = 0.2; // so far before the wall the ground counts, and so much of a bay is wall on either side of its window
 
 const way = (p: P, q: P): [number, number] => { const l = p.distanceTo(q) || 1; return [(q.y - p.y) / l, (p.x - q.x) / l]; }; // out of the wall from p to q

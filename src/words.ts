@@ -197,6 +197,7 @@ const NORWEGIAN: Record<string, string> = {
   'No riding on the tram: get off with E to get in': 'Gå av med E før du går inn i trikken',
   'That is on the rails: a tram may come': 'Du står i sporet. Det kan komme en trikk',
   'The fjord is no place for a van. Back on the street': 'Bilen hører ikke hjemme i fjorden. Tilbake på gata',
+  'Hit by a bus': 'Påkjørt av buss',
   'Hit by a tram. Trams always win': 'Påkjørt av trikk. Trikken vinner alltid',
   'Put the flowers back': 'Sett tilbake blomstene',
   'Close the door': 'Lukk døra',

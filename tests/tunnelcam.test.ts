@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { Matrix4 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { lowest } from '../src/camera/outside';
+import { LOWEST } from '../src/camera/outside';
 import { Tubes, type Shot, type Spot, type Way } from '../src/camera/tunnel';
 import type { Link, NetworkData } from '../src/map';
 import { metroDrive } from '../src/sim/cars';
@@ -23,7 +23,7 @@ import { MATERIALS, rooms } from '../src/world/areas/undergrounds/parts';
 import { majorstuhuset } from '../src/world/areas/vestbanen/majorstuen';
 import { matrix } from '../src/world/areas/vestbanen/model';
 import { covers, sides } from '../src/world/areas/undergrounds/shells';
-import { charting, digging, hidden, land, lens } from '../src/world/land';
+import { aloft, charting, digging, land } from '../src/world/land';
 import { Terrain } from '../src/world/terrain';
 import { CEILING, Tracks } from '../src/world/tracks';
 
@@ -98,11 +98,10 @@ const drawn = new Drawn();
 
 /** The camera of main.ts in the open, behind a train with its front at s; `yaw` is how far round the player has turned it. */
 function orbit(way: Way, s: number, length: number, yaw = 0.3, asked = 0.3, dist = 38): Shot {
-  const mid = way.pose(s - length / 2), a = Math.atan2(-mid.dx, -mid.dz) + yaw, climb = (way.pose(s - length / 2 + 5).y - way.pose(s - length / 2 - 5).y) / 10;
-  const pitch = Math.max(asked, lowest(climb * (Math.sin(a) * mid.dx + Math.cos(a) * mid.dz))), r = Math.cos(pitch) * dist, look = { x: mid.x, y: mid.y + 1.8, z: mid.z };
+  const mid = way.pose(s - length / 2), a = Math.atan2(-mid.dx, -mid.dz) + yaw;
+  const pitch = Math.max(asked, LOWEST), r = Math.cos(pitch) * dist, look = { x: mid.x, y: mid.y + 1.8, z: mid.z };
   const eye = { x: look.x + Math.sin(a) * r, y: look.y + Math.sin(pitch) * dist, z: look.z + Math.cos(a) * r };
-  if (hidden(look.x, look.y, look.z, eye.x, eye.y, eye.z, height)) { const b = way.pose(s - length - 9); return { eye: { x: b.x, y: b.y + 4.6, z: b.z }, look: { ...look, y: mid.y + 2.6 } }; }
-  return { eye: { ...eye, y: lens(eye.x, eye.y, eye.z, height(eye.x, eye.z) ?? -1e3, 1) }, look };
+  return { eye: { ...eye, y: Math.max(eye.y, aloft(eye.x, eye.y, eye.z, height(eye.x, eye.z) ?? -1e3, 0.6)) }, look };
 }
 const far = (a: Spot, b: Spot): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 

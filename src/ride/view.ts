@@ -59,15 +59,16 @@ export class RideView {
     if (eyes) { grip.group.position.set(ride.x, ride.y, ride.z); grip.group.quaternion.setFromEuler(TURN); grip.update(dt, make, this.seat, ride.steer, ease(this.off), ride.braking && ride.speed > 0.3); }
   }
 
-  /** The view comes back to the road ahead when nobody has turned it for a while. */
+  /** With their own eyes the view comes back to the road ahead when nobody has turned it for a while. From outside it goes round with the ride, and stays from where the player looks. */
   private look(dt: number, w: Walker, ride: Ride, eyes: boolean): void {
+    if (!eyes && this.started >= 0.8) { w.yaw += wrap(ride.gaze - this.gaze); return; }
     const first = this.started >= 0 && this.started < 0.8, gone = performance.now() - this.turned;
     if (!first && (gone < 2200 || ride.speed < 1)) return;
-    const k = 1 - Math.exp(-dt * (first ? 9 : 2.2)), way = ride.v < -0.5 && !eyes ? 0 : wrap(ride.gaze - w.yaw);
-    w.yaw += way * k; if (eyes || first) w.pitch += ((eyes ? GAZE : OUTSIDE) - w.pitch) * k; // from outside, how high it looks from stays as the player has it
+    const k = 1 - Math.exp(-dt * (first ? 9 : 2.2)), way = wrap(ride.gaze - w.yaw);
+    w.yaw += way * k; w.pitch += ((eyes ? GAZE : OUTSIDE) - w.pitch) * k;
   }
 
-  camera(dt: number, camera: THREE.PerspectiveCamera, w: Walker, ride: Ride, eyes: boolean, place: (at: THREE.Vector3, yaw: number, wish: { pitch: number; dist: number; up: number; near: number }) => void): void {
+  camera(dt: number, camera: THREE.PerspectiveCamera, w: Walker, ride: Ride, eyes: boolean, place: (at: THREE.Vector3, yaw: number, wish: { pitch: number; dist: number; up: number }) => void): void {
     const fresh = this.started < 0;
     if (eyes !== this.own) { if (!eyes && !fresh) w.pitch = OUTSIDE; this.own = eyes; }
     if (fresh) { this.started = 0; this.from.copy(camera.position); if (this.from.distanceTo(V.set(ride.x, ride.y + WALK.eye, ride.z)) > 4) this.started = STEP_ON; }
@@ -85,7 +86,7 @@ export class RideView {
     } else {
       // Where the camera is there, clear of houses and trees, is worked out for all that are outside: src/camera/round.ts.
       V.set(ride.x, this.high + AIM, ride.z);
-      place(V, w.yaw + this.late, { pitch: LEVEL - Math.min(w.pitch, this.steepest), dist: this.dist * NEARER, up: UP, near: 1.2 });
+      place(V, w.yaw + this.late, { pitch: LEVEL - Math.min(w.pitch, this.steepest), dist: this.dist * NEARER, up: UP });
       camera.lookAt(V);
     }
   }

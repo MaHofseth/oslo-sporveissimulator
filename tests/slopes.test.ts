@@ -5,7 +5,7 @@ import { PICTURES } from '../src/world/houses/fronts';
 import { HALLS, HALLWAYS } from '../src/world/houses/halls';
 import { begins, SILLS } from '../src/world/houses/shape';
 import type { Part } from '../src/world/mesh';
-import { covered, KINDS, print, quads, squares, type House } from './slopes';
+import { box, covered, doors, KINDS, print, quads, squares, type House } from './slopes';
 
 const SLOPES: [string, (x: number, z: number) => number][] = [['along', (x) => 20 + x * 0.3], ['across', (_, z) => 20 + z * 0.4], ['both ways', (x, z) => 30 - x * 0.25 + z * 0.3], ['a steep bank', (_, z) => 20 + Math.max(0, z - 6) * 1.2]];
 const draw = (b: House, height: (x: number, z: number) => number, shop?: Parameters<typeof buildings>[6]): Part[] => buildings([b], 0, 0, 500, height, () => false, shop);
@@ -33,6 +33,11 @@ describe('houses on slopes', () => {
     expect([10, 10.5, 10.8, 11, 11.1, 14.5, 15].map((g) => begins(list, g))).toEqual([10, 10, 11.2, 11.2, 14, 14, 14 + 10 / 3]);
     const lit = (h: (x: number, z: number) => number): number => { let sum = 0; draw(KINDS[2][1], h, (w) => (sum += Math.hypot(w.bx - w.ax, w.bz - w.az))); return sum; }; expect(lit(() => 20)).toBeCloseTo(72, 3); expect(lit(SLOPES[0][1])).toBeLessThan(60); expect(lit(SLOPES[0][1])).toBeGreaterThan(30);
   });
+  it('no painted door or gate hangs over the ground on the lower side, and they are still there elsewhere', () => {
+    const hall = { ...box, p: [0, 0, 60, 0, 60, 30, 0, 30], h: 12, k: 0, f: 16, g: 1, c: '#8f9599' } as unknown as House;
+    for (const b of [KINDS[2][1], hall]) { for (const [, height] of SLOPES) expect(doors(draw(b, height), 0, 0, height).bad).toEqual([]); expect(doors(draw(b, () => 20), 0, 0, () => 20).looked).toBeGreaterThan(3); }
+    const some = doors(draw(KINDS[2][1], SLOPES[0][1]), 0, 0, SLOPES[0][1]); expect(some.looked).toBeGreaterThan(0);
+  });
   it('on level ground they are just as before', () => expect(Object.fromEntries(KINDS.map(([n, b]) => [n, print(draw(b, () => 20))]))).toEqual({ 'a villa': '038d2591be9b', 'a block': '8811fc00c94b', 'one with shops': 'dbcbdc82a484', 'an office': '927c78782748', 'one of the 1890s': '51b1c8997a9f', 'one with a yard': '90d96386154b', 'one with a ground floor of its own colour': 'd26196e70f4a', 'one with balconies': '0ad60ec3ecfa', 'a yard inside': 'a4247ab44608' }));
   it('where the glass begins is as the pictures have it', () => {
     const glass = (paint: (c: CanvasRenderingContext2D, i: number) => void): number => { let low = 0; for (let i = 0; i < 4; i++) { const sheen = {}, c = new Proxy({ fillStyle: undefined as unknown } as Record<string, unknown>, { get: (t, k) => (k === 'createLinearGradient' ? () => Object.assign(sheen, { addColorStop: () => {} }) : k === 'fillRect' ? (_x: number, y: number, _w: number, h: number) => { if (t.fillStyle === sheen) low = Math.max(low, y + h); } : k in t ? t[k as string] : () => {}), set: (t, k, v) => { t[k as string] = v; return true; } }); paint(c as unknown as CanvasRenderingContext2D, i); } return low ? 1 - low / 256 : NaN; };
@@ -45,5 +50,6 @@ const HILLS = ['4_-5', '4_3', '-24_2', '13_7', '-10_-1', '12_4', '-4_-10', '-9_-
 it('on real hills hardly a window lies in the ground', async () => {
   const S = await squares(HILLS); let looked = 0; const bad: unknown[] = [];
   for (const k of HILLS) { const [i, j] = k.split('_').map(Number), r = covered(S.draw(k), i * 500, j * 500, S.height, 0.35, S.house(k)); looked += r.looked; bad.push(...r.bad.map((b) => [k, +b.by.toFixed(2), Math.round(b.x), Math.round(b.z), b.layer])); }
+  for (const k of HILLS) { const [i, j] = k.split('_').map(Number); expect(doors(S.draw(k), i * 500, j * 500, S.height, 0.65, S.house(k)).bad, `doors in ${k}`).toEqual([]); }
   expect(looked).toBeGreaterThan(5000); expect(bad.length, JSON.stringify(bad.slice(0, 20))).toBeLessThanOrEqual(5);
 }, 120000);

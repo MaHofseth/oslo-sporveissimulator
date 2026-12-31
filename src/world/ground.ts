@@ -15,6 +15,7 @@ import { lawn, lawns } from './street/lawns';
 import type { Run, Tracks } from './tracks';
 import { FLOORS, HOLES as SHORES } from './areas/tjuvholmen/land';
 import { HOLE } from './areas/vestbanen/plan';
+import { BOX as BUSES, GROUND as BUSYARD, place as buses } from './areas/busterminal/plan';
 import { APRONS, HOLE as STATION } from './areas/majorstuen/plan';
 import { BALLAST, CUTOUT } from './areas/oslos/plan';
 import { UP_HOLES } from './structures/mouth/land';
@@ -133,6 +134,7 @@ export class Painter {
     for (const r of streets) if (kerbed(r)) this.wheels(r.p, r.w);
     for (const s of SITES) for (const b of s.beds) fill([b.p], b.color);
     for (const p of APRONS) fill([p], 'road'); // under and round the squares at Majorstuen
+    if (buses.there && cell.i * this.size < BUSES[2] && (cell.i + 1) * this.size > BUSES[0] && cell.j * this.size < BUSES[3] && (cell.j + 1) * this.size > BUSES[1]) fill([[...BUSYARD]], 'road'); // the yard of the bus terminal and all that lies under it
     if (laid) for (const p of laid.street) fill([p], 'road');
     const beds = (tracks.touching.get(cell.key) ?? []).flatMap((r) => split(r, tracks, onRoad).map((b) => ({ ...b, metro: tracks.net.edges[r.edge].metro })));
     for (const p of lawns(cell.i * this.size, cell.j * this.size, this.size)) fill([p], 'green'); // rails in grass

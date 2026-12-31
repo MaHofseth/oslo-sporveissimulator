@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Weather } from '../sim/tram';
 import { lean } from '../phone';
 import { airAt, CLOUDS, isSmall, Pace, RIPPLES, ROUND, WIND, within } from './air';
+import { tellAside } from './aside';
 import { DOME, FIELDS, patch } from './chunks';
 import { dimmer, sunlight } from './cabin';
 import { atDusk, dark, darken } from './dark';
@@ -99,6 +100,7 @@ export class Sky {
       air[40] = (eye.x - pools.middle.x) / ACROSS + 0.5; air[41] = (eye.z - pools.middle.z) / ACROSS + 0.5; air[42] = pools.middle.y - eye.y;
       air[44] = within(eye.x, SPAN); air[45] = within(eye.z, SPAN); air[46] = eye.y;
       air[48] = (eye.x - nookMap.middle.x) / WIDE + 0.5; air[49] = (eye.z - nookMap.middle.z) / WIDE + 0.5; air[51] = nookMap.middle.x < Infinity ? 1 : 0;
+      tellAside(air, camera, eye);
       sunlight.airShadeMap.value = sun.shadow.map?.depthTexture ?? null; shadeMap(renderer, sun);
       air[22] = within(eye.x, RIPPLES); air[23] = within(eye.z, RIPPLES);
     };

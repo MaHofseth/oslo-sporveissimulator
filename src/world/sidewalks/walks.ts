@@ -1,5 +1,6 @@
 /** The sidewalks of sidewalks.ts as something to draw, and as something to walk on. */
 import { sphereOf, type Part } from '../mesh';
+import { raised } from '../areas/busterminal/plan';
 import { underWay } from '../turns';
 
 /** A strip of sidewalk, STRIDE numbers for each place along it: kerb x and z, the way to the back, how wide, height of kerb and of back, whether a wall stands there, metres along. `from` and `to` say whether it ends there. */
@@ -90,7 +91,7 @@ export class Walks {
 
   /** How far the walked surface lies above the terrain. With `soft`, as feet and wheels feel it: rising for a while before the kerb. */
   rise(x: number, z: number, soft = false): number {
-    let best = 0; if (!this.size) return best;
+    let best = raised(x, z, soft); if (!this.size) return best;
     for (let a = Math.floor((x - OVER) / this.size); a <= Math.floor((x + OVER) / this.size); a++) for (let b = Math.floor((z - OVER) / this.size); b <= Math.floor((z + OVER) / this.size); b++) { const f = this.laid.get(`${a}_${b}`); if (f) best = Math.max(best, this.on(f, x, z, soft)); }
     return best;
   }

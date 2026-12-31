@@ -3,6 +3,7 @@
  * the traces of years of road works. Worked out from the map for one chunk at a time, each piece in the chunk that its middle
  * lies in. No graphics in here: look.ts draws them.
  */
+import { taken } from '../areas/busterminal/plan';
 import { carried } from '../decks';
 import { placeAt, sunk } from '../land';
 import { inBox } from '../areas/sinsen/land';
@@ -142,7 +143,7 @@ export function marks(key: string, t: Place): Mark[] {
   };
   for (const r of data.roads) if (r.t === 'r') for (const side of [-1, 1]) {
     const p = beside(r.p, side * (r.w / 2 + STONE - 0.05));
-    for (const q of pieces(p, (x, z) => mine(x, z) && !walked(x, z) && !on(x, z, 0.05) && on(x, z, -0.25) && !others(x, z) && !filled(x, z) && !dug(x, z))) for (const e of level(straight(q, 0.02))) band(out, Kind.edge, e, -STONE - SOFT, STONE + SOFT, 0, STONE, side < 0);
+    for (const q of pieces(p, (x, z) => mine(x, z) && !walked(x, z) && !on(x, z, 0.05) && on(x, z, -0.25) && !taken(x, z) && !others(x, z) && !filled(x, z) && !dug(x, z))) for (const e of level(straight(q, 0.02))) band(out, Kind.edge, e, -STONE - SOFT, STONE + SOFT, 0, STONE, side < 0);
   }
 
   // ---------- setts ----------

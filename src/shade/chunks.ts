@@ -1,4 +1,5 @@
 import { CLOUDS, HEIGHT, RIPPLES } from './air';
+import { ASIDE, FIRST, OWN } from './aside';
 import { COAT, COAT_END, COAT_VERTEX } from './coat';
 import { WIDE } from './nooks';
 import { ACROSS, UNIT } from './pools';
@@ -11,7 +12,7 @@ import { SPAN } from './roofs';
  * `air` is one array of numbers for all of it, filled in by index.ts. Colours of the sky are as on the screen, not light: fog is
  * mixed in after the picture is turned into screen colours.
  */
-export const FIELDS = 15;
+export const FIELDS = FIRST + OWN;
 const n = (v: number) => v.toFixed(6);
 
 export const SKY = /* glsl */`
@@ -69,6 +70,7 @@ const PARS = /* glsl */`
   ${SKY}
   // The haze as light, for materials that mirror it themselves.
   #define fogColor (airHaze * airHaze * 1.2)
+  ${ASIDE}
   uniform sampler2D airPools; uniform sampler2D airRoofs; uniform sampler2D airNooks;
   #define AIR_WARM vec3(1., .72, .4)
   // What the lamps of the town throw on a surface (see pools.ts). It must not be far above its lamp, or under another street.
@@ -221,6 +223,7 @@ export const PATCHES: Patch[] = [
   { chunk: 'fog_pars_vertex', to: '#ifdef USE_FOG\n  varying vec3 vAir; varying float vAirStill;\n  #ifdef AIR_COAT\n    varying vec4 vCoat;\n  #endif\n#endif', has: ['varying float vFogDepth;'] },
   { chunk: 'fog_vertex', to: '#ifdef USE_FOG\n  vAir = (vec4(mvPosition.xyz, 0.) * viewMatrix).xyz;\n  #if defined(USE_SKINNING) || defined(USE_INSTANCING)\n    vAirStill = 0.;\n  #else\n    vAirStill = 1. - step(1e-5, abs(modelMatrix[0].x - 1.) + abs(modelMatrix[1].y - 1.));\n  #endif' + COAT_VERTEX + '\n#endif', has: ['vFogDepth = - mvPosition.z;'] },
   { chunk: 'fog_pars_fragment', to: PARS, has: ['uniform vec3 fogColor;', 'varying float vFogDepth;', 'uniform float fogNear;', 'uniform float fogFar;'] },
+  { chunk: 'clipping_planes_fragment', from: '#if NUM_CLIPPING_PLANES > 0', to: `#ifdef AIR_ASIDE\n  if (air[${FIRST}].w > 0.) airAside();\n#endif\n#if NUM_CLIPPING_PLANES > 0` },
   { chunk: 'fog_fragment', to: FOG, has: ['float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );'] },
   { chunk: 'lights_fragment_begin', from: 'vec3 geometryNormal = normal;', to: 'vec3 geometryNormal = normal;\n#ifdef USE_FOG\n  airDown(geometryNormal);\n#endif' },
   { chunk: 'lights_fragment_begin', from: 'getDirectionalLightInfo( directionalLight, directLight );', to: 'getDirectionalLightInfo( directionalLight, directLight );\n#ifdef AIR_LIT\n  directLight.color *= airLight() * airFar(geometryNormal) * airGraze(nonPerturbedNormal, geometryNormal, directLight.direction);\n#endif\n#ifdef USE_FOG\n  directLight.color *= 1. - airBelow;\n#endif' },

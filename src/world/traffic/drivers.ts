@@ -15,6 +15,8 @@ export interface TramView {
   /** Along the track it will cover in the next seconds. */
   readonly ahead: readonly Readonly<Spot>[];
   readonly dx: number; readonly dz: number; readonly v: number;
+  /** It is a bus (areas/busterminal): it stops for cars, and none of them goes up in flames for it. */
+  readonly bus?: true;
 }
 /** The fagleder's van, or another car that the player drives. With the beacon on, those ahead of it keep to the side. */
 export type VanView = Pick<Car, 'x' | 'y' | 'z' | 'dx' | 'dz' | 'vx' | 'vz' | 'shove'> & { beacon: boolean; /** As wide and long as the van if it does not say. */ hull?: Hull };
@@ -508,6 +510,7 @@ export class Drivers {
 
   /** A tram against everybody. It weighs so much more than any of them that it does not notice: all of the blow goes to the other one. */
   private collide(tram: TramView, own: boolean): void {
+    if (tram.bus) return;
     const hit = (o: Thing): boolean => {
       const { reach, r } = sizeOf(o), hx = -Math.sin(o.yaw), hz = -Math.cos(o.yaw), b = tram.body[0];
       if (Math.abs(o.x - b.x) > 130 || Math.abs(o.z - b.z) > 130) return false; // six cars are 109 m

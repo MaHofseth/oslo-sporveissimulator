@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import type { ChunkData } from '../src/map';
 import { buildings } from '../src/world/buildings';
-import { SILLS } from '../src/world/houses/shape';
+import { ENTRIES, SILLS } from '../src/world/houses/shape';
 import { inside } from '../src/world/index2d';
 import { land } from '../src/world/land';
 import type { Part } from '../src/world/mesh';
@@ -33,6 +33,17 @@ export function covered(parts: readonly Part[], x0: number, z0: number, height: 
   return { looked, bad };
 }
 
+/** Every painted door or gate, and those that hang more than `most` metres over the ground before them. */
+export function doors(parts: readonly Part[], x0: number, z0: number, height: Height, most = 0.65, house: (x: number, z: number) => boolean = () => false): { looked: number; bad: Covered[] } {
+  const bad: Covered[] = []; let looked = 0;
+  for (const part of parts) for (const i of quads(part)) {
+    const { pos: p, uv, col, to } = part; if (to || !uv || !col) continue; const layer = col[i * 4 + 3], entries = ENTRIES[layer]; if (!entries || uv[i * 2 + 1] > 0.01) continue;
+    const u0 = uv[i * 2] * 4, u1 = uv[i * 2 + 2] * 4, a = i * 3, b = a + 3, l = Math.hypot(p[b] - p[a], p[b + 2] - p[a + 2]);
+    for (let k = Math.floor(u0 + 1e-3); k < u1 - 1e-3; k++) { if (!entries.includes(k % 4) || k + 0.5 < u0 || k + 0.5 > u1) continue; looked++; const t = (k + 0.5 - u0) / (u1 - u0), x = x0 + p[a] + (p[b] - p[a]) * t + ((p[a + 2] - p[b + 2]) / l) * 0.4, z = z0 + p[a + 2] + (p[b + 2] - p[a + 2]) * t + ((p[b] - p[a]) / l) * 0.4, by = p[a + 1] - height(x, z); if (by > most && !house(x, z)) bad.push({ x, z, by, layer }); }
+  }
+  return { looked, bad };
+}
+
 const SIZE = 500, NONE = JSON.stringify({ chunkSize: SIZE, chunks: [], edges: [], stops: [] });
 /** Squares of the map with those round them: their houses, drawn by `draw`, and the land. */
 export async function squares(keys: readonly string[]): Promise<{ height: Height; list: (key: string) => House[]; around: (key: string) => House[]; house: (key: string) => (x: number, z: number) => boolean; draw: (key: string, by?: typeof buildings) => Part[] }> {
@@ -50,7 +61,7 @@ export async function squares(keys: readonly string[]): Promise<{ height: Height
 }
 
 /** Houses of each kind whose walls are put together in a way of their own. */
-const box = { p: [0, 0, 24, 0, 24, 12, 0, 12], o: [] };
+export const box = { p: [0, 0, 24, 0, 24, 12, 0, 12], o: [] };
 export const KINDS: [string, House][] = [
   ['a villa', { ...box, p: [0, 0, 12, 0, 12, 9, 0, 9], h: 7, k: 0 }], ['a block', { ...box, h: 14, k: 0, g: 1 }], ['one with shops', { ...box, h: 14, k: 0, g: 2 }], ['an office', { ...box, h: 14, k: 1, g: 1 }],
   ['one of the 1890s', { ...box, h: 17, k: 0, f: 9, g: 1, c: '#d8cfa0' }], ['one with a yard', { ...box, h: 17, k: 0, f: 10, g: 1, c: '#a9604a', w: [1, 2] }], ['one with a ground floor of its own colour', { ...box, h: 14, k: 0, f: 1, g: 1, gc: '#777777' }],

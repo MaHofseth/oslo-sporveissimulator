@@ -4,11 +4,14 @@ import { describe, expect, it } from 'vitest';
 import type { ChunkData, NetworkData } from '../src/map';
 import { CUTOUT, OSLOS, HALL, RAILWAY, STAGES, along, fences, floor, level, portals, rail, yard } from '../src/world/areas/oslos/plan';
 import { cross } from '../src/world/areas/oslos/platform';
+import { cuttings, overStreet, portalsOfTunnels } from '../src/world/areas/oslos/track';
 import { MASSES } from '../src/world/areas/oslos/station';
 import { CAR, GAP, HALF, HIGH, PARKED, RUNS, long, stance } from '../src/world/areas/oslos/trains';
 import { CityGround } from '../src/car/ground';
 import { Car, IDLE } from '../src/car/physics';
 import { DECKS, Deck, KERB, deckHeight, out } from '../src/world/decks';
+import { drawDeck, Works } from '../src/world/decks/model';
+import { Mesher } from '../src/world/mesh';
 import { faceted } from '../src/world/terrain';
 
 const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../public/map/${name}.json`, import.meta.url), 'utf8'));
@@ -119,6 +122,33 @@ describe('what goes over the railway', () => {
   });
   it('does not reach the rails of the tram, but for Geitabru which they lie on', () => {
     for (const p of tram) for (const d of decks) { const f = d.find(p.x, p.z, 1.6); if (!f) continue; if (d.plan.name === 'Geitabru') expect(Math.abs(f.y - p.y), `at ${p.x}, ${p.z}`).toBeLessThan(0.25); else expect(Math.abs(f.y - p.y), `${d.plan.name} at ${p.x}, ${p.z}`).toBeGreaterThan(4.5); }
+  });
+  it('has nothing stand up through the rails on Geitabru, of the bridge or of the walls of the railway under it', () => {
+    const d = DECKS.find((k) => k.plan.name === 'Geitabru')!, w = new Works(2180, 1610), under = new Mesher(2180, 1610), beds = new Mesher(2180, 1610, true), dark = new Mesher(2180, 1610);
+    drawDeck(w, d, drawn); for (const _ of cuttings(under, beds, drawn)) void _; portalsOfTunnels(under, dark, drawn); overStreet(under, drawn);
+    type Point = [across: number, up: number, along: number];
+    /** What of a flat shape lies on one side of a plane. */
+    const clip = (p: Point[], far: (q: Point) => number): Point[] => p.flatMap((a, i) => { const b = p[(i + 1) % p.length], u = far(a), v = far(b), out: Point[] = u >= 0 ? [a] : []; if (u >= 0 !== v >= 0) { const t = u / (u - v); out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]); } return out; });
+    const wrong: string[] = []; let looked = 0, edges = 0;
+    const parts = ([['road', w.road], ['stone', w.stone], ['steel', w.steel], ['paint', w.paint], ['a wall of the railway', under], ['its bed', beds], ['a tunnel', dark]] as const).flatMap(([name, m]) => { const p = m.part(); return p ? [{ name, p }] : []; });
+    for (const e of net.edges) {
+      if (e.tunnel || e.third || !e.y.some((y, i) => { const f = d.find(e.p[2 * i], e.p[2 * i + 1]); return f && Math.abs(f.y - y) < 1; })) continue; edges++;
+      for (let i = 1; i < e.y.length; i++) {
+        const [ax, az, bx, bz] = e.p.slice(2 * i - 2, 2 * i + 2), l = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / l, dz = (bz - az) / l, g = (e.y[i] - e.y[i - 1]) / l; if (!d.find(ax, az, 1) && !d.find(bx, bz, 1)) continue; looked++;
+        for (const { name, p: { pos, idx } } of parts) for (let t = 0; t + 2 < (idx ? idx.length : pos.length / 3); t += 3) {
+          const tri = [0, 1, 2].map((c): Point => { const k = (idx ? idx[t + c] : t + c) * 3, x = pos[k] + 2180 - ax, z = pos[k + 2] + 1610 - az, s = x * dx + z * dz; return [z * dx - x * dz, pos[k + 1] - e.y[i - 1] - s * g, s]; });
+          if (Math.min(...tri.map((q) => q[2])) > l || Math.max(...tri.map((q) => q[2])) < 0) continue;
+          const p = clip(clip(clip(clip(tri, (q) => q[0] + 1.25), (q) => 1.25 - q[0]), (q) => q[2]), (q) => l - q[2]); if (!p.length) continue;
+          const low = Math.min(...p.map((q) => q[1])), high = Math.max(...p.map((q) => q[1])); if (high > 0.06 && low < 3.4) wrong.push(`${name} ${high.toFixed(2)} m over the rails at ${ax.toFixed(0)}, ${az.toFixed(0)}`);
+        }
+      }
+    }
+    expect(edges).toBeGreaterThan(3); expect(looked).toBeGreaterThan(50); expect(wrong).toEqual([]);
+  });
+  it('has the road on Geitabru level with its rails, and with the street at both ends', () => {
+    const d = DECKS.find((k) => k.plan.name === 'Geitabru')!; let n = 0;
+    for (const p of tram) { const f = d.find(p.x, p.z); if (!f || Math.abs(f.y - p.y) > 1) continue; n++; expect(Math.abs(f.y - p.y), `at ${p.x}, ${p.z}`).toBeLessThan(0.05); }
+    expect(n).toBeGreaterThan(50);
   });
 });
 

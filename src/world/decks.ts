@@ -3,6 +3,7 @@
  * over each other or over the tram they are written down as a `DeckPlan`: a line with heights and widths. The models are made
  * from it (decks/model.ts), and whatever drives or walks asks here how high the road is. No graphics.
  */
+import { PATH as BUSPATH } from './areas/busterminal/plan';
 import type { Walls } from '../car/walls';
 import type { NetworkData } from '../map';
 import { JOINS } from './decks/joins';
@@ -262,7 +263,7 @@ export const out = (q: Station, side: number, up = 0): readonly [number, number,
 
 // ---------- where they are ----------
 /** Every deck in town. Each part of town writes its own in a plan.ts without graphics, and adds it here. */
-const PLANS: readonly (readonly DeckPlan[])[] = [SINSEN, GAUSTAD, OSLOS, STORO, MAJORSTUEN, FORSKNINGSPARKEN, ROA, SAETER, SKOYEN, AKERSELVA, MOUTH, WEST, TOWN, METRO, STAIRS];
+const PLANS: readonly (readonly DeckPlan[])[] = [SINSEN, [BUSPATH], GAUSTAD, OSLOS, STORO, MAJORSTUEN, FORSKNINGSPARKEN, ROA, SAETER, SKOYEN, AKERSELVA, MOUTH, WEST, TOWN, METRO, STAIRS];
 const CELL = 20, grid = new Map<string, Deck[]>(), cell = (x: number, z: number): string => `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
 export const DECKS: readonly Deck[] = PLANS.flat().map((p) => {
   const d = new Deck(p), seen = new Set<string>();

@@ -14,7 +14,7 @@ Drive an SL18, an SL95 or an SL79 tram, or the MX3000 metro train, through Oslo 
 | I, K | The SL79's door switch or the SL95's door handle, up and down |
 | ← → | Set the points ahead |
 | R | Change ends, also on the move: the tram rolls on the way it was going, power in the new cab slows it, and once it has stopped it drives the way you look. R again before that puts you back. On a line this turns the trip into free roam |
-| C, F | Next camera, free camera. There W, A, S, D fly level, Space is up and Shift down, as in Minecraft; tap W twice and hold it to go fast. The small map follows the camera. From outside, leaves in front of the camera or the tram thin out |
+| C, F | Next camera, free camera. There W, A, S, D fly level, Space is up and Shift down, as in Minecraft; tap W twice and hold it to go fast. The small map follows the camera. From outside the camera stays as far off and at the angle you have set: houses, trees and bridges in its way thin out in the picture. Only in tunnels does it come closer |
 | G | Fast travel: pick a stop or depot on the map |
 | B | Bell. On the metro train a horn in two tones, for as long as you hold it |
 | H, Z | Horn while held, sand |
@@ -105,6 +105,7 @@ Karl Johans gate is modelled from the university to Jernbanetorget: Grand Hotel,
 - Aker brygge with its harbour: ferries, sailing ships and a marina rocking at the quays, a ferry that comes and goes, and granite paving and boardwalks you can walk on, right out on the jetties.
 - The houses of Aker brygge, and Tjuvholmen with its canals and bridges, the beach, the sculpture park, the lift tower Tjuvtitten and Astrup Fearnley Museet under its glass roof. Outlines are from OpenStreetMap, roof heights and the shape of the museum's roof from Kartverket's laser. What the fronts look like is read off photographs; their windows and balconies, and where lamps and sculptures stand, are estimates.
 - Oslo S with its platforms, railway yard and trains, and with Posthuset, Nylandsbrua, Akrobaten and Nordenga bru. Platforms 13–19 can be visited on foot.
+- Oslo bussterminal under Galleri Oslo: the lanes from Schweigaards gate and Vaterland, the twenty bays A1 to A20, B1 to B6 along the street and C1 to C3 in the west can be driven, cycled and walked. Buses stand there, and a few drive round and wait for you. The numbers of the platforms are those of the national stop register, outlines and lanes OpenStreetMap's, and heights Kartverket's; the hall is seen through its glass and cannot be walked into. Which bus stands where is made up.
 - Grensen, Storgata and Prinsens gate with their own houses, from Stortorvets Gjæstgiveri and the round corner towers to Gassverket and Postgården, and shops that light up at night.
 - Josefines gate and Thereses gate, along lines 17 and 18: the villas of Homansbyen behind their gardens, and the apartment houses and shops up to Adamstuen.
 - Majorstuen: the squares before Majorstuhuset and Vinkelgården, Valkyrie plass with its lindens, Bjørnefontenen, and the open underground station behind with platforms, trains and a footbridge.

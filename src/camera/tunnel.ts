@@ -35,8 +35,10 @@ const OVER = 4.05;
 const NEAREST = 4, ALONG = 12;
 /** How far aside it moves in a hall over a platform, and over how many metres it does so. */
 const ASIDE = 1.1, RAMP = 10;
-/** How fast the camera comes nearer on a curve, and goes back after it, metres a second. */
-const IN = 14, OUT = 3;
+/** How fast the camera comes nearer before a curve, and goes back after it, metres a second; how far ahead it looks for the next one, and at places how far apart, metres; and how many seconds there has to have been room before it goes back, so that it does not go in and out. */
+const IN = 4, OUT = 1.5, SEES = 72, PART = 8, WAIT = 5;
+/** Where it is out in the open for no longer than this between two tunnels, it stays as in a tunnel, metres. */
+const GAP = 160;
 /** How much its height over the rails changes at most, metres for each metre of track, and from how far off it does so for a lower roof. */
 const SLOPE = 0.15, AHEAD = 20;
 /** Half the width of a tube, as tested by inside(): a little less than the narrowest drawn. */
@@ -93,7 +95,11 @@ export class Tubes {
   }
 
   /** Whether a place on the track is in a tunnel. */
-  private under(way: Way, s: number): boolean { return !!this.net.edges[way.locate(s).edge]?.tunnel; }
+  private dug(way: Way, s: number): boolean { return !!this.net.edges[way.locate(s).edge]?.tunnel; }
+  /** The same for the camera behind the train, for which a short stretch in the open between two tunnels counts as well. */
+  private under(way: Way, s: number): boolean { return this.dug(way, s) || this.gaps.some(([a, b]) => s > a && s < b); }
+  private gaps: [number, number][] = [];
+  private bridge(way: Way, from: number, to: number): void { this.gaps = []; let end: number | undefined, was = false; for (let s = Math.floor(from / 4) * 4; s <= to; s += 4) { const now = this.dug(way, s); if (now && !was && end !== undefined && s - end < GAP) this.gaps.push([end - 4, s + 4]); if (!now && was) end = s; was = now; } }
 
   /** How far along the track the nearest tube is from a stretch of it: 0 with any of it in one, EASE if there is none nearer than that. */
   private reach(way: Way, from: number, to: number): number {
@@ -161,19 +167,27 @@ export class Tubes {
     return most;
   }
 
+  /** How far behind the train it can be with its end at `rear`, and how far up it look, and see it past the wall. */
+  private static room(way: Way, rear: number, length: number, want: number): { back: number; along: number } {
+    let along = Math.min(ALONG, length * 0.35);
+    for (; along > 3; along -= 3) {
+      let d = NEAREST; while (d < want && Tubes.stray(way, rear - Math.min(want, d + 1), rear + along) <= STRAY) d = Math.min(want, d + 1);
+      if (d > NEAREST || Tubes.stray(way, rear - d, rear + along) <= STRAY) return { back: d, along };
+    }
+    return { back: NEAREST, along: 3 };
+  }
+  private readonly known = new Map<number, { back: number; along: number }>(); private want = 0; private goal = 0; private free = 0;
+
   /**
    * The camera in the tube: `rear` is where the end of the train is on the way, `want` how far behind it the camera would be, and `dt` the
    * time since the last picture (0 to settle at once). It comes nearer where the track curves, so that it still sees the train past the wall.
    */
   chase(way: Way, rear: number, length: number, want: number, dt = 0, ground?: Ground): Shot & { s: number } {
-    want = Math.max(NEAREST, want);
-    let ahead = Math.min(ALONG, length * 0.35), best = NEAREST;
-    for (; ahead > 3; ahead -= 3) {
-      let d = NEAREST;
-      while (d < want && Tubes.stray(way, rear - Math.min(want, d + 1), rear + ahead) <= STRAY) d = Math.min(want, d + 1);
-      if (d > NEAREST || Tubes.stray(way, rear - d, rear + ahead) <= STRAY) { best = d; break; }
-    }
-    ahead = Math.max(3, ahead);
+    want = Math.max(NEAREST, want); const fresh = !(this.back >= 0) || dt <= 0; if (fresh || this.want !== want) { this.known.clear(); this.want = want; }
+    // The nearest it has to be from here to a while ahead: worked out once for each place, so that it is one or two a second.
+    let best = want, ahead = Infinity; for (let k = Math.floor(rear / PART), n = 0; n <= SEES / PART; n++) { const o = this.known.get(k + n) ?? Tubes.room(way, (k + n) * PART, length, want); this.known.set(k + n, o); best = Math.min(best, o.back); ahead = Math.min(ahead, o.along); }
+    this.free = best > this.goal * 1.1 ? this.free + dt : 0; if (fresh || best < this.goal * 0.95 || this.free > WAIT) { this.goal = best; this.free = 0; }
+    best = this.goal; if (this.known.size > 200) this.known.clear();
     const ease = (now: number, to: number): number => (!(now >= 0) || dt <= 0 ? to : to < now ? Math.max(to, now - IN * dt) : Math.min(to, now + OUT * dt));
     this.back = ease(this.back, best); this.along = ease(this.along, ahead);
     const s = rear - this.back, p = way.pose(s), side = this.aside(way, s), q = way.pose(rear + this.along), up = this.height(way, s, ground);
@@ -186,7 +200,7 @@ export class Tubes {
    * then swings round to its place, and the other way before one, so that it clears the walls of the cutting.
    */
   view(way: Way, rear: number, length: number, want: number, open: Shot, dt: number, ground: Ground): Shot | undefined {
-    const near = this.chase(way, rear, length, want, dt, ground), far = this.reach(way, near.s, rear + length / 2) / EASE;
+    this.bridge(way, rear - want - EASE - GAP, rear + length / 2 + EASE + GAP); const near = this.chase(way, rear, length, want, dt, ground), far = this.reach(way, rear - want, rear + length / 2) / EASE; this.open = smooth(far);
     // Over the land, rising well before the wall of a cutting, and over the roof of the train where the camera swings across it.
     const floor = (x: number, y: number, z: number): number => {
       let low = this.inside(x, y, z, ground) ? -1e3 : (ground(x, z) ?? -1e3) + 0.6;
@@ -202,7 +216,7 @@ export class Tubes {
       return low;
     };
     if (far >= 1) {
-      this.back = this.along = this.turn = NaN;
+      this.back = this.along = this.turn = NaN; this.free = 0;
       if (this.last && dt > 0 && this.last.age + dt < SPREAD) return this.steady(open, dt, floor, false); // a jump on the way out, to make up yet
       this.last = undefined; return undefined;
     }
@@ -221,6 +235,8 @@ export class Tubes {
     return this.steady(shot, dt, floor);
   }
 
+  /** How much of the camera is the one in the open, 0 to 1. */
+  open = 1;
   /** Whether a bridge or a roof lies between the camera as it was and where it would be: it stays under it until it is out from there. */
   private held(was: Spot, at: Spot): boolean { const o = overhead(at.x, at.z, was.y); return o !== undefined && at.y > o - ROOM; }
 
@@ -249,10 +265,10 @@ export class Tubes {
    * the open, where main.ts places it as ever.
    */
   lineside(way: Way, s: number, at: number, ground?: Ground): { s: number; eye: Spot } | undefined {
-    if (!this.under(way, at)) return undefined;
+    if (!this.dug(way, at)) return undefined;
     // Where the roof is too low to hang over a train, as by the portals at Majorstuen, it waits before that, or else past it.
     const low = (q: number): boolean => this.room(way, q, ground) < 3.85;
-    if (low(at)) { let a = at, b = at; while (low(a) && at - a < 60) a--; while (low(b) && b - at < 60) b++; at = this.under(way, a) && !low(a) ? a : this.under(way, b) && !low(b) ? b : at; }
+    if (low(at)) { let a = at, b = at; while (low(a) && at - a < 60) a--; while (low(b) && b - at < 60) b++; at = this.dug(way, a) && !low(a) ? a : this.dug(way, b) && !low(b) ? b : at; }
     let ahead = at - s;
     while (ahead > 15 && Tubes.stray(way, s, s + ahead, 0, POST) > 1.8) ahead -= 5;
     // Over a platform if there is one, as columns may stand between the tracks.

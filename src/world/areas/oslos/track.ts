@@ -1,4 +1,5 @@
 /** The railway itself: ballast, sleepers and rails, buffers, cuttings with their walls, tunnel mouths, and the overhead line. */
+import { deckHeight } from '../../decks';
 import { roof } from '../../land';
 import { Mesher, rgb, type RGB, type Vec } from '../../mesh';
 import { CARRIER, CONTACT, PIT, RAILWAY, along, beside, mouths, pits, portals, rail, type Pose, type Track } from './plan';
@@ -45,6 +46,16 @@ export function buffers(fine: (x: number, z: number) => Mesher): void {
 const near = (t: Track, i: number, x: number, z: number): number => { const a = t.p[i - 1], b = t.p[i], ux = b[0] - a[0], uz = b[1] - a[1], u = Math.max(0, Math.min(1, ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz || 1))); return Math.hypot(a[0] + ux * u - x, a[1] + uz * u - z); };
 
 const inPit = (x: number, z: number, but: number): boolean => pits.some((p, n) => n !== but && p.some((_, i) => i > 0 && Math.abs(p[i][0] - x) + Math.abs(p[i][1] - z) < 60 && ((a, b): boolean => { const ux = b[0] - a[0], uz = b[1] - a[1], u = ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz); return u > -0.02 && u < 1.02 && Math.hypot(a[0] + ux * u - x, a[1] + uz * u - z) < PIT - 0.06; })(p[i - 1], p[i])));
+/** The road of a bridge that lies so low over the top of a wall, `y`, that a railing on that would not go under it. */
+const bridge = (x: number, z: number, y: number): number | undefined => deckHeight(x, z, y + 0.8);
+/** So far under the road of a bridge the wall of a cutting ends that goes in under it. */
+const SUNK = 0.15;
+/** Where, from 0 to 1 along a way of `long` metres, one thing ends and the next begins. */
+function turns(kind: (t: number) => number, long: number): number[] {
+  const out: number[] = [], n = Math.ceil(long / 0.5);
+  for (let i = 1, was = kind(0); i <= n; i++) { const now = kind(i / n); if (now === was) continue; let a = (i - 1) / n, b = i / n; for (let k = 0; k < 7; k++) { const c = (a + b) / 2; if (kind(c) === was) a = c; else b = c; } out.push((a + b) / 2); was = now; }
+  return out;
+}
 /** The cuttings: a floor of stones between walls that reach up to the land. `land` is the height of the ground that is drawn. */
 export function* cuttings(m: Mesher, beds: Mesher, land: (x: number, z: number) => number): Generator<void> {
   for (let n = 0; n < pits.length; n++) {
@@ -53,16 +64,22 @@ export function* cuttings(m: Mesher, beds: Mesher, land: (x: number, z: number) 
       const q = (k: number, o: number): [number, number] => beside(p, k, o), f = (k: number, o: number): Vec => { const [x, z] = q(k, o); return [x, p[k][2] - 0.55, z]; };
       beds.quad(f(i - 1, -PIT - 0.3), f(i - 1, PIT + 0.3), f(i, PIT + 0.3), f(i, -PIT - 0.3), WHITE, 255, [0.01, 0, 0.11, 3]);
       for (const o of [-PIT, PIT]) {
-        const [a, b] = o > 0 ? [i, i - 1] : [i - 1, i], A = q(a, o), B = q(b, o);
-        if (inPit((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, n) || inPit(A[0], A[1], n) && inPit(B[0], B[1], n)) continue;
-        const ya = Math.max(land(...A), land(...q(a, o * 1.15))) + 0.14, yb = Math.max(land(...B), land(...q(b, o * 1.15))) + 0.14, la = p[a][2] - 0.7, lb = p[b][2] - 0.7;
-        if (ya < la + 0.7 && yb < lb + 0.7) { const ga = land(...A) - 0.1, gb = land(...B) - 0.1, w = (y0: number, y1: number, y2: number, y3: number, flip: boolean): void => { const u: Vec[] = [[A[0], y0, A[1]], [B[0], y1, B[1]], [B[0], y2, B[1]], [A[0], y3, A[1]]]; m.quad(...((flip ? [u[1], u[0], u[3], u[2]] : u) as [Vec, Vec, Vec, Vec]), EARTH); }; w(la, lb, Math.max(lb, gb + 0.13), Math.max(la, ga + 0.13), false); w(Math.min(la, ga), Math.min(lb, gb), lb + 0.15, la + 0.15, true); continue; } // hardly a step: only close the gap
-        const A2 = q(a, o * 1.17), B2 = q(b, o * 1.17);
-        m.quad([A[0], la, A[1]], [B[0], lb, B[1]], [B[0], yb, B[1]], [A[0], ya, A[1]], SHADE);
-        m.quad([A[0], ya, A[1]], [B[0], yb, B[1]], [B2[0], yb, B2[1]], [A2[0], ya, A2[1]], CONCRETE);
-        m.quad([B2[0], yb - 0.8, B2[1]], [A2[0], ya - 0.8, A2[1]], [A2[0], ya, A2[1]], [B2[0], yb, B2[1]], CONCRETE);
-        // A railing along the edge.
-        if (ya > la + 1.8 || yb > lb + 1.8) { const r = (P: readonly number[], y: number): Vec => [P[0], y, P[1]]; for (const h of [0.55, 1.05]) { m.quad(r(A2, ya + h), r(B2, yb + h), r(B2, yb + h + 0.05), r(A2, ya + h + 0.05), GREY); m.quad(r(B2, yb + h), r(A2, ya + h), r(A2, ya + h + 0.05), r(B2, yb + h + 0.05), GREY); } m.post(A2[0], ya - 0.1, A2[1], 0.03, 1.2, GREY, 4); }
+        const [a, b] = o > 0 ? [i, i - 1] : [i - 1, i], A = q(a, o), B = q(b, o), [A1, B1, A2, B2] = [q(a, o * 1.15), q(b, o * 1.15), q(a, o * 1.17), q(b, o * 1.17)], mid = (P: readonly number[], Q: readonly number[], t: number): [number, number] => [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t];
+        const rim = (t: number): number => Math.max(land(...mid(A, B, t)), land(...mid(A1, B1, t))) + 0.14, foot = (t: number): number => p[a][2] + (p[b][2] - p[a][2]) * t - 0.7;
+        // None within another cutting, and lower under a bridge: it is cut where either begins or ends.
+        const kind = (t: number): number => { const [x, z] = mid(A, B, t); return inPit(x, z, n) ? 2 : bridge(x, z, rim(t)) === undefined ? 0 : 1; }, cuts = [0, ...turns(kind, Math.hypot(B[0] - A[0], B[1] - A[1])), 1];
+        for (let c = 1; c < cuts.length; c++) {
+          const [t0, t1] = [cuts[c - 1], cuts[c]], is = kind((t0 + t1) / 2); if (is === 2) continue;
+          const [C, D, C2, D2] = [mid(A, B, t0), mid(A, B, t1), mid(A2, B2, t0), mid(A2, B2, t1)], lc = foot(t0), ld = foot(t1);
+          // Under a bridge it ends in the body of that, or it would stand up through the road and the rails there.
+          const top = (P: [number, number], P2: [number, number], t: number): number => (is ? Math.min(rim(t), ...[P, P2].map((v) => (bridge(...v, rim(t)) ?? Infinity) - SUNK)) : rim(t)), yc = top(C, C2, t0), yd = top(D, D2, t1);
+          if (yc < lc + 0.7 && yd < ld + 0.7) { const gc = land(...C) - 0.1, gd = land(...D) - 0.1, w = (y0: number, y1: number, y2: number, y3: number, flip: boolean): void => { const u: Vec[] = [[C[0], y0, C[1]], [D[0], y1, D[1]], [D[0], y2, D[1]], [C[0], y3, C[1]]]; m.quad(...((flip ? [u[1], u[0], u[3], u[2]] : u) as [Vec, Vec, Vec, Vec]), EARTH); }; w(lc, ld, Math.max(ld, gd + 0.13), Math.max(lc, gc + 0.13), false); w(Math.min(lc, gc), Math.min(ld, gd), ld + 0.15, lc + 0.15, true); continue; } // hardly a step: only close the gap
+          m.quad([C[0], lc, C[1]], [D[0], ld, D[1]], [D[0], yd, D[1]], [C[0], yc, C[1]], SHADE);
+          m.quad([C[0], yc, C[1]], [D[0], yd, D[1]], [D2[0], yd, D2[1]], [C2[0], yc, C2[1]], CONCRETE);
+          m.quad([D2[0], yd - 0.8, D2[1]], [C2[0], yc - 0.8, C2[1]], [C2[0], yc, C2[1]], [D2[0], yd, D2[1]], CONCRETE);
+          // A railing along the edge, but none under a bridge.
+          if (!is && (yc > lc + 1.8 || yd > ld + 1.8)) { const r = (P: readonly number[], y: number): Vec => [P[0], y, P[1]]; for (const h of [0.55, 1.05]) { m.quad(r(C2, yc + h), r(D2, yd + h), r(D2, yd + h + 0.05), r(C2, yc + h + 0.05), GREY); m.quad(r(D2, yd + h), r(C2, yc + h), r(C2, yc + h + 0.05), r(D2, yd + h + 0.05), GREY); } m.post(C2[0], yc - 0.1, C2[1], 0.03, 1.2, GREY, 4); }
+        }
       }
     }
     yield;

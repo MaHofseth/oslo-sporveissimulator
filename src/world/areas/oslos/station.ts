@@ -1,10 +1,10 @@
-/** The big shapes at Oslo S: the station behind its front, with the slab of offices across the tracks, Posthuset, the brown block beside it and Galleri Oslo. */
+/** The big shapes at Oslo S: the station behind its front, with the slab of offices across the tracks, Posthuset and the brown block beside it. */
 import type { Works } from '../../decks/model';
 import { Mesher, rgb, type RGB, type Vec } from '../../mesh';
 import type { Spot2 } from './plan';
 import { lid, outward, wall, walls, type Front } from './look';
 
-const ROOF = rgb('#6b6560'), BROWN = rgb('#4a3a33'), TOP = rgb('#57524e'), PALE = rgb('#cfcabf'), CEILING = rgb('#b9b2a4'), POST = rgb('#3a3532'), RED = rgb('#74503f'), GREY = rgb('#8f979b'), GLASS = rgb('#46586a');
+const ROOF = rgb('#6b6560'), BROWN = rgb('#4a3a33'), TOP = rgb('#57524e'), CEILING = rgb('#b9b2a4'), POST = rgb('#3a3532'), GREY = rgb('#8f979b'), GLASS = rgb('#46586a');
 const ring = (s: string): Spot2[] => s.split(' ').map((q) => q.split(',').map(Number) as unknown as Spot2);
 /** A mass with the same wall all round, and how high it stands. */
 export interface Mass { ring: Spot2[]; y0: number; y1: number; front: Front; top?: RGB }
@@ -84,26 +84,8 @@ export function block(fronts: Mesher, to: Works): void {
   walls(fronts, BLOCK_UP, BLOCK_TOP, BLOCK_TOP + 5, 'metal', rgb('#77665e')); lid(to.stone, BLOCK_UP, BLOCK_TOP + 5, TOP);
 }
 
-// ---------- Galleri Oslo ----------
-/** Galleri Oslo, on both sides of Nylandsbrua: what is under the bridge is open. Its long roof is a vault of glass. */
-export const GALLERI: readonly { ring: Spot2[]; top: number; spine?: readonly [Spot2, Spot2] }[] = [
-  { ring: ring('1545.4,711.7 1547.6,703.6 1586.4,714.6 1589.5,704.5 1634,718.1 1641.4,720.3 1633.8,751.9 1593.2,739.9 1563.2,732.4 1540.5,727.2'), top: 20.5, spine: [[1552, 719], [1636, 743]] },
-  { ring: ring('1509.7,718.1 1505.8,712.3 1519.4,704.1 1545.4,711.7 1540.5,727.2'), top: 12 },
-  { ring: ring('1683.6,733.4 1721.9,745 1760.3,756.6 1799.1,768.3 1841.2,781 1834,814 1801.5,804.4 1785.3,799.5 1685.7,768.7 1674.6,765.4'), top: 22, spine: [[1686, 752], [1833, 798]] },
-  { ring: ring('1841.2,781 1847.7,783 1859.5,744.8 1888.7,753.9 1874,803.8 1867.3,806.5 1866.2,810.2 1871.1,811.9 1861,834.2 1853.9,830.8 1846.9,822.7 1847.2,818.4 1834,814'), top: 25.5 },
-];
-export function galleri(fronts: Mesher, to: Works): void {
-  for (const { ring: r, top, spine } of GALLERI) {
-    walls(fronts, r, 2, top, 'shops', undefined, 2.4); lid(to.stone, r, top, ROOF); rim(to, r, top, RED);
-    if (!spine) continue;
-    const [a, b] = spine, l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, k = Math.round(l / 12);
-    for (let j = 0; j < 6; j++) { const at = (p: number, q: number): Vec => { const u = (Math.PI * q) / 6, o = -Math.cos(u) * 5; return [a[0] + ((b[0] - a[0]) * p) / k + nx * o, top + Math.sin(u) * 4.2, a[1] + ((b[1] - a[1]) * p) / k + nz * o]; }; for (let i = 0; i < k; i++) to.steel.quad(at(i, j + 1), at(i, j), at(i + 1, j), at(i + 1, j + 1), (i + j) % 2 ? GLASS : rgb('#52667a')); }
-    for (const p of [a, b]) for (let j = 0; j < 6; j++) { const at = (q: number): Vec => { const u = (Math.PI * q) / 6, o = -Math.cos(u) * 5; return [p[0] + nx * o, top + Math.sin(u) * 4.2, p[1] + nz * o]; }, m: Vec = [p[0], top, p[1]]; to.steel.quad(m, at(j), at(j + 1), at(j + 1), PALE); to.steel.quad(m, at(j + 1), at(j), at(j), PALE); }
-  }
-}
-
 /** What the camera, the van and people bump into: outlines from the ground up to a height. */
 export const MASSES: readonly { ring: readonly Spot2[]; y0: number; y1: number }[] = [
   ...STATION.slice(0, 1), { ring: SLAB, y0: 1, y1: 42 }, INSIDE, { ring: SOUTH, y0: UP, y1: SOUTH_TOP }, STATION[3], ...FINGERS.map(({ a, b, c, d }) => ({ ring: [a, b, c, d], y0: 1, y1: 8.5 })),
-  { ring: POST_BASE, y0: 1, y1: 9.4 }, { ring: POST_WEST, y0: 9, y1: POST_TOP[0] }, { ring: POST_EAST, y0: 9, y1: POST_TOP[1] }, { ring: BLOCK_FOOT, y0: 1, y1: 9.2 }, { ring: BLOCK, y0: 9.2, y1: BLOCK_TOP }, ...GALLERI.map((g) => ({ ring: g.ring, y0: 1, y1: g.top })),
+  { ring: POST_BASE, y0: 1, y1: 9.4 }, { ring: POST_WEST, y0: 9, y1: POST_TOP[0] }, { ring: POST_EAST, y0: 9, y1: POST_TOP[1] }, { ring: BLOCK_FOOT, y0: 1, y1: 9.2 }, { ring: BLOCK, y0: 9.2, y1: BLOCK_TOP },
 ];

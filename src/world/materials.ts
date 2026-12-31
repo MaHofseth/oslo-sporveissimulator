@@ -15,11 +15,12 @@ import { PALETTES } from './palette';
 import { Paving } from './sidewalks/look';
 import { Street } from './street/look';
 import { pierceable } from './torn';
-import { stepsAside } from '../shade/aside';
 
 /** Seconds that the waves on all water have run, set by whoever draws the harbour. */
 export const waves = { value: 0 };
 /** A material for streets and pavements: rain leaves puddles on it, except where it is green. */
+/** The track never gives way to a camera (shade/aside.ts). */
+const staying = <M extends THREE.Material>(m: M): M => { m.defines = { ...m.defines, AIR_STAYS: '' }; return m; };
 export function paved(o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial(o);
   m.defines = { ...m.defines, AIR_PUDDLES: '' };
@@ -32,8 +33,8 @@ export class Materials {
   /** Where the alpha of the vertex colour is 0 it lies in a tunnel, in the light of its lamps and not of the sky (`lamplit` in tracks.ts). */
   readonly prop = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 });
   /** Ballast and sleepers on the trams' bridges, in the colours of clear weather. */
-  readonly gravel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-  readonly rail = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.15 });
+  readonly gravel = staying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  readonly rail = staying(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.15 }));
   readonly light = new THREE.MeshBasicMaterial({ vertexColors: true });
   readonly sea = new THREE.MeshStandardMaterial({ roughness: 0.16, side: THREE.DoubleSide });
   readonly tree = foliage(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
@@ -60,7 +61,7 @@ export class Materials {
   constructor(private readonly anisotropy: number, now = true) {
     // Two layers of small waves pass through each other. Far off the picture they come from is blurred, so they cannot shimmer, and
     // the water gets rougher instead: that draws out the path of the sun. The sky it mirrors is added in src/shade/.
-    this.sea.defines = { ...this.sea.defines, AIR_SMOOTH: '', AIR_ROOFS: '.1', AIR_BELOW: '(airHaze * .6)' };
+    this.sea.defines = { ...this.sea.defines, AIR_STAYS: '', AIR_SMOOTH: '', AIR_ROOFS: '.1', AIR_BELOW: '(airHaze * .6)' };
     this.sea.onBeforeCompile = (s) => {
       s.uniforms.clock = waves;
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float clock;')
@@ -258,9 +259,10 @@ const LEAVES = /* glsl */`
  * air comes through them, so no crown is black from below.
  */
 export function foliage<M extends THREE.MeshStandardMaterial>(m: M): M {
+  m.defines = { ...m.defines, AIR_THINS: '' }; // they step aside on a phone, too (shade/thins.ts)
   m.userData.leafy = true; // a shot goes through what is green of it (struck.ts)
   m.onBeforeCompile = (s) => {
-    pierceable(s); stepsAside(s);
+    pierceable(s);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vLeaf; varying vec3 vLeafSide;').replace('#include <begin_vertex>', `#include <begin_vertex>
       vLeaf = vec4(position * .55, 1.); vLeafSide = normal; // both in the tree's own axes, as each tree is turned another way
       #ifdef USE_INSTANCING
