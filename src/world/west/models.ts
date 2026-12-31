@@ -10,7 +10,7 @@ import { at, facing, middle, on, ring, rounded, side, sides } from './brush';
  * of their square, and stand in LANDMARKS as `ws-<way>`.
  */
 export type House = ChunkData['buildings'][number];
-export interface Model { /** Ways of the map that it stands for. */ ways?: readonly number[]; /** Where it stands, if it is none of them. */ at?: Spot; make(b: Brush, p: P[], houses: House[]): void }
+export interface Model { /** Ways of the map that it stands for. */ ways?: readonly number[]; /** Where it stands, if it is none of them. */ at?: Spot; make(b: Brush, p: P[], houses: House[]): void; /** What it is on the historical map, if it is something else there. */ old?: Model['make'] }
 
 const flat = (p: readonly P[]): number[] => p.flatMap((q) => [q.x, q.y]);
 const house = (p: readonly P[] | readonly Spot[], o: Partial<House> & { h: number }): House => ({ p: Array.isArray(p[0]) ? (p as readonly Spot[]).flat() : flat(p as readonly P[]), o: [], k: 0, g: 1, ...o });
@@ -158,7 +158,7 @@ function bank(part: 0 | 1): Model['make'] {
     } };
     strip(n, s); if (!part) strip([n.at(-1)!, NORTH[1][0]], [s.at(-1)!, SOUTH[1][0]], true);
     for (let i = 0; i < n.length; i++) { const [x, z, y] = n[i], [X, Z, Y] = s[Math.min(i, s.length - 1)], l = Math.hypot(X - x, Z - z), w = { ux: (X - x) / l, uz: (Z - z) / l }; for (const [u, v, t] of [[x, z, y], [X, Z, Y]]) b.post(u + (u === x ? w.ux : -w.ux), t, v + (u === x ? w.uz : -w.uz), 0.16, 8, '#6f7476', 6); b.box((x + X) / 2, y + 7.2, (z + Z) / 2, w, 0.25, 0.4, l - 2, '#6f7476'); }
-    if (part) { const [a, c] = [n[0], n[2]], l = Math.hypot(c[0] - a[0], c[1] - a[1]), w = { ux: (c[0] - a[0]) / l, uz: (c[1] - a[1]) / l }; for (const o of [9, 20]) { const x = (a[0] + c[0]) / 2 - w.uz * o, z = (a[1] + c[1]) / 2 + w.ux * o; b.box(x, a[2] + 4, z, w, 5, 0.35, l * 0.8, '#d8d9d6'); for (let k = -3; k <= 3; k++) b.post(x + w.ux * k * l * 0.12, a[2], z + w.uz * k * l * 0.12, 0.14, 4, '#6f7476', 6); } }
+    if (part) { const [a, c] = [n[0], n[2]], l = Math.hypot(c[0] - a[0], c[1] - a[1]), w = { ux: (c[0] - a[0]) / l, uz: (c[1] - a[1]) / l }; for (const o of [9, 20]) { const x = (a[0] + c[0]) / 2 + w.uz * o, z = (a[1] + c[1]) / 2 - w.ux * o; /* inward from the north edge, on the bank and not over the street */ b.box(x, a[2] + 4, z, w, 5, 0.35, l * 0.8, '#d8d9d6'); for (let k = -3; k <= 3; k++) b.post(x + w.ux * k * l * 0.12, a[2], z + w.uz * k * l * 0.12, 0.14, 4, '#6f7476', 6); } }
   };
 }
 
@@ -166,5 +166,5 @@ function bank(part: 0 | 1): Model['make'] {
 export interface Standing { model: Model; p: P[]; x: number; z: number }
 export function standing(net: NetworkData, models = MODELS, short = 'ws'): Standing[] {
   const places = new Map((net.landmarks ?? []).map((l) => [l.id, l]));
-  return models.flatMap((model) => model.ways ? model.ways.flatMap((w) => { const l = places.get(`${short}-${w}`); if (!l) return []; const p = ring(l.p), m = middle(p); return [{ model, p, x: m.x, z: m.y }]; }) : [{ model, p: [], x: model.at![0], z: model.at![1] }]);
+  return models.map((m) => (net.changed && m.old ? { ...m, make: m.old } : m)).flatMap((model) => model.ways ? model.ways.flatMap((w) => { const l = places.get(`${short}-${w}`); if (!l) return []; const p = ring(l.p), m = middle(p); return [{ model, p, x: m.x, z: m.y }]; }) : [{ model, p: [], x: model.at![0], z: model.at![1] }]);
 }

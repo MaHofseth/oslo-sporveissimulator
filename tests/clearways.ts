@@ -78,7 +78,7 @@ class Pile {
     return out;
   }
   /** What stands between two places close to each other, if anything. */
-  across(ax: number, ay: number, az: number, bx: number, by: number, bz: number): string | undefined {
+  across(ax: number, ay: number, az: number, bx: number, by: number, bz: number, but?: string): string | undefined {
     const P = this.pos, dx = bx - ax, dy = by - ay, dz = bz - az;
     const k0 = this.key(Math.floor(ax / C), Math.floor(az / C)), k1 = this.key(Math.floor(bx / C), Math.floor(bz / C));
     for (const k of k0 === k1 ? [k0] : [k0, k1]) for (const t of this.cells.get(k) ?? []) {
@@ -86,7 +86,7 @@ class Pile {
       const px = dy * fz - dz * fy, py = dz * fx - dx * fz, pz = dx * fy - dy * fx, det = ex * px + ey * py + ez * pz; if (det < 1e-9 && det > -1e-9) continue;
       const sx = ax - P[o], sy = ay - P[o + 1], sz = az - P[o + 2], u = (sx * px + sy * py + sz * pz) / det; if (u < 0 || u > 1) continue;
       const qx = sy * ez - sz * ey, qy = sz * ex - sx * ez, qz = sx * ey - sy * ex, v = (dx * qx + dy * qy + dz * qz) / det; if (v < 0 || u + v > 1) continue;
-      const w = (fx * qx + fy * qy + fz * qz) / det; if (w > 0 && w < 1) return this.names[this.kind[t]];
+      const w = (fx * qx + fy * qy + fz * qz) / det; if (w > 0 && w < 1 && this.names[this.kind[t]] !== but) return this.names[this.kind[t]];
     }
     return undefined;
   }
@@ -222,7 +222,7 @@ export function places(faults: readonly Fault[], within = 15): { x: number; z: n
 
 type Town = Awaited<ReturnType<typeof town>>;
 /** The drawn things of a square, the last few kept: the next place is mostly in the same one. */
-const near = (t: Town): ((x: number, z: number) => ReturnType<Town['pile']> | undefined) => {
+export const near = (t: Town): ((x: number, z: number) => ReturnType<Town['pile']> | undefined) => {
   const all = new Set(t.net.chunks), size = t.net.chunkSize, kept = new Map<string, ReturnType<Town['pile']>>();
   return (x, z) => { const k = `${Math.floor(x / size)}_${Math.floor(z / size)}`; let p = kept.get(k); if (!p && all.has(k)) { if (kept.size > 7) kept.delete(kept.keys().next().value!); kept.set(k, p = t.pile(k)); } return p; };
 };
@@ -499,6 +499,36 @@ export function brims(t: Town): { looked: number; off: { x: number; z: number; b
       const wall = floors(p.pile, x, z, y + 12, (what) => what !== TUBE), land = floors(q.pile, X, Z, y + 12, (what) => what !== 'the ground'); if (!wall.length || !land.length) continue;
       out.looked++; const by = Math.max(...land) - Math.max(...wall); if (by > 0) out.off.push({ x, z, by });
     }
+  }
+  return out;
+}
+
+/**
+ * Where one would see through the ground beside the rails, or under it: two places a hand apart with the ground at two heights and nothing upright between, or none at all at the one.
+ * Looked at along lines across every track in the open, `reach` metres to either side, and along it. By the places, whatever the fault comes from: every cutting, border and bend that comes near a track is in it.
+ */
+export function gaps(t: Town, reach = 8, only = (_metro: boolean): boolean => true, stride = 1): { looked: number; off: { x: number; z: number; y: number; by: number }[] } {
+  const at = near(t), D = 0.25, HANGS = 0.7, hits: { y: number; what: string }[] = [], out: ReturnType<typeof gaps> = { looked: 0, off: [] };
+  /** The ground there, or `undefined` where a tunnel has it cut away or something else is drawn in its place, or -Infinity where there is nothing at all. */
+  const top = (x: number, z: number): number | undefined => { const p = at(x, z); if (!p || p.cut(x, z)) return undefined; let y = -Infinity, other = false; for (const h of p.pile.through(x, z, hits)) if (h.what === 'the ground') y = Math.max(y, h.y); else other = true; return y === -Infinity && other ? undefined : y; };
+  /** Where one looks into a tunnel of a cutting: the land over it ends there, and nothing stands under it. */
+  const mouth = (x: number, z: number): boolean => { for (const s of SITES) if (x >= s.box[0] && x <= s.box[2] && z >= s.box[1] && z <= s.box[3]) for (const c of s.cuts) { if (!c.plan.covered.length) continue; const f = c.deck.find(x, z); if (f && c.plan.covered.some((k) => k.some((e) => Math.abs(f.s - e) < 0.6))) return true; } return false; };
+  const line = (x: number, z: number, dx: number, dz: number, l: number): void => {
+    let before: number | undefined;
+    for (let s = 0; s <= l; s += D) {
+      const bx = x + dx * s, bz = z + dz * s, now = top(bx, bz), ax = bx - dx * D, az = bz - dz * D, was = before; before = now; out.looked++;
+      if (was === undefined || now === undefined || s === 0 || mouth(bx, bz)) continue; const low = Math.min(was, now), high = Math.max(was, now);
+      if (low === -Infinity) { if (high > low) out.off.push({ x: bx, z: bz, y: high, by: 9 }); continue; }
+      if (high - low < 0.06) continue;
+      // The ground itself, if it only is steep; or what closes it, which may stand a little to the one side or the other: the edge of the ground hangs over it, or it stands out from it. That is asked for straight on and to both sides, as the line may run almost along it.
+      const up = now > was ? 1 : -1, px = (ax + bx) / 2, pz = (az + bz) / 2, two = [at(ax, az), at(bx, bz)], shut = (y: number): boolean => two.some((p) => p?.pile.across(ax, y, az, bx, y, bz) !== undefined) || [0, 0.9, -0.9].some((a) => { const c = Math.cos(a) * HANGS * up, k = Math.sin(a) * HANGS * up, ex = dx * c - dz * k, ez = dz * c + dx * k; return [at(px - ex, pz - ez), at(px + ex, pz + ez)].some((p) => p?.pile.across(px - ex, y, pz - ez, px + ex, y, pz + ez, 'the ground') !== undefined); });
+      if ([0.25, 0.5, 0.75].some((q) => !shut(low + (high - low) * q))) out.off.push({ x: bx, z: bz, y: high, by: high - low });
+    }
+  };
+  for (const e of t.net.edges) if (!e.tunnel && !e.bridge && only(!!e.metro)) for (let i = 1; i < e.y.length; i++) {
+    const [ax, az, bx, bz] = e.p.slice(i * 2 - 2, i * 2 + 2), l = Math.hypot(bx - ax, bz - az); if (l < 0.1) continue; const dx = (bx - ax) / l, dz = (bz - az) / l;
+    for (let s = 0; s < l; s += stride) line(ax + dx * s + dz * reach, az + dz * s - dx * reach, -dz, dx, reach * 2);
+    for (const o of [-6, -4, -2.5, 0, 2.5, 4, 6]) line(ax - dz * o, az + dx * o, dx, dz, l);
   }
   return out;
 }

@@ -31,7 +31,7 @@ export function slices(net: NetworkData): Slice[] {
 }
 
 /** Whether a triangle meets a box round (0, y, 0), by the axes that could part them. */
-function meets(v: ArrayLike<number>, y: number, hx: number, hy: number, hz: number): boolean {
+export function meets(v: ArrayLike<number>, y: number, hx: number, hy: number, hz: number): boolean {
   const a = [v[0], v[1] - y, v[2], v[3], v[4] - y, v[5], v[6], v[7] - y, v[8]], h = [hx, hy, hz];
   for (let k = 0; k < 3; k++) if (Math.min(a[k], a[k + 3], a[k + 6]) >= h[k] || Math.max(a[k], a[k + 3], a[k + 6]) <= -h[k]) return false;
   const e = [[a[3] - a[0], a[4] - a[1], a[5] - a[2]], [a[6] - a[3], a[7] - a[4], a[8] - a[5]], [a[0] - a[6], a[1] - a[7], a[2] - a[8]]];

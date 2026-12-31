@@ -139,6 +139,9 @@ export function* station(out: Sheets, land: Height): Generator<void> {
   [-8, 4, 22, 41, 61, 81, 101, 121, 141, TO].forEach((s, i, all) => { if (i) lay(out, [box(all[i - 1], EDGE.west - 0.02, s, EDGE.east + 0.02)], stones, low); }); yield;
   lay(out, strip(w, e), stones, low, 5);
   for (const [f, left] of [[w, false], [e, true]] as const) upright(out, line(f), (x, z) => low(x, z) - 0.1, path, '#c9c4ba', left); yield; // the edges of the cutting
+  // Across the end of it, where the map's ground goes on a little higher or lower: else a line of sky lies over all the tracks.
+  const across = [w(CUT) - PATH - BANK, w(CUT) - PATH - BANK / 2, w(CUT) - PATH, w(CUT) - PATH + 0.01, w(CUT) - 0.01, w(CUT), 0, e(CUT), e(CUT) + 0.01, e(CUT) + PATH - 0.01, e(CUT) + PATH, e(CUT) + PATH + BANK / 2, e(CUT) + PATH + BANK].map((d) => at(CUT, d)), here: Height = (x, z) => yard(CUT - 0.02, toStation(x, z)[1], land(x, z)), past: Height = (x, z) => land(x + STATION.ux * 0.05, z + STATION.uz * 0.05);
+  for (const left of [false, true]) upright(out, across, (x, z) => Math.min(here(x, z), past(x, z)) - 0.15, (x, z) => Math.max(here(x, z), past(x, z)), BALLAST, left, 'asphalt'); yield;
   for (const n of [0, 1] as const) {
     const cuts: number[] = []; for (let s = CUT; s < END; s += 8) cuts.push(s); cuts.push(END);
     const side = (o: number): Spot[] => cuts.map((s) => at(s, track(n, s) + o)), bed: Height = (x, z) => land(x, z) + 0.1, foot: Height = (x, z) => { const [s, d] = toStation(x, z); return Math.abs(d - track(n, s)) > 2 ? land(x, z) - 0.06 : bed(x, z); };

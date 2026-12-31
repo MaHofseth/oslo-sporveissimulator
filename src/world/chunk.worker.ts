@@ -48,6 +48,7 @@ import { Tracks, platformPoints } from './tracks';
 import { known, layout, Tracks as Rails } from './stops/layout';
 import platformRooms from 'virtual:platform-rooms';
 import { shopLight, streetLamps } from './streetlamps';
+import { planting } from './planting';
 import { trees } from './trees';
 import { Brush } from './west/brush';
 import { standing, type Standing } from './west/models';
@@ -195,16 +196,14 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   const onStreet = (x: number, z: number): boolean => local(x, z).road(x, z, 0.4) || paved.rise(x, z) > 0;
   const sides = { height: drawn, street: onStreet, house: surroundings.building, stones: (x: number, z: number) => stonesOf(cell).has(`${x}_${z}`) };
   const sown = [...(data?.hedges ?? []), ...verges(x0, z0, size), ...fences(tracks, key, data, sides), ...tramside(tracks, key, data, sides)]; // and those along the tracks in Dronning Eufemias gate
+  const rails = planting(tracks, tubes, height);
   const notes = new Notes();
-  if (sown.length) add('facade', hedges(sown, x0, z0, size, { houses: housesBy(cell), height: drawn, street: onStreet, house: surroundings.building, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z) }, notes), notes.rows);
+  if (sown.length) add('facade', hedges(sown, x0, z0, size, { houses: housesBy(cell), height: drawn, street: onStreet, house: surroundings.building, rails, platform: (x, z) => tracks.platform(x, z) }, notes), notes.rows);
   // Walls of stone beside footways high over the street or the tracks next to them, with a low wall on top where the map has nothing there.
   const upper = bedAt(x0 + size / 2, z0 + size / 2)?.terraces((x, z) => terrain.drawn(x, z) ?? 0) ?? [];
   if (upper.length) { const held = new Mesher(x0, z0, true); terraces(held, upper, x0, z0, size, fencedBy(data?.hedges ?? [], (x, z) => !onStreet(x, z))); add('facade', held.part()); }
-  // Just behind a tunnel's mouth the land may lie lower than its roof: what grew there would hang in the opening (Berg).
-  const shafts = tubes.map(({ q, high }) => ({ p: q.flatMap((c) => [c.x, c.z]), high, x: q[0].x, z: q[0].z }));
-  const inTube = (x: number, z: number): boolean => { let y: number | undefined; return shafts.some((t) => Math.abs(t.x - x) < 25 && Math.abs(t.z - z) < 25 && inside(x, z, t.p) && (y ??= height(x, z)) < t.high - 0.3); };
-  const forests = trees([{ at: data?.trees ?? [], spruce: 0, mapped: 1 }, { at: extra.trees, spruce: 0.35 }, { at: extra.wood, spruce: 0.7 }], x0, z0, size, (x, z) => fortress(x, z) ?? height(x, z), tracks, (x, z, mapped) => built(x, z) || decked(x, z, 0.6) || surroundings.building(x, z) || (known && !mapped && onStreet(x, z)) || reserved(x, z) || inTube(x, z), data?.garden, canopyOf(data, x0, z0, size).trees); // areas/eufemia.ts draws those
-  forests.push(...tufts(vergeOf(cell), x0, z0, size, drawn, (x, z) => built(x, z) || decked(x, z, 0) || surroundings.building(x, z) || onStreet(x, z) || reserved(x, z) || tracks.platform(x, z) < 1));
+  const forests = trees([{ at: data?.trees ?? [], spruce: 0, mapped: 1 }, { at: extra.trees, spruce: 0.35 }, { at: extra.wood, spruce: 0.7 }], x0, z0, size, (x, z) => fortress(x, z) ?? height(x, z), tracks, (x, z, mapped) => built(x, z) || decked(x, z, 0.6) || surroundings.building(x, z) || (known && !mapped && onStreet(x, z)) || reserved(x, z), data?.garden, canopyOf(data, x0, z0, size).trees, rails); // areas/eufemia.ts draws those
+  forests.push(...tufts(vergeOf(cell), x0, z0, size, drawn, (x, z) => built(x, z) || decked(x, z, 0) || surroundings.building(x, z) || onStreet(x, z) || reserved(x, z) || tracks.platform(x, z) < 1, rails));
   if (!far) parts.push(...detail(cell));
   const walks = footways(data?.roads ?? []);
   const result: ChunkResult = {

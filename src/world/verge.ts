@@ -5,6 +5,7 @@
  */
 import { CENTRE } from './ground';
 import { inside } from './index2d';
+import { CLEAR } from './planting';
 import type { Tracks } from './tracks';
 import type { ChunkData } from '../map';
 import type { Forest } from './mesh';
@@ -67,14 +68,16 @@ export function strips(rows: readonly Row[], share = 1): number[][][] {
 }
 
 /** The tufts in the rows of a chunk whose corner is x0, z0: thick by the fence, thinner further out, in clumps of one kind. */
-export function tufts(rows: readonly Row[], x0: number, z0: number, size: number, height: (x: number, z: number) => number, taken: (x: number, z: number) => boolean): Forest[] {
+export function tufts(rows: readonly Row[], x0: number, z0: number, size: number, height: (x: number, z: number) => number, taken: (x: number, z: number) => boolean, /** As for the trees. */ rails: (x: number, z: number) => number = () => Infinity): Forest[] {
   const sets = new Map<string, { matrix: number[]; color: number[]; low: number; high: number }>();
   for (const row of rows) for (let r = FROM + 0.5; r < row.to - 0.2; r += STEP) {
     const q = hash(row.x + r, row.z), s = hash(row.z, row.x + r), off = r + (q - 0.5) * 1.1, x = row.x + row.nx * off + row.nz * (s - 0.5) * 1.8, z = row.z + row.nz * off - row.nx * (s - 0.5) * 1.8;
     const clump = 0.5 + 0.5 * Math.sin(x * 0.31 + Math.sin(z * 0.23) * 2) * Math.cos(z * 0.27 + Math.sin(x * 0.19) * 2); if (q > 0.62 + clump * 0.5) continue;
     if (x < x0 || z < z0 || x >= x0 + size || z >= z0 + size || taken(x, z)) continue;
+    const wide = Math.min(0.75 + q * 0.6, (rails(x, z) - CLEAR) / 1.3); // the blades lean out as far as that
+    if (wide < 0.1) continue;
     const k = `${Math.floor(x / SQUARE)}_${Math.floor(z / SQUARE)}`, y = height(x, z); let set = sets.get(k); if (!set) sets.set(k, set = { matrix: [], color: [], low: y, high: y });
-    const up = (0.4 + 0.6 * s * (0.4 + clump)) * (off < 4.6 ? 0.6 : 1), wide = 0.75 + q * 0.6, c = Math.cos(s * 6.28) * wide, d = Math.sin(s * 6.28) * wide, dry = 0.86 + clump * 0.24;
+    const up = (0.4 + 0.6 * s * (0.4 + clump)) * (off < 4.6 ? 0.6 : 1), c = Math.cos(s * 6.28) * wide, d = Math.sin(s * 6.28) * wide, dry = 0.86 + clump * 0.24;
     set.matrix.push(c, 0, -d, 0, 0, up, 0, 0, d, 0, c, 0, x - x0, y - 0.06, z - z0, 1); set.color.push(dry * (0.86 + 0.24 * q), dry, dry * 0.9);
     set.low = Math.min(set.low, y); set.high = Math.max(set.high, y);
   }

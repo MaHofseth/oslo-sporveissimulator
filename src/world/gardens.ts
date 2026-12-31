@@ -3,11 +3,12 @@ import { PIECE, type Piece } from './houses/streetfront';
 import { What } from './knock/table';
 import type { Notes } from './knock/things';
 import { Mesher, rgb, type Part, type RGB, type Vec } from './mesh';
+import { CLEAR } from './planting';
 
 /** What stands round a place, asked of the map as it is now: streets may get another width, and the hedges then move. */
 export interface Round { houses?: ChunkData['buildings']; height(x: number, z: number): number; /** Street or sidewalk. */ street(x: number, z: number): boolean; house(x: number, z: number): boolean; rails(x: number, z: number): number; platform(x: number, z: number): number }
 
-const GREEN = ['#4d6a35', '#56733c', '#45602f', '#5f7a41', '#4a6638'], PLAIN = 3, ROOF = 4, STEP = 2.5, HALF = 0.45, MOVE = 4, DROP = 1.3, RAILS = 1.5;
+const GREEN = ['#4d6a35', '#56733c', '#45602f', '#5f7a41', '#4a6638'], PLAIN = 3, ROOF = 4, STEP = 2.5, HALF = 0.45, MOVE = 4, DROP = 1.3, RAILS = 1.5, /** How far a hedge leans to one side at most. */ LEAN = 0.06;
 /** What stands in place of a row of windows on a hedge's sides, so that materials.ts gives them leaves. */
 export const HEDGE = -50;
 const LEAFY = [0, HEDGE, 0, HEDGE] as const;
@@ -89,10 +90,10 @@ export function hedges(list: readonly { p: number[]; h: number; w?: number; k?: 
     const tone = css ?? (k ? EDGE[k] : GREEN[Math.floor(hash(p[0], p[1]) * GREEN.length)]), thick = k ? (k === 1 ? 0.17 : 0.035) : half ?? HALF, rough = k ? 0 : 1, sides = k ? PLAIN : ROOF; // leaves hold the snow on their sides too, as trees do
     const cut = (i: number): Cut | undefined => {
       const a = spots[i]; if (!a) return undefined;
-      const b = spots[i + 1] ?? a, c = spots[i - 1] ?? a, ux = b[0] - c[0], uz = b[1] - c[1], l = Math.hypot(ux, uz) || 1, nx = -uz / l, nz = ux / l, w = thick + hash(a[0], a[1]) * Math.min(0.18, thick * 0.4) * rough, y = at.height(a[0], a[1]), t = y + h + (hash(a[1], a[0]) - 0.5) * 0.22 * rough;
+      const b = spots[i + 1] ?? a, c = spots[i - 1] ?? a, ux = b[0] - c[0], uz = b[1] - c[1], l = Math.hypot(ux, uz) || 1, nx = -uz / l, nz = ux / l, grown = thick + hash(a[0], a[1]) * Math.min(0.18, thick * 0.4) * rough, w = k || half ? grown : Math.min(grown, at.rails(a[0], a[1]) - CLEAR - LEAN), y = at.height(a[0], a[1]), t = y + h + (hash(a[1], a[0]) - 0.5) * 0.22 * rough;
       const off = (o: number, up: number): Vec => [a[0] + nx * o, up, a[1] + nz * o];
       if (k) return { l: off(-w, y - 0.5), r: off(w, y - 0.5), tl: off(-w, t), tr: off(w, t) };
-      const lean = (hash(a[0] * 1.3, a[1]) - 0.5) * 0.12, s = t - Math.min(0.3, h * 0.24); // it is clipped by hand
+      const lean = (hash(a[0] * 1.3, a[1]) - 0.5) * 2 * LEAN, s = t - Math.min(0.3, h * 0.24); // it is clipped by hand
       return { l: off(-w * 0.94, y - 0.5), r: off(w * 0.94, y - 0.5), sl: off(lean - w, s), sr: off(lean + w, s), tl: off(lean - w * 0.55, t), tr: off(lean + w * 0.55, t) };
     };
     const piece = (a: Cut, b: Cut, c: RGB, top: RGB, first: boolean, last: boolean): void => {
@@ -112,11 +113,12 @@ export function hedges(list: readonly { p: number[]; h: number; w?: number; k?: 
       if (first) out.quad(a.l, a.r, a.tr, a.tl, c, sides);
       if (last) out.quad(b.r, b.l, b.tl, b.tr, c, sides);
     };
+    let last: Cut | undefined, at0 = -1; // the end of the piece before, which is where this one begins
     for (let i = 1; i < spots.length; i++) {
-      const a = cut(i - 1), b = cut(i), m = spots[i]; if (!m || !own(m[0], m[1]) || !b) continue;
+      const m = spots[i], f = spots[i - 1]; if (!m || !f || !own(m[0], m[1])) continue;
+      const a = (at0 === i - 1 ? last : cut(i - 1))!, b = cut(i)!; last = b; at0 = i;
       const c = rgb(tone, k ? 1 : 1.12 + hash(m[0] * 3, m[1]) * 0.3), top = rgb(tone, k === 1 ? 1.1 : k ? 1 : 1.4);
-      if (!a) continue;
-      const f = spots[i - 1]!, ex = (m[0] - f[0]) / 2, ez = (m[1] - f[1]) / 2, x = f[0] + ex, z = f[1] + ez, y = at.height(x, z), done = notes && k !== 1 && !(k && brink(at, x, z, ex, ez, y)) ? notes.begin(out) : undefined;
+      const ex = (m[0] - f[0]) / 2, ez = (m[1] - f[1]) / 2, x = f[0] + ex, z = f[1] + ez, y = at.height(x, z), done = notes && k !== 1 && !(k && brink(at, x, z, ex, ez, y)) ? notes.begin(out) : undefined;
       piece(a, b, c, top, !spots[i - 2], !spots[i + 1]); done?.(k ? What.fence : What.hedge, x, y, z, h, ex, ez);
     }
   }
