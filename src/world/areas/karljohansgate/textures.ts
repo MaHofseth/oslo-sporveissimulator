@@ -34,6 +34,27 @@ export const SHOPS: Partial<Record<Pane, [Pane, number][]>> = {
   cafe: [['cafe', 3], ['bistro', 3], ['deli', 2], ['shade', 1]],
   kiosk: [['kiosk', 3], ['greens', 2], ['blooms', 2], ['deli', 1]],
 };
+/** What a shop has in its windows when the name over them says what it sells: no shoes at a baker's. Two or three pictures each, in turn along the wall. */
+const WARES: readonly [RegExp, readonly Pane[]][] = [
+  [/BAKER|KONDITOR/, ['deli', 'cafe']], [/KAF[FÉ]|CAFÉ|RESTAURANT|PIZZA|SUSHI|KEBAB|GRILL|BISTRO|BURGER|VINBAR|VIN & MAT|(^|\s)(BAR|PUB)$/, ['cafe', 'bistro', 'shade']], [/DAGLIGVARE|KOLONIAL|FRUKT/, ['greens', 'deli']], [/KIOSK/, ['kiosk', 'greens', 'deli']], [/BLOMST/, ['blooms', 'gifts']],
+  [/OPTIKER|BRILLE/, ['optic', 'gloom']], [/GULL|SMYKKE|(^|\s)UR(\s|$)|MYNTER/, ['jewels', 'gifts']], [/BOKHANDEL|BØKER|TEGNESERIE/, ['books', 'gifts']], [/SKOMAKER|(^|\s)SKO(\s|$)/, ['shoes', 'bags']], [/KLÆR|SKREDDER/, ['modes', 'fashion', 'shoes']], [/SPORT|TURUTSTYR|SYKKEL/, ['sport', 'shoes']], [/GAVER|LEKER|INTERIØR|KJØKKEN/, ['gifts', 'gloom']],
+];
+export const wares = (name: string): readonly Pane[] | undefined => WARES.find(([word]) => word.test(name))?.[1];
+/** The same pictures as cells of their own, as KINDS would put any of its kind in place of one from GLASS. */
+const EXACT = Object.fromEntries((Object.keys(GLASS) as Pane[]).map((p) => [p, [...GLASS[p]]])) as unknown as Record<Pane, Cell>;
+/**
+ * What is in the windows along a wall, asked from one end to the other: the wares of the name nearest to the middle of each, if that is over it, in turn, and never
+ * the same in two beside each other. `at` has the names and where the middle of each is.
+ */
+export const under = (at: readonly (readonly [name: string, x: number])[], reach = 4.4): ((x: number) => Cell | undefined) => {
+  const turn = new Map<string, number>(); let last: Pane | undefined;
+  return (x) => {
+    let best: string | undefined, near = reach; for (const [name, c] of at) if (Math.abs(c - x) < near) { near = Math.abs(c - x); best = name; }
+    const list = best === undefined ? undefined : wares(best); if (!list) { last = undefined; return undefined; }
+    let k = turn.get(best!) ?? 0; if (list[k % list.length] === last) k++;
+    turn.set(best!, k + 1); last = list[k % list.length]; return EXACT[last];
+  };
+};
 /** Light that the glass and the lamps inside give each window: a little warmer, cooler, darker or brighter. */
 const TINTS = [[1, 1, 1], [1.07, 1, 0.9], [0.95, 0.97, 1], [1.05, 0.95, 0.94], [0.95, 1.03, 0.95], [0.88, 0.88, 0.88], [1.1, 1.06, 1], [1, 0.95, 0.86]] as const;
 /** Each kind's pictures spread evenly through its list, so that windows next to each other differ. */

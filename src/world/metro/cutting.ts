@@ -15,6 +15,8 @@ const SHARED = 14;
 export const FLOOR = 0.06;
 /** So far to either side of a track nothing stands up over its rails. */
 const CLEAR = 1.9;
+/** The land between two tracks is drawn a little higher than it is, as its points are far apart: what closes it goes up so much more. */
+const KERB = 0.15;
 /** How far under the rails it is closed at its ends: past the floor of a tunnel that goes on there. */
 const DEEP = 0.8;
 /** How thick the walls are, how far they stand up out of the land, and the fence on top. */
@@ -203,7 +205,7 @@ export class Cutting {
         // And up to the land past its end, where that is higher beside the track: but not at a tunnel, which has a front of its own.
         const [mx, , mz] = at(q, 0), past = (o: number): Vec => { const p = at(q, o); return [p[0] + out0[0] * 0.15, 0, p[2] + out0[2] * 0.15]; };
         if (land(mx + out0[0] * 1.5, mz + out0[2] * 1.5) - q.y < 1.5) {
-          const n = Math.ceil(q.l + q.r), h = Array.from({ length: n + 1 }, (_, i) => { const o = -q.l + ((q.l + q.r) * i) / n, [x, , z] = past(o); return [o, this.within(x, z, 0, q.edge) ? undefined : Math.min(land(x, z) - q.y, Math.abs(o) < CLEAR ? 0 : Infinity)] as const; });
+          const n = Math.ceil(q.l + q.r), h = Array.from({ length: n + 1 }, (_, i) => { const o = -q.l + ((q.l + q.r) * i) / n, [x, , z] = past(o); return [o, this.within(x, z, 0, q.edge) ? undefined : Math.abs(o) < CLEAR ? Math.min(land(x, z) - q.y, 0) : land(x, z) - q.y + ((o < 0 ? q.wl : q.wr) ? 0 : KERB)] as const; });
           for (let i = 1; i <= n; i++) { const [[o, l], [p, r]] = [h[i - 1], h[i]], [u, v] = [l ?? r, r ?? l]; if (u !== undefined && v !== undefined && Math.max(u, v) > -FLOOR) face(out, at(q, o, -FLOOR - 0.1), at(q, p, -FLOOR - 0.1), at(q, p, Math.max(-FLOOR, v)), at(q, o, Math.max(-FLOOR, u)), DARK, [-out0[0], 0, -out0[2]]); }
         }
         for (const side of [-1, 1] as const) if (side < 0 ? q.wl : q.wr) {
@@ -216,7 +218,7 @@ export class Cutting {
   }
 
   /** How high the land lies over the rails at a place beside them, no higher than the rails where a train goes; or nothing if it is another track's cutting. */
-  private edge(q: Section, o: number, land: Land): number | undefined { const [x, , z] = at(q, o); return this.within(x, z) ? undefined : Math.min(land(x, z) - q.y, Math.abs(o) < CLEAR ? 0 : Infinity); }
+  private edge(q: Section, o: number, land: Land): number | undefined { const [x, , z] = at(q, o); return this.within(x, z) ? undefined : Math.abs(o) < CLEAR ? Math.min(land(x, z) - q.y, 0) : land(x, z) - q.y + KERB; }
 
   /** Whether the middle of a piece lies under a bridge, `by` metres or more inside its edges. */
   private over(a: Section, b: Section, by: number): boolean { return this.bridged((a.x + b.x) / 2, (a.z + b.z) / 2, by); }

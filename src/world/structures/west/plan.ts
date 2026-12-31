@@ -34,7 +34,7 @@ export const HOFF_PATH: DeckPlan = {
 /** The lane under Lilleakerbanen between Ullern and Furulund, from the south-west down to Bestumveien, with the height of its surface. */
 export const LANE: Line = [
   [-4039.1, -403.6, 42.82], [-4035.9, -401.3, 42.61], [-4032.7, -398.9, 42.31], [-4029.4, -396.6, 41.99], [-4026.2, -394.3, 41.4], [-4023, -391.9, 40.97], [-4018.3, -389.4, 40.36],
-  [-4015.7, -386.7, 40.05], [-4013.2, -384, 39.5], [-4009.3, -380, 38.85], [-4006.1, -376, 38.38], [-4002.9, -372, 38.2],
+  [-4015.7, -386.7, 40.05], [-4013.2, -384, 39.5], [-4009.3, -380, 38.85], [-4006.1, -376, 38.38], // where the edge of Øvre Skogvei is
 ];
 /** The lane that turns off it under the bridge and climbs north. It begins in the middle of the other, so that both meet open. */
 export const BRANCH: Line = [[-4018.3, -389, 40.32], [-4018.4, -392.6, 40.55], [-4018.5, -397.5, 40.95], [-4018.4, -402.7, 41.38], [-4018.3, -406.6, 41.7]];

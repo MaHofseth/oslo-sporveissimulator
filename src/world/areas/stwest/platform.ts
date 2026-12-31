@@ -154,11 +154,15 @@ export function tilted(at: Site): void {
   s.box(i, wall - 0.42, 1.1, L / 2 - 0.42, 0.75, 1.9, 0.12, '#2b5ba8'); // the blue board at the end
 }
 
+/** How high the masts of its lamps are, and how far out from them and along their shades hang. */
+const high = (p: Platform): number => (p.site.name === 'Holmenkollen' ? 5.6 : 4.9), ways = (p: Platform): number[][] => (p.site.name === 'Holmenkollen' ? [[-1.5, 1.1], [-1.2, -1.5]] : [[-0.95, 0]]);
+/** Where they shine: out from the track, up and along. */
+export const bulbs = (p: Platform, r: number): [r: number, up: number, f: number][] => ways(p).map(([dr, df]) => [r + dr, high(p) + 0.04, df]);
 /** Lamps of the line up to Frognerseteren: a slim grey mast with a round shade on an arm, and at Holmenkollen on two. */
 export function lamp({ i, s, p }: Site): void {
-  const two = p.site.name === 'Holmenkollen', top = two ? 5.6 : 4.9;
+  const top = high(p);
   s.post(i, i.r, 0, top, 0.06, POST); s.box(i, i.r, 0.03, 0, 0.3, 0.06, 0.3, POST);
-  for (const [dr, df] of two ? [[-1.5, 1.1], [-1.2, -1.5]] : [[-0.95, 0]]) {
+  for (const [dr, df] of ways(p)) {
     // The arm, straight out to the shade and a little up: its four sides, as it may lie at a slant to the platform.
     const l = Math.hypot(dr, df), nr = -df / l, nf = dr / l, w = 0.026, at = (t: number, side: number, up: number): [number, number, number] => [i.r + dr * t + nr * w * side, top - 0.06 + 0.16 * t + up * w, df * t + nf * w * side];
     for (const o of [-1, 1]) { s.flat(i, at(0, o, -1), at(1, o, -1), at(1, o, 1), at(0, o, 1), [nr * o, 0, nf * o], POST); s.flat(i, at(0, -1, o), at(1, -1, o), at(1, 1, o), at(0, 1, o), [0, o, 0], POST, { top: o > 0 ? 1 : 0.7 }); }

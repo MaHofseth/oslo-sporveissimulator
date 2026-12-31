@@ -58,6 +58,13 @@ describe('a street on top of a wall beside another one', () => {
     expect(ends.filter((e) => ends.some((f) => f !== e && Math.hypot(e[0] - f[0], e[1] - f[1], e[2] - f[2]) < 0.05)).length).toBeGreaterThan(ends.length * 0.9);
   }, 300_000);
 
+  // Its very ends run into the bank beside them (0.5 m at (-588, 273)); along it the ground before it is as level as the street below.
+  it('has no heap of earth at its foot by Kontraskjæret, nor round the corner by Observatoriegata', async () => {
+    const t = await the, grid = (x: number, z: number): number => t.map(x, z) ?? 0, at: number[] = [], up: string[] = [];
+    for (const [x0, z0, x1, z1] of [[522, 865, 548, 884], [-600, 265, -585, 285]]) for (const w of bedAt((x0 + x1) / 2, (z0 + z1) / 2)!.terraces(grid)) for (const q of w.at.slice(1, -1)) if (q.x > x0 && q.x < x1 && q.z > z0 && q.z < z1) { at.push(q.x); const by = q.foot - t.height(q.x + q.ux * 1.4, q.z + q.uz * 1.4); if (by > 0.15) up.push(`${Math.round(q.x)}, ${Math.round(q.z)}: ${by.toFixed(2)}`); }
+    expect(at.length).toBeGreaterThan(15); expect(up).toEqual([]);
+  }, 300_000);
+
   it('stands clear of every track, street and footway, all over the map', async () => {
     const t = await the, grid = (x: number, z: number): number => t.map(x, z) ?? 0, bad: string[] = [], C = 10; let looked = 0;
     // Tracks in the open by squares of 10 m, each point with its height.

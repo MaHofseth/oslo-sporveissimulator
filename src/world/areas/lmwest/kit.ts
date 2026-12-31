@@ -94,6 +94,7 @@ export function whole(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const sum = new Float32Array(p.count * 4), out = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) { const r = top(i) * 4; sum[r] += p.getX(i); sum[r + 1] += p.getY(i); sum[r + 2] += p.getZ(i); sum[r + 3]++; }
   for (let i = 0; i < p.count; i++) { const r = top(i) * 4; for (const j of [0, 1, 2]) out[i * 3 + j] = sum[r + j] / sum[r + 3]; }
+  g.deleteAttribute('room'); // this one goes by the curved panes, too
   return g.setAttribute('pane', new THREE.BufferAttribute(out, 3));
 }
 /** Lets the light run on over the edges of a curved roof: corners in one place get one way to face. */

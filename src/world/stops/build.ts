@@ -1,10 +1,10 @@
 import { Kind, lamps } from '../../shade/lamps';
 import { Finish, FROST, GLASS, GREEN, GREY, STEEL, WOOD, along, bench, pane, place, type Area, type Builder, type Faces, type Site, type Surf, type V } from './geometry';
 import * as A from './atlas';
-import { mast } from '../areas/steast/canopy';
+import { heads, mast } from '../areas/steast/canopy';
 import { hut, shed } from './hut';
 import { EDGE, hash, random, surface, type Frame, type Item, type Platform } from './layout';
-import { lamp as shade } from '../areas/stwest/platform';
+import { bulbs, lamp as shade } from '../areas/stwest/platform';
 import { shades } from './station';
 import { ascents, backFence, canopy, nameBoard, roundel } from './stationwork';
 import { What } from '../knock/table';
@@ -16,9 +16,12 @@ const PLAIN: [number, number] = [-1, -1];
 
 /** Light at a stop after dark: under the roof, from lamps and posters, and a little along all of the platform so that nobody waits unseen. */
 function lights(p: Platform): void {
-  const lit: V[] = [], on = (at: V, power: number, reach: number): void => { lit.push(at); lamps.add(...at, { kind: Kind.stop, power, reach }); };
+  const lit: V[] = [], on = (at: V, power: number, reach: number, heads?: V[]): void => { lit.push(at); lamps.add(...at, { kind: Kind.stop, power, reach, heads }); };
   for (const i of p.items) {
-    if (i.kind === 'lamp') on(place(i, i.r - 0.75, (p.design?.lamp ?? 5) - 0.1, 0), 1, 1.2);
+    if (i.kind === 'lamp') { // some have two heads: each shines, and what they throw comes from between them
+      const own = !p.ways ? undefined : shades(p.site.name) ? bulbs(p, i.r) : heads(p, i)?.map(([r, u]): V => [r, u, 0]), all = own ?? [[i.r - 0.75, (p.design?.lamp ?? 5) - 0.1, 0]], mid = (k: 0 | 1 | 2): number => all.reduce((s, h) => s + h[k], 0) / all.length;
+      on(place(i, mid(0), mid(1), mid(2)), 1, 1.2, own && all.map(([r, u, f]) => place(i, r, u, f)));
+    }
     else if (i.kind === 'shelter' || i.kind === 'house') for (const f of i.along > 6 ? [-i.along / 4, i.along / 4] : [0]) on(place(i, i.r, 2.35, f), 1, 0.75);
     else if (i.kind === 'advert' || i.kind === 'column') lamps.add(...place(i, i.r, 1.5, 0), { kind: Kind.stop, power: 0.4, reach: 0.45 });
   }

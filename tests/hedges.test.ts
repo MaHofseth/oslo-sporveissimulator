@@ -48,6 +48,20 @@ describe('garden faces seen from outside', () => {
       expect(notes.rows.slice(7, 11)).toEqual([0, part.pos.length / 3, 0, part.idx!.length]);
     }
   });
+  it('leaves out a fence that a wall hides, with a post where it ends, and keeps one that stands well over it', () => {
+    const wall = { p: [2, 5, 7, 5], h: 1.5, k: 1 as const }, fence = (h: number) => ({ p: [2, 1, 4.5, 3.2, 5, 5.5, 7, 5.5], h, k: 4 as const }), alone = hedges([wall], 0, 0, 10, flat)!.idx!.length;
+    const low = hedges([wall, fence(1.6)], 0, 0, 10, flat)!, high = hedges([wall, fence(2.2)], 0, 0, 10, flat)!, whole = hedges([fence(2.2)], 0, 0, 10, flat)!;
+    expect(high.idx!.length - alone).toBe(whole.idx!.length);
+    const left = low.idx!.length - alone; expect(left).toBeGreaterThan(0); expect(left).toBeLessThan(whole.idx!.length); expect(left % 60).toBe(12); // pieces of a post and four rails, and one post more
+  });
+  it('puts a wall right behind the sidewalk, before the land behind it goes up', () => {
+    const at = { height: (_: number, z: number) => Math.max(0, z - 2.4), street: (_: number, z: number) => z < 2, house: () => false, rails: (_: number, z: number) => z + 3, platform: () => 99 };
+    const { pos } = hedges([{ p: [1, 1.8, 8, 1.8], h: 1.5, k: 1 }], 0, 0, 10, at)!, z = Array.from(pos).filter((_, i) => i % 3 === 2);
+    expect(Math.min(...z)).toBeGreaterThan(2); expect(Math.max(...z)).toBeLessThan(2.6); expect(Math.max(...Array.from(pos).filter((_, i) => i % 3 === 1))).toBeCloseTo(1.5, 1);
+  });
+  it('lays a coping on a wall as high as a yard needs', () => {
+    const part = (h: number) => hedges([{ p: [2, 2, 4.5, 2], h, k: 1 }], 0, 0, 10, flat)!; expect(part(2.6).idx!.length - part(1.5).idx!.length).toBe(6 * 2 * 3); expect(Math.max(...Array.from(part(2.6).pos).filter((_, i) => i % 3 === 1))).toBeCloseTo(2.74, 2);
+  });
   const straight = [2, 2, 4.5, 2];
   it.each([
     { name: 'straight hedge', p: straight, k: undefined, triangles: 18 },

@@ -41,7 +41,7 @@ export class Site {
     } }
     const open = cuts.flatMap((cut) => cut.parts.filter((p) => p.open).map(({ stations }) => ({ cut, l: stations })));
     this.beds = [...yards, ...open.filter(({ cut }) => cut.plan.kind !== 'plain').map(({ cut, l }) => ({
-      color: ({ tram: 'ballast', rail: 'ballast', road: 'road', path: 'foot', plain: 'foot' } as const)[cut.plan.kind],
+      color: cut.plan.paint ?? ({ tram: 'ballast', rail: 'ballast', road: 'road', path: 'foot', plain: 'foot' } as const)[cut.plan.kind],
       p: [...l.map((q) => [q.x + q.dz * q.l, q.z - q.dx * q.l]), ...[...l].reverse().map((q) => [q.x - q.dz * q.r, q.z + q.dx * q.r])].flat(),
     }))];
     this.quads = open.flatMap(({ cut, l }) => l.slice(1).flatMap((b, i) => {

@@ -73,6 +73,8 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
         const o = side * WALL, over = (q: Station): number => w(q) + side * Math.max(WALL, reach(q) ?? 0); // its top goes on to the floor beside
         to.stone.quad(out(a, w(a), high(a, A)), out(a, over(a), high(a, A)), out(b, over(b), high(b, B)), out(b, w(b), high(b, B)), COPING);
         to.stone.quad(out(a, w(a) + o, low(a, A)), out(b, w(b) + o, low(b, B)), out(b, w(b) + o, high(b, B)), out(a, w(a) + o, high(a, A)), DARK);
+        // Where it ends in the open, its end is closed too: else one looks in between its face and its back.
+        for (const [q, y] of [[a, A], [b, B]] as const) if (q === l[0] || q === l[l.length - 1]) for (const [u, v] of [[w(q), over(q)], [over(q), w(q)]]) to.stone.quad(out(q, u, Math.min(low(q, y), -0.5)), out(q, v, Math.min(low(q, y), -0.5)), out(q, v, high(q, y)), out(q, u, high(q, y)), CONCRETE);
       }
       // A railing where one could fall down.
       const rail: Rail = plan.rail ?? 'bars';

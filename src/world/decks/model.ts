@@ -108,6 +108,8 @@ export function railing(to: Works, d: Deck, kind: Rail, at: (q: Station) => numb
   for (const run of d.runs(side, from, till)) rails(to, d, kind, at, run);
 }
 function rails(to: Works, d: Deck, kind: Rail, at: (q: Station) => number, l: readonly Station[]): void {
+  // On a deck the posts stand on the kerb of its edge beam; along a line of its own, as on the wall of a cutting, that line is what they stand on.
+  const foot = d.beam ? KERB : 0;
   const ink = (d.plan.tint ?? STEEL) as RGB, bar = (m: Mesher, a: Station, b: Station, low: number, high: number, half: number, c: RGB): void => {
     const p = (q: Station, o: number, y: number): Vec => out(q, at(q) + o, y);
     m.quad(p(a, half, low), p(b, half, low), p(b, half, high), p(a, half, high), c);
@@ -121,7 +123,7 @@ function rails(to: Works, d: Deck, kind: Rail, at: (q: Station) => number, l: re
     else if (kind === 'guard') { bar(to.steel, a, b, 0.55, 0.85, 0.05, STEEL); bar(to.steel, a, b, 1.08, 1.16, 0.04, STEEL); }
     else { bar(to.steel, a, b, 1.15, 1.22, 0.035, ink); bar(to.steel, a, b, 0.24, 0.29, 0.02, ink); }
     const thin = kind === 'bars', n = Math.max(1, Math.round((b.s - a.s) / (thin ? 0.6 : 2)));
-    for (let k = 0; k < n; k++) { const q = d.at(a.s + ((b.s - a.s) * k) / n), [x, y, z] = out(q, at(q), KERB); if (thin) to.steel.post(x, y, z, 0.018, 1.15 - KERB, ink, 3); else to.steel.box(x, y, z, q.dx, q.dz, 0.08, (kind === 'screen' ? 2.5 : 1.12) - KERB, 0.06, STEEL); }
+    for (let k = 0; k < n; k++) { const q = d.at(a.s + ((b.s - a.s) * k) / n), [x, y, z] = out(q, at(q), foot); if (thin) to.steel.post(x, y, z, 0.018, 1.15 - foot, ink, 3); else to.steel.box(x, y, z, q.dx, q.dz, 0.08, (kind === 'screen' ? 2.5 : 1.12) - foot, 0.06, STEEL); }
   }
 }
 

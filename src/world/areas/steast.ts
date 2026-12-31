@@ -60,6 +60,7 @@ export class StationsEast implements Area {
       if (skin === 'top' || skin === 'tiles') p.roofs.push({ mesh, skin }); p.group.add(mesh); yield;
     }
     for (const [u, y, v] of model.lamps) { const [x, z] = onMap(p.site, u, v); lamps.add(x, y, z, { power: 0.8 }); }
+    for (const [u, y, v] of model.hidden) { const [x, z] = onMap(p.site, u, v); lamps.add(x, y, z, { power: 0.8, heads: [] }); }
     p.solid.geometry = model.collider(); p.done = true; this.setWeather(this.weather);
   }
 

@@ -24,7 +24,7 @@ export function ryen(): Station {
   m.panel('stone', f, 0, l, G - 0.5, low, 0, '#d9d6cb'); for (let x = 1.2; x < l; x += 1.2) m.bar(f, x - 0.012, x + 0.012, G, low, 0, 0.012, '#a9a69b');
   m.panel('stone', f, 0, l, low, SOFFIT, -0.02, '#4b3626'); m.bar(f, 0, l, low - 0.05, low + 0.03, 0, 0.42, '#8d7a62'); m.bar(f, 0, l, G - 0.1, G + 0.14, 0, 0.05, '#77746c');
   for (let i = 0, k = Math.floor(l / 0.17); i < k; i++) { const x = (i + 0.5) * 0.17, d = 0.2 + 0.13 * Math.sin(x * 1.42) , y = high - 0.22 * (1 + Math.cos(x * 1.42 + 0.6)); m.bar(f, x - 0.028, x + 0.028, low + 0.05, y, d - 0.06, d, WOOD[(i * 7) % 4], 0.94 + 0.1 * ((i * 5) % 3) / 2); }
-  for (let x = 2.4; x < l; x += 4.8) { m.bar(f, x - 0.6, x + 0.6, low + 0.1, low + 0.16, 0.02, 0.1, '#ffe2ae'); m.lamps.push(m.at(f, x, low + 0.5, 0.8)); }
+  for (let x = 2.4; x < l; x += 4.8) { m.bar(f, x - 0.6, x + 0.6, low + 0.1, low + 0.16, 0.02, 0.1, '#ffe2ae'); m.hidden.push(m.at(f, x, low + 0.5, 0.8)); }
   for (const e of [face([WALL.u0, WALL.v], [WALL.u0, WALL.v - 0.5]), face([WALL.u1, WALL.v - 0.5], [WALL.u1, WALL.v])]) m.panel('yellow', e, 0, 0.5, G - 0.5, SOFFIT, 0, PALE);
   m.block([WALL.u0, WALL.v - 0.4, WALL.u1, WALL.v + 0.05], G - 0.5, SOFFIT);
   return m;

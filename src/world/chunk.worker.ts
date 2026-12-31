@@ -11,6 +11,7 @@ import type { Weather } from '../sim/tram';
 import { dress } from './areas/lokka/dress';
 import { open, owned } from './areas/own';
 import { packed } from './outlines';
+import { brooks } from './brooks';
 import { buildings } from './buildings';
 import { hedges } from './gardens';
 import { Notes } from './knock/things';
@@ -39,19 +40,19 @@ import { kerbs } from './street/brink';
 import { footways } from './street/ledge';
 import { reserved, verges } from './street/eufemia';
 import { lay } from './street/lay';
-import { marks } from './street/marks';
+import { carriedBeds, marks } from './street/marks';
 import { crosses, driven } from './street/roads';
 import { bedAt, pave } from './street/bed';
 import { fencedBy, terraces } from './street/terrace';
 import { Terrain, type Cell } from './terrain';
-import { Tracks, platformPoints } from './tracks';
+import { NYBRUA, Tracks, platformPoints } from './tracks';
 import { known, layout, Tracks as Rails } from './stops/layout';
 import platformRooms from 'virtual:platform-rooms';
 import { shopLight, streetLamps } from './streetlamps';
 import { planting } from './planting';
 import { trees } from './trees';
 import { Brush } from './west/brush';
-import { standing, type Standing } from './west/models';
+import { BANKS, standing, type Standing } from './west/models';
 import { EKEBERGLINE } from './ekebergline/models';
 import { beneath } from './areas/saeter/plan';
 
@@ -66,6 +67,8 @@ export type Request =
 let terrain: Terrain, scenery: Scenery, tracks: Tracks, /** Outlines of buildings with their own models. */ halls: number[][] = [], /** The same by square: they are asked for many thousand times in each chunk. */ hall = new Near([], 0, 0, 0), shelters: { x: number; z: number; /** Its own middle, and how far from there a corner of the map's hut may be. */ at: [number, number]; reach: number }[] = [];
 /** Where trams stop, as city bikes are near by. */
 let halts: { x: number; z: number; site: NetworkData['stops'][number] }[] = [];
+/** Outlines of the depots' halls, which one drives into, and of banks between walls: no crown reaches through those. */
+let indoors: number[][] = [];
 let fixed: Pick<Town, 'lines' | 'halls' | 'platforms' | 'depots' | 'rails'>;
 let mouths: Mouth[] = [];
 /** Everything underground (undergroundOf). */
@@ -143,6 +146,13 @@ async function around(key: string): Promise<Cell> {
   if (lacks) gaps.set(key, lacks); else gaps.delete(key);
   return cell;
 }
+/** A cell whose brooks lie as brooks.ts has them, for the painter. The map's own stay as they were read, as they are looked at anew when a neighbour has come. */
+const lines = new WeakMap<ChunkData, ChunkData['streams']>();
+function brooked(c: Cell): Cell {
+  const { data } = c; if (!data?.streams?.length && !(data && lines.has(data))) return c;
+  if (!lines.has(data)) lines.set(data, data.streams);
+  data.streams = brooks({ areas: data.areas, streams: lines.get(data) }, height); return c;
+}
 async function painter(key: string): Promise<Painter> {
   const c = await around(key);
   let p = painters.get(key);
@@ -150,7 +160,7 @@ async function painter(key: string): Promise<Painter> {
     if (p) { painters.delete(key); painters.set(key, p); }
     for (const k of painters.keys()) { if (painters.size < PAINTERS) break; if (k !== key) painters.delete(k); }
   }
-  if (!p) painters.set(key, p = new Painter(c, tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road, drawnFor(terrain, c)));
+  if (!p) painters.set(key, p = new Painter(brooked(c), tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road, drawnFor(terrain, c)));
   return p;
 }
 
@@ -196,7 +206,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   const onStreet = (x: number, z: number): boolean => local(x, z).road(x, z, 0.4) || paved.rise(x, z) > 0;
   const sides = { height: drawn, street: onStreet, house: surroundings.building, stones: (x: number, z: number) => stonesOf(cell).has(`${x}_${z}`) };
   const sown = [...(data?.hedges ?? []), ...verges(x0, z0, size), ...fences(tracks, key, data, sides), ...tramside(tracks, key, data, sides)]; // and those along the tracks in Dronning Eufemias gate
-  const rails = planting(tracks, tubes, height);
+  const rails = planting(tracks, tubes, height, indoors);
   const notes = new Notes();
   if (sown.length) add('facade', hedges(sown, x0, z0, size, { houses: housesBy(cell), height: drawn, street: onStreet, house: surroundings.building, rails, platform: (x, z) => tracks.platform(x, z) }, notes), notes.rows);
   // Walls of stone beside footways high over the street or the tracks next to them, with a low wall on top where the map has nothing there.
@@ -210,7 +220,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
     kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: (data?.roads ?? []).filter(driven).map((r): ChunkResult['streets'][number] => { const { w, p, o, l, h } = r, f = walks.get(r); return { w, p, o, l, h, ...(f && { f }) }; }).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: patch(terrain, cell, x0, z0, size), parts, forests, walks: feet,
     quiet: farOf(cell).roads.filter(driven).map(({ w, p }) => ({ w, p })), mouths: (data?.roads ?? []).filter(crosses).map(({ w, p }) => ({ w, p })), ...(lacks.length && { lacks }),
     bikes: data && stands({ ...data, trees: [...data.trees, ...extra.trees, ...extra.wood] }, halts, { x: x0, z: z0, size }, {
-      road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),
+      road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), height: drawn, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),
     }),
     texture: (await painter(key)).paint(x0, z0, size, data ? Math.min(res, COARSE) : PLAIN, weather),
     wires: hung(track.wires, lines.wires), points: track.points, signals: track.signals, lamps, homes: packed([...(data?.buildings ?? []), ...farOf(cell).buildings, ...extra.buildings, ...besides].filter((b) => !open(b.p))),
@@ -225,8 +235,16 @@ function detail(cell: Cell): ChunkResult['parts'] {
   const add = (mat: 'walk' | 'mark', part?: Part): void => { if (part) out.push({ mat, part }); };
   add('walk', mesh(own.strips, x0, z0, drawn));
   const beds = (tracks.touching.get(key) ?? []).filter((r) => !tracks.net.edges[r.edge].depot).flatMap((r) => split(r, tracks, (x, z) => local(x, z).street(x, z))).flatMap((b) => (b.kind === 'street' ? [b.p] : []));
+  // Round Nybrua, which `marks` leaves alone, the street goes on, and what the rails lie in with it: over the bridge on the strip that tracks.ts draws under them, and not on the ground down there.
+  const on = (x: number, z: number): boolean => x > NYBRUA[0] && z > NYBRUA[1] && x < NYBRUA[2] && z < NYBRUA[3], deck: { x: number; z: number; y: number }[] = [], over: number[][] = [], beside: number[][] = [];
+  for (const r of tracks.touching.get(key) ?? []) {
+    const e = tracks.net.edges[r.edge], p: number[] = []; if (e.tunnel) continue;
+    for (let i = r.from; i <= r.to; i++) { const x = e.p[i * 2], z = e.p[i * 2 + 1]; if (on(x, z)) { p.push(x, z); if (e.bridge) deck.push({ x, z, y: e.y[i] }); } }
+    if (p.length > 3) (e.bridge ? over : beside).push(p);
+  }
+  const bridged = [...carriedBeds(beside), ...carriedBeds(over, (x, z) => { let best = Infinity, y = 0; for (const d of deck) { const q = (d.x - x) ** 2 + (d.z - z) ** 2; if (q < best) { best = q; y = d.y; } } return y + 0.022; })];
   const fine = finerFor(terrain, cell); // where the car roads have the ground drawn finer (ROAD2)
-  add('mark', lay(marks(key, { size, cells: terrain.cells, lines: fixed.lines, height: drawn, tracks, laid: own, beds }), x0, z0, (x, z) => { const y = terrain.drawn(x, z); return y === undefined ? y : fine.drawn(x, z) ?? land(x, z, y); }, fine.split));
+  add('mark', lay([...marks(key, { size, cells: terrain.cells, lines: fixed.lines, height: drawn, tracks, laid: own, beds }), ...bridged], x0, z0, (x, z) => { const y = terrain.drawn(x, z); return y === undefined ? y : fine.drawn(x, z) ?? land(x, z, y); }, fine.split));
   return out;
 }
 
@@ -261,7 +279,12 @@ async function handle(m: Request): Promise<void> {
   if (m.type === 'init') {
     known(m.net, JSON.parse(platformRooms));
     if (m.net.changed) { openForTracks(m.net.edges); clearStreet(); }
-    terrain = new Terrain(m.net, m.base, dress, m.tries); // the houses and yards of Grünerløkka
+    // The houses and yards of Grünerløkka; and asphalt under the depots' yards, whose paving lies as high as the rails while the ground may bulge through it here and there.
+    const size = m.net.chunkSize, yards = m.net.depots.flatMap(({ area }) => (area ? [{ area, x: area.filter((_, i) => i % 2 === 0), z: area.filter((_, i) => i % 2) }] : []));
+    terrain = new Terrain(m.net, m.base, (key, data) => {
+      dress(key, data); const [i, j] = key.split('_').map(Number), near = (v: number[], k: number): boolean => Math.max(...v) > k * size && Math.min(...v) < (k + 1) * size;
+      if (data.plain) plainOf(data, i * size, j * size).asphalt.push(...yards.filter((y) => near(y.x, i) && near(y.z, j)).map((y) => y.area));
+    }, m.tries);
     scenery = new Scenery(m.net, terrain);
     const network = new Network(m.net), platforms = layout(m.net), points = placePointSignals(network);
     tracks = new Tracks(m.net, [...points, ...placeLineSignals(network, points), ...gates(m.net)].flatMap((s) => [s.x, s.z]), platformPoints(platforms));
@@ -272,7 +295,7 @@ async function handle(m: Request): Promise<void> {
     halts = m.net.stops.map((site) => { const { x, z } = tracks.pose(site.edge, site.s); return { x, z, site }; });
     fixed = { ...plots(m.net, platforms), rails: new Rails(m.net.edges) };
     halls = [...m.net.depots.flatMap((d) => d.buildings.map((b) => b.p)), ...(m.net.landmarks ?? []).map((l) => l.p)];
-    hall = new Near(halls, -1e6, -1e6, 2e6);
+    hall = new Near(halls, -1e6, -1e6, 2e6); indoors = [...m.net.depots.flatMap((d) => d.buildings.filter((b) => b.hall).map((b) => b.p)), ...BANKS];
     west = [...standing(m.net), ...standing(m.net, EKEBERGLINE, 'el')];
   } else if (m.type === 'forget') {
     terrain.forget(m.x, m.z, m.beyond);

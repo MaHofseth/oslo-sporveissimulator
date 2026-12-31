@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { NetworkData } from '../src/map';
 import { Network } from '../src/sim/network';
 import { Index2d } from '../src/world/index2d';
+import { evenly } from '../src/world/lineside';
 import { placeLineSignals } from '../src/world/linesignals';
 import type { Part } from '../src/world/mesh';
 import { onPlatform, placePointSignals, toTrack } from '../src/world/pointsignals';
@@ -10,6 +11,14 @@ import { layout } from '../src/world/stops/layout';
 import { beside, platformPoints, Tracks } from '../src/world/tracks';
 
 const REAL = 'public/map/network.json', hasMap = existsSync(REAL);
+describe('fences along the tracks', () => {
+  const line = (up: number[]): number[] => up.flatMap((_, i) => [i * 2, 0]);
+  it('leave a knoll or a hole open, and follow a long slope', () => {
+    const slope = Array.from({ length: 20 }, (_, i) => i * 0.4); expect(evenly(line(slope), slope)).toEqual([line(slope)]);
+    for (const way of [1, -1]) { const up = [0, 0, 0, 0.2, 1.4, 2.4, 1.2, 0.3, 0, 0, 0].map((h) => h * way), left = evenly(line(up), up); expect(left.map((p) => p.length / 2)).toEqual([4, 4]); }
+    const low = [0, 0.4, 1.2, 0.4, 0]; expect(evenly(line(low), low)).toHaveLength(1);
+  });
+});
 /** Posts, poles and signs beside the real track. */
 describe.skipIf(!hasMap)('beside the track', () => {
   const network = hasMap ? new Network(JSON.parse(readFileSync(REAL, 'utf8')) as NetworkData) : undefined!, size = 500;

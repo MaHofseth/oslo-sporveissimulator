@@ -84,6 +84,8 @@ export const RAIL = 6;
 export const CEILING = 6.3, LID = 6.9;
 /** The lowest roof of a metro tube over its rails where the land lies shallow over it: room for an MX3000, 3.72 m high, with a little to spare. */
 export const LOWEST = 4.4;
+/** Beside an open track on almost the same level (aside): from its middle to the inside of the tube's wall, and the least half of a tube. */
+const BESIDE = 1.9, SLIM = 1.9;
 /**
  * The roof of a metro tube with land `g` metres over its rails, where it goes a hand's breadth under LOWEST: that is all it takes to stay under
  * a street, as at the mouth at Røa, rather than a heap of earth on it. Else undefined. The camera underground asks too (camera/tunnel.ts).
@@ -117,7 +119,7 @@ export interface Run { edge: number; from: number; to: number }
 interface Sign { edge: number; s: number; dir: 1 | -1; v: number }
 
 /** Nybrua (x and z from and to) is wider than its tracks; its railings are drawn in areas/lokka/street.ts. */
-const NYBRUA = [1724, 60, 1762, 98];
+export const NYBRUA = [1724, 60, 1762, 98];
 /** On Geitabru over the railway the street lies beside the tracks on the same bridge: see areas/oslos/plan.ts. */
 const GEITABRU = [2155, 1580, 2205, 1645];
 export interface Surroundings { /** Whether a street lies there, or within `margin` metres of its edge. */ road(x: number, z: number, margin?: number): boolean; /** `least` leaves out lower ones. */ building(x: number, z: number, least?: number): boolean; height(x: number, z: number): number; /** The land as its triangles lie, where that differs from `height`: up to a metre on a steep bank. */ drawn?(x: number, z: number): number; /** Whether a point of a track lies in ballast painted on the ground, and not in a street or a lawn. */ stones?(x: number, z: number): boolean }
@@ -584,10 +586,20 @@ export class Tracks {
     return part && closed && { open: part, closed: closed.pos, switches };
   }
 
+  /**
+   * How much narrower a tube of the metro is on a side where an open track lies beside it hardly higher than its lid, as at Hasle: its corner, and the earth on that,
+   * would come up through the ballast there. No narrower than a train needs.
+   */
+  private aside(p: Pose, side: 1 | -1, self: number, half: number): number {
+    const e = this.net.edges[self]; if (!e.tunnel || !e.third) return 0;
+    let w = half; for (const { d, up } of this.passing(p, half + BESIDE, LOWEST - 0.5)) if (d * side > 0 && up < LOWEST + LID - CEILING + 0.25) w = Math.min(w, Math.max(SLIM, d * side - BESIDE));
+    return half - w;
+  }
+
   /** Half-width of a deck or tunnel on one side, and whether it ends there or meets the next track's. */
   private edgeOf(p: Pose, side: 1 | -1, self: number, half: number): Reach {
     const other = this.beside(p, side, self);
-    if (!other) return { w: half, end: true };
+    if (!other) return { w: half - this.aside(p, side, self, half), end: true };
     // Two of the metro's tubes lap more, as the middle between two tracks that part is not quite the same place seen from each.
     if (other.same) {
       if (!this.net.edges[self].third || !this.net.edges[self].tunnel) return { w: other.d / 2 + 0.02, end: false };
@@ -985,7 +997,7 @@ export class Tracks {
     for (let k = 1; k < sections.length - 1; k++) {
       if (heaped[k] === heaped[k + 1]) continue;
       const c = sections[k], w0 = -(c.left.w + (c.left.end ? 0.42 : 0)), w1 = c.right.w + (c.right.end ? 0.42 : 0), N = 12, paved = this.street(c, near.road);
-      const posts = Array.from({ length: N + 1 }, (_, i) => { const o = w0 + ((w1 - w0) * i) / N, top = high[k][o > 0 ? 1 : 0], land = rim(c.p, o); return [beside(c.p, o, Math.max(OVER(c), Math.min(top - 0.05, land - 0.05))), beside(c.p, o, Math.max(top, land + (paved ? 0.02 : 0.25)))] as const; });
+      const posts = Array.from({ length: N + 1 }, (_, i) => { const o = w0 + ((w1 - w0) * i) / N, top = high[k][o > 0 ? 1 : 0], land = rim(c.p, o), by = this.passing(c.p, 7).some((q) => Math.abs(q.d - o) < CLEAR); return [beside(c.p, o, Math.max(OVER(c), Math.min(top - 0.05, land - 0.05))), beside(c.p, o, Math.max(top, land + (paved || by ? 0.02 : 0.1)))] as const; });
       for (let i = 0; i < N; i++) { const [A, D] = posts[i], [B, C] = posts[i + 1]; out.quad(A, B, C, D, TURF); out.quad(D, C, B, A, TURF); }
     }
     // Close the heap where it meets a portal, with a wing wall that slopes down with it, both ways round, as one may look at it from in front or from the slope.

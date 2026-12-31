@@ -20,6 +20,8 @@ const WIDE = 2.7, MOST = 5, LEAST = 0.55, ROUND = 4.5; // metres: usual width, u
 const ISLAND = 13, SOLID = 7, BORDER = 0.7;
 /** So many metres up or down from one street to the other there is a wall between them, not a slope. */
 const TERRACE = 0.8;
+/** Metres down over the next 0.15 m, where the ground goes over the edge of a bank; and how far from a wall's edge a strip ends, whose back slopes down to the ground: under the coping, but not out over it. */
+const BRINK = 0.05, LIP = FALL - 0.05;
 /** Below this there is no island beside a place where there is no room for one at all. */
 const THIN = 2.2;
 /** Metres: the squares in which scraps of ground are looked for, and how many of them to each side make a place broad enough to be kept. */
@@ -345,7 +347,7 @@ export function sidewalks(key: string, t: Town): Laid {
     let edge = false;
     if (island && Math.abs(t.height(x + nx * other, z + nz * other) - y) > TERRACE) {
       let r = 0, h = y; while (r < other && Math.abs((h = t.height(x + nx * (r + 0.1), z + nz * (r + 0.1))) - y) < 0.1 + r * 0.05) r += 0.1;
-      if (r < other && Math.abs(t.height(x + nx * (r + 0.5), z + nz * (r + 0.5)) - y) > TERRACE) { edge = h < y; bank = true; to = Math.min(house, r < WIDE + 1 ? r : WIDE, edge ? MOST : r - FALL - 0.1); }
+      if (r < other && Math.abs(t.height(x + nx * (r + 0.5), z + nz * (r + 0.5)) - y) > TERRACE) { edge = h < y; bank = true; to = Math.min(house, r < WIDE + 1 ? (edge ? r - LIP : r) : WIDE, edge ? MOST : r - FALL - 0.1); }
     }
     // Rails: the strip gives way to them on either side.
     if (t.tracks.distance(x, z, y) < to + 4) {
@@ -357,6 +359,8 @@ export function sidewalks(key: string, t: Town): Laid {
     if (house > 0.6 && to > 0.3 && [0, 0.5, 1].some((f) => bare(x + nx * (from + (to - from) * f), z + nz * (from + (to - from) * f), t.height))) to = 0;
     // Two edges in the same place leave only one behind, so the far one may be missing: nothing is laid in a street all the same.
     for (let r = from + 0.3; r < to + 0.4; r += 0.45) { const px = x + nx * Math.min(r, to), pz = z + nz * Math.min(r, to); if (inStreet(px, pz)) { to = Math.max(0, r - 0.8); break; } }
+    // On top of a bank it ends at the edge, and does not hang down over it in broken slabs (by the metro at Brynseng).
+    if (to > 0.3) { const at = (r: number): number => t.height(x + nx * r, z + nz * r); if (at(from) - at(to + FALL) > BRINK) for (let r = from, h = at(r); r < to + FALL; r += 0.15) { const next = at(r + 0.15); if (h - next > BRINK) { to = Math.max(0, r - FALL); bank = true; break; } h = next; } }
     if (to > 0.3 && Math.abs(t.height(x + nx * to, z + nz * to) - t.height(x + nx * from, z + nz * from)) > (to - from) * 0.3) { to = 0; bank = true; }
     p.r0 = from; p.r1 = to; p.wall = house - to < 0.6 || edge ? 1 : 0;
     if (p.wall && own && !edge) p.top = SILL;

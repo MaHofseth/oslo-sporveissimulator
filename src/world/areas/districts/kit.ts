@@ -5,6 +5,8 @@ import { Church } from '../churches/kit';
 import type { Site } from '../churches/plan';
 
 /** How a body is dressed. `over`: how far the roof reaches out over the walls. `metal`: a roof of sheets with standing seams, and not of tiles. */
+/** How far a house's foot stands out: less than its doors and gates (0.04 at the least), or the two flicker in one plane. */
+const FOOT = 0.025;
 export interface Coat { wall: string; layer?: 'stone' | 'brick' | 'yellow'; roof?: string; metal?: boolean; edge?: string; over?: number; foot?: string }
 export const box = (u0: number, v0: number, u1: number, v1: number): Plan => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
 
@@ -24,7 +26,7 @@ export class House extends Church {
   /** Plain walls round an outline, from the earth up to `y`, or from `from`. */
   shell(p: Plan, y: number, c: Coat, from?: number): Face[] {
     const w = walls(p), layer = c.layer ?? 'stone', y0 = from === undefined ? this.site.ground - this.deep : this.h(from);
-    for (const f of w) { this.panel(layer, f, 0, f.len, y0, this.h(y), 0, c.wall, 1, layer === 'stone' && this.plaster ? PLAIN : undefined); if (c.foot && from === undefined) this.panel('stone', f, 0, f.len, y0, this.h(0.5), 0.05, c.foot, 1, PLAIN); }
+    for (const f of w) { this.panel(layer, f, 0, f.len, y0, this.h(y), 0, c.wall, 1, layer === 'stone' && this.plaster ? PLAIN : undefined); if (c.foot && from === undefined) this.panel('stone', f, 0, f.len, y0, this.h(0.5), FOOT, c.foot, 1, PLAIN); }
     return w;
   }
   /** A body with a flat roof behind a low edge; gives its walls, in the order of the outline. */

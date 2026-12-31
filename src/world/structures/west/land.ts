@@ -17,8 +17,8 @@ const LEVEL = 7.3, BLEND = 3;
 
 export const STREAM_CUT = new Cut({ name: 'Hoffselva at Hoff', kind: 'plain', line: STREAM.map(([x, z, y]) => [x, z, y - DEEP] as const), half: [BED, BED], covered: [], inner: 1, clear: 3, flush: [[-1, 92.3, 97.6], [-1, 138.2, 148.5], [1, 92.7, 98.4], [1, 139.1, 150.9]], rail: 'none' });
 /** Where the walls here are `flush` they end in the slab of the tram's own deck, which is drawn with the track and no part of decks.ts: a railing on them, or what the van bumps into, would stand across the rails. */
-export const LANE_CUT = new Cut({ name: 'The lane under Lilleakerbanen', kind: 'path', line: LANE, half: [2.4, 2.4], covered: [], inner: 2, clear: 3.2, meets: true, none: [[-1, 21, 26.4]], flush: [[-1, 23.9, 32.7], [1, 22.3, 32.7]], rail: 'bars' });
-export const BRANCH_CUT = new Cut({ name: 'The lane north from under Lilleakerbanen', kind: 'path', line: BRANCH, half: [2.3, 2.3], covered: [], inner: 2, clear: 3.2, none: [[-1, 0, 4.6], [1, 0, 1.5]], flush: [[-1, 0, 5.6], [1, 0, 5.6]], rail: 'bars' });
+export const LANE_CUT = new Cut({ name: 'The lane under Lilleakerbanen', kind: 'path', paint: 'road', line: LANE, half: [2.4, 2.4], covered: [], inner: 2, clear: 3.2, meets: true, none: [[-1, 21, 26.4]], flush: [[-1, 23.9, 32.7], [1, 22.3, 32.7]], rail: 'bars' });
+export const BRANCH_CUT = new Cut({ name: 'The lane north from under Lilleakerbanen', kind: 'path', paint: 'road', line: BRANCH, half: [2.3, 2.3], covered: [], inner: 2, clear: 3.2, none: [[-1, 0, 4.6], [1, 0, 1.5]], flush: [[-1, 0, 5.6], [1, 0, 5.6]], rail: 'bars' });
 export const TRACK_CUT = new Cut({ name: 'Lilleakerbanen under Ullernveien', kind: 'tram', line: ULLERN_TRACKS, half: [CUTTING, CUTTING], covered: [], inner: 4, clear: 5.5, meets: true, rail: 'bars' });
 export const PATH_CUT = new Cut({ name: 'Cycle path under Trondheimsveien', kind: 'path', line: SINSEN_PATH, half: [2.2, 2.2], covered: [SINSEN_COVERED], inner: 1.9, clear: 2.5, meets: true });
 /** Its floor lies a little under the rails, or it would hide the sleepers of the metro that shares them (tracks.ts). No railing where Jar bru goes over it. */

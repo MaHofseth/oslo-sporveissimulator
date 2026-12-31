@@ -75,7 +75,7 @@ export const MODELS: readonly Model[] = [
   { // Skøyen Atrium, white, with a round hall of blue glass at the corner.
     ways: [1021631311], make(b, p) {
       const { y, low } = b.foot(p), top = y + 19.5, round = (s: { a: P; b: P }): boolean => s.a.x > -2378.5 && s.b.x > -2378.5 && s.a.y < -417 && s.b.y < -417;
-      for (const s of sides(p)) if (round(s)) { b.flat(s, 0, s.long, low - 1, top + 1.2, '#3c5f7c'); b.glass(s, 0, s.long, y + 0.3, top + 0.6, Math.max(1, Math.round(s.long / 1.6)), 6, '#9cc4e6'); }
+      for (const s of sides(p)) if (round(s)) { b.flat(s, 0, s.long, y + 0.3, top + 1.2, '#3c5f7c'); b.glass(s, 0, s.long, y + 0.3, top + 0.6, Math.max(1, Math.round(s.long / 1.6)), 6, '#9cc4e6'); }
       b.bare(p, low - 1, y + 0.3, '#b9b6ae'); b.wrap(p, y + 0.3, y + 4.2, 1, 2, '#c9c6bd', (s) => !round(s)); b.wrap(p, y + 4.2, top, 5, 2, '#eae8e2', (s) => !round(s)); b.lid(p, top, '#9a9994');
       b.slab(rounded(ring(sides(p).filter(round).map((s): Spot => [s.a.x, s.a.y])), 1), top + 1.2, top + 1.7, 0.8, '#e4e3de');
     },
@@ -147,12 +147,14 @@ function banded(b: Brush, p: P[], high: number, floors: number, over: number, cs
 /** The north side of the railway at Skøyen, and its south side, as they run on the bank over the streets: x, z and how high the bank is. */
 const NORTH: readonly (readonly [number, number, number])[][] = [[[-2464, -289, 4.5], [-2533, -331, 5.7], [-2580, -357, 6.5], [-2628, -385, 7.1], [-2692, -421, 7.6]], [[-2743, -450, 7.6], [-2787, -474, 7.5], [-2842, -499, 7.5], [-2892, -515, 7.8]]];
 const SOUTH: readonly (readonly [number, number, number])[][] = [[[-2472, -267, 4.5], [-2543, -302, 5.7], [-2591, -323, 6.5], [-2643, -348, 7.1], [-2708, -383, 7.6]], [[-2759, -411, 7.6], [-2777, -421, 7.5], [-2855, -464, 7.5], [-2900, -484, 7.8]]];
+/** What the two parts of that bank stand on: nothing grows there, or it would come out through the walls. */
+export const BANKS: readonly number[][] = NORTH.map((n, i) => [...n, ...[...SOUTH[i]].reverse()].flatMap(([x, z]) => [x, z]));
 /** The railway at Skøyen: walls of concrete, masts and wires over four tracks, the bridge over the street, and the roofs of the platforms. */
 function bank(part: 0 | 1): Model['make'] {
   return (b) => {
     const n = NORTH[part], s = SOUTH[part];
     const strip = (N: typeof n, S: typeof s, deck = false): void => { for (let i = 1; i < N.length; i++) {
-      const [a, c, d, e] = [N[i - 1], N[i], S[Math.min(i, S.length - 1)], S[i - 1]], foot = (q: typeof a): number => (deck ? q[2] - 1.3 : Math.min(b.ground(q[0], q[1]), q[2]) - 1);
+      const [a, c, d, e] = [N[i - 1], N[i], S[Math.min(i, S.length - 1)], S[i - 1]], foot = (q: typeof a): number => { if (deck) return q[2] - 1.3; const o = q === a ? c : q === c ? a : q === d ? e : d; let y = q[2]; for (let t = 0; t <= 1; t += 0.125) y = Math.min(y, b.ground(q[0] + (o[0] - q[0]) * t, q[1] + (o[1] - q[1]) * t)); return y - 1; }; // the land under it is not even
       for (const [u, v] of [[a, c], [d, e]]) b.out.quad([v[0], foot(v), v[1]], [u[0], foot(u), u[1]], [u[0], u[2] + 0.5, u[1]], [v[0], v[2] + 0.5, v[1]], deck ? [150, 152, 150] : [95, 92, 86], 3), b.out.quad([u[0], foot(u), u[1]], [v[0], foot(v), v[1]], [v[0], v[2] + 0.5, v[1]], [u[0], u[2] + 0.5, u[1]], [95, 92, 86], 3);
       b.out.quad([a[0], a[2], a[1]], [c[0], c[2], c[1]], [d[0], d[2], d[1]], [e[0], e[2], e[1]], [50, 43, 36], 3); b.out.quad([e[0], e[2], e[1]], [d[0], d[2], d[1]], [c[0], c[2], c[1]], [a[0], a[2], a[1]], [50, 43, 36], 3);
     } };

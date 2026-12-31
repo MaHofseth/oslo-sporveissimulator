@@ -26,6 +26,8 @@ export interface Mark {
   own: number;
   /** What is drawn of it, with a little more all round for soft edges. */
   ring: Ring;
+  /** How high it lies, where that is not on the ground: over a bridge. */
+  on?: (x: number, z: number) => number;
 }
 
 /** From the middle of the track to the middle of a rail, half the width of the strip round the rails, and what is kept free of paint round a rail: outside, and inside where the groove is. */
@@ -36,6 +38,8 @@ export const GUTTER = 1.1;
 export const STONE = 0.15;
 /** Steeper than any street: stones do not climb so, but the land does, where a street ends over a bank, or between the two legs of a hairpin bend. */
 const CLIMB = 0.5;
+/** Less than this of a bike lane is not painted by itself, metres. */
+const ISLE = 6;
 /** What is left between two such places is left out too if it is no longer than this, metres. */
 const STUB = 2;
 /** Stripes of a zebra crossing, half of their width and length. */
@@ -65,6 +69,12 @@ function band(out: Mark[], kind: Kind, p: readonly number[], lo: number, hi: num
     out.push({ kind, x: (ax + bx) / 2 - uz * zero, z: (az + bz) / 2 + ux * zero, ux: ux * f, uz: uz * f, hu: ENDLESS, hv, at: s + l / 2, own: chance(ax, az), ring: [ax + ex * lo, az + ez * lo, bx + fx * lo, bz + fz * lo, bx + fx * hi, bz + fz * hi, ax + ex * hi, az + ez * hi] });
     s += l;
   }
+}
+
+function grooves(out: Mark[], p: readonly number[]): void { band(out, Kind.groove, p, -RAIL - 0.09, -RAIL + 0.12, -RAIL, 1); band(out, Kind.groove, p, RAIL - 0.12, RAIL + 0.09, RAIL, 1, true); }
+/** The strips round the rails with their grooves where `marks` leaves the ground alone: over a bridge, `on` its deck, and beside one. */
+export function carriedBeds(lines: readonly number[][], on?: (x: number, z: number) => number): Mark[] {
+  const beds: Mark[] = [], all: Mark[] = []; for (const p of lines) { const q = straight(p, 0.012); if (q.length < 4) continue; band(beds, Kind.bed, q, -BED - SOFT, BED + SOFT, 0, BED); grooves(all, q); } return [...beds, ...all].map((m) => (on ? { ...m, on } : m));
 }
 
 /** Leaves out the points of a line that are closer than `by` to the straight way past them. */
@@ -160,8 +170,7 @@ export function marks(key: string, t: Place): Mark[] {
   for (const whole of t.beds) for (const p of pieces(whole, (x, z) => mine(x, z) && !others(x, z))) {
     const q = straight(p, 0.012); if (q.length < 4) continue;
     for (const r of pieces(p, (x, z) => !setts(x, z))) band(out, Kind.bed, straight(r, 0.012), -BED - SOFT, BED + SOFT, 0, BED); // the setts go on between the rails
-    band(out, Kind.groove, q, -RAIL - 0.09, -RAIL + 0.12, -RAIL, 1);
-    band(out, Kind.groove, q, RAIL - 0.12, RAIL + 0.09, RAIL, 1, true);
+    grooves(out, q);
   }
 
   // ---------- paint ----------
@@ -221,13 +230,24 @@ export function marks(key: string, t: Place): Mark[] {
 
   const drawn = data.marks ?? {}, clear = (m: Mark, by: number): boolean => [-1, 0, 1].every((f) => track(m.x + m.ux * m.hu * f, m.z + m.uz * m.hu * f) > by);
   for (const [kind, list] of [[Kind.white, drawn.white], [Kind.yellow, drawn.yellow]] as const) for (let i = 0; list && i < list.length; i += 4) { const m = line(kind, list[i], list[i + 1], list[i + 2], list[i + 3], 0.12); if (!others(m.x, m.z, true) && clear(m, BED + 0.15)) out.push(m); }
+  /** The red ones, as lines with half their width: what is dug up there gets its red again. */
+  const red: Seg[] = [];
   // Bike lanes: red where they are, and short strokes along the cars. Both give way to the rails.
+  // Where rails take most of a lane, what is left of it here and there would be red islands: nothing under ISLE metres stays beside such a cut.
+  let lane: { m: Mark[]; long: number; cut: boolean }[] = [], end: [number, number] = [NaN, NaN];
+  const done = (): void => {
+    for (let a = 0, b = 0; a < lane.length; a = b) { let long = 0; for (b = a; b < lane.length && lane[b].cut === lane[a].cut; b++) long += lane[b].long; if (long >= ISLE || (!a && b === lane.length) || lane[a].cut) for (const s of lane.slice(a, b)) out.push(...(s.cut ? s.m.filter((m) => m.kind !== Kind.red) : s.m)); }
+    lane = [];
+  };
   for (let i = 0, l = drawn.bikes; l && i < l.length; i += 6) {
     const p = l.slice(i, i + 4), [deep, side] = [l[i + 4], l[i + 5]], x = (p[0] + p[2]) / 2, z = (p[1] + p[3]) / 2; if (others(x, z, true)) continue;
     const list: Mark[] = []; band(list, Kind.dash, p, -0.06 - SOFT, 0.06 + SOFT, 0, 0.06);
+    if (deep > 0) { const l = Math.hypot(p[2] - p[0], p[3] - p[1]) || 1, ox = (-(p[3] - p[1]) / l) * (side * deep) / 2, oz = ((p[2] - p[0]) / l) * (side * deep) / 2; red.push([p[0] + ox, p[1] + oz, p[2] + ox, p[3] + oz, deep / 2]); }
     if (deep > 0) band(list, Kind.red, p, side > 0 ? 0.06 : -deep, side > 0 ? deep : -0.06, (side * deep) / 2, deep / 2);
-    for (const m of list) if (clear({ ...m, hu: Math.hypot(p[2] - p[0], p[3] - p[1]) / 2 }, BED + (m.kind === Kind.red ? deep / 2 : 0.15))) out.push(m);
+    const long = Math.hypot(p[2] - p[0], p[3] - p[1]), kept = list.filter((m) => clear({ ...m, hu: long / 2 }, BED + (m.kind === Kind.red ? deep / 2 : 0.15)));
+    if (Math.hypot(p[0] - end[0], p[1] - end[1]) > 1.5) done(); end = [p[2], p[3]]; lane.push({ m: kept, long, cut: kept.length < list.length });
   }
+  done();
   for (let i = 0, l = drawn.stops; l && i < l.length; i += 4) { const m = line(Kind.white, l[i], l[i + 1], l[i + 2], l[i + 3], 0.4); if (!others(m.x, m.z, true)) paint(m); }
   for (let i = 0, l = drawn.arrows; l && i < l.length; i += 5) { const [x, z, ax, az, way] = l.slice(i, i + 5), a = Math.hypot(ax, az), dx = ax / a, dz = az / a; if (!others(x, z, true) && [-2.4, 0, 2.4].every((s) => track(x + dx * s, z + dz * s) > BED + 0.7)) out.push(...arrow(x, z, dx, dz, way)); }
   for (const [x, z, ax, az, text] of drawn.letters ?? []) {
@@ -242,7 +262,7 @@ export function marks(key: string, t: Place): Mark[] {
   }
 
   // ---------- road works ----------
-  const free = (m: Mark, half: number, g: Seg): boolean => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0, 1], [0, -1]].every(([a, b]) => { const x = m.x + m.ux * m.hu * a - m.uz * m.hv * b, z = m.z + m.uz * m.hu * a + m.ux * m.hv * b; return mine(x, z) && away(g, x, z) < half && track(x, z) > BED + 0.12; }) && !others(m.x, m.z);
+  const free = (m: Mark, half: number, g: Seg): boolean => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0, 1], [0, -1]].every(([a, b]) => { const x = m.x + m.ux * m.hu * a - m.uz * m.hv * b, z = m.z + m.uz * m.hu * a + m.ux * m.hv * b; return mine(x, z) && away(g, x, z) < half && track(x, z) > BED + 0.12 && !red.some((r) => away(r, x, z) < r[4] + 0.1); }) && !others(m.x, m.z);
   for (const r of data.roads) if (kerbed(r)) for (let i = 3; i < r.p.length; i += 2) {
     const g: Seg = [r.p[i - 3], r.p[i - 2], r.p[i - 1], r.p[i], r.w / 2], l = Math.hypot(g[2] - g[0], g[3] - g[1]); if (l < 1) continue;
     const ux = (g[2] - g[0]) / l, uz = (g[3] - g[1]) / l, half = g[4], at = (s: number, side: number): [number, number] => [g[0] + ux * s - uz * side, g[1] + uz * s + ux * side];

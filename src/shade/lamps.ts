@@ -27,6 +27,8 @@ export class Rows {
   next(): number { if ((this.count + 1) * this.wide > this.data.length) { const more = new Float32Array(this.data.length * 2); more.set(this.data); this.data = more; } return this.count++ * this.wide; }
 }
 
+/** A place on the map; what comes after its three numbers does not count. */
+type Spot = readonly [x: number, y: number, z: number, ...rest: unknown[]];
 const WARM = [1, 0.74, 0.42] as const, WHITE = [1, 0.93, 0.8] as const, RED = [1, 0.07, 0.03] as const;
 
 /** All lamps that stand still. Chunks of the town bring theirs from the worker, and models add their own as they are built. */
@@ -34,14 +36,14 @@ export class Lamps {
   /** Goes up whenever there is something new. */
   version = 0;
   private readonly chunks = new Map<string, Float32Array>();
-  private readonly own = new Map<string, readonly [x: number, y: number, z: number, kind: Kind, power: number, reach: number]>();
+  private readonly own = new Map<string, readonly [x: number, y: number, z: number, kind: Kind, power: number, reach: number, heads?: readonly Spot[]]>();
 
   set(key: string, lamps: Float32Array): void { this.chunks.set(key, lamps); this.version++; }
   drop(key: string): void { if (this.chunks.delete(key)) this.version++; }
-  /** A lamp that some model has: the middle of its light, on the map. Models drawn twice, fine and plain, may add it twice. */
-  add(x: number, y: number, z: number, { kind = Kind.own, power = 1, reach = 1 }: { kind?: Kind; power?: number; reach?: number } = {}): void {
+  /** A lamp that some model has: the middle of its light, on the map. Models drawn twice, fine and plain, may add it twice. `heads` is where one sees it shine, if not there: none for a lamp out of sight. */
+  add(x: number, y: number, z: number, { kind = Kind.own, power = 1, reach = 1, heads }: { kind?: Kind; power?: number; reach?: number; heads?: readonly Spot[] } = {}): void {
     const key = `${Math.round(x)}_${Math.round(z)}_${Math.round(y / 4)}`;
-    if (!this.own.has(key)) { this.own.set(key, [x, y, z, kind, power, reach]); this.version++; }
+    if (!this.own.has(key)) { this.own.set(key, [x, y, z, kind, power, reach, heads]); this.version++; }
   }
 
   /** Posts that have been knocked over: they neither shine nor stand there. */
@@ -68,14 +70,13 @@ export class Lamps {
     for (const r of Object.values(to)) r.count = 0;
     const taken = new Set<number>(), cell = (a: number, b: number): number => Math.floor(a / 12) * 100003 + Math.floor(b / 12);
     for (const l of this.own.values()) {
-      const [ax, y, az, kind, power, reach] = l; if (this.dimmed.has(l)) { if (kind === Kind.own) taken.add(cell(ax, az)); continue; } // no lamp of the street comes in its place
+      const [ax, y, az, kind, power, reach, heads = [l]] = l; if (this.dimmed.has(l)) { if (kind === Kind.own) taken.add(cell(ax, az)); continue; } // no lamp of the street comes in its place
       const away = Math.hypot(ax - x, az - z);
       if (away > far + 12) continue;
       if (kind === Kind.own) taken.add(cell(ax, az));
       const [wide, strong] = THROW[kind];
       if (away < near) round(to.pools, ax, y, az, wide * reach, strong * power, kind === Kind.tunnel ? -1 : dusk(ax, az));
-      if (kind === Kind.own) glow(to.glows, ax, y, az, 0.34, WARM, 0.9, 0, 0, dusk(ax, az));
-      else if (kind === Kind.stop && power === 1) glow(to.glows, ax, y, az, 0.16, WARM, 0.5, 0, 0, dusk(ax, az));
+      if (kind === Kind.own || (kind === Kind.stop && power === 1)) for (const [hx, hy, hz] of heads) glow(to.glows, hx, hy, hz, kind === Kind.own ? 0.34 : 0.16, WARM, kind === Kind.own ? 0.9 : 0.5, 0, 0, dusk(ax, az));
     }
     const free = (a: number, b: number): boolean => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (taken.has(cell(a + i * 12, b + j * 12))) return false; return true; };
     for (const list of this.chunks.values()) for (let i = 0; i < list.length; i += LAMP) {

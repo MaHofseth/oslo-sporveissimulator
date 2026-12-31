@@ -26,6 +26,8 @@ const HILL = [1600, 2420, 1250, 3310] as const;
 const OWN = 5, HEDGE = 0.75, BANK = 1.7, FAR = 14, STEP = 0.7, FLAT = 0.25, SLOPE = 4;
 /** Metres to each side when asking for streets, as gardens.ts does; the fewest points in a run, and how far it may step sideways from one to the next. */
 const WIDE = 0.6, LEAST = 5, JUMP = 2.5;
+/** A fence does not go up over a knoll and down again, nor down through a hole: no more than LEAP metres within NEARBY metres along it either way. What lies more than FOOTHILL metres up there, or down, is left open, with a post on either side. */
+const LEAP = 1.5, NEARBY = 12, FOOTHILL = 0.7;
 export interface Ground { height(x: number, z: number): number; street(x: number, z: number): boolean; house(x: number, z: number): boolean; /** Whether a tram's track lies on stones there, and not in a street or a lawn. */ stones?(x: number, z: number): boolean }
 export interface Fence { p: number[]; h: number; k: 4 }
 type Lines = Pick<ChunkData, 'roads' | 'hedges'>;
@@ -53,7 +55,7 @@ function along(tracks: Tracks, key: string, data: Lines, at: Ground, kind: Kind,
   const lines = (list: readonly { p: readonly number[]; by: number }[]): ((x: number, z: number) => boolean) => { const all = list.map((l) => ({ ...l, box: box(l.p, l.by) })); return (x, z) => all.some(({ p, by, box: [l, t, r, b] }) => x > l && x < r && z > t && z < b && beside(p, x, z, by)); };
   const own = lines((data.hedges ?? []).flatMap(({ p, k }) => (k ? [{ p, by: OWN }] : []))), hedge = lines((data.hedges ?? []).flatMap(({ p, k }) => (k ? [] : [{ p, by: HEDGE }]))), road = lines(data.roads.map(({ p, w }) => ({ p, by: w / 2 + kind.edge })));
   for (const { edge, from, to } of runs) for (const side of [-1, 1]) {
-    let run: number[] | undefined, last = 0;
+    let run: number[] | undefined, last = 0; const mine: { p: number[]; up: number[] }[] = [];
     for (let i = from; i <= to; i++) {
       const a = tracks.at(edge, i), nx = -a.dz * side, nz = a.dx * side, spot = (r: number): [number, number] => [a.x + nx * r, a.z + nz * r];
       const free = (r: number): boolean => { const [x, z] = spot(r); return tracks.distance(x, z) >= kind.room && tracks.platform(x, z) > kind.stop && !tracks.cutting.within(x, z, 1.5) && !tracks.bank.within(x, z, 1) && !at.house(x, z) && ![0, -WIDE, WIDE].some((o) => at.street(...spot(r + o))) && !road(x, z) && !hedge(x, z); };
@@ -62,11 +64,24 @@ function along(tracks: Tracks, key: string, data: Lines, at: Ground, kind: Kind,
       if (r === undefined || own(x, z)) { run = undefined; last = 0; continue; }
       // Where it goes up on a slope or comes down again it stands across that, if nothing is in its way there.
       const on = !!run && (Math.abs(r - last) <= JUMP || Array.from({ length: Math.ceil(Math.abs(r - last) / STEP) }, (_, k) => Math.min(r, last) + k * STEP).every(free));
-      if (run && on) run.push(x, z); else out.push({ p: run = [x, z], h: kind.high, k: 4 });
-      last = r;
+      if (run && on) run.push(x, z); else mine.push({ p: run = [x, z], up: [] });
+      mine[mine.length - 1].up.push(at.height(x, z) - a.y); last = r;
     }
+    for (const { p, up } of mine) for (const q of evenly(p, up)) out.push({ p: q, h: kind.high, k: 4 });
   }
   for (let i = out.length - 1; i >= 0; i--) if (out[i].h === kind.high && out[i].p.length < LEAST * 2) out.splice(i, 1);
+}
+/** What is left of a line without its leaps: `up` tells how high over the rails the land is at each of its places. */
+export function evenly(p: number[], up: readonly number[]): number[][] {
+  const n = up.length, s = [0], open = new Uint8Array(n); for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(p[i * 2] - p[i * 2 - 2], p[i * 2 + 1] - p[i * 2 - 1]));
+  for (const way of [1, -1]) for (let i = 0; i < n; i++) {
+    const low = (d: number): number => { let least = up[i] * way; for (let j = i + d; j >= 0 && j < n && Math.abs(s[j] - s[i]) <= NEARBY; j += d) least = Math.min(least, up[j] * way); return least; };
+    const foot = Math.max(low(1), low(-1)); if (up[i] * way - foot < LEAP) continue;
+    for (const d of [1, -1]) for (let j = i; j >= 0 && j < n && up[j] * way > foot + FOOTHILL; j += d) open[j] = 1;
+  }
+  const out: number[][] = []; let run: number[] | undefined;
+  for (let i = 0; i < n; i++) { if (open[i]) { run = undefined; continue; } if (!run) out.push(run = []); run.push(p[i * 2], p[i * 2 + 1]); }
+  return out;
 }
 /** How far out the fence stands: where it should if that is free and near the height of the rails, else where the one before stands; else beyond the slope, as on top of a cutting; else nearer, between a path and the rails. Never beyond a street, a house or another track. */
 function place(kind: Kind, last: number, free: (r: number) => boolean, over: (r: number) => number): number | undefined {

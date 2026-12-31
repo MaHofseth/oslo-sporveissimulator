@@ -15,6 +15,8 @@ export class Station extends Model {
   readonly sheer = new Builder(); readonly net = new Builder();
   /** Lamps, for the light they throw at night. */
   readonly lamps: Point[] = [];
+  /** Those behind a shelf or slats, of which one sees the light alone. */
+  readonly hidden: Point[] = [];
 
   /** A pane one sees through between four corners. */
   pane(a: Point, b: Point, c: Point, d: Point, css = '#ffffff'): void { this.sheer.quad('stone', a, b, c, d, css, [0, 0, 1, 1]); }

@@ -3,7 +3,7 @@ import { drum, type Cell, type Face, type Opening, type Point } from '../../land
 import { onTrack } from '../../oldways';
 import { PLAIN, type Plan, type Works } from '../karljohan/kit';
 import { LINE, nearest } from './line';
-import { GLASS, SIGN, type Name, type Pane } from './textures';
+import { GLASS, SIGN, under, type Name, type Pane } from './textures';
 
 export type Height = (x: number, z: number) => number;
 /** How the upper floors are built: single windows, the same without frames (`smooth`), pilasters between them, tall piers with dark fields, a grid of slabs, or bands of glass. */
@@ -110,7 +110,7 @@ export function house(b: Works, h: House, p: number[], y: Height, others: readon
     const { f, kind } = w, low = Math.min(w.y0, w.y1) - 0.6;
     if (kind === 'party') { b.panel(layer, f, 0, f.len, low, top, 0, h.css, 0.92); continue; }
     if (h.home) b.panel('stone', f, 0, f.len, low, base, 0, h.front ?? h.trim, 0.9, PLAIN);
-    else if (kind === 'front' && !plain) { shops(b, h, w, base); signs(b, h, w, base, fronts); } else { b.panel(layer, f, 0, f.len, low, base, 0, h.css, 0.95); if (f.len > 4) b.bays(f, 0.6, f.len - 0.6, Math.max(w.y0, w.y1) + 0.5, base - 1.05, 4.2, GLASS[h.floors > 2 ? 'dim' : 'slab'], 0.03, 0.85); }
+    else if (kind === 'front' && !plain) { const names = named(h, w, fronts); shops(b, h, w, base, under(names.map(({ name, c }) => [name, c]))); signs(b, h, w, base, names); } else { b.panel(layer, f, 0, f.len, low, base, 0, h.css, 0.95); if (f.len > 4) b.bays(f, 0.6, f.len - 0.6, Math.max(w.y0, w.y1) + 0.5, base - 1.05, 4.2, GLASS[h.floors > 2 ? 'dim' : 'slab'], 0.03, 0.85); }
     if (!kiosk) upper(b, h, f, base, top, kind === 'front' && !plain, layer);
   }
   // Mouldings: over the shops and under the roof.
@@ -126,7 +126,7 @@ export function house(b: Works, h: House, p: number[], y: Height, others: readon
 }
 
 /** Windows on show between piers, with a band for the names over them. They follow the slope of the street. */
-export function shops(b: Works, h: House, { f, y0, y1 }: Wall, base: number): void {
+export function shops(b: Works, h: House, { f, y0, y1 }: Wall, base: number, goods?: (x: number) => Cell | undefined): void {
   const low = Math.min(y0, y1) - 0.6, css = h.front ?? h.css, band = h.band ?? '#34373a', n = Math.round((f.len - 0.5) / 4.4), g = (x: number): number => y0 + ((y1 - y0) * x) / f.len, layer = h.front ? 'stone' : h.wall ?? 'yellow';
   if (f.len < 2.4 || !n) { b.panel(layer, f, 0, f.len, low, base, 0, css, 1, h.front ? PLAIN : undefined); return; }
   const pitch = (f.len - 0.5) / n, half = 0.32, head = base - 1.05, d = -0.32, show = h.show ?? SHOW, door = Math.floor(n / 2), tone = h.front ? PLAIN : undefined;
@@ -135,7 +135,7 @@ export function shops(b: Works, h: House, { f, y0, y1 }: Wall, base: number): vo
   for (let i = 0; i <= n; i++) { const x = 0.25 + i * pitch, a = i ? x - half : 0, c = i < n ? x + half : f.len; b.panel(layer, f, a, c, low, head, 0, css, 1, tone); if (c - a > 0.5) b.bar(f, a + 0.06, c - 0.06, low, g(x) + 0.55, 0, 0.06, css, 0.8); }
   for (let i = 0; i < n; i++) {
     const x0 = 0.25 + i * pitch + half, x1 = x0 + pitch - half * 2, foot = Math.max(g(x0), g(x1)) + 0.42, way = i === door && x1 - x0 > 2.4, q = (x: number, t: number, o: number): Point => b.at(f, x, t, o);
-    const pane: Cell = GLASS[show[(i + h.id) % show.length]], x2 = way ? x1 - 1.7 : x1;
+    const pane: Cell = goods?.((x0 + x1) / 2) ?? GLASS[show[(i + h.id) % show.length]], x2 = way ? x1 - 1.7 : x1;
     if (way) { b.panel('glass', f, x2, x1, g((x1 + x2) / 2) - 0.1, head, d, '#ffffff', 1, GLASS.door); }
     b.panel(layer, f, x0, x2, low, foot, 0, css, 0.82, tone);
     b.quad('top', q(x0, foot, 0), q(x2, foot, 0), q(x2, foot, d), q(x0, foot, d), css, PLAIN, 0.8);
@@ -151,14 +151,17 @@ export function shops(b: Works, h: House, { f, y0, y1 }: Wall, base: number): vo
   }
 }
 
-/** The names over the shops, each on the wall of this house that looks at the street where the shop is. */
-function signs(b: Works, h: House, w: Wall, base: number, fronts: Wall[]): void {
-  for (const [name, x] of h.names ?? []) {
+/** The names over the shops, each on the wall of this house that looks at the street where the shop is: where its middle is, and how large. */
+function named(h: House, w: Wall, fronts: Wall[]): { name: Name; c: number; half: number; high: number }[] {
+  return (h.names ?? []).flatMap(([name, x]) => {
     const off = (f: Face): number => { const t = Math.abs(f.du) < 0.3 || f.len < 2.5 ? 1e6 : (x - f.u) / f.du; return Math.max(0, -t, t - f.len) - (f.len > 8 ? 0.5 : 0) + (h.floors ? 0 : nearest(LINE, f.u, -f.v).d * 0.01); };
-    if (fronts.some((o) => off(o.f) < off(w.f)) || off(w.f) > 1e5) continue;
-    const { cell, wide } = SIGN[name], high = Math.min(0.62, (w.f.len - 0.6) / wide), half = (high * wide) / 2, c = Math.max(half + 0.2, Math.min(w.f.len - half - 0.2, (x - w.f.u) / w.f.du));
-    b.panel('decal', w.f, c - half, c + half, base - 0.58 - high / 2, base - 0.58 + high / 2, 0.13, h.letters ?? '#ffffff', 1, cell);
-  }
+    if (fronts.some((o) => off(o.f) < off(w.f)) || off(w.f) > 1e5) return [];
+    const { wide } = SIGN[name], high = Math.min(0.62, (w.f.len - 0.6) / wide), half = (high * wide) / 2;
+    return [{ name, high, half, c: Math.max(half + 0.2, Math.min(w.f.len - half - 0.2, (x - w.f.u) / w.f.du)) }];
+  });
+}
+function signs(b: Works, h: House, w: Wall, base: number, names: ReturnType<typeof named>): void {
+  for (const { name, c, half, high } of names) b.panel('decal', w.f, c - half, c + half, base - 0.58 - high / 2, base - 0.58 + high / 2, 0.13, h.letters ?? '#ffffff', 1, SIGN[name].cell);
 }
 
 /** The floors over the shops. Walls away from the street get plain windows without depth. */

@@ -38,7 +38,7 @@ const FOOT = 0.1;
 const APART = 1;
 /** STOPS: beside rails that lie lower a road raises the land no higher than they are within CLEAR metres of their middle, and from there by RISE metres for each metre out, as far as FAR. */
 export const CLEAR = 2;
-const RISE = 1.6, FAR = 5, /** And points of a track, some 2 m apart, for each piece of the line along which the land bends there. */ LONG = 5, PAST = 3, /** And so many past its end that the land is kept off them. */ JUST = 0.3;
+const RISE = 1.6, FAR = 5, /** And points of a track, some 2 m apart, for each piece of the line along which the land bends there. */ LONG = 5, /** And so many from a tunnel's mouth or a cutting the land is left to those. */ SHY = 7, PAST = 3, /** And so many past its end that the land is kept off them. */ JUST = 0.3;
 /** Where the land is made by hand, and the roads come back to it as it was: x0, z0, x1, z1 (Gaustad's bridges, Majorstuen's squares and tracks). */
 const HANDMADE: readonly (readonly [number, number, number, number])[] = [[-680, -3102, -500, -2968], [-1020, -1620, -520, -1050]];
 /** Half the gauge, half the length of a sleeper, and how far over the land asked for by a track the ground may be drawn there: a tram's rails stand 5.5 cm over it, and the metro's sleepers BALLAST less 1 cm, so this leaves more than 1 cm to spare. */
@@ -67,17 +67,17 @@ const LEVELS: readonly [number, number] = [0.6, 1.2];
 /** Across that line the ground goes from the one to the other over the metres they overlap, or that lie between them, where that is no steeper than this; the steeper, the more it does so in a wall so many metres thick. */
 const TILT: readonly [number, number] = [0.3, 0.6], SHEER = 0.3;
 /** So many metres past its edge such a line is looked for; and how far to each side of a sheer step the ground is cut: closer than NEAR in laid.ts two cuts would be one. */
-const WALLED = 9, THIN = 0.07, /** And round the end of a road, every so many degrees. */ TURNS = 5;
+const WALLED = 9, THIN = 0.07, /** And round the end of a road, every so many degrees. */ TURNS = 5, /** Round the outside of a corner, every so many radians at the most. */ CORNER = 0.15;
 /** Metres along a road between the places at which that line is looked for. */
 const LOOK = 1.5;
 /** The land comes no higher than so far under a deck that carries a road, and beside it goes up no steeper than a bank. */
 const LID = 0.03;
 /** Numbers for each road in Bed.each. */
-const EACH = 6;
+const EACH = 7;
 /** And for each piece of road in Bed.segs. */
 const SEG = 8;
-/** How wide the ground between two roads is on its way from the one's height to the other's: `apart` metres up, `gap` between their edges, below 0 where they overlap. */
-const between = (apart: number, gap: number): number => { const w = Math.abs(gap); return w <= SHEER ? SHEER : w + (SHEER - w) * smooth((apart / w - TILT[0]) / (TILT[1] - TILT[0])); };
+/** How wide the ground between two roads is on its way from the one's height to the other's: `apart` metres up, `gap` between their edges, below 0 where they overlap. With a footway, `foot` of a whole one, it is a wall already where they are half as far apart: a bank there lies in a heap under it. */
+const between = (apart: number, gap: number, foot = 0): number => { const w = Math.abs(gap); return w <= SHEER ? SHEER : w + (SHEER - w) * smooth(((apart / w) * (1 + foot) - TILT[0]) / (TILT[1] - TILT[0])); };
 
 /**
  * How far past the edge of a road, or of its footway, the ground goes over to another's, `apart` metres up or down, with `gap` metres between the two: midway, but
@@ -85,7 +85,7 @@ const between = (apart: number, gap: number): number => { const w = Math.abs(gap
  */
 const ledge = (apart: number, gap: number, more: number): number => {
   const mid = gap / 2, most = Math.max(TOP, gap - SHOULDER); if (!more || mid <= most) return mid;
-  return mid + (most - mid) * smooth((apart / gap - TILT[0]) / (TILT[1] - TILT[0])) * more;
+  return mid + (most - mid) * smooth(((apart / gap) * (1 + Math.abs(more)) - TILT[0]) / (TILT[1] - TILT[0])) * more;
 };
 const footed = (foot: number): number => Math.min(1, foot / FOOTED);
 
@@ -141,7 +141,9 @@ export class Rails {
         const seg = [e.p[k * 2 - 2], e.p[k * 2 - 1], e.y[k - 1] - low, e.p[k * 2], e.p[k * 2 + 1], e.y[k] - low];
         // 1 for the metro's, and 2 and 4 where the open track ends at its first and its second point: at a tunnel's mouth, or where walls begin.
         const kind = (e.third ? 1 : 0) + (k === 1 ? (ends.get(end(e, 0)) === 1 ? 2 : 0) : held(e, k - 1) ? 2 : 0) + (k === e.y.length - 1 ? (ends.get(end(e, k)) === 1 ? 4 : 0) : held(e, k) ? 4 : 0);
-        pieces.set(seg, piece * 7); pieces[piece * 7 + 6] = kind;
+        // And 8 for the metro's within SHY points of such an end, or of walls.
+        let shy = false; if (e.third) for (let q = Math.max(0, k - SHY); q <= Math.min(e.y.length - 1, k + SHY) && !shy; q++) shy = held(e, q) || ((q === 0 || q === e.y.length - 1) && ends.get(end(e, q)) === 1);
+        pieces.set(seg, piece * 7); pieces[piece * 7 + 6] = kind + (shy ? 8 : 0);
         if (!held(e, k) || !held(e, k - 1)) for (let i = Math.floor((Math.min(seg[0], seg[3]) - FAR) / CELL); i <= Math.floor((Math.max(seg[0], seg[3]) + FAR) / CELL); i++)
           for (let j = Math.floor((Math.min(seg[1], seg[4]) - FAR) / CELL); j <= Math.floor((Math.max(seg[1], seg[4]) + FAR) / CELL); j++) this.low.add(key(i, j), piece);
         for (let i = Math.floor((Math.min(seg[0], seg[3]) - FREE) / CELL); i <= Math.floor((Math.max(seg[0], seg[3]) + FREE) / CELL); i++)
@@ -191,11 +193,11 @@ export class Rails {
     }
     return this.top = best;
   }
-  /** Whether the metro's rails lie more than DROP metres under y within FAR metres of a place: its cuttings and the mouths of its tunnels have walls of their own. */
+  /** Whether the metro's rails lie more than DROP metres under y within FAR metres of a place, by the mouth of a tunnel or in a cutting: those have walls of their own. Along open track a street's footway has one, as over a tram's. */
   metro(x: number, z: number, y: number): boolean {
     const l = this.pieces, { low } = this;
     for (let e = low.from(key(Math.floor(x / CELL), Math.floor(z / CELL))); e >= 0; e = low.after(e)) {
-      const i = low.thing(e) * 7; if (!(l[i + 6] & 1)) continue;
+      const i = low.thing(e) * 7; if (!(l[i + 6] & 8)) continue;
       const ux = l[i + 3] - l[i], uz = l[i + 4] - l[i + 1], t = Math.max(0, Math.min(1, ((x - l[i]) * ux + (z - l[i + 1]) * uz) / (ux * ux + uz * uz || 1)));
       if (y - l[i + 2] - (l[i + 5] - l[i + 2]) * t > DROP && Math.hypot(l[i] + ux * t - x, l[i + 1] + uz * t - z) < FAR) return true;
     }
@@ -465,10 +467,16 @@ export class Bed {
           for (let i = 1; i < n; i++) {
             const parts = Math.max(1, Math.ceil((r.s[i] - r.s[i - 1]) / LOOK));
             for (let q = i > 1 ? 1 : 0; q <= parts; q++) {
-              const f = q / parts, t = r.s[i - 1] + (r.s[i] - r.s[i - 1]) * f, x = r.p[i * 2 - 2] + (r.p[i * 2] - r.p[i * 2 - 2]) * f, z = r.p[i * 2 - 1] + (r.p[i * 2 + 1] - r.p[i * 2 - 1]) * f, l = at(t, r.own) > 0.5 && this.line(this.lanes.indexOf(r), x, z, nx[i] * sign, nz[i] * sign, at(t, r.y), under);
-              if (!l) { done(); continue; }
-              inner.push(x + nx[i] * sign * l[0], z + nz[i] * sign * l[0]); outer.push(x + nx[i] * sign * l[1], z + nz[i] * sign * l[1]);
-              if (foot) row.push({ x, z, ux: nx[i] * sign, uz: nz[i] * sign, from: l[0], to: l[1], left: sign > 0 });
+              const f = q / parts, t = r.s[i - 1] + (r.s[i] - r.s[i - 1]) * f, x = r.p[i * 2 - 2] + (r.p[i * 2] - r.p[i * 2 - 2]) * f, z = r.p[i * 2 - 1] + (r.p[i * 2 + 1] - r.p[i * 2 - 1]) * f, own = at(t, r.own) > 0.5;
+              // Outside a sharp corner it is looked for all the way round, or the wall would be cut straight across there and the ground go down in heaps.
+              const ways: [number, number][] = [[nx[i] * sign, nz[i] * sign]], cross = i + 1 < n && q === parts ? (nx[i] * nz[i + 1] - nz[i] * nx[i + 1]) : 0, bend = cross * sign < 0 ? Math.atan2(cross, nx[i] * nx[i + 1] + nz[i] * nz[i + 1]) : 0;
+              if (Math.abs(bend) > CORNER) for (let m = Math.ceil(Math.abs(bend) / CORNER), v = 1; v < m; v++) { const c = Math.cos((bend * v) / m), sn = Math.sin((bend * v) / m), [ux, uz] = ways[0]; ways.push([ux * c - uz * sn, ux * sn + uz * c]); }
+              for (const [ux, uz] of ways) {
+                const l = own && this.line(this.lanes.indexOf(r), x, z, ux, uz, at(t, r.y), under);
+                if (!l) { done(); continue; }
+                inner.push(x + ux * l[0], z + uz * l[0]); outer.push(x + ux * l[1], z + uz * l[1]);
+                if (foot) row.push({ x, z, ux, uz, from: l[0], to: l[1], left: sign > 0 });
+              }
             }
           }
           done();
@@ -584,17 +592,17 @@ export class Bed {
   shelf(x0: number, z0: number, x1: number, z1: number): readonly number[] { return this.shelves?.creases(x0, z0, x1, z1) ?? []; }
   /** How far out to one side of a road's middle the ground begins to go up or down to another road at another height, and where it is there; nothing where none lies beside it. */
   private line(me: number, x: number, z: number, ux: number, uz: number, y: number, under: (x: number, z: number) => number): [number, number] | undefined {
-    const { half } = this.lanes[me], { each } = this; let o = half, up = 0, gap = 0, met = false;
+    const { half } = this.lanes[me], { each } = this; let o = half, up = 0, gap = 0, foot = 0, met = false;
     for (let turn = 0; turn < 4; turn++) {
       const px = x + ux * o, pz = z + uz * o; this.roads(px, pz, under(px, pz));
       let mine = NaN, best = Infinity, own = 0, its = 0, above = false; for (let i = 0; i < each.length; i += EACH) if (each[i + 4] === me) { mine = each[i + 3]; own = each[i + 5]; } else if (Math.abs(each[i] - y) > LEVELS[0] && each[i + 2] > 0.005 && each[i + 3] < best) { best = each[i + 3]; up = Math.abs(each[i] - y); its = each[i + 5]; above = each[i] > y; }
       // The other may not reach as far as this one's edge.
       if (!(best < 2 * WALLED) || Number.isNaN(mine)) { if (met || Number.isNaN(mine) || o > half + WALLED - 1) return met ? undefined : this.fold(me, x, z, ux, uz, y); o++; turn--; continue; } met = true;
       if (its > own || (its && its === own && above)) return undefined; // it is looked for from the road whose footway stands on it, and only from the upper one where both have one
-      gap = mine + best; o += ledge(up, gap, own - its) - mine;
+      gap = mine + best; foot = Math.max(own, its); o += ledge(up, gap, own - its) - mine;
       if (o < 0.3 || o > half + WALLED) return undefined;
     }
-    const w = between(up, gap) / 2; return w > SHOULDER ? undefined : [o - w, o + w];
+    const w = between(up, gap, foot) / 2; return w > SHOULDER ? undefined : [o - w, o + w];
   }
   /** How far from a place, in a direction, the ground first stands as a wall: where that begins and where it ends. */
   private wall(x: number, z: number, ux: number, uz: number, far: number, under: (x: number, z: number) => number): [number, number] | undefined {
@@ -639,7 +647,7 @@ export class Bed {
   private beside = 0;
   /** The same on a carriageway, and nothing beside it. */
   private paved = 0;
-  /** Of each road that reaches the place last asked for: its height, how much it counts, how much of the place is its, metres past its edge, or its footway's (under 0 on it), which it is, and how much of a footway of its lies on that side, 0 to 1. */
+  /** Of each road that reaches the place last asked for: its height, how much it counts, how much of the place is its, metres past its edge, or its footway's (under 0 on it), which it is, how much of a footway of its lies on that side, 0 to 1, and metres past its end. */
   private readonly each: number[] = [];
   private roads(x: number, z: number, land: number): number {
     this.most = 0; this.beside = 0; this.paved = 0; this.kept = 0;
@@ -667,7 +675,7 @@ export class Bed {
       // Past its end it is off the road: the end of a wide road, level all round, made a step in a narrower one that goes on from there.
       const e = Math.max(0, d - r.half - foot, past[k]), hem = Math.min(r.half, HEM), on = smooth((r.half - d + hem) / 2 / hem) * smooth(1 - past[k] / HEM), v = w * (LEAST * Math.exp(-FADE * e) + (1 - LEAST) * on) * (1 + (r.weight - 1) * on);
       sum += v * y; weights += v; most = Math.max(most, w); if (d < r.half + foot + KERB + (LEDGE - KERB) * footed(foot)) this.paved = Math.max(this.paved, w);
-      each.push(y, v, w, past[k] > 0 ? Math.max(d - r.half - foot, past[k]) : d - r.half - foot, k, footed(foot));
+      each.push(y, v, w, past[k] > 0 ? Math.max(d - r.half - foot, past[k]) : d - r.half - foot, k, footed(foot), past[k]);
     }
     if (each.length > EACH) {
       // The one whose road the place is on, or closest to; one at another height only counts across the line midway between the two.
@@ -680,7 +688,9 @@ export class Bed {
         sum = 0; weights = 0;
         for (let i = 0; i < each.length; i += EACH) {
           const up = Math.abs(each[i] - each[b]), far = smooth((up - from) / (to - from)); let v = each[i + 1];
-          if (far > 0) { const gap = each[i + 3] + each[b + 3], more = each[i + 5] - each[b + 5], mid = more >= 0 ? ledge(up, gap, more) : gap - ledge(up, gap, -more), share = Math.min(0.5, Math.max(0, 0.5 - (each[i + 3] - mid) / between(up, gap))); v += ((each[b + 1] * each[i + 2] / Math.max(0.01, each[b + 2]) * share) / (1 - share) - v) * far; }
+          if (far > 0) { const gap = each[i + 3] + each[b + 3], more = each[i + 5] - each[b + 5], mid = more >= 0 ? ledge(up, gap, more) : gap - ledge(up, gap, -more), share = Math.min(0.5, Math.max(0, 0.5 - (each[i + 3] - mid) / between(up, gap, Math.max(each[i + 5], each[b + 5])))); v += ((each[b + 1] * each[i + 2] / Math.max(0.01, each[b + 2]) * share) / (1 - share) - v) * far; }
+          // Past its end, where another goes on from it at the same height, only that one counts: the line to the lower road lies further out from this one's end, and the ground went up to it before the wall (Rådhusgata by Kontraskjæret).
+          if (each[i + 6] > 0 && far > 0) for (let j = 0; j < each.length; j += EACH) if (j !== i && !each[j + 6] && each[j + 3] < each[i + 3] && Math.abs(each[j] - each[i]) < LEVELS[0] / 2) { v *= 1 - smooth(each[i + 6] / HEM); break; }
           sum += v * each[i]; weights += v;
         }
       }
@@ -704,7 +714,7 @@ export class Bed {
 }
 
 /** Metres either way that a road is smoothed over in a place with land of its own, as tools/roadbed.mjs does with the map's, and how much more a spot on the floor of a cutting counts. */
-const HALF = 24, PIN = 40, EDGE = 10, /** And metres of a cutting that the ends of a deck may leave open under a road that goes over it. */ AJAR = 3, /** And how much higher or lower the floor of a cutting beside a road may lie that this is still running out of. */ LEVEL = 0.6;
+const HALF = 24, PIN = 40, EDGE = 10, /** And metres of a cutting that the ends of a deck may leave open under a road that goes over it. */ AJAR = 3, /** And how much higher or lower the floor of a cutting beside a road may lie that this is still running out of. */ LEVEL = 0.6, /** And how far out of a cutting the end of a street may lie that goes on in it. */ SPLIT = 0.4;
 /** Whether a road goes over a path in a cutting, and not down into it: more across than along it, and well above its floor. */
 const across = ({ cut, s, y }: { cut: Cut; s: number; y: number }, [, , dx, dz]: readonly number[], road: number): boolean => {
   if (cut.plan.kind !== 'path' || road - y < 1) return false;
@@ -716,7 +726,7 @@ const across = ({ cut, s, y }: { cut: Cut; s: number; y: number }, [, , dx, dz]:
  * meets the map's. It gives back which heights lie on such a floor. `y` is the profile every STEP metres, m long, `point(k)` where its k-th height is.
  */
 function placed(y: Float32Array, m: number, point: (k: number) => readonly number[], half: number): Uint8Array | undefined {
-  const raw = Float64Array.from(y), pin = new Uint8Array(m), aside = new Uint8Array(m), part = new Float32Array(m);
+  const raw = Float64Array.from(y), pin = new Uint8Array(m), aside = new Uint8Array(m), part = new Float32Array(m), /** Whose floor it lies on there. */ of: (Cut | undefined)[] = [];
   let first = -1, last = -1;
   // How high the deck is where one takes it all the way over a cutting, and as far as that deck goes on either side, where a bank falls away
   // under it. A road that also runs on the floor beside the deck goes under it.
@@ -736,15 +746,20 @@ function placed(y: Float32Array, m: number, point: (k: number) => readonly numbe
     const [x, z] = point(k), place = placeAt(x, z); if (!place) continue;
     const over = deck[k], cut = Number.isNaN(over) ? place.floor(x, z) : undefined, f = !cut ? (over === over ? { y: over } : undefined) : across(cut, point(k), y[k]) ? undefined : cut;
     for (const { box: b } of SITES) part[k] = Math.max(part[k], Math.min(EDGE, x - b[0], b[2] - x, z - b[1], b[3] - z) / EDGE); // where two such places overlap, a road out of the one is still in the other (STOPS)
-    if (f) { raw[k] = f.y; pin[k] = 1; part[k] = 1; } else raw[k] = cut ? y[k] : layered(x, z, y[k]);
+    if (f) { raw[k] = f.y; pin[k] = 1; part[k] = 1; if (cut) of[k] = cut.cut; } else raw[k] = cut ? y[k] : layered(x, z, y[k]);
     if (first < 0) first = k; last = k;
   }
   if (first < 0) return undefined;
+  // A street that the map divides where the cutting ends begins a hand's breadth outside the floor, and is on it all the same.
+  for (const [k, on] of [[0, 1], [m - 1, -1]]) {
+    if (pin[k] || Number.isFinite(deck[k])) continue; const [x, z, dx, dz] = point(k), l = (Math.hypot(dx, dz) || 1) * on, e = placeAt(x, z)?.floor(x - (dx / l) * SPLIT, z - (dz / l) * SPLIT);
+    if (e && Math.abs(e.y - y[k]) < LEVEL * 2 && !across(e, point(k), y[k])) { raw[k] = e.y; aside[k] = 1; part[k] = 1; of[k] = e.cut; }
+  }
   // On its way out of a cutting at a slant it stays as high as the floor till all of its width is off that.
   for (const way of [1, -1]) for (let k = way > 0 ? 1 : m - 2; k >= 0 && k < m; k += way) {
     if (pin[k] || !(pin[k - way] || aside[k - way])) continue;
     const [x, z, dx, dz] = point(k), place = placeAt(x, z), l = Math.hypot(dx, dz) || 1; if (!place || place.floor(x, z)) continue;
-    for (const o of [-half, half]) { const e = place.floor(x - (dz / l) * o, z + (dx / l) * o); if (e && Math.abs(e.y - raw[k]) < LEVEL && !across(e, point(k), y[k])) { raw[k] = e.y; aside[k] = 1; part[k] = 1; } }
+    for (const o of [-half, half]) { const e = place.floor(x - (dz / l) * o, z + (dx / l) * o); if (e && (!of[k - way] || e.cut === of[k - way]) && Math.abs(e.y - raw[k]) < LEVEL && !across(e, point(k), y[k])) { raw[k] = e.y; aside[k] = 1; part[k] = 1; of[k] = e.cut; } }
   }
   const h = Math.round(HALF / STEP), from = Math.max(0, first - h), to = Math.min(m - 1, last + h), out = new Float64Array(m), weight = new Float64Array(m);
   for (let k = from; k <= to; k++) weight[k] = pin[k] || aside[k] ? PIN : 1;
@@ -763,7 +778,10 @@ function placed(y: Float32Array, m: number, point: (k: number) => readonly numbe
     const scale = Math.max(0.15, 6 * (r[Math.floor(r.length / 2)] ?? 0));
     for (let k = from; k <= to; k++) { const u = Math.abs(raw[k] - out[k]) / scale; weight[k] = pin[k] || aside[k] ? PIN : u < 1 ? (1 - u * u) ** 2 : 0; }
   }
-  for (let k = first; k <= last; k++) { const v = Math.min(1, part[k] * 2); y[k] = y[k] + ((pin[k] || aside[k] ? raw[k] : out[k]) - y[k]) * v; }
+  // Off the floor it goes on from the floor's very height, and comes to its own over RETURN metres: no step across the street where the cutting ends.
+  const held = (k: number): boolean => !!(pin[k] || aside[k]), far = Math.round(RETURN / STEP), ease = new Float64Array(m);
+  for (const way of [1, -1]) for (let k = way > 0 ? from : to, off = 0, on = far; k >= from && k <= to; k += way) { if (held(k)) { off = raw[k] - out[k]; on = 0; } else if (++on < far) ease[k] += off * (1 - smooth(on / far)); }
+  for (let k = first; k <= last; k++) { const v = Math.min(1, part[k] * 2); y[k] = y[k] + ((held(k) ? raw[k] : out[k] + ease[k]) - y[k]) * v; }
   return pin.map((v, k) => (v && Number.isNaN(deck[k]) ? 1 : 0));
 }
 

@@ -13,6 +13,8 @@ export interface CutPlan {
   covered: readonly (readonly [number, number])[]; inner: number; clear: number;
   /** What its floor is painted as; `plain` is like the land around, with the streets and tracks of the map on it. */
   kind: 'tram' | 'road' | 'path' | 'rail' | 'plain';
+  /** Or as this: a lane is as narrow as a path, but laid with asphalt. */
+  paint?: 'road';
   /** The land at its open ends begins at the height of its floor, whatever was surveyed just inside: for streets and tracks that run on out of it. */
   meets?: boolean;
   /** No track runs through its ends: what is left between floor and land there is closed all the way up. */

@@ -480,7 +480,7 @@ export function lay(out: Mesh, p: P[], cx: number, cz: number, x0: number, z0: n
 }
 
 /** The cosine of the angle within which pieces that meet at a point count as one surface, and how finely points are told apart, per metre. */
-const ALIKE = Math.cos((14 * Math.PI) / 180), POINTS = 50;
+const ALIKE = Math.cos((32 * Math.PI) / 180), POINTS = 50;
 /**
  * Lets the light run on from piece to piece from the point `from` on: each point gets the slope of all triangles there that lie much like its own piece, by their size.
  * By itself each piece is lit as one flat face, and a street of pieces a hair's breadth off each other looks laid with glass.

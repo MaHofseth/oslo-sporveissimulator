@@ -41,7 +41,7 @@ export function doorways(g: THREE.BufferGeometry): THREE.BufferGeometry {
     list.forEach(add);
   }
   const cut = new THREE.BufferGeometry();
-  names.forEach((n, i) => { const size = at[i].itemSize, data = new Float32Array(out.length * size); out.forEach((v, k) => { for (let j = 0; j < size; j++) data[k * size + j] = v[from[i] + j]; }); cut.setAttribute(n, new THREE.BufferAttribute(data, size)); });
+  names.forEach((n, i) => { const size = at[i].itemSize, byte = at[i].normalized && at[i].array instanceof Uint8Array, data = byte ? new Uint8Array(out.length * size) : new Float32Array(out.length * size); out.forEach((v, k) => { for (let j = 0; j < size; j++) data[k * size + j] = byte ? Math.round(v[from[i] + j] * 255) : v[from[i] + j]; }); cut.setAttribute(n, new THREE.BufferAttribute(data, size, byte)); }); // each kind of number as it was, or it could not be joined with the other houses
   if (g.index) cut.setIndex(Array.from({ length: out.length }, (_, k) => k));
   return cut;
 }

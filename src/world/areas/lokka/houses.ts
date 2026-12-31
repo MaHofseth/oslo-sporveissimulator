@@ -2,7 +2,7 @@ import { grow, walls } from '../../jernbanetorget/kit';
 import { drum, type Cell, type Face, type Opening, type Point } from '../../landmarks/builder';
 import { PLAIN, type Plan, type Works } from '../karljohan/kit';
 import { corners, inside } from '../karljohansgate/houses';
-import { GLASS, type Pane } from '../karljohansgate/textures';
+import { GLASS, under, type Pane } from '../karljohansgate/textures';
 import { street } from './line';
 import { DECAL, SIGN, type Name } from './textures';
 
@@ -214,7 +214,7 @@ export function house<H extends House<string>>(b: Works, h: H, at: Built, town?:
     const { f, kind } = w, low = Math.min(w.y0, w.y1) - 0.8;
     if (kind !== 'front') { const foot = kind === 'side' && f.len < 2.5 && !h.ground ? base : low; // round the corner of a shop
       if (foot > low) b.panel('stone', f, 0, f.len, low, base, 0, h.front ?? h.css, 0.93, PLAIN); b.panel(layer, f, 0, f.len, foot, top, 0, w.kind === 'party' ? blend(h.css, '#b9b2a6') : h.css, 0.93); if (kind === 'side') panes(b, h, w, base, top); continue; }
-    if (town?.foot?.(b, h, w, base, at, true)) { /* made there */ } else if (h.ground) flat(b, h, w, base, w === at.main); else shops(b, h, w, base, w === at.main || w === at.corner, w === at.main);
+    if (town?.foot?.(b, h, w, base, at, true)) { /* made there */ } else if (h.ground) flat(b, h, w, base, w === at.main); else shops(b, h, w, base, w === at.main || w === at.corner, w === at.main, under((h.names ?? []).filter(([, t]) => over(w, at, t)).map(([name, t]) => [name, (t > 1 ? 0.5 : t) * w.f.len])));
     signs(b, h, w, base, at, town?.sign ?? SIGN);
     if (h.floors) if (town?.upper) town.upper(b, h, w, base, top, true); else upper(b, h, w, base, top);
   }
@@ -264,7 +264,7 @@ export function corner2(b: Works, f: Face, a: number, c: number, head: number, c
 }
 
 /** Windows on show between piers, with a board for the names over them. They follow the slope of the street. */
-function shops(b: Works, h: House<string>, { f, y0, y1 }: Wall, base: number, dressed: boolean, main: boolean): void {
+function shops(b: Works, h: House<string>, { f, y0, y1 }: Wall, base: number, dressed: boolean, main: boolean, goods: (x: number) => Cell | undefined): void {
   const low = Math.min(y0, y1) - 0.8, css = h.front ?? h.css, g = (x: number): number => y0 + ((y1 - y0) * x) / f.len, n = Math.max(1, Math.round((f.len - 0.6) / 3.3)), layer = h.front || h.wall ? 'stone' : 'yellow', tone = layer === 'stone' && (h.front || h.wall !== 'stone') ? PLAIN : undefined;
   if (f.len < 2) { b.panel(layer, f, 0, f.len, low, base, 0, css, 1, tone); return; }
   const pitch = (f.len - 0.6) / n, half = 0.3, head = base - 1.05, d = -0.34, show = h.show ?? SHOW, door = Math.floor(n / 2), yard = main && h.gate ? Math.min(n - 1, Math.floor(h.gate[0] * n)) : -1;
@@ -278,7 +278,7 @@ function shops(b: Works, h: House<string>, { f, y0, y1 }: Wall, base: number, dr
     if (way) b.panel('glass', f, x2, x1, g((x1 + x2) / 2) - 0.1, head, d, '#ffffff', 1, GLASS.door);
     b.panel(layer, f, x0, x2, low, foot, 0, css, 0.8, tone);
     b.quad('top', q(x0, foot, 0), q(x2, foot, 0), q(x2, foot, d), q(x0, foot, d), css, PLAIN, 0.8);
-    b.panel('glass', f, x0, x2, foot, head, d, '#ffffff', 1.05, GLASS[show[(i + h.id) % show.length]]);
+    b.panel('glass', f, x0, x2, foot, head, d, '#ffffff', 1.05, goods((x0 + x1) / 2) ?? GLASS[show[(i + h.id) % show.length]]);
     b.quad('stone', q(x0, low, 0), q(x0, low, d), q(x0, head, d), q(x0, head, 0), css, PLAIN, 0.7); b.quad('stone', q(x1, low, d), q(x1, low, 0), q(x1, head, 0), q(x1, head, d), css, PLAIN, 0.7);
     b.quad('stone', q(x0, head, d), q(x1, head, d), q(x1, head, 0), q(x0, head, 0), css, PLAIN, 0.5);
     if (h.vault) corner2(b, f, x0, x1, head, css);
@@ -301,10 +301,12 @@ function flat(b: Works, h: House<string>, { f, y0, y1 }: Wall, base: number, mai
   if (!arches) for (const o of holes) surround(b, f, o, h.trim, 0);
 }
 
+/** Whether the name at `t` along the front, or on the corner if that is over 1, is on this wall. */
+const over = (w: Wall, at: Built, t: number): boolean => w === (t > 1 ? at.corner ?? at.main : at.main);
 /** The names over the shops. */
 function signs(b: Works, h: House<string>, w: Wall, base: number, at: Built, all: Record<string, { cell: Cell; wide: number }>): void {
   for (const [name, t] of h.names ?? []) {
-    if (w !== (t > 1 ? at.corner ?? at.main : at.main)) continue;
+    if (!over(w, at, t)) continue;
     const { cell, wide: r } = all[name], high = Math.min(0.6, (w.f.len - 0.5) / r), half = (high * r) / 2, c = Math.max(half + 0.2, Math.min(w.f.len - half - 0.2, (t > 1 ? 0.5 : t) * w.f.len));
     b.panel('decal', w.f, c - half, c + half, base - 0.61 - high / 2, base - 0.61 + high / 2, 0.12, h.letters ?? '#ffffff', 1, cell);
   }

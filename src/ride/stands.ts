@@ -9,8 +9,8 @@ export interface Stand { x: number; z: number; yaw: number; c: number; city: boo
 /** Docks in a row: the middle of it, and the way along it. The bikes point to the left of that, away from the street. */
 export interface Rack { x: number; z: number; dx: number; dz: number }
 export interface Stands { racks: Rack[]; bikes: Stand[] }
-/** What is in the way: `road` with a margin in metres, houses, the middle of the nearest track, and the nearest platform. */
-export interface Town { road(x: number, z: number, margin: number): boolean; house(x: number, z: number): boolean; rails(x: number, z: number): number; platform(x: number, z: number): number }
+/** What is in the way: `road` with a margin in metres, houses, the middle of the nearest track, the nearest platform, and how high the ground is, as racks need it even. */
+export interface Town { height?(x: number, z: number): number; road(x: number, z: number, margin: number): boolean; house(x: number, z: number): boolean; rails(x: number, z: number): number; platform(x: number, z: number): number }
 
 /** Docks in a rack and metres from one to the next; a bicycle is so long and so wide. */
 export const DOCKS = 6, PITCH = 0.72, LONG = 1.9, WIDE = 0.62;
@@ -19,6 +19,8 @@ export const CLEAR = 3.6;
 const APART = { stop: 90, rack: 320, own: 52 }, NEAR = 95;
 /** Where a wall stands that is not on the map: beside the bridge at Gaustadalléen, and by the fjord at Aker brygge. */
 const WALLED = [[-359, -2801], [555, 1209]];
+/** How much the ground under a rack or a bicycle may rise and fall, metres: more is a bank and no pavement, and the docks, which stand level, would stick out of it. */
+const EVEN = 0.35;
 const KERB = 0.55; // between the street and the first wheel: the kerb stone, and room to open a car door
 const hash = (a: number, b: number) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
 
@@ -46,6 +48,11 @@ export function stands(data: Pick<ChunkData, 'roads' | 'trees' | 'areas' | 'sea'
     for (let i = 0; i <= n; i++) for (const d of [0, depth / 2, depth]) {
       const [px, pz] = at((i / n - 0.5) * long, d);
       if (town.road(px, pz, d ? 0.4 : KERB - 0.1) || town.rails(px, pz) < CLEAR || town.platform(px, pz) < 2.2 || water(data, px, pz)) return false;
+    }
+    if (town.height) {
+      let low = Infinity, high = -Infinity;
+      for (let i = 0; i <= n; i++) for (const d of [-KERB, 0, depth / 2, depth]) { const y = town.height(...at((i / n - 0.5) * long, d)); low = Math.min(low, y); high = Math.max(high, y); }
+      if (high - low > EVEN) return false;
     }
     // Room to walk by behind it, as no house has its door blocked then.
     for (let i = 0; i <= n; i++) for (const d of [0, depth * 0.6, depth + 1.2]) if (town.house(...at((i / n - 0.5) * (long + 0.6), d))) return false;

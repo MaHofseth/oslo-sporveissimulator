@@ -2,7 +2,7 @@ import { grow, walls } from '../../jernbanetorget/kit';
 import { noise, type Cell, type Face, type Layer, type Opening, type Point } from '../../landmarks/builder';
 import { PLAIN, Works, type Hole, type Plan } from '../karljohan/kit';
 import { corners, inside, roof, shops, turret, type Height, type House, type Wall } from '../karljohansgate/houses';
-import { GLASS } from '../karljohansgate/textures';
+import { GLASS, under } from '../karljohansgate/textures';
 import { DECAL, SIGN, type Name } from './textures';
 
 /** A house on Frognerveien or one of its squares. The fields it shares with the houses on Karl Johans gate mean the same. */
@@ -137,7 +137,7 @@ export function* home(b: Town, d: Works, h: Home, p: number[], y: Height, others
       continue;
     }
     if (kind === 'side') { wallOf(b, layer, f, low, top, h.css, 0.95); if (f.len > 3) for (let k = -1; k < h.floors; k++) b.bays(f, 0.8, f.len - 0.8, k < 0 ? base - 3 : base + k * storey + 1, k < 0 ? base - 1 : base + (k + 1) * storey - 0.8, 2.9, GLASS[k % 2 ? 'white' : 'loft'], 0.03, 0.9); continue; }
-    if (h.base) stone(b, d, h, w, base); else { shops(b, { ...h, wall: h.buff ? 'yellow' : h.wall ?? 'stone' }, w, base); if (f.len > 1 && f.len < 2.4) narrow(b, h, f, Math.max(w.y0, w.y1) + 0.75, base); if (f.len > 5 && h.signs) sign = letters(d, h, f, base, sign); }
+    if (h.base) stone(b, d, h, w, base); else { const n = letterings(f), over = f.len > 5 && h.signs ? Array.from({ length: n }, (_, i): [Name, number] => [h.signs![(sign + i) % h.signs!.length], ((i + 0.5) * f.len) / n]) : []; shops(b, { ...h, wall: h.buff ? 'yellow' : h.wall ?? 'stone' }, w, base, under(over)); if (f.len > 1 && f.len < 2.4) narrow(b, h, f, Math.max(w.y0, w.y1) + 0.75, base); if (f.len > 5 && h.signs) sign = letters(d, h, f, base, sign); }
     (h.modern ? plain : rich)(b, d, h, f, base, top, layer);
   }
   yield;
@@ -295,9 +295,10 @@ function narrow(b: Works, h: Home, f: Face, y: number, base: number): void {
   b.bar(f, 0, f.len, base - 0.95, base - 0.2, 0, 0.1, h.band ?? '#34373a'); b.panel('glass', f, 0.18, f.len - 0.18, y, base - 1.05, 0.02, '#ffffff', 1, GLASS[(h.show ?? ['slab'])[0]]); sill(b, f, 0.1, f.len - 0.1, y, 0.08, h.front ?? h.trim);
 }
 
-/** A sign over every other shop. */
+/** A sign over every other shop: how many a wall has. */
+const letterings = (f: Face): number => Math.max(1, Math.round((f.len - 0.5) / 8.8));
 function letters(b: Works, h: Home, f: Face, base: number, first: number): number {
-  const n = Math.max(1, Math.round((f.len - 0.5) / 8.8));
+  const n = letterings(f);
   for (let i = 0; i < n; i++) {
     const { cell, wide } = SIGN[h.signs![(first + i) % h.signs!.length]], x = ((i + 0.5) * f.len) / n, high = Math.min(0.55, (f.len / n - 1) / wide), w = (high * wide) / 2, dark = /^#[a-f]/.test(h.band ?? '');
     b.panel('decal', f, x - w, x + w, base - 0.58 - high / 2, base - 0.58 + high / 2, 0.13, dark ? '#2b2c2e' : '#f4efe2', 1, cell);

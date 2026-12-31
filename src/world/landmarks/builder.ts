@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { corners, Grown } from '../../grown';
+import { panes } from '../../shade/rooms';
 
 /**
  * Collects a landmark's geometry, one buffer per material, in the landmark's own frame:
@@ -303,7 +304,8 @@ export class Builder {
     g.setAttribute('normal', new THREE.BufferAttribute(b.nor.done(), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(b.uv.done(), 2));
     g.setAttribute('color', new THREE.BufferAttribute(b.col.done(), 3));
-    g.setIndex(new THREE.BufferAttribute(corners(b.idx, count), 1));
+    const idx = corners(b.idx, count); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    if (name === 'glass') g.setAttribute('room', new THREE.BufferAttribute(panes(g.attributes.position.array, idx), 1, true));
     return g;
   }
 

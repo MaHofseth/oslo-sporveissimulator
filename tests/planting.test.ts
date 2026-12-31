@@ -30,6 +30,9 @@ describe('how far it is from the tracks', () => {
     expect(far(1)(10, 0)).toBe(0); expect(far(5.6)(10, 2.9)).toBe(0); expect(far(1)(10, 4)).toBeCloseTo(CLEAR + 1); expect(far(1)(10, -8)).toBeCloseTo(CLEAR + 5); expect(far(1, 2)(10, 4)).toBe(2);
   });
   it('is as far as to the open tracks on top of one, and away from it', () => { expect(far(5.8)(10, 0)).toBe(Infinity); expect(far(12, 7)(10, 0)).toBe(7); expect(far(1, 40)(10, 60)).toBe(40); });
+  it('leaves room beside the wall of a hall, too, however high the land is', () => {
+    const at = planting({ distance: () => 50 }, [], () => 100, [[0, -3, 0, 3, 20, 3, 20, -3]]); expect(at(10, 0)).toBe(0); expect(at(10, 5)).toBeCloseTo(CLEAR + 1.7); expect(at(10, 60)).toBe(50);
+  });
 });
 
 describe.skipIf(!existsSync('public/map/network.json'))('the room of the trains', () => {

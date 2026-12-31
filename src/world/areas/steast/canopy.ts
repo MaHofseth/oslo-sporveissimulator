@@ -5,7 +5,7 @@
  */
 import { ceiling } from '../../decks';
 import { bench, Finish, pane, type Site } from '../../stops/geometry';
-import type { Platform } from '../../stops/layout';
+import type { Item, Platform } from '../../stops/layout';
 
 /** Lamps: an arm out over the platform and a short one up beside it, where they were rebuilt, and two that bend out to both sides where they were not. */
 export const ARMS: ReadonlySet<string> = new Set('Hellerud, Skøyenåsen, Oppsal, Ulsrud, Skullerud, Høyenhall, Manglerud, Ryen, Lambertseter, Risløkka, Linderud, Veitvet, Ammerud'.split(', ')), BENT: ReadonlySet<string> = new Set(['Brynseng', 'Bøler']);
@@ -56,20 +56,29 @@ export const reach = (p: Platform, i: { q: number; r: number }): number => {
   return Math.max(0.8, Math.min(2.35, i.r - near.e - 0.4));
 };
 
+/** Where the heads of such a lamp are, out from the track and up, if the station has some of its own. */
+export function heads(p: Platform, i: Item): [r: number, up: number][] | undefined {
+  const name = p.site.name, r = i.r; if (BENT.has(name)) return [-1, 1].map((k) => [r + 1.02 * k, BEND - 0.06]); if (!ARMS.has(name)) return undefined;
+  // Lower under a floor over the platform.
+  const lid = ceiling(i.x + i.nx * r, i.z + i.nz * r, i.y + 1.5) ?? Infinity, top = Math.min(4.55, lid - i.y - 0.95), far = reach(p, i);
+  return [[r - far * 0.75, top + 0.72], [r - far, top - 0.1]];
+}
+/** How high the lamps are whose arms bend out to both sides. */
+const BEND = 4.7;
+
 /** A lamp of one of these stations, if they have some of their own; says whether it drew one. */
 export function mast(at: Site): boolean {
-  const { i, s, p } = at, name = p.site.name, r = i.r;
+  const { i, s, p } = at, name = p.site.name, r = i.r, two = heads(p, i); if (!two) return false;
   if (ARMS.has(name)) {
-    // One arm that rises and one that sinks a little, both out over the platform, with heads like flat lenses; lower under a floor over the platform.
-    const lid = ceiling(i.x + i.nx * r, i.z + i.nz * r, i.y + 1.5) ?? Infinity, top = Math.min(4.55, lid - i.y - 0.95), far = reach(p, i); s.post(i, r, 0, top + 0.1, 0.075, STEEL);
-    for (const [out, up] of [[far * 0.75, 0.72], [far, -0.1]]) {
-      const x = r - out, u = top + up; s.beam(i, [r + 0.05, top + (up > 0 ? 0.05 : -0.05)], [x + 0.3, u], 0, 0.06, [0.13, 0.06], STEEL);
+    // One arm that rises and one that sinks a little, both out over the platform, with heads like flat lenses.
+    const top = two[1][1] + 0.1; s.post(i, r, 0, top + 0.1, 0.075, STEEL);
+    for (const [x, u] of two) {
+      s.beam(i, [r + 0.05, top + (u > top ? 0.05 : -0.05)], [x + 0.3, u], 0, 0.06, [0.13, 0.06], STEEL);
       s.box(i, x, u + 0.03, 0, 0.62, 0.05, 0.36, STEEL, 1); s.box(i, x, u + 0.07, 0, 0.4, 0.05, 0.22, STEEL, 1); s.box(i, x, u - 0.015, 0, 0.5, 0.04, 0.27, LIGHT);
     }
     return true;
   }
-  if (!BENT.has(name)) return false;
-  const top = 4.7, css = '#a5abab'; s.post(i, r, 0, top - 0.75, 0.06, css);
+  const top = BEND, css = '#a5abab'; s.post(i, r, 0, top - 0.75, 0.06, css);
   for (const k of [-1, 1]) {
     let a: [number, number] = [r, top - 0.75];
     for (const [x, u] of [[0.1, -0.4], [0.34, -0.12], [0.75, 0]]) { const b: [number, number] = [r + x * k, top + u]; s.beam(i, a, b, 0, 0.055, [0.055, 0.055], css); a = b; }

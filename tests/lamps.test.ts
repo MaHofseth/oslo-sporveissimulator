@@ -26,6 +26,10 @@ describe('lamps after dark', () => {
     l.gather(0, 0, 300, 900, 300, to); expect([to.pools.count, to.posts.count]).toEqual([3, 1]);
     const stop = new Lamps(), all = lists(); stop.set('a', street([2, 0])); stop.add(0, 3, 0, { kind: Kind.stop }); stop.gather(0, 0, 300, 900, 300, all); expect(all.posts.count).toBe(1);
   });
+  it('are seen where their heads are, and not at all where they are hidden', () => {
+    const l = new Lamps(), to = lists(); l.add(0, 5, 0, { kind: Kind.stop, heads: [[-1, 5.3, 0], [1, 4.5, 0]] }); l.add(50, 5, 0, { heads: [] }); l.gather(0, 0, 300, 900, 300, to);
+    expect([to.pools.count, to.glows.count]).toEqual([2, 2]); expect([to.glows.data[0], to.glows.data[GLOW]]).toEqual([-1, 1]);
+  });
   it('shine in tunnels from the start, and everywhere else not by day', () => {
     const l = new Lamps(), to = lists(); l.set('a', street([0, 0, Kind.tunnel], [50, 0])); l.gather(0, 0, 300, 900, 300, to);
     expect(to.pools.data[8]).toBeLessThan(0); expect(to.pools.data[POOL + 8]).toBeGreaterThan(0.3); expect(to.glows.count).toBe(1);

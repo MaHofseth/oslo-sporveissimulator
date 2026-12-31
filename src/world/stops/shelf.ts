@@ -6,6 +6,7 @@
  */
 import type { NetworkData } from '../../map';
 import { layout, type Platform, type Section } from './layout';
+import { inside } from '../index2d';
 import { climb } from './station';
 
 /** Under the top of the rails beside the track, and under the platform's floor at its back. */
@@ -20,8 +21,23 @@ const CELL = 10, WIDEST = 13;
 /** Tram stops in the side of a hill, or right against a street that lies a little higher, which would lie under it too. The others lie on a street or on level ground. */
 const BANKED: ReadonlySet<string> = new Set(['Sinsenkrysset', 'Sportsplassen', 'Ekebergparken', 'Øraker', 'Furulund', 'Skøyen', 'Kastellet', 'Sinsenterrassen']);
 
+/**
+ * Squares right up against a wall that holds up what lies behind them, where the map's points, 10 m apart, would lay a bank across the paving: its outline as x, z pairs, and how high it is
+ * at one x and for each metre further east. The land rises within RISE metres of it, behind the wall.
+ */
+const FLATS: readonly { p: number[]; at: readonly [x: number, y: number, slope: number] }[] = [
+  // Before the station at Skøyen, under the railway's north wall (west/models.ts).
+  { p: [-2776.4, -482.4, -2779.5, -476.1, -2777.9, -469.7, -2733.5, -445.3, -2732.6, -449.2, -2732.6, -451.3, -2733.1, -453.4, -2733.9, -455.6, -2736.9, -459.3, -2739.3, -461.5, -2747.2, -466.6, -2767, -477.6], at: [-2745, 3.35, -0.02] },
+];
+const RISE = 0.35, SHEER = 14;
 interface Bay { a: Section; b: Section; l: number; /** Whether the platform begins or ends with it. */ first: boolean; last: boolean; /** How far before it and past it the land may be lowered: up to a tunnel. */ before: number; after: number }
 const key = (i: number, j: number): number => (i + 4096) * 8192 + j + 4096;
+/** Metres outside an outline, or 0 in it. */
+function outside(x: number, z: number, p: number[]): number {
+  if (inside(x, z, p)) return 0; let d = Infinity;
+  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) { const ux = p[i] - p[j], uz = p[i + 1] - p[j + 1], t = unit(((x - p[j]) * ux + (z - p[j + 1]) * uz) / (ux * ux + uz * uz || 1)); d = Math.min(d, Math.hypot(p[j] + ux * t - x, p[j + 1] + uz * t - z)); }
+  return d;
+}
 const unit = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** Whether a track at a place and height is in a tunnel. The land over that is left whole, as with the main road over the end of the platforms at Økern. */
@@ -48,7 +64,15 @@ export class Shelves {
   /** The lines the land bends along: ax, az, bx, bz. */
   private readonly lines = new Map<number, number[]>();
 
+  private readonly flats = new Map<number, (typeof FLATS)[number][]>();
+
   constructor(net: NetworkData, all: readonly Platform[] = layout(net)) {
+    for (const f of FLATS) {
+      const n = f.p.length / 2, xs = f.p.filter((_, i) => i % 2 === 0), zs = f.p.filter((_, i) => i % 2 === 1);
+      for (let u = Math.floor((Math.min(...xs) - 1) / CELL); u <= Math.floor((Math.max(...xs) + 1) / CELL); u++) for (let v = Math.floor((Math.min(...zs) - 1) / CELL); v <= Math.floor((Math.max(...zs) + 1) / CELL); v++) { const l = this.flats.get(key(u, v)); if (l) l.push(f); else this.flats.set(key(u, v), [f]); }
+      const mx = xs.reduce((a, x) => a + x, 0) / n, mz = zs.reduce((a, z) => a + z, 0) / n;
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n, [ax, az, bx, bz] = [xs[i], zs[i], xs[j], zs[j]], l = Math.hypot(bx - ax, bz - az); if (l < 6) continue; let ox = (bz - az) / l, oz = -(bx - ax) / l; if (ox * (ax - mx) + oz * (az - mz) < 0) { ox = -ox; oz = -oz; } this.line(ax, az, bx, bz); this.line(ax + ox * RISE, az + oz * RISE, bx + ox * RISE, bz + oz * RISE); }
+    }
     climb(all); const covered = tunnels(net.edges);
     /** How far the track runs on in the open from an end of a platform, as far as the land there is lowered for it. */
     const open = (s: Section, way: 1 | -1): number => { for (let d = 1; d <= AWAY + REACH + LAST; d++) if (covered(s.x + s.tx * way * d, s.z + s.tz * way * d, s.y)) return d - 1; return Infinity; };
@@ -84,7 +108,7 @@ export class Shelves {
   }
 
   /** Whether a platform's land reaches the square of CELL metres a place is in. */
-  reaches(x: number, z: number): boolean { return this.cells.has(key(Math.floor(x / CELL), Math.floor(z / CELL))); }
+  reaches(x: number, z: number): boolean { const k = key(Math.floor(x / CELL), Math.floor(z / CELL)); return this.cells.has(k) || this.flats.has(k); }
   /** The lines the land bends along in a box of squares, each once. */
   creases(x0: number, z0: number, x1: number, z1: number): number[] {
     const out: number[] = [], seen = new Set<string>();
@@ -102,8 +126,10 @@ export class Shelves {
   /** The highest the land may be at a place, or nothing where no platform is near. */
   cap(x: number, z: number): number | undefined {
     this.under = this.close = false;
-    const l = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL))); if (!l) return undefined;
+    const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = this.cells.get(k), flats = this.flats.get(k); if (!l && !flats) return undefined;
     let best: number | undefined;
+    for (const { p, at } of flats ?? []) { const d = outside(x, z, p), cap = at[1] + (x - at[0]) * at[2] + d * SHEER; if (d <= RISE && (best === undefined || cap < best)) best = cap; }
+    if (!l) return best;
     for (const { a, b, l: long, first, last, before, after } of l) {
       const ox = x - a.x, oz = z - a.z, q = ox * a.tx + oz * a.tz;
       if ((q < 0 && !first) || (q > long && !last)) { if (q < -0.4 || q > long + 0.4) continue; } // the next bay's, but for the corner between them
