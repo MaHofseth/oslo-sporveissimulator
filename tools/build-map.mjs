@@ -7,7 +7,7 @@ import { inTheWay, leftToRight, level, oldHeights, oldLines, oldTracks, platform
 import { fitLand } from './oldland.mjs';
 import { ahead, buildChains, buildGraph, smoothHeights, smoothPlan } from './track.mjs';
 import { DEPOT_WAYS, JAR, SIDINGS, TRAMLINE, addLimits, buildDepots, buildSignals, buildStops, depotSites } from './railway.mjs';
-import { CUTTING, beneath, beside, bridgesOver, cutting, grades, joinUp, metroDirections, metroStops, metroWays, ownRanges, platformLines, roadland, scenery, together } from './metro.mjs';
+import { CUTTING, beneath, beside, bridgesOver, cutting, grades, joinUp, metroDirections, metroStops, metroWays, ownRanges, platformLines, roadland, scenery, scissors, together } from './metro.mjs';
 import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'; // BUILDCACHE: copyFileSync, existsSync, statSync
 import { missing, removeOldChunks } from './files.mjs';
 import { packed } from './squares.mjs';
@@ -366,6 +366,7 @@ metro.forEach((e, i) => { const k = beside(metro, i); if (k.length) edges[T + i]
   const mine = (e) => !e.segs.some((g) => east.has(String(g.way.id).split(/[/.]/)[0]) || lidded(g.way.id) || /Røabanen|Kolsåsbanen/.test(g.way.tags.name ?? ''));
   log(asOpen(metro, () => tubes(metro, metroNodeY, { ground: heights.at, own: handmade.own, stations: at, platforms: platformLines(osm.index, geo), mine })).join('\n'));
 }
+log(`metro: tracks by crossing ones level with each other, moved by up to ${scissors(metro, metroNodeY).toFixed(2)} m`);
 { let most = 0; for (let i = 0; i < 3; i++) most = Math.max(most, together(metro, handmade.own)); log(`metro: tracks that part at points lie level with each other, moved by up to ${most.toFixed(2)} m`); }
 nodeY.push(...metroNodeY); back();
 // WEST: the trams' link from Øraker and Kolsåsbanen are one track again where they meet, now that each is solved (joinUp in tools/metro.mjs).

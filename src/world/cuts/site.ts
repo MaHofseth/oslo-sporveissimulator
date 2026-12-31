@@ -54,7 +54,8 @@ export class Site {
     this.quads = open.flatMap(({ cut, l }) => l.slice(1).flatMap((b, i) => {
       const a = l[i], at = (q: typeof a, o: number): [number, number] => [q.x - q.dz * o, q.z + q.dx * o], ring = [at(a, -a.l), at(a, a.r), at(b, b.r), at(b, -b.l)];
       const ux = b.x - a.x, uz = b.z - a.z, d = ux * ux + uz * uz;
-      const y = (x: number, z: number): number => { const t = Math.max(0, Math.min(1, ((x - a.x) * ux + (z - a.z) * uz) / d)); return a.y + (b.y - a.y) * t + (cut.plan.lean ? cut.lean(a.s + (b.s - a.s) * t, ((z - a.z) * ux - (x - a.x) * uz) / Math.sqrt(d)) : 0); };
+      // By how far it is from either cross-section: so two pieces have the very same height where they meet, also in a bend, and no hair of sky shows between them.
+      const y = (x: number, z: number): number => { const p = Math.max(0, (x - a.x) * a.dx + (z - a.z) * a.dz), q = Math.max(0, (b.x - x) * b.dx + (b.z - z) * b.dz), t = p + q > 1e-6 ? p / (p + q) : 0; return a.y + (b.y - a.y) * t + (cut.plan.lean ? cut.lean(a.s + (b.s - a.s) * t, ((z - a.z) * ux - (x - a.x) * uz) / Math.sqrt(d)) : 0); };
       return unfolded(ring).map((ring) => { const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]); return { ring, box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], y }; });
     }));
   }

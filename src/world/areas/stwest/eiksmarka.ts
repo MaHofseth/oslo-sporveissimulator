@@ -14,6 +14,8 @@ export function cutting(k: number): Model {
   if (low.length > 1) { const high = line(low, (s) => s.back + 0.03, (s) => s.floor - 1.5, (s) => s.land + 0.12); wall(high, 0.3); slats(high, (i) => low[i].floor, 1.9); fence(high); }
   const corner = up[0], across: Line = [corner.back + 0.03, k ? 11.2 : corner.outer + 0.25].map((d) => ({ p: corner.at(d), y0: corner.floor - 1.5, y1: corner.land + 0.12 }));
   wall(across, 0.3); fence(across);
+  // At the far end what is dug under the back of the platform (land.ts) ends too, and one would see the sky under the land there.
+  const far = up[up.length - 1]; wall([far.back - 1.5, far.back + 0.2].map((d) => ({ p: far.at(d), y0: far.floor - 1.5, y1: far.ramp - 0.35 })), 0.2);
   const outer = line(up, (s) => s.outer, (s) => s.floor - 1.5, (s) => Math.max(s.land, s.ramp) + 0.12); wall(outer, 0.3); fence(outer);
   const front = line(past, (s) => s.back + 0.03, (s) => s.floor - 1.5, (s) => s.ramp + 1.1); wall(front, 0.24); slats(front, (i) => past[i].floor, 1.75);
   // The ramp, the land above, and a lamp's breadth of grass before the map's own.

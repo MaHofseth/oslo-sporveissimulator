@@ -21,6 +21,12 @@ describe('tracks that lie in one bed', () => {
     expect(seen).toBeGreaterThan(8000); expect(off).toEqual([]);
   });
   it('meet at the height of the points between them', () => { net.edges.forEach((e, i) => { expect(Math.abs(net.nodes[e.a].y - e.y[0]), `${i}`).toBeLessThan(0.03); expect(Math.abs(net.nodes[e.b].y - e.y.at(-1)!), `${i}`).toBeLessThan(0.03); }); });
+  it('lie level with each other where two change places over crossing ones', () => {
+    const at = new Map<number, number[]>(); net.edges.forEach((e, i) => { for (const n of [e.a, e.b]) (at.get(n) ?? at.set(n, []).get(n)!).push(i); }); let seen = 0; const off: string[] = [];
+    const spot = (n: number): [number, number] => { const e = net.edges[at.get(n)![0]]; return e.a === n ? [e.p[0], e.p[1]] : [e.p.at(-2)!, e.p.at(-1)!]; };
+    for (const [n, l] of at) if (l.length === 4 && l.every((i) => net.edges[i].third && net.edges[i].length < 80)) { const far = l.map((i) => (net.edges[i].a === n ? net.edges[i].b : net.edges[i].a)); for (const a of far) for (const b of far) if (a < b && Math.hypot(spot(a)[0] - spot(b)[0], spot(a)[1] - spot(b)[1]) < 5) { seen++; const by = Math.abs(net.nodes[a].y - net.nodes[b].y); if (by > 0.05) off.push(`${a}/${b}: ${by.toFixed(2)} m`); } }
+    expect(seen).toBeGreaterThan(6); expect(off).toEqual([]);
+  });
   it('run level from Majorstuen to Frøen, as the real ones do', () => {
     // Kartverket's ground along the rails (dtm1): x, z, metres over the sea.
     for (const [x, z, y] of [[-893, -1487, 49.18], [-913, -1511, 49.65], [-938, -1550, 49.61], [-962, -1571, 49.62], [-986, -1592, 49.56], [-1000, -1594, 49.61]]) { const near = [...beside(x, z, -1, 3).values()].sort((a, b) => a.d - b.d)[0]; expect(Math.abs(near.y - y), `${x},${z}: ${near.y}`).toBeLessThan(0.35); }

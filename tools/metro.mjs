@@ -392,6 +392,25 @@ export function together(edges, own = () => false) {
   return most;
 }
 
+/**
+ * Where two tracks change places over a pair of crossing ones (four short edges from one node), the tracks lie level with each other: solved one by one they came to
+ * differ by up to 0.3 m at Ellingsrudåsen, on a slope, and the crossing ones with them. The far ends go to the height between each pair, and that fades out along the
+ * edges beyond. `nodeY` and the heights of `edges` are changed. Returns the most that any was moved.
+ */
+export function scissors(edges, nodeY) {
+  const at = new Map(); edges.forEach((e) => { for (const n of [e.a, e.b]) (at.get(n) ?? at.set(n, []).get(n)).push(e); }); let most = 0;
+  const spot = (n) => { const e = at.get(n)[0]; return e.a === n ? e.xz[0] : e.xz.at(-1); };
+  const move = (n, by) => { nodeY[n] += by; most = Math.max(most, Math.abs(by)); for (const e of at.get(n)) { const last = e.y.length - 1, step = e.length / last, far = Math.min(e.length, 80); e.y = e.y.map((y, k) => y + by * (0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, ((e.a === n ? k : last - k) * step) / far)))); } };
+  for (const [n, l] of at) {
+    if (l.length !== 4 || l.some((e) => e.length > 80)) continue;
+    const far = l.map((e) => (e.a === n ? e.b : e.a)), pairs = far.flatMap((a, i) => far.slice(i + 1).filter((b) => Math.hypot(spot(a)[0] - spot(b)[0], spot(a)[1] - spot(b)[1]) < 5).map((b) => [a, b]));
+    if (pairs.length !== 2) continue;
+    for (const [a, b] of pairs) { const by = (nodeY[b] - nodeY[a]) / 2; if (Math.abs(by) > 0.02 && Math.abs(by) < 0.4) { move(a, by); move(b, -by); } }
+    const ends = pairs.map(([a]) => nodeY[a]), to = (ends[0] + ends[1]) / 2 - nodeY[n]; if (Math.abs(to) > 0.02 && Math.abs(to) < 0.4) move(n, to); // it lies midway
+  }
+  return most;
+}
+
 /** Sample ranges of each edge whose track the scenery draws, as pairs of first and last; undefined where there are none. */
 export function ownRanges(edges, own, onLand = () => false) {
   for (const e of edges) {

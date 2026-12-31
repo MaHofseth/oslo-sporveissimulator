@@ -28,6 +28,8 @@ const BANKED: ReadonlySet<string> = new Set(['Sinsenkrysset', 'Sportsplassen', '
 const FLATS: readonly { p: number[]; at: readonly [x: number, y: number, slope: number] }[] = [
   // Before the station at Skøyen, under the railway's north wall (west/models.ts).
   { p: [-2776.4, -482.4, -2779.5, -476.1, -2777.9, -469.7, -2733.5, -445.3, -2732.6, -449.2, -2732.6, -451.3, -2733.1, -453.4, -2733.9, -455.6, -2736.9, -459.3, -2739.3, -461.5, -2747.2, -466.6, -2767, -477.6], at: [-2745, 3.35, -0.02] },
+  // The strip of grass between the platform into town at Ryen and the wall behind it.
+  { p: [4342.4, 2535.8, 4316.6, 2543.7, 4316.8, 2544.4, 4342.6, 2536.5], at: [4340, 124.7, -0.0023] },
 ];
 const RISE = 0.35, SHEER = 14;
 interface Bay { a: Section; b: Section; l: number; /** Whether the platform begins or ends with it. */ first: boolean; last: boolean; /** How far before it and past it the land may be lowered: up to a tunnel. */ before: number; after: number }

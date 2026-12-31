@@ -19,6 +19,8 @@ export const ROOM = { road: 4.2, foot: 2.7 }, RAMP = 18;
 const LEVEL = 5.5, BLEND = 4;
 /** How far from the middle of a track the deck reaches, and the land beyond a bridge's end that is still taken for its bank. */
 const HALF = 2.5;
+/** So much lower or higher a walk beside a road may be in the survey and still be level with it. */
+const KERBED = 0.6;
 const REACH = FINE_STEP * Math.SQRT2;
 /** The walls end just under the land on top, all along: the bank of the track comes down onto them, and the deck lies over them. */
 const ALL = [[-1, 0, 1e4], [1, 0, 1e4]] as const;
@@ -122,6 +124,14 @@ function waysOf(s: Survey): { way: Way; cut: Cut }[] {
       return w < way.w / 2 ? undefined : { line, w, clear, probe };
     };
     return fit(NEAR) ?? (way.foot ? fit(SHORT) : undefined);
+  });
+  // And a walk beside a road, but in a cutting of its own, lies level with the road there: else there is a step along the kerb (Kirkeveien at Haslum).
+  s.under.forEach((way, i) => {
+    const f = fits[i]; if (!way.foot || !f) return; let up = false;
+    const line = f.line.map(([x, z, y]): Spot3 => { let h = y; fits.forEach((g, j) => { if (!g || s.under[j].foot) return; const d = g.probe.deck, q = d.find(x, z); if (q) { if (Math.abs(q.side) < g.w + f.w + 1.5 && Math.abs(q.y - h) < KERBED) h = q.y; return; }
+      // Or a little past its end, where the walk's cutting is the longer one.
+      for (const e of [d.at(0), d.at(d.length)]) if (Math.hypot(x - e.x, z - e.z) < g.w + f.w + 3 && Math.abs(e.y - h) < KERBED) h = e.y; }); up ||= h !== y; return [x, z, h]; });
+    if (up) f.line = line;
   });
   // CLEAN2: a walk beside a road all the way under the bridge, as the sidewalks of Nordbergveien, lies in the road's cutting, which is as
   // wide as both: one underpass, not a cutting of its own in the road's wall.

@@ -50,7 +50,7 @@ export function layered(x: number, z: number, h: number): number {
   return h;
 }
 /** Corners of those squares that are lower than the survey has them, x, z and height, or a bank would lie on what comes down there: the ramp to the platform at Bøler. */
-const LOW: readonly (readonly [number, number, number])[] = [[6565, 3830, 152.9]];
+const LOW: readonly (readonly [number, number, number])[] = [[6565, 3830, 152.9], /* the bank past the platform into town at Røa, which stood up in dark wedges by the track; the path from the platform goes over it at 144.6 */ [-4615, -3110, 144.5], [-4610, -3110, 144.62], [-4605, -3110, 144.66], [-4600, -3110, 143.6], [-4615, -3105, 145.3], [-4610, -3105, 145.1], [-4605, -3105, 145], [-4600, -3105, 144.6], [-4595, -3105, 144]];
 /** The same at a corner of the squares they are drawn in, kept. */
 function corner(i: number, j: number): number | undefined {
   const a = Math.floor(i / SIDE), b = Math.floor(j / SIDE), at = (j - b * SIDE) * SIDE + i - a * SIDE, k = key(a, b); let sheet = corners.get(k); if (!sheet) corners.set(k, sheet = new Float32Array(SIDE * SIDE).fill(NaN));

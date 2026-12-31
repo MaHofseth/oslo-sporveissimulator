@@ -6,6 +6,8 @@
 //        node tools/bridges.mjs decks <map> [file] [dry]
 //            lays them into src/world/structures/town/plan.ts, trying each in the game's own code. Those that cannot be laid well go into `left` of the same file of heights, and the next
 //            build leaves the town's streets among them out. With `dry` on the map that was measured, else on one built with those heights. WHY=1 says more about what was tried.
+//        node tools/bridges.mjs walks <map> [file]
+//            makes room on the decks of that plan for the footways and cycleways that the map has on the same bridge, beside the street. `decks` ends with it too.
 // Sources: OpenStreetMap (ODbL); Kartverket's heights (CC BY 4.0).
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { COARSE, EDGE, N, SQUARE, picture } from './greenery.mjs';
@@ -231,7 +233,7 @@ export function surveyedGround() {
   return (x, z) => { const i = Math.floor(x / G), j = Math.floor(z / G); let y = 0; for (const [a, b, w] of corners(x / G - i, z / G - j)) { const l = land[`${i + a},${j + b}`]; if (w > 0.02 && !(l?.[1] >= 5)) return undefined; y += w * (l?.[0] ?? 0); } return y / 100; };
 }
 export function townDecks() {
-  return [...readFileSync(PLAN, 'utf8').matchAll(/^  plain\('[^']*', (.*?), \[[\d., ]+\], [01], (\[\[.*\]\])\),?$/gm)].map((m) => { const half = JSON.parse(m[1]); return { half: typeof half === 'number' ? half : Math.min(...half.map((h) => h[1])), line: JSON.parse(m[2]) }; });
+  return [...readFileSync(PLAN, 'utf8').matchAll(/^  plain\('[^']*', (.*?), \[[\d., ]+\], [01], (\[\[[^a-z]*?\]\])(?:, \[\[.*\]\])?\),?$/gm)].map((m) => { const half = JSON.parse(m[1]); return { half: typeof half === 'number' ? half : Math.min(...half.map((h) => Math.min(h[1], h[2]))), line: JSON.parse(m[2]) }; });
 }
 
 /** Puts the ground round the bridges into the chunks. `stays`: whether a point of the grid, at a height, is left as it is. */
@@ -273,11 +275,12 @@ const written = (plans) => `import type { DeckPlan } from '../../decks';
  * Bridges of the streets, but those made by hand. Written by tools/bridges.mjs, which says how: do not edit. The lines are OpenStreetMap's, the
  * heights from Kartverket's laser survey; how thick they are and what their railings look like are guesses.
  */
-const plain = (name: string, half: number | readonly (readonly [number, number, number])[], span: readonly [number, number], big: 0 | 1, line: DeckPlan['line']): DeckPlan => ({
+const plain = (name: string, half: number | readonly (readonly [number, number, number])[], span: readonly [number, number], big: 0 | 1, line: DeckPlan['line'], edges: readonly (readonly [at: number, from: number, to: number])[] = []): DeckPlan => ({
   name, line, half: typeof half === 'number' ? [half, half] : half, span, solid: [[0, span[0]], [span[1], 1e4]], thick: ${THICK}, beam: 0.3, rails: big ? ['guard', 'guard'] : ['bars', 'bars'], knot: true, walk: true,
+  ...(edges.length ? { marks: edges.map(([at, from, to]) => ({ at, from, to, w: 0.12 })) } : {}), // between the street and those who walk
 });
 export const TOWN: readonly DeckPlan[] = [
-${plans.map((q) => `  plain(${JSON.stringify(q.name).replace(/^"|"$/g, "'")}, ${JSON.stringify(q.half).replaceAll(',', ', ')}, [${q.a}, ${q.b}], ${q.big ? 1 : 0}, ${JSON.stringify(q.line).replaceAll(',', ', ').replaceAll('], [', '], [')}),`).join('\n')}
+${plans.map((q) => `  plain(${JSON.stringify(q.name).replace(/^"|"$/g, "'")}, ${JSON.stringify(q.half).replaceAll(',', ', ')}, [${q.a}, ${q.b}], ${q.big ? 1 : 0}, ${JSON.stringify(q.line).replaceAll(',', ', ')}${q.edges?.length ? `, ${JSON.stringify(q.edges).replaceAll(',', ', ')}` : ''}),`).join('\n')}
 ];
 `;
 
@@ -383,4 +386,57 @@ async function lay([map, file = PLAN, dry]) {
   mkdirSync(file.slice(0, file.lastIndexOf('/')), { recursive: true }); writeFileSync(file, written(plans)); writeFileSync(FILE, JSON.stringify({ ...saved, left }));
   console.log(`${plans.length} bridges laid, ${(plans.reduce((a, q) => a + q.b - q.a, 0) / 1000).toFixed(2)} km; left out:\n${notes.join('\n') || 'none'}\n\nleft on the ground, as there is next to nothing under them: ${needless.length}\n${needless.join('\n')}${off.length ? `\n\nlaid, but not quite right in the game: ${off.length}\n${off.join('\n')}` : ''}`);
 }
-if (process.argv[1]?.endsWith('bridges.mjs')) { const [, , what, ...rest] = process.argv; const done = () => process.exit(); /* connections left open would keep it alive */ if (what === 'measure') void measure(rest).then(done); else if (what === 'decks') void lay(rest).then(done); } // not awaited: city.mjs, which reads this file too, could never be loaded
+/** Metres from the edge of a deck in to a footway beside it that is still on the same bridge, how wide a footway is with its edge, how fast a deck widens for it (metres along for each across), and how wide a street is without the room beside it. */
+const GAP = 2.5, FOOTWAY = 2.5, FLARE = 3, bare = (h) => (h === 4.9 || h === 5.4 || h === 5.8 ? h - 1.4 : h - 0.5);
+/** The decks of the plan, as they were written. */
+const plansOf = (file) => [...readFileSync(file, 'utf8').matchAll(/^  plain\((".*?"|'.*?'), (.*?), (\[[\d., -]+\]), ([01]), (\[\[[^a-z]*?\]\])(?:, (\[\[.*\]\]))?\),?$/gm)].map((m) => ({ name: m[1].slice(1, -1), half: JSON.parse(m[2]), a: JSON.parse(m[3])[0], b: JSON.parse(m[3])[1], big: m[4] === '1', line: JSON.parse(m[5]), ...(m[6] ? { edges: JSON.parse(m[6]) } : {}) }));
+
+/**
+ * Room for those who walk: a footway or cycleway on a bridge that lies beside a street's deck, not on a deck of its own, would run down the bank and up again. The deck
+ * is made wider on that side, as far as the ground beside it, the decks next to it, the tracks and the houses leave room; a side where they leave too little stays as it is.
+ */
+async function walks([map, file = PLAN]) {
+  const { withTiles } = await import('./city.mjs'), osm = withTiles(await loadOsm()), geo = geometry(osm.index), plans = plansOf(file), net = read(`${map}/network.json`), chunks = new Map(); for (const f of readdirSync(`${map}/chunks`)) chunks.set(f.replace('.json', ''), readSquare(`${map}/chunks/${f}`));
+  const ways = []; for (const w of osm.index.values()) if (w.type === 'way' && afoot(w.tags ?? {}) && w.tags.highway !== 'steps' && !buried(w.tags)) { const p = geo.line(w); if (p.length > 1) ways.push({ id: w.id, bridge: !!w.tags.bridge && w.tags.bridge !== 'no', nodes: w.nodes, p, box: boxOf(p, 9) }); }
+  const at = new Map(); for (const w of ways) for (const n of w.nodes) (at.get(n) ?? at.set(n, []).get(n)).push(w);
+  const houses = new Map(); for (const [k, c] of chunks) houses.set(k, (c.buildings ?? []).map((b) => ({ p: b.p, box: b.p.reduce((o, v, i) => (i % 2 ? [o[0], Math.min(o[1], v), o[2], Math.max(o[3], v)] : [Math.min(o[0], v), o[1], Math.max(o[2], v), o[3]]), [1e9, 1e9, -1e9, -1e9]) })));
+  const housed = (x, z) => (houses.get(`${Math.floor(x / SIZE)}_${Math.floor(z / SIZE)}`) ?? []).some(({ p, box }) => { if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) return false; let inn = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) inn = !inn; return inn; });
+  const rails = new Map(); for (const e of net.edges) if (!e.tunnel) e.y.forEach((y, k) => { const c = `${Math.floor(e.p[2 * k] / 10)},${Math.floor(e.p[2 * k + 1] / 10)}`; (rails.get(c) ?? rails.set(c, []).get(c)).push([e.p[2 * k], e.p[2 * k + 1], y]); });
+  /** Whether a track is in the way: under the deck without room for its trains, or right beside the `walls` it stands on by its ends. */
+  const railed = (x, z, y, walls) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of rails.get(`${Math.floor(x / 10) + a},${Math.floor(z / 10) + b}`) ?? []) { const off = Math.hypot(q[0] - x, q[1] - z); if ((off < 2.2 && y - THICK - q[2] < 4.1 && y > q[2] - 4) || (walls && off < 3.5 && y > q[2] - 4)) return true; } return false; };
+  const base = plans.map((q) => ({ half: q.half, edges: q.edges })), told = []; let sides = 0, short = 0, back = 0;
+  const plainly = await game(async ({ Terrain }) => { const real = globalThis.fetch, terrain = new Terrain(net, ''); globalThis.fetch = async (url) => ({ ok: true, json: async () => chunks.get(/([-\d]+_[-\d]+)\.json$/.exec(url)[1]) }); try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; } return (x, z) => terrain.drawn(x, z) ?? NaN; });
+  await game(({ DECKS, TOWN, land, pave, out }) => {
+    pave(net, (k) => chunks.get(k)?.roads); const now = (x, z) => land(x, z, plainly(x, z)), made = new Map(DECKS.map((d) => [d.plan, d]));
+    plans.forEach((q, i) => {
+      const d = made.get(TOWN[i]), n = Math.max(2, Math.ceil(d.length / 2)), S = Array.from({ length: n + 1 }, (_, k) => (d.length * k) / n), box = [d.box[0] - 9, d.box[1] - 9, d.box[2] + 9, d.box[3] + 9]; let list, any = false; const width = [0, 1].map((k) => S.map((s) => { const c = d.at(s); return k ? c.r : c.l; }));
+      const on = new Set(ways.filter((w) => w.bridge && touch(w.box, box)));
+      for (const w of [...on]) for (const m of [w.nodes[0], w.nodes.at(-1)]) for (const v of at.get(m)) if (!v.bridge) on.add(v); // and as it goes on beside the deck's own ramp
+      const need = [0, 1].map(() => S.map(() => 0)), hard = [0, 1].map(() => S.map(() => false));
+      for (const w of on) { const l = rod(w.p); for (let u = 0; u <= l.length; u += 1) {
+        const [x, z, dx, dz] = l.spot(u), f = d.find(x, z, 8); if (!f || Math.abs(f.dx * dx + f.dz * dz) < 0.94) continue; const k = f.side > 0 ? 1 : 0, c = d.at(f.s), h = k ? c.r : c.l, o = Math.abs(f.side); if (o - FOOTWAY / 2 > h + GAP || o + 1.2 < h + 0.2) continue;
+        if (DECKS.some((e) => e.plan.foot && e.find(x, z) && Math.abs(e.find(x, z).y - f.y) < 3)) continue; // on a deck of its own
+        S.forEach((s, m) => { if (Math.abs(s - f.s) <= 2) { need[k][m] = Math.max(need[k][m], o + FOOTWAY / 2 + 0.2); if (w.bridge) hard[k][m] = true; } });
+      } }
+      for (const k of [0, 1]) {
+        const reached = hard[k].filter(Boolean).length; if (reached * (d.length / n) < 4) continue;
+        const room = S.map((s, m) => { const c = d.at(s), h = width[k][m]; let w = need[k][m]; if (!w) return h; for (let o = h + 0.25; o <= w; o += 0.25) { const [x, , z] = out(c, k ? o : -o), g = now(x, z), near = Math.min(s, d.length - s) < 4 ? 0.12 : 0.02; if (!(g <= c.y + near) || housed(x, z) || railed(x, z, c.y, s < q.a + 2 || s > q.b - 2) || DECKS.some((e) => { if (e === d) return false; const f = e.find(x, z, 0.6); return f && Math.abs(f.y - c.y) < 4.5; })) { w = Math.max(h, o - 0.5); break; } } return Math.max(h, w); });
+        // An end must still lie on the ground from side to side.
+        for (const [m, way] of [[0, -1], [n, 1]]) { const c = d.at(S[m]); for (; room[m] > width[k][m];) { const [x, , z] = out(c, k ? room[m] : -room[m]); if (Math.abs(c.y - now(x + c.dx * way * PAST, z + c.dz * way * PAST)) < 0.5) break; room[m] = Math.max(width[k][m], room[m] - 0.25); } }
+        const step = d.length / n; for (let m = 1; m <= n; m++) room[m] = Math.min(room[m], Math.max(width[k][m], room[m - 1] + step / FLARE)); for (let m = n - 1; m >= 0; m--) room[m] = Math.min(room[m], Math.max(width[k][m], room[m + 1] + step / FLARE));
+        const good = S.filter((_, m) => hard[k][m] && room[m] >= need[k][m] - 0.7).length; if (good < reached * 0.6) { short++; told.push(`too little room: ${q.name}, ${k ? 'right' : 'left'}`); continue; }
+        list = list ?? S.map((s, m) => [s, width[0][m], width[1][m]]); room.forEach((w, m) => { list[m][k + 1] = w; }); any = true; sides++;
+        // A white line along the edge of the street, where that is as wide for a while.
+        let from; for (let m = 0; m <= n + 1; m++) { const wide = m <= n && room[m] > width[k][m] + 0.8, same = from !== undefined && m <= n && Math.abs(width[k][m] - width[k][from]) < 0.05; if (from !== undefined && !(wide && same)) { if (S[m - 1] - S[from] > 6) (q.edges ??= []).push([r1((k ? 1 : -1) * bare(r1(width[k][from]))), r1(S[from]), r1(S[m - 1])]); from = undefined; } if (from === undefined && wide) from = m; }
+      }
+      if (any) { const l = list.map((v) => v.map(r1)); q.half = l.filter((v, m) => !m || m === l.length - 1 || [1, 2].some((c) => Math.abs((l[m - 1][c] + l[m + 1][c]) / 2 - v[c]) > 0.04)); }
+    });
+  }, written(plans));
+  // As the game has them then: what does not fit goes back to what it was.
+  for (let turn = 0; turn < 3; turn++) {
+    const wrong = await game(({ DECKS, TOWN, land, pave, out }) => { pave(net, (k) => chunks.get(k)?.roads); const now = (x, z) => land(x, z, plainly(x, z)), made = new Map(DECKS.map((d) => [d.plan, d])); return plans.flatMap((q, i) => { if (q.half === base[i].half) return []; const f = faults(made.get(TOWN[i]), now, now, out, []); return f.length ? [[i, f[0][0]]] : []; }); }, written(plans));
+    if (!wrong.length) break; for (const [i, why] of wrong) { told.push(`put back: ${plans[i].name}: ${why}`); plans[i].half = base[i].half; if (base[i].edges) plans[i].edges = base[i].edges; else delete plans[i].edges; back++; }
+  }
+  writeFileSync(file, written(plans)); console.log(`${sides} sides of decks made wider for those who walk, ${short} without room for it, ${back} decks put back; ${plans.filter((q, i) => q.half !== base[i].half).length} of ${plans.length} decks changed\n${told.join('\n')}`);
+}
+if (process.argv[1]?.endsWith('bridges.mjs')) { const [, , what, ...rest] = process.argv; const done = () => process.exit(); /* connections left open would keep it alive */ if (what === 'measure') void measure(rest).then(done); else if (what === 'decks') void lay(rest).then(() => walks(rest.slice(0, 2))).then(done); else if (what === 'walks') void walks(rest).then(done); } // not awaited: city.mjs, which reads this file too, could never be loaded

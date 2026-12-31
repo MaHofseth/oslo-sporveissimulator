@@ -16,7 +16,7 @@ const EVEN = 5, ROUND = 3, LIFT = 1, /** And where it falls more than so much wi
 /** A shorter railing than this is a loose piece in the air. */
 const SHORT = 4;
 /** Land less than this over a floor needs no wall, and a stretch of wall that gets no higher than this anywhere is a step in the grass. */
-const CRACK = 0.25, SLIGHT = 0.9, /** And so far behind the step that the ground draws there it is closed once more, where that is not true to the last centimetre. */ LAST = 0.06;
+const CRACK = 0.25, SLIGHT = 0.9, /** And from this height on a wall begins upright, not as a needle in the grass; so high it stands over a drop to another's floor. */ BLUNT = 0.5, PARAPET = 1, /** And so far behind the step that the ground draws there it is closed once more, where that is not true to the last centimetre. */ LAST = 0.06;
 
 /** The land of the place there alone, going over into the height `y` along its edges: what closes a floor is no higher than that, or it would stand across a track that goes on in a tunnel there, or beside it in another. */
 const own = (x: number, z: number, y: number): number => placeAt(x, z)?.surface(x, z, y) ?? y;
@@ -69,13 +69,18 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
       const floor = (q: Station, by: number): number | undefined => { const p = out(q, edge(q, side) + side * by), f = placeAt(p[0], p[2])?.floor(p[0], p[2]); return f && f.cut !== cut ? f.y : undefined; };
 /** How far out the floor beside begins, if it lies higher: between the two there may be a strip of land less than a metre wide, whose few points would cut the wall's top into teeth. */
       const reach = (q: Station): number | undefined => STRIP.find((by) => { const f = floor(q, by); return f !== undefined && f > q.y + STEP; });
-      const land = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.2); const h = top(p[0], p[2], q.y), f = floor(q, reach(q) ?? STRIP[0]); return f !== undefined && f > h ? (f > q.y + STEP ? f : Math.max(h, Math.min(f, q.y + LOW))) : h; };
+      const land = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.2); const h = top(p[0], p[2], q.y), f = floor(q, reach(q) ?? STRIP[0]);
+        // Where the floor of another lies right behind the wall, at another height, the land there is dug away: that floor is all there is to hold up, or to stand on (Brynseng).
+        const by = plan.kind === 'plain' ? floor(q, 0.2) : undefined; if (by !== undefined && f !== undefined && Math.max(by, f) < h && Math.abs(f - q.y) > NEXT) return f; return f !== undefined && f > h ? (f > q.y + STEP ? f : Math.max(h, Math.min(f, q.y + LOW))) : h; };
       /** The edge of the ground there, as it is drawn: where a road lies on the wall its face goes on up to that, as a slit under it would show the sky. */
       const brim = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.02); return top(p[0], p[2], q.y); };
       const l = followed(deck, followed(deck, stations, land), (q) => (cut.walled(side, q.s) && cut.carries(side, q.s, top) ? brim(q) : land(q)), SLIT);
+      // Where a low wall begins or ends its places lie close, so that it can end upright there.
+      if (plan.kind === 'plain') for (let i = l.length - 1; i > 0; i--) { const a = l[i - 1], b = l[i], n = Math.ceil((b.s - a.s) / CLOSE); if (n > 1 && land(a) - a.y < BLUNT !== land(b) - b.y < BLUNT) l.splice(i, 0, ...Array.from({ length: n - 1 }, (_, k) => deck.at(a.s + ((b.s - a.s) * (k + 1)) / n))); }
       const raw = l.map(land), free = l.map((q) => cut.walled(side, q.s) && !cut.carries(side, q.s, top)), tops = plan.kind === 'plain' ? evened(l.map((q) => q.s), raw, free) : raw; // not where tracks come in over a wall that is low there, as at Sinsen
       // A stretch that is low all along has none: a loose slab in the grass.
       if (plan.kind === 'plain') for (let i = 0; i < l.length; i++) { if (!free[i] || tops[i] - l[i].y < CRACK) continue; let j = i, most = 0; for (; j < l.length && free[j] && tops[j] - l[j].y >= CRACK; j++) most = Math.max(most, raw[j] - l[j].y); if (most < SLIGHT && (i === 0 || free[i - 1]) && (j === l.length || free[j])) for (let k = i; k < j; k++) tops[k] = Math.min(raw[k], l[k].y + CRACK - 0.01); i = j - 1; }
+      if (plan.kind === 'plain') for (const way of [1, -1]) for (let i = way > 0 ? 0 : l.length - 1, tail = true; i >= 0 && i < l.length; i += way) { const h = tops[i] - l[i].y; tail = free[i] && h < BLUNT && (tail || h < CRACK); if (h < CRACK) continue; if (tail) tops[i] = Math.min(raw[i], l[i].y + CRACK - 0.01); }
       yield;
       for (let i = 1; i < l.length; i++) {
         if (i % 8 === 0) yield;
@@ -83,7 +88,8 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
         const mid = (l[i - 1].s + l[i].s) / 2, flush = cut.carries(side, mid, top), bare = !cut.walled(side, mid);
         const [n, m] = side > 0 ? [i - 1, i] : [i, i - 1], [p, q] = [l[n], l[m]], [ya, yb] = flush ? [raw[n], raw[m]] : [tops[n], tops[m]], w = (q: Station): number => edge(q, side);
         // Where the land steps down, as at the edge of a place's own, the wall ends upright: its coping would run down the step as a white strip (Manglerud).
-        const falls = !flush && !bare && Math.abs(ya - yb) > TIP && Math.abs(p.s - q.s) < TIP / 2, on = (o: Station, from: Station): Station => deck.at(o.s + Math.sign(o.s - from.s) * PAST), a = falls && ya < yb ? on(p, q) : p, b = falls && ya > yb ? on(q, p) : q, fall = falls ? (ya < yb ? a : b) : undefined, [A, B] = falls ? [Math.max(ya, yb), Math.max(ya, yb)] : [ya, yb];
+        const ends = plan.kind === 'plain' && Math.min(ya - p.y, yb - q.y) < CRACK && Math.min(ya - p.y, yb - q.y) > -CRACK && Math.max(ya - p.y, yb - q.y) >= BLUNT && Math.abs(p.s - q.s) < SHORT / 2;
+        const falls = !flush && !bare && ((Math.abs(ya - yb) > TIP && Math.abs(p.s - q.s) < TIP / 2) || ends), on = (o: Station, from: Station): Station => deck.at(o.s + Math.sign(o.s - from.s) * PAST), a = falls && ya < yb ? on(p, q) : p, b = falls && ya > yb ? on(q, p) : q, fall = falls ? (ya < yb ? a : b) : undefined, [A, B] = falls ? [Math.max(ya, yb), Math.max(ya, yb)] : [ya, yb];
         if (bare) { // no wall, but nothing to look through either: the land bends every 5 m, so in short pieces
           const n = Math.ceil(Math.abs(b.s - a.s)), at = Array.from({ length: n + 1 }, (_, k) => deck.at(a.s + ((b.s - a.s) * k) / n));
           // Up to the land, or to the floor of another a step higher that begins there, and down to whatever lies lower; but not where the land only just begins to rise: tracks may go over there.
@@ -91,7 +97,9 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
           const low = (q: Station): number => Math.min(0, up(q), brim(q) - q.y, ...next(q)) - 0.2, high = (q: Station): number => { const f = floor(q, 0.02); return Math.max(0, up(q), f === undefined ? (up(q) > STEP ? brim(q) - q.y - 0.1 : 0) : f - q.y < NEXT ? f - q.y - 0.1 : 0) + 0.1; };
           // Where its edge lies in the floor of the other, that one's edge is where the step is.
           const mid = deck.at((a.s + b.s) / 2), inside = floor(mid, -0.05); if (inside !== undefined && Math.abs(inside - mid.y) < NEXT) continue;
-          for (let k = 1; k <= n; k++) for (const [p, q] of [[at[k], at[k - 1]], [at[k - 1], at[k]]]) to.stone.quad(out(p, w(p), low(p)), out(q, w(q), low(q)), out(q, w(q), high(q)), out(p, w(p), high(p)), DARK);
+          const lip = (q: Station): number => { const h = high(q), f = floor(q, 0.02); return h > 0.11 ? h : f !== undefined && f > q.y ? f - q.y : 0.01; }; // and nothing stands up where nothing lies higher
+          // A low one is a step in the grass, not a wall.
+          for (let k = 1; k <= n; k++) if (plan.kind === 'plain' && Math.max(high(at[k]) - low(at[k]), high(at[k - 1]) - low(at[k - 1])) < BLUNT + 0.3) { const p = at[k], q = at[k - 1]; for (const [u, v] of [[p, q], [q, p]]) { const [c, d, e, f] = [out(u, w(u), low(u)), out(v, w(v), low(v)), out(v, w(v), lip(v)), out(u, w(u), lip(u))].map((g) => to.stone.vertex(...g, 0, 1, 0, EARTH)); to.stone.idx.push(c, d, e, c, e, f); } } else for (const [p, q] of [[at[k], at[k - 1]], [at[k - 1], at[k]]]) to.stone.quad(out(p, w(p), low(p)), out(q, w(q), low(q)), out(q, w(q), high(q)), out(p, w(p), high(p)), DARK);
           continue;
         }
         if (Math.max(Math.abs(A - a.y), Math.abs(B - b.y)) < CRACK) { // only the crack between floor and land is closed, also where the floor leans down to its edge: the ground does it, and this is what one sees through the last of it
@@ -100,8 +108,10 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
           for (const l of [[p0, q0, q1, p1], [q0, p0, p1, q1]]) { const [c, d, e, f] = l.map((v) => to.stone.vertex(...v, 0, 1, 0, EARTH)); to.stone.idx.push(c, d, e, c, e, f); }
           continue;
         }
-        const high = (q: Station, y: number): number => Math.max(y, q.y) - q.y + (flush ? -0.06 : 0.14), low = (q: Station, y: number): number => Math.min(y, q.y) - q.y - 0.5, [ra, rb] = [raw[n], raw[m]];
-        const face = (q: Station, y: number): number => (flush ? Math.max(high(q, y), brim(q) - q.y - 0.01) : high(q, y));
+        const high = (q: Station, y: number): number => Math.max(y, q.y) - q.y + (flush ? -0.06 : y < q.y - NEXT && plan.kind === 'plain' && floor(q, STRIP[0]) !== undefined ? PARAPET : 0.14), low = (q: Station, y: number): number => Math.min(y, q.y) - q.y - 0.5, [ra, rb] = [raw[n], raw[m]];
+        const face = (q: Station, y: number): number => (flush ? Math.max(high(q, y), brim(q) - q.y + 0.01) : high(q, y));
+        // Under a bank that comes down onto it a wall has no top to show: where it is low it is a step in the grass, not a needle of concrete (Lillevann).
+        if (flush && plan.kind === 'plain' && Math.max(A - a.y, B - b.y) < BLUNT + 0.05 && Math.min(A - a.y, B - b.y) > -CRACK) { const [c, d, e, f] = [out(b, w(b), -0.5), out(a, w(a), -0.5), out(a, w(a), face(a, A)), out(b, w(b), face(b, B))].map((v) => to.stone.vertex(...v, 0, 1, 0, EARTH)); to.stone.idx.push(c, d, e, c, e, f); continue; }
         to.stone.quad(out(b, w(b), -0.5), out(a, w(a), -0.5), out(a, w(a), face(a, A)), out(b, w(b), face(b, B)), CONCRETE);
         const o = side * WALL, over = (q: Station): number => w(q) + side * Math.max(WALL, reach(q) ?? 0); // its top goes on to the floor beside
         to.stone.quad(out(a, w(a), high(a, A)), out(a, over(a), high(a, A)), out(b, over(b), high(b, B)), out(b, w(b), high(b, B)), COPING);

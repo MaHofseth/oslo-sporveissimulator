@@ -1071,12 +1071,16 @@ export class Tracks {
           continue;
         }
         const w = (q: Section['left']) => q.w + (q.end ? more : 0.1); // no strip of grass between two decks
-        const corners = [beside(a.p, -w(a.left)), beside(a.p, w(a.right)), beside(b.p, w(b.right)), beside(b.p, -w(b.left))];
+        // And of an abutment no more to either side than stands as high as the deck: beside it may be the floor of another track's cutting, metres below, which is seen from there (Frøen).
+        const wide = (c: Section, side: 1 | -1): number => { let o = w(side < 0 ? c.left : c.right); if (bridge) for (const e of [a, b]) if ((e === a ? ra : rb) > 0) while (o > 0.2) { const [x, , z] = beside(e.p, side * o); if (height(x, z) > e.p.y - AWAY) break; o -= 0.2; } return side * Math.max(0, o); };
+        const corners = [beside(a.p, wide(a, -1)), beside(a.p, wide(a, 1)), beside(b.p, wide(b, 1)), beside(b.p, wide(b, -1))];
         // CLEAN2, no see-through gaps at an abutment: where the land falls away from the end of a bridge, as it does in front of its
         // abutment, only as much is cut away as lies in the way, and half a metre more, so that the slope in front is left.
         if (bridge && (ra > 0) !== (rb > 0)) {
-          const len = Math.hypot(b.p.x - a.p.x, b.p.z - a.p.z) || 1, f = Math.min(1, Math.max(ra, rb) / Math.abs(ra - rb) + 0.5 / len);
-          const lerp = (u: Vec, v: Vec): Vec => [u[0] + (v[0] - u[0]) * f, u[1], u[2] + (v[2] - u[2]) * f];
+          const len = Math.hypot(b.p.x - a.p.x, b.p.z - a.p.z) || 1, f = Math.min(1, Math.max(ra, rb) / Math.abs(ra - rb) + 0.5 / len), tight = Math.min(f, Math.max(ra, rb) / Math.abs(ra - rb) + 0.03 / len);
+          // Not those where it falls away at once, or one looks in under the end of the deck (Røabanen's bridge at Frøen).
+          const to = (u: Vec, v: Vec, g: number): Vec => [u[0] + (v[0] - u[0]) * g, u[1], u[2] + (v[2] - u[2]) * g], [u0, v0, u1, v1] = ra > 0 ? [corners[0], corners[3], corners[1], corners[2]] : [corners[3], corners[0], corners[2], corners[1]], l = to(u0, v0, f), r = to(u1, v1, f);
+          const steep = [0, 0.25, 0.5, 0.75, 1].some((o) => height(l[0] + (r[0] - l[0]) * o, l[2] + (r[2] - l[2]) * o) < (ra > 0 ? a : b).p.y - AWAY), lerp = (u: Vec, v: Vec): Vec => to(u, v, steep ? tight : f);
           if (ra > 0) { corners[2] = lerp(corners[1], corners[2]); corners[3] = lerp(corners[0], corners[3]); } else { corners[0] = lerp(corners[3], corners[0]); corners[1] = lerp(corners[2], corners[1]); }
         }
         if (tunnel && (this.street(a, road) || this.street(b, road))) { const { cut, end } = this.spared(corners, OVER(a) + a.p.y, OVER(b) + b.p.y, drawn, road, before, edges); out.push(...cut); last = end; continue; }
@@ -1129,6 +1133,8 @@ export class Tracks {
   }
 }
 
+/** So many metres under a deck the land beside its end is another's. */
+const AWAY = 1.2;
 /** Over a tube with more metres of land than this nothing hangs down into it. */
 const SHALLOW = 3, /** And with so much of it over the lid all round nothing hangs between. */ WELL = 1;
 /** Whether the ground is drawn within a piece of tube, between its rails and its lid: `p` its corners, `ya` and `yb` its floor at both ends, `ha` and `hb` how high the lid is over that. */

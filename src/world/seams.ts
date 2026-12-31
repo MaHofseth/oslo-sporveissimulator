@@ -57,7 +57,7 @@ const CELL = 2.5;
 export function rims(m: Mesh, from: number, ox: number, oz: number, span: number): void {
   const { pos, nor, uv, idx } = m, end = idx.length; if (from >= end) return;
   // The same place at the same height has the same number, whichever piece it belongs to; and an edge that two pieces share lies inside the ground.
-  const known = new Map<number, number>(), place = new Int32Array(pos.length / 3).fill(-1), at = (v: number): number => { if (place[v] < 0) { const k = ((Math.round(pos[v * 3] * 200) + 1000) * 131072 + Math.round(pos[v * 3 + 2] * 200) + 1000) * 65536 + Math.round(pos[v * 3 + 1] * 50) + 5000; let n = known.get(k); if (n === undefined) known.set(k, n = known.size); place[v] = n; } return place[v]; };
+  const known = new Map<number, number>(), place = new Int32Array(pos.length / 3).fill(-1), at = (v: number): number => { if (place[v] < 0) { const k = ((Math.round(pos[v * 3] * 200) + 1000) * 131072 + Math.round(pos[v * 3 + 2] * 200) + 1000) * 65536 + Math.round(pos[v * 3 + 1] * 120) + 5000; let n = known.get(k); if (n === undefined) known.set(k, n = known.size); place[v] = n; } return place[v]; };
   const edges = new Map<number, number>();
   for (let i = from; i < end; i += 3) for (let k = 0; k < 3; k++) { const p = at(idx[i + k]), q = at(idx[i + (k + 1) % 3]); if (p === q) continue; const e = p < q ? p * 2097152 + q : q * 2097152 + p; edges.set(e, edges.has(e) ? -1 : i + k); }
   const key = (x: number, z: number): number => (Math.floor(x / CELL) + 8192) * 32768 + Math.floor(z / CELL) + 8192;
