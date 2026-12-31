@@ -10,15 +10,23 @@ import { at, flat, type Mesher } from '../mesh';
 import { plate, spot, type DeskPlan, type Plate } from '../old/desk';
 import { filled, within } from '../old/shell';
 import type { RoomPlan } from '../roommirror';
+import { CAB_OF } from '../old/layout';
 import { cases, trim } from './above';
+import { outAt } from './nose';
 
 type P3 = [number, number, number];
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const GREY = '#767d82', EDGE = '#90969a', DARK = '#41474b', DEEP = '#2a2e31', BLACK = '#141516', LEATHER = '#1a1b1c', RUBBER = '#8d9192', STEEL = '#c6cac9', CHROME = '#dfe3e3', LIGHT = '#a9aeb0', RED = '#c8322b';
 /** The left panel, and the middle of the little stick for the mirrors on it, in its millimetres. */
 export const LEFT = plate(-0.4477, 1.6681, -0.6373, 1.24, 0.475, 0.515, 0.256, [0, 0, 1, 1]), AIMED = [112, 180] as const;
-/** On the wall between the windows beside the driver, which leans in towards the front: `out` from it and turned by `roll`. */
-export const onWall = (y: number, z: number, out = 0, roll = 0): THREE.Matrix4 => at(-0.85 - 0.286 * (z + 0.59), y, z, 0, 1.2922).multiply(at(0, 0, out, 0, 0, roll));
+/**
+ * On the wall between the windows beside the driver, which leans in towards the front: `out` from it and turned by `roll`. The body
+ * has been measured from outside since (nose.ts), so that the wall is `BACK` further back than in the photograph of the desk, and
+ * leans less; what hangs on it is still given by its place there, and `moved` takes a place to where it is now.
+ */
+const BACK = 0.2, WAY = Math.atan(0.153);
+export const onWall = (y: number, z: number, out = 0, roll = 0): THREE.Matrix4 => at(CAB_OF.sl95[0] * -1 - outAt(CAB_OF.sl95[1] + z + BACK, 2) + 0.045, y, z + BACK, 0, Math.PI / 2 - WAY).multiply(at(0, 0, out, 0, 0, roll));
+const WAS = onWall(0, -0.565).multiply(at(-0.8571, 0, -0.565, 0, 1.2922).invert()), moved = (x: number, y: number, z: number): THREE.Vector3 => V(x, y, z).applyMatrix4(WAS);
 const DASH = '#747a7d', FLOOR = 0.82, SHELF = 1.6, KNEE = -0.262;
 /** The direction lever's slot in the shelf: its middle, and how far ahead of it the lever stands for driving and behind it when all is off. */
 export const SLIDE = { x: -0.585, z: -0.3225, ahead: 0.078, off: 0.02 } as const;
@@ -162,24 +170,24 @@ export function* furnish(to: Mesher, p: DeskPlan): Pieces<void> {
     to.add(drum(0.006, 0.0055, 0.003, 12), '#3b3e40', at(e.x - 0.012, e.y - 0.004, e.z + 0.032, 0, -0.3));
     const key = face([0.294, 1.588, -0.598]); to.add(drum(0.0085, 0.008, 0.004, 14), STEEL, key).add(new THREE.BoxGeometry(0.0025, 0.009, 0.002), BLACK, on(key, 0, 0, 0.0045)); }
   yield;
-  bag(to); yield; mirror(to, p.ceiling); yield; yield* trim(to); yield;
+  litterBin(to); yield; mirror(to, p.ceiling); yield; yield* trim(to); yield;
   yield;
   // A strip of terminals on the dash beside the right console.
   box(0.07, 0.014, 0.028, 0.003, BLACK, at(0.62, 1.508, -0.86, 0, -0.9)); for (let i = 0; i < 4; i++) to.add(new THREE.CylinderGeometry(0.004, 0.004, 0.003, 8), STEEL, at(0.62, 1.508, -0.86, 0, -0.9).multiply(at(-0.022 + i * 0.015, 0.0085, 0)));
 
   yield;
   // The microphone on its bent stalk, from the pillar to before the windscreen.
-  to.tube(new THREE.CatmullRomCurve3([V(-0.86, 2.3, -0.62), V(-0.7, 2.27, -0.61), V(-0.584, 2.184, -0.6), V(-0.434, 2.049, -0.6), V(-0.289, 1.921, -0.6), V(-0.194, 1.874, -0.6), V(-0.12, 1.862, -0.6)]).getPoints(26), 0.0058, BLACK, 8);
+  to.tube(new THREE.CatmullRomCurve3([moved(-0.86, 2.3, -0.62), moved(-0.7, 2.27, -0.61), V(-0.584, 2.184, -0.6), V(-0.434, 2.049, -0.6), V(-0.289, 1.921, -0.6), V(-0.194, 1.874, -0.6), V(-0.12, 1.862, -0.6)]).getPoints(26), 0.0058, BLACK, 8);
   to.add(new THREE.CapsuleGeometry(0.0125, 0.02, 4, 12).rotateZ(Math.PI / 2), '#1b1c1d', at(-0.1, 1.858, -0.6, 0, 0, -0.12));
   yield;
   // On the pillar: a handset with its keys on a holder, its cord, the tram's name, a box with a handle; the papers are panels (desk.ts). On the one by the windscreen a small meter.
   { const set = onWall(2.079, -0.505, 0.036, -0.065), key = (x: number, y: number, w: number, h: number, hex: string) => to.add(new THREE.BoxGeometry(w, h, 0.001), hex, on(set, x, y, 0.0115));
     box(0.276, 0.09, 0.022, 0.0105, '#1b1d1f', set); box(0.09, 0.06, 0.03, 0.006, DARK, on(set, 0.01, 0, -0.024)); key(-0.004, 0.0335, 0.045, 0.0035, '#4d5356');
     for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) key(0.028 + i * 0.0205, 0.021 - j * 0.0165, 0.009, 0.0028, '#6f7679'); to.add(new THREE.TorusGeometry(0.012, 0.0009, 5, 18, 3.4), '#596063', on(set, -0.112, 0.016, 0.0112)).add(drum(0.0035, 0.0035, 0.001, 10), '#596063', on(set, -0.112, -0.016, 0.0108));
-    to.tube(new THREE.CatmullRomCurve3([V(-0.8796, 2.043, -0.3774), V(-0.882, 2.0, -0.366), V(-0.8848, 1.965, -0.3591)]).getPoints(8), 0.004, BLACK, 6); box(0.013, 0.034, 0.012, 0.003, BLACK, at(-0.8872, 1.945, -0.351, 0, 1.2922)); }
+    to.tube(new THREE.CatmullRomCurve3([moved(-0.8796, 2.043, -0.3774), moved(-0.882, 2.0, -0.366), moved(-0.8848, 1.965, -0.3591)]).getPoints(8), 0.004, BLACK, 6); box(0.013, 0.034, 0.012, 0.003, BLACK, WAS.clone().multiply(at(-0.8872, 1.945, -0.351, 0, 1.2922))); }
   box(0.225, 0.155, 0.014, 0.003, '#33373a', onWall(2.013, -0.563, 0.009, 0.02)); box(0.224, 0.067, 0.022, 0.004, '#34383b', onWall(1.927, -0.569, 0.006, 0.04)); box(0.228, 0.006, 0.03, 0.002, '#4b5154', onWall(1.96, -0.568, 0.008, 0.04));
   { const m = onWall(1.927, -0.565, 0.017, 0.055), g = (x: number, y: number, z: number) => V(x, y, z).applyMatrix4(m); to.tube(new THREE.CatmullRomCurve3([g(-0.055, 0.002, 0), g(-0.046, 0, 0.018), g(-0.036, -0.002, 0.024), g(0.036, -0.002, 0.024), g(0.046, 0, 0.018), g(0.055, 0.002, 0)]).getPoints(18), 0.0062, CHROME, 8); for (const x of [-0.055, 0.055]) box(0.018, 0.02, 0.004, 0.002, STEEL, on(m, x, 0.002, 0)); }
-  { const m = at(-0.52, 2.09, -1.31, 0, 0.55); box(0.1, 0.075, 0.03, 0.004, '#1d1f20', m); to.add(new THREE.BoxGeometry(0.056, 0.022, 0.002), '#6b5a2a', on(m, -0.008, 0.002, 0.0155)).add(drum(0.006, 0.0055, 0.006, 12), STEEL, on(m, 0.034, -0.026, 0.014)); }
+  { const m = at(-0.545, 2.09, -1.14, 0, 0.6); box(0.1, 0.075, 0.03, 0.004, '#1d1f20', m); to.add(new THREE.BoxGeometry(0.056, 0.022, 0.002), '#6b5a2a', on(m, -0.008, 0.002, 0.0155)).add(drum(0.006, 0.0055, 0.006, 12), STEEL, on(m, 0.034, -0.026, 0.014)); }
   yield;
   // A lamp over the counter, and the armrest of the seat.
   to.add(new THREE.BoxGeometry(0.24, 0.02, 0.07), '#4a4f53', at(0.62, p.ceiling - 0.004, -0.35, 0, 0.3));
@@ -187,14 +195,29 @@ export function* furnish(to: Mesher, p: DeskPlan): Pieces<void> {
   box(0.62, 0.012, 0.34, 0.003, '#1a1c1d', at(0.03, FLOOR + 0.006, -0.62));
 }
 
-/** A thin bag for litter, hung under the console by its handles: long folds from its mouth down, creased across, that never lie the same way twice. */
-function bag(to: Mesher): void {
-  const rows = 12, n = 30, C = V(0.486, 0, -0.512), r = (i: number, j: number) => Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1, all = Array.from({ length: rows }, (_, i) => Array.from({ length: n + 1 }, (_, k) => {
-    const j = k % n, t = i / (rows - 1), a = (j / n) * 2 * Math.PI, big = 0.05 + 0.03 * Math.sin(Math.min(1, t * 1.5) * 1.9), pleat = (Math.sin(a * 5 + 1.4 * Math.sin(t * 5)) * 0.006 + Math.sin(a * 11 + t * 7) * 0.003) * (1 - t * 0.5), crease = (r(i, j) - 0.5) * 0.013, g = big + pleat + crease;
-    return V(C.x + Math.cos(a) * g * 1.12, 1.492 - t * 0.35 + (i ? (r(j, i) - 0.5) * 0.014 : Math.sin(a * 2 + 2.4) * 0.016 + (r(j, 3) - 0.5) * 0.012), C.z + Math.sin(a) * g * 0.86);
-  }));
-  for (let i = 1; i < rows; i++) for (let k = 0; k < n; k++) { const [a, b, c, d] = [all[i - 1][k], all[i - 1][k + 1], all[i][k + 1], all[i][k]], way = a.clone().add(c).multiplyScalar(0.5).sub(C).setY(0.02), hex = ['#c9cccc', '#d6d9d8', '#b9bdbd'][Math.floor(r(k, i) * 3)]; for (const tri of (i + k) % 2 ? [[a, b, c], [a, c, d]] : [[a, b, d], [b, c, d]]) { flat(to, tri, hex, way); if (i < 5) flat(to, tri, '#8f9495', way.clone().negate()); } }
-  flat(to, all[rows - 1].slice(0, n), '#8d9293', V(0, -1, 0)); flat(to, all[4].slice(0, n), '#56595b', V(0, 1, 0));
+/** The litter bin hangs from a bent bracket under the ticket counter. */
+function litterBin(to: Mesher): void {
+  to.box(0.012, 0.12, 0.065, '#555b60', 0.64, 1.4, -0.4);
+  to.box(0.054, 0.012, 0.065, '#555b60', 0.607, 1.346, -0.4);
+
+  // Start and end on a straight side so the normals meet at the seam.
+  const ring = (y: number, r: number) => {
+    const row = [V(0.565 + r, y, -0.4)];
+    for (let i = 0; i < 4; i++) {
+      const x = i === 0 || i === 3 ? 0.565 : 0.435, z = i < 2 ? -0.36 : -0.44;
+      for (let j = 0; j <= 5; j++) {
+        const a = (i + j / 5) * Math.PI / 2;
+        row.push(V(x + r * Math.cos(a), y, z + r * Math.sin(a)));
+      }
+    }
+    return [...row, row[0]];
+  };
+  const foot = ring(1.11, 0.012), neck = ring(1.375, 0.025), inner = ring(1.382, 0.019), base = ring(1.117, 0.007);
+  to.sheet([foot, neck], '#545a60');
+  to.sheet([neck, ring(1.376, 0.03), ring(1.386, 0.03), ring(1.39, 0.027), ring(1.39, 0.022), inner], '#888f94');
+  to.sheet([inner, base], '#212529');
+  flat(to, base.slice(0, -1), '#111418', V(0, 1, 0));
+  flat(to, foot.slice(0, -1), '#383d42', V(0, -1, 0));
 }
 
 /** A door handle: a small stick of grey rubber, its foot in folds. */

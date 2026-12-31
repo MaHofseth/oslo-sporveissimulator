@@ -15,6 +15,9 @@ import { CAB_OF, rowsOf } from '../old/layout';
 import { seenBy, type Gate } from '../gate';
 import type { Block, Booth, DoorPlan, Plan, Seat, Stand } from '../plan';
 
+/** How far out the sides are at the waist, so far back from the foremost point: the front piece of the body and the one with the first door come in towards the front, each in a plane of its own. Measured in photographs (nose.ts). */
+const TAPER = [[0.32, 1.0], [1.3, 1.15], [2.42, 1.3]] as const;
+export const sideAt = (d: number): number => { const [a, b, c] = TAPER, [p, q] = d < b[0] ? [a, b] : [b, c]; return Math.min(HALF, p[1] + ((d - p[0]) * (q[1] - p[1])) / (q[0] - p[0])); };
 export const LENGTH = 33.12, HALF = 1.3, LOW = 0.4, HIGH = 0.63, CEILING = 2.62;
 /** The ceiling of the saloon, higher than that of the cab: from a photograph, against the width of the car and the top of the windows. */
 export const ROOF = 2.86;
@@ -49,7 +52,7 @@ export const BOOTH: Booth = {
 export const SECTIONS = [{ from: 0, to: 11.02, centre: 5.6 }, { from: 12.1, to: 21.02, centre: 16.56 }, { from: 22.1, to: LENGTH, centre: 27.52 }] as const;
 export const PIVOTS = [11.56, 21.56], BOGIES = [4.12, 13.975, 19.145, 29];
 const half: DoorPlan[] = [
-  { section: 0, d: 1.75, leaf: 0.45, side: 1, single: 1, via: [[0.6, 2.12], [0.33, 2.44]] },
+  { section: 0, d: 1.75, leaf: 0.45, side: 1, single: 1, skew: { x: sideAt(1.75), yaw: Math.atan2(sideAt(2.2) - sideAt(1.3), 0.9) }, via: [[0.6, 2.12], [0.33, 2.44]] },
   { section: 0, d: 6.755, leaf: 0.625, side: -1 }, { section: 0, d: 8.26, leaf: 0.625, side: 1 },
 ];
 const turned = (d: DoorPlan): DoorPlan => ({ ...d, section: 2 - d.section, d: LENGTH - d.d, side: d.side && (-d.side as 1 | -1), single: d.single && (-d.single as 1 | -1), via: d.via?.map(([x, v]) => [-x, LENGTH - v] as const) });

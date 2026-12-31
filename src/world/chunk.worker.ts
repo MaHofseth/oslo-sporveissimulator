@@ -193,7 +193,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   const sides = { height: drawn, street: onStreet, house: surroundings.building, stones: (x: number, z: number) => stonesOf(cell).has(`${x}_${z}`) };
   const sown = [...(data?.hedges ?? []), ...verges(x0, z0, size), ...fences(tracks, key, data, sides), ...tramside(tracks, key, data, sides)]; // and those along the tracks in Dronning Eufemias gate
   const notes = new Notes();
-  if (sown.length) add('facade', hedges(sown, x0, z0, size, { height: drawn, street: onStreet, house: surroundings.building, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z) }, notes), notes.rows);
+  if (sown.length) add('facade', hedges(sown, x0, z0, size, { houses: housesBy(cell), height: drawn, street: onStreet, house: surroundings.building, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z) }, notes), notes.rows);
   // Just behind a tunnel's mouth the land may lie lower than its roof: what grew there would hang in the opening (Berg).
   const shafts = tubes.map(({ q, high }) => ({ p: q.flatMap((c) => [c.x, c.z]), high, x: q[0].x, z: q[0].z }));
   const inTube = (x: number, z: number): boolean => { let y: number | undefined; return shafts.some((t) => Math.abs(t.x - x) < 25 && Math.abs(t.z - z) < 25 && inside(x, z, t.p) && (y ??= height(x, z)) < t.high - 0.3); };

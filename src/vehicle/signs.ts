@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { coated } from '../shade/coat';
 import { lean } from '../phone';
 
 export const FONT = '"Helvetica Neue", Arial, sans-serif';
@@ -82,4 +83,17 @@ export class Signs {
       c.beginPath(); c.arc(x + (i + 0.5) * dot, y + (j + 0.5) * dot, dot * (on ? 0.5 : 0.22), 0, 7); c.fill();
     }
   }
+}
+
+/** The bottom quarter is painted on the body. Keep the displays at their own
+ * brightness, before the same colour conversion and fog as the paint. */
+export function signMaterial(map: THREE.Texture): THREE.MeshStandardMaterial {
+  const m = coated(new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.34, metalness: 0.05 }), 'markings');
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 displayColor = diffuseColor.rgb;')
+      .replace('#include <tonemapping_fragment>', '#include <tonemapping_fragment>\nif (vMapUv.y >= 0.25) gl_FragColor.rgb = displayColor;');
+  };
+  m.customProgramCacheKey = () => 'vehicle signs';
+  return m;
 }

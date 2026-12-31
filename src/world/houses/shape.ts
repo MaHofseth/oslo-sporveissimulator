@@ -36,6 +36,47 @@ export function bends(ring: P[], bay: number, short: number): Map<number, [bays:
   return out;
 }
 
+/** Storeys of a wall with the same picture, from `y0` to `y1`, in `rows` rows. */
+export interface Storeys { y0: number; y1: number; rows: number; c: RGB; layer: number }
+/** By picture (LAYER in buildings.ts, FRONTS in fronts.ts): how much of a row lies under its glass. Pictures that are not here have no windows. */
+export const SILLS: Readonly<Record<number, number>> = { 0: 0.19, 1: 0.21, 2: 0.15, 5: 0.34, 6: 0.29, 7: 0.18, 8: 0.16, 9: 0.27, 10: 0.12, 11: 0.33, 12: 0.27, 13: 0.29, 14: 0.27, 15: 0.3, 16: 0.32, 17: 0.23, 18: 0.28, 32: 0.13, 33: 0.13, 34: 0.49 };
+const SHOP = 2, HIGH = 1, STEP = 1.2; // a shop window that the ground reaches less than HIGH up has a higher foot, STEP over the street; with more there is none
+
+/** Where the windows of a wall begin when the ground before it is at `g`: over the highest row whose glass it reaches. */
+export function begins(list: readonly Storeys[], g: number): number {
+  let from = list[0].y0;
+  for (const { y0, y1, rows, layer } of list) {
+    const sill = SILLS[layer], high = (y1 - y0) / rows; if (sill === undefined || high < 0.02) continue; // a house may be lower than its shop windows
+    const under = (g - y0) / high - sill; if (under <= 0) return from;
+    if (layer === SHOP && g <= y0 + HIGH) return y0 + STEP;
+    const k = Math.min(rows, Math.ceil(under)); from = k === rows ? y1 : y0 + k * high; if (k < rows) return from;
+  }
+  return from;
+}
+
+/** Pieces of a wall, in metres from its beginning, and where the windows begin in each. */
+export type Lift = [t0: number, t1: number, y: number][];
+/**
+ * On a slope the ground covers windows of the lowest rows: which bays of a wall begin higher up, and where. Nothing for nearly every wall, whose
+ * highest ground is under its lowest glass. `hidden` tells of a piece of wall that nobody sees, as another house stands against it. `corners` is the higher
+ * ground of its two corners: well under the glass there, and the ground between is not asked for at all.
+ */
+export function lifted(p: P, q: P, bays: number, list: readonly Storeys[], height: (x: number, z: number) => number, hidden: (ax: number, az: number, bx: number, bz: number) => boolean, corners = Infinity): Lift | undefined {
+  const l = p.distanceTo(q); if (begins(list, corners + 0.4 + l * 0.04) <= list[0].y0) return undefined;
+  const [nx, nz] = way(p, q), n = Math.max(1, Math.round(bays)), at = (k: number): [number, number] => [p.x + ((q.x - p.x) * k) / n, p.y + ((q.y - p.y) * k) / n], from = list[0].y0;
+  let top = -Infinity; const g: number[] = []; for (let k = 0; k <= n; k++) { const [x, z] = at(k), h = height(x + nx * OUT, z + nz * OUT); g.push(h); if (h > top) top = h; }
+  if (begins(list, top) <= from) return undefined;
+  const out: Lift = []; let any = false;
+  for (let k = 0; k < n; k++) {
+    const a = g[k], b = g[k + 1], y = begins(list, Math.max(a + (b - a) * SIDE, b + (a - b) * SIDE)), last = out[out.length - 1];
+    if (last && Math.abs(last[2] - y) < 0.01) { last[1] = ((k + 1) * l) / n; continue; }
+    if (y > from && hidden(...at(k), ...at(k + 1))) { if (last) last[1] = ((k + 1) * l) / n; else out.push([0, ((k + 1) * l) / n, from]); continue; }
+    any ||= y > from; out.push([(k * l) / n, ((k + 1) * l) / n, y]);
+  }
+  return any ? out : undefined;
+}
+const OUT = 0.4, SIDE = 0.2; // so far before the wall the ground counts, and so much of a bay is wall on either side of its window
+
 const way = (p: P, q: P): [number, number] => { const l = p.distanceTo(q) || 1; return [(q.y - p.y) / l, (p.x - q.x) / l]; }; // out of the wall from p to q
 
 /** Slopes all round with a flat top, as deep as the house has room for. Tells whether there was room for any. */
@@ -62,14 +103,14 @@ export function cornice(out: Mesher, ring: P[], y: number, high: number, wide: n
   });
 }
 
-/** Balconies on the long walls that look the way `b` says: at every nth bay of every floor over the ground floor. */
-export function balconies(out: Mesher, ring: P[], b: NonNullable<House['b']>, bay: number, from: number, floor: number, floors: number): void {
+/** Balconies on the long walls that look the way `b` says: at every nth bay of every floor over the ground floor, but where the wall is `bare`. */
+export function balconies(out: Mesher, ring: P[], b: NonNullable<House['b']>, bay: number, from: number, floor: number, floors: number, bare: (wall: number, s: number, y: number) => boolean = () => false): void {
   const [each, css, deg] = b, c = rgb(css), dark = rgb(css, 0.6), dx = deg === undefined ? 0 : Math.sin((deg * Math.PI) / 180), dz = deg === undefined ? 0 : -Math.cos((deg * Math.PI) / 180);
   ring.forEach((p, i) => {
     const q = ring[(i + 1) % ring.length], len = p.distanceTo(q), [nx, nz] = way(p, q); if (len < 7 || (deg !== undefined && nx * dx + nz * dz < 0.7)) return;
     const n = Math.max(1, Math.round(len / bay)), w = len / n, ux = (q.x - p.x) / len, uz = (q.y - p.y) / len, at = (s: number, y: number, o: number): Vec => [p.x + ux * s + nx * o, y, p.y + uz * s + nz * o];
     for (let k = Math.min(1, n - 1); k < n; k += each) for (let f = 0; f < floors; f++) {
-      const s0 = (k + 0.05) * w, s1 = (k + 0.95) * w, y = from + f * floor, t = y + 1, d = 1.05;
+      const s0 = (k + 0.05) * w, s1 = (k + 0.95) * w, y = from + f * floor, t = y + 1, d = 1.05; if (bare(i, (k + 0.5) * w, y)) continue;
       out.quad(at(s1, y, d), at(s0, y, d), at(s0, t, d), at(s1, t, d), c, PLAIN); out.quad(at(s0, y, d), at(s0, y, 0), at(s0, t, 0), at(s0, t, d), c, PLAIN); out.quad(at(s1, y, 0), at(s1, y, d), at(s1, t, d), at(s1, t, 0), c, PLAIN);
       out.quad(at(s1, y, 0), at(s0, y, 0), at(s0, y, d), at(s1, y, d), dark, PLAIN);
     }

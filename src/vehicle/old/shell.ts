@@ -253,9 +253,9 @@ export function* detailSoon(p: DeskPlan) {
 // They hang on arms, and fold round them where the driver can do that.
   const glasses = new Map<string, Part>();
   p.mirrors.forEach(({ x, y, d, w, h }, i) => {
-    const at0 = V(x - p.eye[0], y, d - p.eye[1]), look = new THREE.Matrix4().lookAt(V(0, 2.2, 0), at0, V(0, 1, 0)).setPosition(at0), s = Math.sign(x), hinge = at(s * 0.98 - p.eye[0], y, 0.35 - p.eye[1]);
+    const at0 = V(x - p.eye[0], y, d - p.eye[1]), look = new THREE.Matrix4().lookAt(V(0, 2.2, 0), at0, V(0, 1, 0)).setPosition(at0), s = Math.sign(x), foot = p.foot ?? { x: 0.9, y: 2.98, d: 0.35 }, hinge = at(s * (foot.x + 0.08) - p.eye[0], y, foot.d - p.eye[1]);
     glasses.set(`mirror${i}`, { from: mirror.vertices, count: 6, frame: hinge }); mirror.face(w, h, look, [(i + 1) / 2, 0, i / 2, 1]);
-    part(`mirror${i}`, hinge, () => knobs.add(new RoundedBoxGeometry(w + 0.035, h + 0.035, 0.06, 2, 0.015), BLACK, on(look, 0, 0, -0.033)).rod([at0.x, y + h / 2, at0.z - 0.03], [at0.x - s * 0.02, y + h / 2 + 0.14, at0.z - 0.02], 0.016, p.arms ?? c.frame, 6).rod([at0.x - s * 0.02, y + h / 2 + 0.14, at0.z - 0.02], [s * 0.9 - p.eye[0], 2.98, 0.35 - p.eye[1]], 0.016, p.arms ?? c.frame, 6));
+    part(`mirror${i}`, hinge, () => knobs.add(new RoundedBoxGeometry(w + 0.035, h + 0.035, 0.06, 2, 0.015), BLACK, on(look, 0, 0, -0.033)).rod([at0.x, y + h / 2, at0.z - 0.03], [at0.x - s * 0.02, y + h / 2 + 0.14, at0.z - 0.02], 0.016, p.arms ?? c.frame, 6).rod([at0.x - s * 0.02, y + h / 2 + 0.14, at0.z - 0.02], [s * foot.x - p.eye[0], foot.y, foot.d - p.eye[1]], 0.016, p.arms ?? c.frame, 6));
   });
   for (const [id, { m }] of Object.entries(own)) if (m) part(id, m, () => {});
   yield; const more = p.furnish(knobs, p); if (more) yield* more; yield;
@@ -287,13 +287,13 @@ export function glassOf(p: DeskPlan): GlassPlan {
     half: screen.s[1], sill: screen.y[0], side: screen.s[1] + 0.02, swing, within: (s, y, inset) => within(p, s, y, inset), strips: p.wipers.flatMap(() => [ARMS, BLADE]),
     wiped: `if (abs(p.x) > ${f(screen.s[1])}) return -1e3;
           float best = -1e3; vec2 v; float r, a;
-          ${p.wipers.map((w) => `v = p - vec2(${f(w.s)}, ${f(w.y)}); r = length(v); a = atan(v.x, v.y);
+          ${p.wipers.map((w) => `v = p - vec2(${f(w.s)}, ${f(w.y)});${w.flip ? ' v.x = -v.x;' : ''} r = length(v); a = atan(v.x, v.y);
           if (r > ${f(w.near)} && r < ${f(w.far)} && a > ${f(from - 0.02)} && a < ${f(to + 0.02)}) best = max(best, last[int(clamp((a - ${f(from)}) / ${f(to - from)}, 0., 1.) * 63.)]);`).join('\n          ')}
           return best;`,
     lay(angle, put) {
       const a = angle + (from + to) / 2, c = Math.cos(a), d = Math.sin(a);
       for (const w of p.wipers) for (const [n, near, far, thick, out] of [[ARMS, 0, (w.near + w.far) / 2, 0.011, -0.045], [BLADE, w.near, w.far, 0.009, -0.03]] as const)
-        for (let k = 0; k < n; k++) { const t = near + ((far - near) * k) / (n - 1); for (const e of [-thick, thick]) put(w.s + d * t + c * e, w.y + c * t - d * e, out); }
+        for (let k = 0; k < n; k++) { const t = near + ((far - near) * k) / (n - 1); for (const e of [-thick, thick]) put(w.s + (w.flip ? -1 : 1) * (d * t + c * e), w.y + c * t - d * e, out); }
     },
     panes() {
       const pos: number[] = [], uvs: number[] = [], index: number[] = [];

@@ -385,7 +385,7 @@ export class Tracks {
     else if (!road) props.quad(back(h, -h), back(-h, -h), back(-h, h), back(h, h), STEEL);
     else for (let k = 0; k < 8; k++) {
       const rim = (n: number) => back(-Math.cos((n * Math.PI) / 8) * h * 0.97, Math.sin((n * Math.PI) / 8) * h * 0.97);
-      props.quad(back(0, 0), rim(2 * k + 2), rim(2 * k + 1), rim(2 * k), STEEL);
+      props.quad(back(0, 0), rim(2 * k), rim(2 * k + 1), rim(2 * k + 2), STEEL);
     }
     return [x + p.dx * 0.05, foot + 0.2, z + p.dz * 0.05];
   }

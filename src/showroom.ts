@@ -23,6 +23,7 @@ import { RAIL } from './vehicle/plan';
 import { crests, haze, Outing, SUN } from './outing';
 import { lean } from './phone';
 import { rest } from './world/drawn';
+import { panesOf, type Panes } from './nightair';
 import { lenses, lensesSoon, PROFILE, Surroundings, type Lens } from './studio';
 import { skin } from './vehicle/cab/shape';
 import type { Time } from './choice';
@@ -35,6 +36,8 @@ const KERB = { yaw: 0.88, van: 0.8, tilt: 0.05, high: 5.2 };
 export const TILT = [KERB.tilt, 1.1] as const, LIFT = 0.16;
 /** As far off as the camera goes to have room for all of it, in metres: the hills stand further out. From there on it takes in more instead. */
 const AWAY = 110;
+/** Seconds from one picture to the next while only dust moves, a hand's breadth in some seconds. */
+const DRIFT = 0.2;
 /** The air round it, in widths of the vehicle: for its shadow, and for a pantograph further back. */
 const ROOM = { side: 0.035, under: 0.075, over: 0.012, sl18: 0.075 };
 const OLD: string[] = ['sl79', 'sl95'];
@@ -94,7 +97,7 @@ export const lifted = (tilt: number, by: number, top: number): number => THREE.M
 /** Free roam has been picked while the camera was higher than it may be there: it comes down in a second or so. */
 export const lowered = (tilt: number, top: number, dt: number): number => { const left = (tilt - top) * Math.exp(-dt * 4.5); return tilt <= top ? tilt : left < 5e-4 ? top : top + left; };
 
-interface Exhibit { group: THREE.Object3D; size: Size; /** Its headlamps: how far to each side, and how high; and from what height up snow lies on it. */ lamps: readonly [number, number]; lenses?: Lens[]; roof: number; headlights?(on: boolean): void; /** As if it had driven so many metres, at this share of its speed. */ drive?(gone: number, pace: number): void; tick(dt: number, shown: Choosable, sign?: [string, string]): void }
+interface Exhibit { group: THREE.Object3D; size: Size; /** Its windows, for the light that falls out of them. */ panes?: Panes; /** Its headlamps: how far to each side, and how high; and from what height up snow lies on it. */ lamps: readonly [number, number]; lenses?: Lens[]; roof: number; headlights?(on: boolean): void; /** As if it had driven so many metres, at this share of its speed. */ drive?(gone: number, pace: number): void; tick(dt: number, shown: Choosable, sign?: [string, string]): void }
 
 export class Showroom {
   private readonly scene = new THREE.Scene();
@@ -194,6 +197,7 @@ export class Showroom {
     if (!this.there) return false;
     if (!this.ready || !this.told || this.flight || this.free || this.tilt > this.top || (this.still() ? this.outing.moving : this.outing.on)) return true;
     if (!this.still() && (this.around.falls || this.shown === 'car' || this.shown.startsWith('christmas'))) return true; // rain and snow, the beacon, the strings of lights
+    if (this.dusty && performance.now() - this.last > DRIFT * 1000) return true;
     return this.table.moving || this.drawn !== this.now();
   }
   /** Which of those waiting comes first: the one chosen. */
@@ -212,6 +216,10 @@ export class Showroom {
     }
     this.made.clear(); this.fit.clear(); this.coming.clear();
   }
+  /** Whether dust drifts in the light round it. A phone draws none of that by itself: it has a battery to think of. */
+  private get dusty(): boolean { return !lean && !this.still() && this.around.drifts; }
+  /** When it was last drawn. */
+  private last = 0;
   private now(): string {
     const { left, top, width, height } = this.stage.getBoundingClientRect(), { domElement: c } = this.renderer;
     return [this.shown, this.cars, this.turned, this.tilt, this.ground, this.sign, this.mood, left, top, width, height, c.width, c.height].join();
@@ -339,6 +347,7 @@ export class Showroom {
     const cast = `${this.shown} ${this.cars} ${this.mood} ${car ? this.turned : ''}`; if (cast !== this.cast) { this.cast = cast; this.light.shades(); }
     scene.background = tint.set(this.ground);
     renderer.setRenderTarget(null);
+    this.last = performance.now(); this.around.drift(this.still() ? 0 : this.last / 1000, renderer.domElement.height);
     this.surround(dt);
     this.ready = true; this.drawn = this.now();
     if (!this.told) { this.told = true; this.onSeen(this.shown, this.cars); }
@@ -359,7 +368,7 @@ export class Showroom {
   /** Draws it with the weather round it, and on wet ground first what that mirrors. */
   private weathered(dt: number): void {
     const { renderer, scene, camera, around } = this, e = this.exhibit(this.shown), { long, wide } = e.size, own = e.group.position.y;
-    around.group.visible = true; around.fit(long, wide, this.ground, e.lenses ??= lenses(e.group, long, e.lamps), e.roof, this.shown !== 'car', camera.position, e.group.rotation.y); around.tick(this.still() ? 0 : dt, long); this.outside(dt, e.group.rotation.y); e.headlights?.(around.light.lamps > 0);
+    around.group.visible = true; around.fit(long, wide, this.ground, e.lenses ??= lenses(e.group, long, e.lamps), e.roof, e.panes, camera.position, e.group.rotation.y); around.tick(this.still() ? 0 : dt, long); this.outside(dt, e.group.rotation.y); e.headlights?.(around.light.lamps > 0);
     if (this.bare) { around.group.visible = around.halos.visible = false; this.shade.visible = false; renderer.render(scene, camera); this.shade.visible = true; return; }
     if (around.wet) {
       const flip = (by: number) => { e.group.scale.y = by; e.group.position.y = own * by; around.halos.scale.y = by; }, clears = renderer.autoClear;
@@ -438,7 +447,7 @@ export class Showroom {
     face.left = -long / 2; face.right = long / 2; face.bottom = -under; face.top = high - under; face.far = 100;
     face.position.set(50, 0, 0); face.lookAt(0, 0, 0); face.updateProjectionMatrix();
     this.light.mood(PROFILE); this.light.from(Math.sin(PROFILE.from), PROFILE.high, -Math.cos(PROFILE.from), Math.max(21, size.long / 2 + 4));
-    const van = id === 'car', upright = id === 'sl79' || id === 'original79' || id === 'christmas79', { dim } = this, [low, top] = van ? [0.85, 1.6] : [0.5, id === 'mx3000' ? 3 : 2.8], room = size.long - (van ? 2.4 : upright ? 0.7 : 1.9);
+    const van = id === 'car', upright = id === 'sl79' || id === 'original79' || id === 'christmas79', { dim } = this, [low, top] = van ? [0.85, 1.6] : [0.5, id === 'mx3000' ? 3 : 2.8], room = size.long - (van ? 2.4 : upright ? 0.7 : id === 'sl95' ? 1 : 1.9);
     dim.visible = !!to; dim.scale.set(1, top - low, room); dim.position.set(0, (top + low) / 2, van ? 0.3 : 0);
     dim.geometry.attributes.position.setZ(1, (van ? 1.15 : 0) / room - 0.5).needsUpdate = true; // its upper corner by the nose: the van's windscreen leans back
     this.shade.visible = false;
@@ -481,7 +490,7 @@ function tram(of: TramKind): Exhibit {
   vehicle.group.position.y = -RAIL;
   let livery: Choosable | undefined, said = '';
   return {
-    group: vehicle.group, size: { long, wide: 2.65, high: 4 }, lamps: lamp ? [lamp[0], lamp[1]] : [skin(0.8, 0.9).x, skin(0.8, 0.9).y], roof: 2.8, drive: (gone, pace) => { vehicle.group.rotation.z = pace * (0.0035 * Math.sin(gone * 0.17) + 0.0015 * Math.sin(gone * 0.41)); }, headlights: (on) => vehicle.headlights(on),
+    group: vehicle.group, size: { long, wide: 2.65, high: 4 }, panes: panesOf(of), lamps: lamp ? [lamp[0], lamp[1]] : [skin(0.8, 0.9).x, skin(0.8, 0.9).y], roof: 2.8, drive: (gone, pace) => { vehicle.group.rotation.z = pace * (0.0035 * Math.sin(gone * 0.17) + 0.0015 * Math.sin(gone * 0.41)); }, headlights: (on) => vehicle.headlights(on),
     tick(dt, shown, sign) {
       if (shown !== livery && shown !== 'car') { livery = shown; vehicle.setLivery(shown); said = ''; }
       const [line, to] = sign ?? SIGNS[livery === undefined || livery === 'car' ? 'standard' : livery];

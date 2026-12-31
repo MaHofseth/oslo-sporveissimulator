@@ -13,6 +13,7 @@ import { CAB_SKY, CAB_SUN, weathered } from '../src/vehicle/old/body';
 import { indoors } from '../src/shade/dark';
 import { DESK as SL79_DESK } from '../src/vehicle/sl79/desk';
 import { DESK as SL95_DESK } from '../src/vehicle/sl95/desk';
+import { FACE, frontAt, NOSE } from '../src/vehicle/sl95/nose';
 import { DESK as MX3000_DESK } from '../src/vehicle/mx3000/desk';
 import { frames, lay, opens, SEAT_HALF, SL18 } from '../src/vehicle/plan';
 import { Cabin, OUTSIDE, PASS, waysOf, type Rider } from '../src/vehicle/riders/plan';
@@ -30,7 +31,7 @@ const DESKS: Record<string, DeskPlan> = { sl79: SL79_DESK, sl95: SL95_DESK, mx30
 const each = (kinds: TramKind[]) => kinds.map((k) => [k.kind, k] as const);
 const box = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!; };
 /** Only what is between the bogies and the roof: a bogie may stand under a joint, and cables go over it. */
-const above = (g: THREE.BufferGeometry) => { const a = g.attributes.position, p: number[] = []; for (let i = 0; i < a.count; i++) if (a.getY(i) > 1 && a.getY(i) < 3.3) p.push(a.getX(i), a.getY(i), a.getZ(i)); return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); };
+const above = (g: THREE.BufferGeometry, low = 1) => { const a = g.attributes.position, p: number[] = []; for (let i = 0; i < a.count; i++) if (a.getY(i) > low && a.getY(i) < 3.3) p.push(a.getX(i), a.getY(i), a.getZ(i)); return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); };
 const triangles = (g?: THREE.BufferGeometry) => (g ? (g.index?.count ?? g.attributes.position.count) / 3 : 0);
 
 describe('the types of tram', () => {
@@ -85,13 +86,22 @@ describe('the types of tram', () => {
     expect(all(m)).toBeLessThan(all(KINDS.sl18.model())); expect(draws(m)).toBeLessThan(draws(KINDS.sl18.model()));
     for (const g of [...m.parts.flatMap((p) => [p.paint, p.lit, p.glass]), m.trim, m.bellows]) { const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) throw new Error('a hole in the numbers'); }
     m.parts.forEach((p, i) => {
-      const { from, to, centre } = plan.sections[i], b = box(above(p.paint)), [back, front] = p.turned ? [-b.min.z, -b.max.z] : [b.max.z, b.min.z], most = (outer: boolean) => (outer ? 0.16 : 0.08);
+      const { from, to, centre } = plan.sections[i], b = box(above(p.paint, k.kind === 'sl95' ? 0.5 : 1)), /* the SL95 ends in its bumpers, whose tops are 0.985 m up, and its body begins 0.32 m behind them; the others are measured at their bodies */ [back, front] = p.turned ? [-b.min.z, -b.max.z] : [b.max.z, b.min.z], most = (outer: boolean) => (outer ? 0.16 : 0.08);
       if (i === 0 || !p.turned) expect(box(p.paint).max.y).toBeLessThan(3.75);
       expect(Math.abs(front + centre - from), `${i} front`).toBeLessThan(most(!i)); expect(Math.abs(back + centre - to), `${i} back`).toBeLessThan(most(i === plan.sections.length - 1));
       expect(b.max.y).toBeLessThan(3.75); expect(b.min.y).toBeGreaterThan(-0.03); // flanges reach below the top of the rail
       // What is inside stays inside.
       const l = box(p.lit); expect(Math.max(l.max.x, -l.min.x)).toBeLessThan(plan.half + 0.03);
     });
+  });
+
+  it('the SL95 is 33.12 m over its bumpers, with a flat front well behind them, as measured in photographs', () => {
+    const { parts } = KINDS.sl95.model(), { sections, length } = KINDS.sl95.plan, corners = parts.flatMap(({ paint, turned }, i) => { const p = paint.attributes.position, t = turned ? -1 : 1; return Array.from({ length: p.count }, (_, k) => [p.getX(k) * t, p.getY(k), p.getZ(k) * t + sections[i].centre] as const); });
+    const low = corners.filter(([, y]) => y > 0.5 && y < 1).map(([, , d]) => d); expect(Math.abs(Math.min(...low))).toBeLessThan(0.02); expect(Math.abs(Math.max(...low) - length)).toBeLessThan(0.02);
+    // The body over the bumper: 0.32 m behind it, and the same all across. It is no round nose.
+    expect(Math.abs(frontAt(1.02) - 0.32)).toBeLessThan(0.03); const edge = corners.filter(([x, y]) => Math.abs(y - 1.02) < 0.002 && Math.abs(x) < 0.99).map(([, , d]) => Math.min(d, length - d)); expect(edge.length).toBeGreaterThan(3); for (const d of edge) expect(Math.abs(d - 0.32)).toBeLessThan(0.03);
+    for (const y of [1.1, 1.5, 2, 2.6, 3.2]) { const across = [0, 0.3, 0.6, FACE.s].flatMap((s) => [NOSE.skin(s, y).z, NOSE.skin(-s, y).z]); expect(Math.max(...across) - Math.min(...across), `${y} m up`).toBeLessThan(0.01); }
+    expect(NOSE.skin(FACE.s, 3.2).z - NOSE.skin(FACE.s, 1.1).z).toBeLessThan(0.33); // it leans back this little
   });
 
   it.each(each(TRAMS))('%s has bogies and joints that keep it in its lane in the tightest bend', (kind, { plan, model }) => {

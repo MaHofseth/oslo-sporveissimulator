@@ -5,7 +5,7 @@ import { lean } from '../phone';
 export type Pen = CanvasRenderingContext2D;
 /** A slow one, packed without loss, and unpacked again when it is wanted: the browser does both beside the game. */
 interface Pack { file?: Promise<Blob | null>; opening?: boolean; picture?: ImageBitmap | null }
-interface Way { draw(): void; empty(): void; pack?: Pack }
+interface Way { draw(): void; empty(): void; pack?: Pack; /** How many dots it has, also while its canvas is empty. */ dots: number }
 /** Whether pictures ever rest: only then are the slow ones worth packing. Set by whoever has them rest (`Ahead.places`). */
 export const rests = { on: false };
 /** How to draw each again, and those the page has let go of. */
@@ -22,7 +22,7 @@ export function once<T extends THREE.Texture>(t: T, paint: (c: Pen) => void, slo
       if (picture) { c.drawImage(picture, 0, 0); picture.close(); pack!.picture = undefined; } else paint(c);
     },
     empty() { if (pack && rests.on && !pack.file && el.width) pack.file = new Promise((done) => { el.toBlob(done, 'image/webp', 1); }); el.width = el.height = 0; }, // of this kind, 1 is without loss
-    pack,
+    pack, dots: width * height,
   };
   ways.set(t, way); t.onUpdate = () => { way.empty(); gone.add(t); };
   return t;
@@ -48,6 +48,10 @@ export function wake(t: THREE.Texture): boolean {
   }
   return false;
 }
+/** How many dots a picture has. Asking one that rests for its canvas would draw it. */
+export function dotsOf(t: THREE.Texture): number { const way = ways.get(t); if (way) return way.dots; const { width = 0, height = 0, depth = 1 } = (t.image ?? {}) as { width?: number; height?: number; depth?: number }; return width * height * depth; }
+/** Whether it takes so long to draw that one would feel it while driving. */
+export const slowly = (t: THREE.Texture): boolean => !!ways.get(t)?.pack;
 /** Draws it now, if it was let go of altogether. Says whether it had to. */
 export function awake(t: THREE.Texture): boolean { return resting.has(t) && !!t.image; }
 

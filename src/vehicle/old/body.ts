@@ -108,9 +108,9 @@ function skinned(p: Parts, grid: THREE.Vector3[][], colour: (i: number, j: numbe
 type Corner = readonly [THREE.Vector3, THREE.Vector3];
 
 /** The skin of an end. `on` takes the nose's own frame, with z as metres back from it, to that of the section. */
-export function face(p: Parts, nose: Nose, on: THREE.Matrix4, columns: readonly number[], colour: (s: number, y: number) => Skin, lining?: (s: number, y: number) => string | undefined, bent = 0): void {
+export function face(p: Parts, nose: Nose, on: THREE.Matrix4, columns: readonly number[], colour: (s: number, y: number) => Skin, lining?: (s: number, y: number) => string | undefined, bent = 0, /** Where a column really is at a height, for edges that slant. */ moved: (s: number, y: number) => number = (s) => s): void {
   const ss = [...new Set(columns)].sort((a, b) => a - b), { rows } = nose;
-  const grid = rows.map(([y]) => ss.map((s) => nose.skin(s, y).applyMatrix4(on)));
+  const grid = rows.map(([y]) => ss.map((s) => nose.skin(moved(s, y), y).applyMatrix4(on)));
   const mid = (i: number, j: number) => [(ss[j] + ss[j + 1]) / 2, (rows[i][0] + rows[i + 1][0]) / 2] as const;
   skinned(p, grid, (i, j) => colour(...mid(i, j)), (i, j) => lining?.(...mid(i, j)), (i) => rows[i][0] < bent);
 }
@@ -227,8 +227,8 @@ export function floor(lit: Mesher, z: (d: number) => number, half: number, [a, y
 /** The edge of a door is 0.8 m from its end here; narrower ones are scaled. */
 export const WIDE = 0.8;
 /** A door leaf for the right-hand side, from its edge at z = 0 in direction `dir`. */
-export function leaf(dir: number, rows: readonly Row[], half: number, o: { sill: number; head: number; pane: readonly [number, number]; rim: number; hex: string; edge: string; inner: string; knob?: string; /** Of this colour, a seal round the pane with rounded corners, and rubber along both edges. */ seal?: string }): { paint: Mesher; glass: Mesher } {
-  const paint = new Mesher(), glass = new Mesher(), zs = [0, 0.03, o.rim, WIDE - o.rim, ...(o.seal ? [WIDE - 0.025] : []), WIDE].map((v) => v * dir), ys = [o.sill, o.pane[0], (o.pane[0] + o.pane[1]) / 2, o.pane[1], o.head];
+export function leaf(dir: number, rows: readonly Row[], half: number, o: { sill: number; head: number; pane: readonly [number, number]; rim: number; hex: string; edge: string; inner: string; knob?: string; /** Where the side bends in under the waist, and the leaf with it. */ waist?: number; /** Of this colour, a seal round the pane with rounded corners, and rubber along both edges. */ seal?: string }): { paint: Mesher; glass: Mesher } {
+  const paint = new Mesher(), glass = new Mesher(), zs = [0, 0.03, o.rim, WIDE - o.rim, ...(o.seal ? [WIDE - 0.025] : []), WIDE].map((v) => v * dir), ys = [o.sill, o.pane[0], ...(o.waist ? [o.waist] : []), (o.pane[0] + o.pane[1]) / 2, o.pane[1], o.head].sort((a, b) => a - b);
   if (dir < 0) zs.reverse();
   const grid = ys.map((y) => zs.map((v) => new THREE.Vector3(widthAt(rows, y) * half + 0.004, y, v)));
   loft(grid, (i, j, normals) => {
@@ -239,7 +239,12 @@ export function leaf(dir: number, rows: readonly Row[], half: number, o: { sill:
     cell(paint, grid, normals, i, j, rubber ? o.edge : o.inner, 0.035);
   });
   if (o.seal) sealed(paint, (y) => { const k = Math.max(1, ys.findIndex((q) => q >= y)), t = (y - ys[k - 1]) / (ys[k] - ys[k - 1]); return grid[k - 1][0].x + (grid[k][0].x - grid[k - 1][0].x) * t; }, dir, o.pane, o.rim, o.seal);
-  for (const v of [0.002, WIDE - 0.002]) paint.box(0.035, o.head - o.sill, 0.004, v < 0.1 || o.seal ? o.edge : o.hex, half - 0.016, (o.head + o.sill) / 2, v * dir);
+  if (o.waist) for (const v of [0.002, WIDE - 0.002]) for (let i = 1; i < ys.length; i++) { // its edges, bent as it is
+    const g = new THREE.BoxGeometry(0.035, ys[i] - ys[i - 1], 0.004).translate(half - 0.016, (ys[i] + ys[i - 1]) / 2, v * dir), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) p.setX(k, p.getX(k) + (widthAt(rows, p.getY(k)) - 1) * half);
+    paint.add(g, v < 0.1 ? o.edge : o.hex);
+  }
+  else for (const v of [0.002, WIDE - 0.002]) paint.box(0.035, o.head - o.sill, 0.004, v < 0.1 || o.seal ? o.edge : o.hex, half - 0.016, (o.head + o.sill) / 2, v * dir);
   if (o.knob && dir > 0) paint.add(new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12), o.knob, at(half + 0.012, 1.15, 0.09, 0, 0, Math.PI / 2));
   return { paint, glass };
 }

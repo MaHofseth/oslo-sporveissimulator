@@ -129,6 +129,7 @@ export class PointSignals {
 
     const parts = [
       paint(new THREE.CylinderGeometry(0.045, 0.045, HEIGHT + 0.5, 8).translate(0, (HEIGHT - 0.5) / 2, -0.1), '#5b6468'),
+      paint(new THREE.PlaneGeometry(0.4, 0.4).rotateY(Math.PI).translate(0, HEIGHT - BOARD / 2 - 0.24, 0), '#777f83'), // back of the number plate
       paint(new THREE.BoxGeometry(BOARD, BOARD, 0.12).translate(0, HEIGHT, 0), '#0b0c0d'),
       paint(new THREE.BoxGeometry(BOARD - 0.06, BOARD - 0.06, 0.02).translate(0, HEIGHT, 0.06), '#26292b'),
     ];

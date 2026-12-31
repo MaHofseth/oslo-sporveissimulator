@@ -32,7 +32,7 @@ import { Mirrors } from './vehicle/mirrors';
 import { RoomMirror } from './vehicle/roommirror';
 import { Pantograph } from './vehicle/pantograph';
 import { Saloon, saloonSoon } from './vehicle/saloon';
-import { Signs } from './vehicle/signs';
+import { Signs, signMaterial } from './vehicle/signs';
 import type { Pose } from './sim/types';
 import { coupledAfter, frames, lay, opens, strewn, type Frame } from './vehicle/plan';
 import { Riders } from './vehicle/riders';
@@ -136,7 +136,7 @@ export class Vehicle {
     this.fleet = kind.numbers[0] + (Vehicle.built++ % kind.numbers[1]);
     this.doorLamps = kind.doorLamps && new kind.doorLamps(this.sections, kind.first);
     this.signs = new Signs(this.fleet, kind.ink);
-    const sign = new THREE.MeshBasicMaterial({ map: this.signs.texture, transparent: true, depthWrite: false, toneMapped: false });
+    const sign = signMaterial(this.signs.texture);
     const mesh = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, shadow = false) => {
       const o = new THREE.Mesh(geo, mat);
       o.castShadow = shadow;
@@ -185,8 +185,8 @@ export class Vehicle {
         continue;
       }
       if (single && dir !== single) continue;
-      const leaf = x * dir > 0 ? 1 : 0; // turned round for the left side, so the leaves swap
-      this.doors.push({ door: plan.doors.indexOf(door), section, x, z: single ? z - dir * width : z, dir, width: single ? width * 2 : width, leaf, at: count[leaf]++ });
+      const leaf = single && m.leaves.length > 2 ? 2 : x * dir > 0 ? 1 : 0; // turned round for the left side, so the leaves swap; a single door may have a shape of its own
+      this.doors.push({ door: plan.doors.indexOf(door), section, x, z: single ? z - dir * width : z, dir, width: single ? width * 2 : width, leaf, at: count[leaf]++, skew: skew && { ...skew, z } });
     }
     this.leaves = m.leaves.map((l, i) => [l.paint, l.glass].map((geo, k) => {
       const o = new THREE.InstancedMesh(geo, k ? material.glass : material.leaf, count[i]);
@@ -706,6 +706,10 @@ export class Vehicle {
     const out = Math.min(1, t * 4), along = slid(t);
     if (d.x < 0) leafAt.makeRotationY(Math.PI); else leafAt.identity();
     leafAt.scale(stretch.set(1, 1, d.width / this.wide)).setPosition(d.x * out * 0.07, 0, d.z + d.dir * along * (d.width - 0.04));
+    if (d.skew) { // shut it lies in a side that comes in towards the nose, and as it opens it turns to go along the rest of the body
+      const { half } = this.kind.plan, k = 1 - Math.min(1, along), z = d.z + d.dir * (d.width / 2 + along * (d.width - 0.04));
+      leafAt.premultiply(turnBy.makeTranslation(-d.x * half, 0, -z)).premultiply(turnBy.makeRotationY(d.skew.yaw * k)).premultiply(turnBy.makeTranslation(d.x * (half + (d.skew.x - half) * k), 0, z));
+    }
   }
   private shut(d: Leaf): THREE.Matrix4 { this.leaf(d, 0); return leafAt.clone(); }
   /** A leaf folds up against its edge of the opening. */

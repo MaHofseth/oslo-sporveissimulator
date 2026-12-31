@@ -226,10 +226,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   for (const o of [stops, depots, landmarks, trams]) idle(o.group);
   scene.add(world.group, stops.group, depots.group, landmarks.group, square.group, areas.group, pointSignals.group, lineSignals.group, traffic.group, trams.group, vehicle.group, fallout.points);
   // Their pictures are on the graphics card only while one is near enough. The menu does not show the town, but knows where the drive will begin.
-  if (lean) {
-    ahead.places = [stops.group, depots.group, landmarks.group, square.group, areas.group]; ahead.eye = () => areas.at; ahead.blind = () => home;
-    const { x, z } = outset(); areas.at = new THREE.Vector3(x, 0, z);
-  }
+  ahead.places = [stops.group, depots.group, landmarks.group, square.group, areas.group]; ahead.eye = () => areas.at; ahead.blind = () => home;
+  { const { x, z } = outset(); areas.at = new THREE.Vector3(x, 0, z); }
   const halls = new Halls(net), switches = new Switches(net), caller = new Caller(net, (m) => sound.call(m));
   await breathe();
   const sound = new Sound(), hud = new Hud(net);
@@ -250,8 +248,8 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
   });
   await breathe();
   const fixed = [...depots.solids, ...landmarks.solids, ...square.solids, ...areas.solids], solids = () => [...world.solids, ...fixed];
-  if (lean) stage.mend = allBack;
-  if (lean) for (const o of fixed) keep((o as THREE.Mesh).geometry); // the walls that cameras and vehicles meet are always there
+  stage.mend = allBack;
+  for (const o of fixed) keep((o as THREE.Mesh).geometry); // the walls that cameras and vehicles meet are always there
   /** The fagleder's van, made when first driven, and the tram it looks after. `driving` while the van is what moves. */
   let van: Fagleder | undefined, company: Company | undefined, driving = false;
   /** Whoever is at the controls, while out on foot. `driving` stays as it was: it tells which vehicle waits for them. */
@@ -2384,7 +2382,7 @@ export async function play(menu: StartMenu, stage: Stage, net: NetworkData, time
 
   if (import.meta.env.DEV) {
     // For checking things from the console: __sim.advance(60) skips a minute, __sim.camera(1) changes camera.
-    Object.assign(window, { __sim: {
+    Object.assign(window, { __sim: { ahead,
       get service() { return service; }, get van() { return van; }, get company() { return company; }, get driving() { return driving; }, get walker() { return walker; }, get body() { return myself; }, get passage() { return passage; }, get arrival() { return arrival; }, get saloon() { return saloon; }, get vehicle() { return vehicle; }, takeOut, swap, rests, lift, showroom, menu, stops, areas, visit, hands, rideView, get rides() { return rides; }, lot, yard, fetchOne, enter, getOut, useHand, waveHand, act, gaze, faced, fleet, trams, held, travel, camera3d: camera, net, network, world, traffic, renderer, pixels, scene, sky, begin, patrol, setWeather: (w: Weather) => { setWeather(w); van?.setWeather(w); },
       fire, shots, damage, knock, rockets, get show() { return show; }, get filming() { return !!undo; }, film, awaited, shopHit, aimAt, reach, get pushes() { return pushesOf(vehicle.kind); }, look: (yaw: number, pitch: number) => { look = { yaw, pitch }; },
       advance: (t: number, dt = 0.1) => { for (let i = 0; i < t / dt - 1e-6; i++) advance(dt); }, draw: (dt = 0.016) => stage.smooth.show(() => draw(dt)),

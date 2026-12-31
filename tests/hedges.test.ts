@@ -1,4 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
+import { Vector3 } from 'three';
+import { HEDGE, hedges } from '../src/world/gardens';
+// @ts-expect-error a tool without types
+import { readSquare } from '../tools/squares.mjs';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error a tool without types
 import { along, fromUtm, toUtm } from '../tools/hedges.mjs';
@@ -28,7 +32,40 @@ describe('hedges between gardens', () => {
   });
   it('stand in the gardens of Frogner', () => {
     const dir = 'public/map/chunks/', length = (p: number[]) => { let m = 0; for (let i = 2; i < p.length; i += 2) m += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return m; };
-    const metres = readdirSync(dir).filter((f) => /^-[23]_(-1|0)\.json$/.test(f)).map((f) => (JSON.parse(readFileSync(dir + f, 'utf8')) as { hedges?: (Hedge & { k?: number })[] }).hedges?.filter((g) => !g.k).reduce((s, g) => s + length(g.p), 0) ?? 0);
+    const metres = readdirSync(dir).filter((f) => /^-[23]_(-1|0)\.json$/.test(f)).map((f) => (readSquare(dir + f) as { hedges?: (Hedge & { k?: number })[] }).hedges?.filter((g) => !g.k).reduce((s, g) => s + length(g.p), 0) ?? 0);
     expect(metres).toHaveLength(4); for (const m of metres) expect(m).toBeGreaterThan(700);
+  });
+});
+
+describe('garden faces seen from outside', () => {
+  const flat = { height: () => 0, street: () => false, house: () => false, rails: () => 99, platform: () => 99 };
+  const straight = [2, 2, 4.5, 2];
+  it.each([
+    { name: 'straight hedge', p: straight, k: undefined, triangles: 18 },
+    { name: 'bent hedge', p: [...straight, 4.5, 4.5], k: undefined, triangles: 28 },
+    { name: 'wall', p: straight, k: 1 as const, triangles: 10 },
+    { name: 'board fence', p: straight, k: 3 as const, triangles: 10 },
+  ])('$name', ({ p, k, triangles }) => {
+    const { pos, idx, nor, col, uv } = hedges([{ p, h: 1.5, k }], 0, 0, 10, flat)!;
+    expect(idx).toHaveLength(triangles * 3);
+    // Each leg is one piece. The two legs of the bend have one exposed end each.
+    const perPiece = triangles / (p.length / 2 - 1);
+    for (let i = 0; i < triangles; i++) {
+      const j = 2 * Math.floor(i / perPiece);
+      const middle = new Vector3((p[j] + p[j + 2]) / 2, 0.5, (p[j + 1] + p[j + 3]) / 2);
+      const corners = idx!.subarray(3 * i, 3 * i + 3);
+      const [a, b, c] = Array.from(corners, (v) => new Vector3().fromArray(pos, 3 * v));
+      const outward = a.clone().add(b).add(c).divideScalar(3).sub(middle);
+      const winding = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+      const top = Math.min(a.y, b.y, c.y) > 1.35;
+      for (const v of corners) {
+        const normal = new Vector3().fromArray(nor!, 4 * v).normalize();
+        expect(normal.dot(outward)).toBeGreaterThan(0);
+        expect(normal.dot(winding)).toBeGreaterThan(0.9);
+        if (top) expect(normal.y).toBeGreaterThan(0.95);
+        expect(col![4 * v + 3]).toBe(k && !top ? 3 : 4);
+        expect(uv![2 * v + 1]).toBe(k ? 0 : HEDGE);
+      }
+    }
   });
 });

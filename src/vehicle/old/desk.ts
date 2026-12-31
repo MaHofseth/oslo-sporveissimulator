@@ -46,7 +46,7 @@ export interface Pane { s: readonly [number, number]; y: readonly [number, numbe
 /** The glass in the wall between the cab and the saloon, the edges of the door in it, and the colour of that wall. */
 export interface Partition { sill: number; top: number; panes: readonly (readonly [number, number])[]; door?: readonly [number, number]; hex: string; /** How much lower the ceiling is behind it. */ drop?: number }
 /** A wiper hinged at the foot of the windscreen, as seen from the inside: its blade from `near` to `far` along the arm. */
-export interface Arm { s: number; y: number; near: number; far: number }
+export interface Arm { s: number; y: number; near: number; far: number; /** It swings the other way, as one of two that meet in the middle. */ flip?: true }
 export interface DeskPlan {
   nose: Nose; eye: readonly [x: number, d: number];
   /** The windscreen first. */
@@ -57,6 +57,8 @@ export interface DeskPlan {
   mirrors: readonly { x: number; y: number; d: number; w: number; h: number }[];
   /** The colour of their arms, where not that of the window frames. */
   arms?: string;
+  /** Where those arms come from the body, and how far out they fold, where not by the windscreen. */
+  foot?: { x: number; y: number; d: number };
   /** How the player sits there. */ sits?: Sits;
   floor: number; ledge: number; ceiling: number; /** The wall behind the driver, and how far the cab reaches to the right of the middle; beyond it people get on. */ back: number; right: number;
   faces: Record<string, Plate>; items: readonly Item[]; gauges: readonly Gauge[]; sticks: readonly Stick[];

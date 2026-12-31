@@ -13,8 +13,8 @@ import { SPAN } from './roofs';
 
 const n = (v: number) => v.toFixed(6);
 
-/** What a material covers: parts that say themselves what they are made of, such parts of a door leaf, glass, rubber all over, or paint all over. */
-export const COATS = { parts: 1, leaf: 2, glass: 3, dull: 4, paint: 5 } as const;
+/** What a material covers: parts that say themselves what they are made of, such parts of a door leaf, glass, rubber all over, paint all over, or tram markings with texture coordinates. */
+export const COATS = { parts: 1, leaf: 2, glass: 3, dull: 4, paint: 5, markings: 6 } as const;
 /** Gives a standard material this look. The colours at a right angle stay as they were. */
 export function coated<M extends THREE.Material>(m: M, as: keyof typeof COATS): M { m.defines = { ...m.defines, AIR_COAT: COATS[as], AIR_SMOOTH: '' }; return m; }
 export const isGlass = (m: THREE.Material): boolean => m.defines?.AIR_COAT === COATS.glass;

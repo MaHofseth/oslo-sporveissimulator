@@ -50,7 +50,7 @@ const sl79s: Of = (plan, first) => [
   ...plan.poles.filter((p) => p.x >= 0.3).flatMap((p): Push[] => { const prams = (p.d > 7 && p.d < 8) || (p.d > 14 && p.d < 15) || bent(p); return [{ x: p.x, y: sl79.FLOOR + 1.24, d: p.d, r: 0.07, out: [0, 0] }, ...(prams ? [{ x: p.x, y: sl79.FLOOR + 1.0, d: p.d, r: 0.05, out: [0, 0] as const }] : [])]; }),
 ];
 const sl95s: Of = (plan) => [
-  ...onLeaves(plan, WIDE, sl95.HALF + 0.022, 1.15, 0.09, 0.035, true),
+  ...onLeaves(plan, WIDE, sl95.HALF + 0.022, 1.15, 0.09, 0.035, true).map((p) => ({ ...p, x: Math.sign(p.x) * (sl95.sideAt(Math.min(p.d, plan.length - p.d)) + 0.022) })), // the first door lies in a side that leans in
   // Two large ones on the plate by the open floor for prams.
   ...[0, 1, 2].flatMap((i) => sl95.screensOf(i)).filter((s) => s.with === 'plate').flatMap((s) => SIDES.map((e): Push => ({ x: s.side * 0.74, y: sl95.floorAt(s.d) + (BARS[0] + BARS[1]) / 2 + e * 0.062, d: s.d + s.to * 0.016, r: 0.05, out: [0, s.to] }))),
   // The red ones on the poles by the aisle, and on the posts between the windows.

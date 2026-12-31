@@ -3,7 +3,7 @@ import type { Weather } from '../sim/tram';
 import { lean } from '../phone';
 import { airAt, CLOUDS, isSmall, Pace, RIPPLES, ROUND, WIND, within } from './air';
 import { DOME, FIELDS, patch } from './chunks';
-import { sunlight } from './cabin';
+import { dimmer, sunlight } from './cabin';
 import { atDusk, dark, darken } from './dark';
 import { calmly } from '../breath';
 import { SIZE, weather as clouds } from './noise';
@@ -28,8 +28,10 @@ for (const { uniforms: own } of Object.values(THREE.ShaderLib)) if ('fogColor' i
 Object.assign(THREE.UniformsLib.fog, uniforms); // for shaders written from scratch
 
 export { atDusk, dark };
+/** The small picture of clouds and puddles, for whoever wants something uneven. */
+export const weatherPicture = uniforms.airMap;
 /** The light in a studio: as in air.ts, with `room` for how much of the day gets into vehicles, and `soft` for the edges of shadows. */
-export interface Mood { dark: number; sun: number; sunlight: string; fill: number; above: string; below: string; haze: string; zenith: string; glow: string; room: number; wet: number; soft: number }
+export interface Mood { dark: number; sun: number; sunlight: string; fill: number; above: string; below: string; haze: string; zenith: string; glow: string; room: number; wet: number; soft: number; /** How bright the lamps on board look: more after dark, when one's eyes are used to it. */ aboard: readonly [number, number, number] }
 
 /** How bright the ground is right under a street lamp. */
 const POWER = 6;
@@ -109,7 +111,7 @@ export class Sky {
    */
   static studio(scene: THREE.Scene, backdrop: string): { from(x: number, y: number, z: number, reach?: number): void; mood(m: Mood): void; over(eye: number, snow: number): void; shades(): void; rest(): void; mirrored(draw: () => void): void } {
     air[15] = isSmall(innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches) ? 0 : 1; // as the town's sky sets it, which may come later
-    const sun = new THREE.DirectionalLight('#fff3e2', 3), fill = new THREE.HemisphereLight('#cfe2f2', '#59656c', 1.5), way = new THREE.Vector3(), own = new Float32Array(air.length), kept = new Float32Array(air.length);
+    const sun = new THREE.DirectionalLight('#fff3e2', 3), fill = new THREE.HemisphereLight('#cfe2f2', '#59656c', 1.5), way = new THREE.Vector3(), own = new Float32Array(air.length), kept = new Float32Array(air.length), aboard = new THREE.Color(1, 1, 1), was = new THREE.Color();
     sun.castShadow = true; sun.shadow.autoUpdate = false; sun.shadow.mapSize.setScalar(SHADE); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
     Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 21, bottom: -21, near: 5, far: 90 });
     scene.fog = new THREE.Fog(backdrop, 1e5, 2e5); // none to be seen, but with it the shaders are those of the town
@@ -119,8 +121,8 @@ export class Sky {
     own.set([0.62, 0.78, 0.92, 0, 0.9, 0.78, 0.6, 1], 52); own[19] = 1; own[27] = 1.2; own[28] = 1; own[29] = 1; // sheen and rim, and not a cloud
     // Its vehicles mirror the floor they stand on, which is half as light as the page, or it would wash out their colours; that of the first pass stays when the second has none.
     const floor = () => { const b = scene.background as THREE.Color | null; if (b?.isColor) { b.getRGB(dye, THREE.SRGBColorSpace); own[16] = dye.r * 0.46; own[17] = dye.g * 0.46; own[18] = dye.b * 0.46; } };
-    scene.onBeforeRender = (renderer) => { shadeMap(renderer, sun); floor(); kept.set(air); own[15] = air[15]; air.set(own); renderer.toneMappingExposure = 1; };
-    scene.onAfterRender = () => air.set(kept);
+    scene.onBeforeRender = (renderer) => { shadeMap(renderer, sun); floor(); kept.set(air); own[15] = air[15]; air.set(own); was.copy(dimmer); dimmer.copy(aboard); renderer.toneMappingExposure = 1; };
+    scene.onAfterRender = () => { air.set(kept); dimmer.copy(was); };
     return {
       from(x, y, z, reach = 21) {
         way.set(x, y, z).normalize().toArray(own, 12); sun.position.copy(way).multiplyScalar(24 + reach);
@@ -132,7 +134,7 @@ export class Sky {
         sun.intensity = m.sun; sun.color.set(m.sunlight); sun.shadow.radius = m.soft; fill.intensity = m.fill; fill.color.set(m.above); fill.groundColor.set(m.below);
         ink(0, m.haze); ink(4, m.zenith); ink(8, m.glow); own[25] = m.wet; own[31] = m.dark; own[19] = 1 + 0.3 * m.wet;
         own.set([0.62 * m.room, 0.78 * m.room, 0.92 * m.room, 0, 0.9 * m.room, 0.78 * m.room, 0.6 * m.room, m.room > 0.2 ? 1 : 0], 52);
-        darken(m.dark);
+        aboard.setRGB(...m.aboard); darken(m.dark);
       },
       /** How high the eye is, and from what height up snow lies on whatever faces the sky; 0 for none. */
       over(eye, snow) { own[46] = eye; own[50] = snow; },

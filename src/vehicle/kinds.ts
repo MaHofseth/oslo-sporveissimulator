@@ -125,7 +125,7 @@ function* soon(): Pieces<Model> {
 export const KINDS: Record<Kind, TramKind> = {
   sl18: { kind: 'sl18', plan: SL18, drive: TRAM, numbers: [401, 87], model, soon, lamps: SL18_LAMPS, view: SL18_VIEW, arm: SL18_ARM, ink: GREEN, christmas: sl18Dress },
   sl95: {
-    kind: 'sl95', plan: SL95_PLAN, drive: SL95, numbers: [141, 32], model: sl95.build, soon: sl95.soon, lamps: sl95.LAMPS, flash: sl95.flash, glow: { front: [0.4, 1.13], rear: [0.68, 1.16] }, arm: armOver(0, SL95_PLAN.sections[0].centre, 4.6), ink: WHITE,
+    kind: 'sl95', plan: SL95_PLAN, drive: SL95, numbers: [141, 32], model: sl95.build, soon: sl95.soon, lamps: sl95.LAMPS, flash: sl95.flash, glow: { front: [0.543, 1.19], rear: [0.74, 1.24] }, arm: armOver(0, SL95_PLAN.sections[0].centre, 4.6), ink: WHITE,
     view: { x: 1.46, y: 2.3, d: 0.6, down: 0.09, out: 0.05, angle: 42, sections: SL95_PLAN.sections }, desk: (mirror, parts) => new Sl95Desk(SL95_DESK, mirror, parts), parts: () => partsSoon(SL95_DESK), room: SL95_ROOM, inside: (sections) => new Cosy(SL95_INSIDE, sections, sl95.build().parts), insideSoon: () => cosySoon(SL95_INSIDE, sl95.build().parts),
   },
   sl79: {

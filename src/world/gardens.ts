@@ -1,9 +1,11 @@
+import type { ChunkData } from '../map';
+import { PIECE, type Piece } from './houses/streetfront';
 import { What } from './knock/table';
 import type { Notes } from './knock/things';
 import { Mesher, rgb, type Part, type RGB, type Vec } from './mesh';
 
 /** What stands round a place, asked of the map as it is now: streets may get another width, and the hedges then move. */
-export interface Round { height(x: number, z: number): number; /** Street or sidewalk. */ street(x: number, z: number): boolean; house(x: number, z: number): boolean; rails(x: number, z: number): number; platform(x: number, z: number): number }
+export interface Round { houses?: ChunkData['buildings']; height(x: number, z: number): number; /** Street or sidewalk. */ street(x: number, z: number): boolean; house(x: number, z: number): boolean; rails(x: number, z: number): number; platform(x: number, z: number): number }
 
 const GREEN = ['#4d6a35', '#56733c', '#45602f', '#5f7a41', '#4a6638'], PLAIN = 3, ROOF = 4, STEP = 2.5, HALF = 0.45, MOVE = 4, DROP = 1.3, RAILS = 1.5;
 /** What stands in place of a row of windows on a hedge's sides, so that materials.ts gives them leaves. */
@@ -30,6 +32,43 @@ export function placed(p: readonly number[], at: Round, w?: number): ([number, n
   return out;
 }
 
+type Spot = [number, number] | undefined;
+
+/** Cut the placed line, including crossings between samples. The leaves can reach 69 cm from it. */
+function openings(spots: Spot[], fronts: Piece[]): void {
+  let left = Infinity, right = -Infinity, near = Infinity, far = -Infinity;
+  for (const a of spots) if (a) {
+    left = Math.min(left, a[0]); right = Math.max(right, a[0]);
+    near = Math.min(near, a[1]); far = Math.max(far, a[1]);
+  }
+  for (const [kind, x, z, bx, bz] of fronts) {
+    if (Math.max(x, bx) < left - 7 || Math.min(x, bx) > right + 7 || Math.max(z, bz) < near - 7 || Math.min(z, bz) > far + 7) continue;
+    const l = Math.hypot(bx - x, bz - z); if (l < 0.8) continue;
+    const ux = (bx - x) / l, uz = (bz - z) / l, shop = kind === PIECE.shop;
+    const end = shop ? 0 : 0.5, depth = shop ? 2.5 : 6;
+    for (let i = spots.length - 1; i > 0; i--) {
+      const a = spots[i - 1], b = spots[i]; if (!a || !b) continue;
+      const dx = b[0] - a[0], dz = b[1] - a[1], along = dx * ux + dz * uz, out = dx * uz - dz * ux;
+      // The cut ends are square to the hedge. Allow for their width across an oblique path.
+      const pad = end + 0.7 * Math.abs(out) / (Math.hypot(dx, dz) || 1);
+      let lo = 0, hi = 1;
+      const clip = (start: number, change: number, min: number, max: number) => {
+        if (!change) return start >= min && start <= max;
+        const p = (min - start) / change, q = (max - start) / change;
+        lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q));
+        return lo < hi;
+      };
+      if (!clip((a[0] - x) * ux + (a[1] - z) * uz, along, -pad, l + pad) ||
+          !clip((a[0] - x) * uz - (a[1] - z) * ux, out, -0.7, depth + 0.7)) continue;
+      const at = (t: number): Spot => [a[0] + dx * t, a[1] + dz * t];
+      const cut: Spot[] = [undefined];
+      if (lo > 0.01) cut.unshift(at(lo));
+      if (hi < 0.99) cut.push(at(hi));
+      spots.splice(i, 0, ...cut);
+    }
+  }
+}
+
 /** Both feet and both upper edges of one end of a piece, and a hedge's shoulders, below its top. */
 type Cut = { l: Vec; r: Vec; tl: Vec; tr: Vec; sl?: Vec; sr?: Vec };
 /** What a fence looks like by default: a wall, pickets with gaps between them, boards, wire mesh. The last is dark, or one does not see it before grass in the sun. */
@@ -37,8 +76,14 @@ const EDGE = { 1: '#96918a', 2: '#e9e7e1', 3: '#6b4a39', 4: '#1f2523' } as const
 /** The hedges of one chunk: as walls of leaves, a little uneven and round at the top, which nobody gets through. Walls and fences (`k`) are straight. Only what lies within the chunk, as its neighbour draws the rest. */
 export function hedges(list: readonly { p: number[]; h: number; w?: number; k?: 1 | 2 | 3 | 4; c?: string }[], x0: number, z0: number, size: number, at: Round, notes?: Notes): Part | undefined {
   const out = new Mesher(x0, z0, true), own = (x: number, z: number): boolean => x >= x0 && z >= z0 && x < x0 + size && z < z0 + size;
+  const fronts: Piece[] = [];
+  for (const house of at.houses ?? []) for (const s of house.s ?? []) {
+    if (Math.max(s[1], s[3]) >= x0 - 15 && Math.min(s[1], s[3]) <= x0 + size + 15 &&
+        Math.max(s[2], s[4]) >= z0 - 15 && Math.min(s[2], s[4]) <= z0 + size + 15) fronts.push(s);
+  }
   for (const { p, h, w: half, k, c: css } of list) {
     const spots = placed(p, at, half);
+    if (!half && !k && fronts.length) openings(spots, fronts);
     // A bush or two left over between openings would look like a block somebody forgot there.
     if (!k) for (let i = 0, from = 0; i <= spots.length; i++) if (!spots[i]) { if (i - from < Math.min(4, spots.length)) spots.fill(undefined, from, i); from = i + 1; }
     const tone = css ?? (k ? EDGE[k] : GREEN[Math.floor(hash(p[0], p[1]) * GREEN.length)]), thick = k ? (k === 1 ? 0.17 : 0.035) : half ?? HALF, rough = k ? 0 : 1, sides = k ? PLAIN : ROOF; // leaves hold the snow on their sides too, as trees do
@@ -55,16 +100,17 @@ export function hedges(list: readonly { p: number[]; h: number; w?: number; k?: 
       if (k === 4) { mesh(out, a, b, h, c); return; }
       if (a.sl && a.sr && b.sl && b.sr) {
         const turn = c.map((v, i) => (v + top[i]) / 2) as unknown as RGB; // the shoulders
-        out.quad(a.l, b.l, b.sl, a.sl, c, ROOF, LEAFY); out.quad(b.r, a.r, a.sr, b.sr, c, ROOF, LEAFY); out.quad(a.tl, b.tl, b.tr, a.tr, top, ROOF, LEAFY);
-        out.quad(a.sl, b.sl, b.tl, a.tl, turn, ROOF, LEAFY); out.quad(b.sr, a.sr, a.tr, b.tr, turn, ROOF, LEAFY);
+        // Keep the first three quads in step: ENDS and UNDER in knock.ts use their corner numbers.
+        out.quad(b.l, a.l, a.sl, b.sl, c, ROOF, LEAFY); out.quad(a.r, b.r, b.sr, a.sr, c, ROOF, LEAFY); out.quad(b.tl, a.tl, a.tr, b.tr, top, ROOF, LEAFY);
+        out.quad(b.sl, a.sl, a.tl, b.tl, turn, ROOF, LEAFY); out.quad(a.sr, b.sr, b.tr, a.tr, turn, ROOF, LEAFY);
         const end = (q: Cut, way: boolean): void => { const [l, r, sl, sr, tl, tr] = way ? [q.r, q.l, q.sr!, q.sl!, q.tr, q.tl] : [q.l, q.r, q.sl!, q.sr!, q.tl, q.tr]; out.quad(l, r, sr, sl, c, ROOF, LEAFY); out.quad(sl, sr, tr, tl, turn, ROOF, LEAFY); };
-        if (first) end(a, true);
-        if (last) end(b, false);
+        if (first) end(a, false);
+        if (last) end(b, true);
         return;
       }
-      out.quad(a.l, b.l, b.tl, a.tl, c, sides); out.quad(b.r, a.r, a.tr, b.tr, c, sides); out.quad(a.tl, b.tl, b.tr, a.tr, top, ROOF);
-      if (first) out.quad(a.r, a.l, a.tl, a.tr, c, sides);
-      if (last) out.quad(b.l, b.r, b.tr, b.tl, c, sides);
+      out.quad(b.l, a.l, a.tl, b.tl, c, sides); out.quad(a.r, b.r, b.tr, a.tr, c, sides); out.quad(b.tl, a.tl, a.tr, b.tr, top, ROOF);
+      if (first) out.quad(a.l, a.r, a.tr, a.tl, c, sides);
+      if (last) out.quad(b.r, b.l, b.tl, b.tr, c, sides);
     };
     for (let i = 1; i < spots.length; i++) {
       const a = cut(i - 1), b = cut(i), m = spots[i]; if (!m || !own(m[0], m[1]) || !b) continue;

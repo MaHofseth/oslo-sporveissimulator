@@ -29,12 +29,12 @@ const leans = (a: P3, b: P3, up: P3, art: Rect): Plate => {
   return { m: new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)).setPosition(A.addScaledVector(x, w / 2).addScaledVector(y, h / 2)), w, h, art, framed: false };
 };
 /** The cabinet behind, from the window's top to the ceiling: across from `x[0]` by the seat to `x[1]` by the side, and its three edges, each with height and depth. */
-const CASE = { x: [-0.35, -0.9], foot: [2.505, 0.8], hinge: [2.665, 0.614], top: [2.738, 0.484] } as const;
+const CASE = { x: [-0.305, -0.855], foot: [2.505, 0.8], hinge: [2.665, 0.614], top: [2.738, 0.484] } as const;
 const across = (low: readonly [number, number], high: readonly [number, number], art: Rect) => leans([CASE.x[0], ...low], [CASE.x[1], ...low], [CASE.x[0], ...high], art);
 /** Hung under the ceiling in front and leaning towards the driver, no lower than the top of the windscreen as they see it. */
 const hung = (x: number, z: number, yaw: number, w: number, h: number, art: Rect): Plate => ({ m: at(x, 2.702, z, 0, yaw).multiply(at(0, 0, 0, Math.PI / 4)), w, h, art, framed: false });
 const beside = (p: Plate, dx: number, w: number, h: number, art: Rect): Plate => ({ m: p.m.clone().multiply(at(dx, 0, 0)), w, h, art, framed: false });
-const FAULT = hung(0.325, -0.77, -0.24, 0.2, 0.1, [830, 1550, 300, 150]), LEFT = leans([-0.885, 2.622, 0.08], [-0.885, 2.622, -0.125], [-0.834, 2.673, 0.08], [0, 1782, 308, 108]);
+const FAULT = hung(0.325, -0.77, -0.24, 0.2, 0.1, [830, 1550, 300, 150]), LEFT = leans([-0.765, 2.622, 0.08], [-0.765, 2.622, -0.125], [-0.714, 2.673, 0.08], [0, 1782, 308, 108]);
 export const ABOVE = {
   fault: FAULT, sand: beside(FAULT, -0.135, 0.06, 0.072, [1110, 1064, 90, 108]),
   strip: across(CASE.hinge, CASE.top, [0, 1550, 825, 223]), fuses: across(CASE.foot, CASE.hinge, [0, 1064, 1100, 480]),
