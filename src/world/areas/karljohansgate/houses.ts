@@ -1,5 +1,6 @@
 import { ORIGIN, area, grow, plan as outline, walls } from '../../jernbanetorget/kit';
 import { drum, type Cell, type Face, type Opening, type Point } from '../../landmarks/builder';
+import { onTrack } from '../../oldways';
 import { PLAIN, type Plan, type Works } from '../karljohan/kit';
 import { LINE, nearest } from './line';
 import { GLASS, SIGN, type Name, type Pane } from './textures';
@@ -142,7 +143,7 @@ export function shops(b: Works, h: House, { f, y0, y1 }: Wall, base: number): vo
     b.quad('stone', q(x0, low, 0), q(x0, low, d), q(x0, head, d), q(x0, head, 0), css, PLAIN, 0.7); b.quad('stone', q(x1, low, d), q(x1, low, 0), q(x1, head, 0), q(x1, head, d), css, PLAIN, 0.7);
     b.quad('stone', q(x0, head, d), q(x1, head, d), q(x1, head, 0), q(x0, head, 0), css, PLAIN, 0.5);
     if (h.arches) for (const s of [0, 1]) { const r = 1, e = s ? x1 : x0, t = s ? -1 : 1; for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI / 2, c = ((k + 1) / 3) * Math.PI / 2, A = [e + t * r * (1 - Math.cos(a)), head - r * (1 - Math.sin(a))] as const, C = [e + t * r * (1 - Math.cos(c)), head - r * (1 - Math.sin(c))] as const; b.shape(layer, f, s ? [A, [e, head], C] : [A, C, [e, head]], 0, css); } }
-    if (h.awning) { // cloth from under the names out over the pavement, with a hanging edge
+    if (h.awning && ![x0, x1].some((x) => { const [u, , v] = q(x, 0, 1.15); return onTrack(u, -v); })) { // cloth from under the names out over the pavement, with a hanging edge
       const a = head + 0.12, o = 1.15, t = a - 0.75;
       b.quad('stone', q(x0, t, o), q(x1, t, o), q(x1, a, 0.06), q(x0, a, 0.06), h.awning, PLAIN); b.quad('stone', q(x0, t - 0.26, o), q(x1, t - 0.26, o), q(x1, t, o), q(x0, t, o), h.awning, PLAIN, 0.9);
       for (const e of [x0, x1]) b.quad('stone', q(e, t - 0.26, o), q(e, t - 0.26, o), q(e, a, 0.06), q(e, t, o), h.awning, PLAIN, 0.8);

@@ -12,11 +12,13 @@ export const WALL = 2.5;
 /** Another track nearer than this shares the cutting, and there is no wall between them. */
 const SHARED = 14;
 /** The floor under the top of the rails, below the ballast that tracks.ts lays. */
-const FLOOR = 0.06;
+export const FLOOR = 0.06;
 /** How far under the rails it is closed at its ends: past the floor of a tunnel that goes on there. */
 const DEEP = 0.8;
 /** How thick the walls are, how far they stand up out of the land, and the fence on top. */
 const THICK = 0.3, UP = 0.3, FENCE = 1.2;
+/** The land is cut away to behind the face of a wall, as far as this: its edge is only true to a tenth of a metre, and would stick out through it. */
+const BEHIND = 0.15, /** And so far past the end of its edge, where a tunnel begins that is cut a little askew to it. */ LAP = 0.05;
 /** The underside of a bridge under the road on it, and its parapets over the road. */
 const SLAB = 0.9, PARAPET = 1.0, /** And at the thinnest, where the rails come up close under it. */ THIN = 0.3;
 /** Room over the rails under every bridge, for cameras. */
@@ -38,6 +40,8 @@ export class Cutting {
   /** The cross-sections of each track in a cutting, by edge and sample. Crossovers between two tracks have none: the tracks' reach over them. */
   readonly sections = new Map<number, Section[]>();
   readonly bridges: readonly Bridge[];
+  /** Those at the ends of their edges. */
+  private readonly ends = new Set<Section>();
   private readonly cells = new Map<string, Section[]>();
   private readonly box: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
 
@@ -50,6 +54,7 @@ export class Cutting {
       for (let i = 0; i < e.cut.length; i += 2) for (let k = e.cut[i]; k <= e.cut[i + 1]; k++) {
         const a = Math.max(0, k - 1), b = Math.min(n, k + 1), dx = e.p[b * 2] - e.p[a * 2], dz = e.p[b * 2 + 1] - e.p[a * 2 + 1], l = Math.hypot(dx, dz) || 1;
         list.push({ edge, k, x: e.p[k * 2], y: e.y[k], z: e.p[k * 2 + 1], dx: dx / l, dz: dz / l, l: WALL, r: WALL, wl: true, wr: true });
+        if (k === 0 || k === n) this.ends.add(list[list.length - 1]);
       }
       this.sections.set(edge, list); all.push(...list);
     });
@@ -116,10 +121,12 @@ export class Cutting {
   /** Pairs of cross-sections that make up a chunk's share: each lies in the chunk of the middle of the pair, `stride` samples apart but closer by the bridges. */
   private pieces(key: string, size: number, stride = 2): [Section, Section][] { return this.pairs(size, stride).get(key) ?? []; }
   private readonly paired = new Map<number, Map<string, [Section, Section][]>>();
+  /** Where the piece that begins at a cross-section ends, and where the one that ends there begins. */
+  private readonly from = new Map<Section, Section>(); private readonly till = new Map<Section, Section>();
   /** All of those, by chunk. */
   private pairs(size: number, stride: number): Map<string, [Section, Section][]> {
     const known = this.paired.get(size * 8 + stride); if (known) return known;
-    const out = new Map<string, [Section, Section][]>(); this.paired.set(size * 8 + stride, out);
+    const out = new Map<string, [Section, Section][]>(); this.paired.set(size * 8 + stride, out); this.from.clear(); this.till.clear();
     for (const list of this.sections.values()) {
       let last: Section | undefined;
       for (let i = 0; i < list.length; i++) {
@@ -129,7 +136,7 @@ export class Cutting {
         const end = i === list.length - 1 || list[i + 1].k !== q.k + 1, near = this.bridges.some((b) => Math.hypot(q.x - b.x, q.z - b.z) < b.w + 12);
         if (q.k - last.k < stride && !end && !near) continue;
         const mx = (last.x + q.x) / 2, mz = (last.z + q.z) / 2;
-        const key = `${Math.floor(mx / size)}_${Math.floor(mz / size)}`, l = out.get(key); if (l) l.push([last, q]); else out.set(key, [[last, q]]);
+        const key = `${Math.floor(mx / size)}_${Math.floor(mz / size)}`, l = out.get(key); if (l) l.push([last, q]); else out.set(key, [[last, q]]); this.from.set(last, q); this.till.set(q, last);
         last = q;
       }
     }
@@ -140,7 +147,7 @@ export class Cutting {
   holes(key: string, size: number): number[][] {
     const [i, j] = key.split('_').map(Number), out: number[][] = [];
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [p, q] of this.pieces(`${i + a}_${j + b}`, size)) {
-      const l = [at(p, -p.l), at(p, p.r), at(q, q.r), at(q, -q.l)], xs = l.map((c) => c[0]), zs = l.map((c) => c[2]);
+      const r = (c: Section, side: 1 | -1): number => (side < 0 ? -c.l - (c.wl ? BEHIND : 0) : c.r + (c.wr ? BEHIND : 0)), lap = (c: Section, v: Vec, way: number): Vec => { const by = way * (this.ends.has(c) ? LAP : 0.01); return [v[0] + c.dx * by, v[1], v[2] + c.dz * by]; }, l = [lap(p, at(p, r(p, -1)), -1), lap(p, at(p, r(p, 1)), -1), lap(q, at(q, r(q, 1)), 1), lap(q, at(q, r(q, -1)), 1)], xs = l.map((c) => c[0]), zs = l.map((c) => c[2]);
       if (Math.max(...xs) > i * size && Math.min(...xs) < (i + 1) * size && Math.max(...zs) > j * size && Math.min(...zs) < (j + 1) * size) out.push(l.flatMap(([x, , z]) => [x, z]));
     }
     return out;
@@ -155,15 +162,16 @@ export class Cutting {
   }
 
   /** Walls, fences and floor of the cuttings in a chunk, and the bridges over them. `land` is the height of the land beside. */
-  draw(out: Mesher, key: string, size: number, land: (x: number, z: number) => number): void {
+  draw(out: Mesher, key: string, size: number, land: Land): void {
+    // As high as the land just behind it and a little more, or level with the land under a bridge; and higher where the land rises between two cross-sections.
+    const lifts = new Map<Section, [number?, number?]>(), lift = (a: Section, b: Section, side: 1 | -1): number => { let l = lifts.get(a); if (!l) lifts.set(a, l = []); return l[side < 0 ? 0 : 1] ??= this.over(a, b, -0.4) ? 0 : rise(a, b, side, land); };
+    const rim = (q: Section, side: 1 | -1, under = false): number => { const h = behind(q, side, land); if (under) return Math.max(0.6, h - 0.03); const [on, back] = [this.from.get(q), this.till.get(q)]; return Math.max(0.6, h + UP) + Math.max(on ? lift(q, on, side) : 0, back ? lift(back, q, side) : 0); };
     for (const [a, b] of this.pieces(key, size)) {
       face(out, at(a, -a.l, -FLOOR), at(a, a.r, -FLOOR), at(b, b.r, -FLOOR), at(b, -b.l, -FLOOR), GRAVEL, [0, 1, 0]);
       for (const side of [-1, 1] as const) {
         if (!(side < 0 ? a.wl || b.wl : a.wr || b.wr)) continue;
-        const w = (q: Section): number => (side < 0 ? -q.l : q.r), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, under = this.bridged(mx, mz, -0.4);
-        // As high as the land just behind it and a little more, or level with the land under a bridge.
-        const top = (q: Section): number => { const [x, , z] = at(q, w(q) + side * (THICK + 0.1)), h = land(x, z) - q.y; return Math.max(0.6, under ? h - 0.03 : h + UP); };
-        const low = (q: Section): number => { const [x, , z] = at(q, w(q) + side * (THICK + 0.1)); return Math.min(land(x, z) - q.y, top(q)) - 0.6; };
+        const w = (q: Section): number => (side < 0 ? -q.l : q.r), under = this.over(a, b, -0.4), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+        const top = (q: Section): number => rim(q, side, under), sunk = this.dip(a, b, side, land), low = (q: Section): number => Math.min(behind(q, side, land), top(q)) - 0.6 - sunk;
         const inward: Vec = [a.dz * side, 0, -a.dx * side], outward: Vec = [-a.dz * side, 0, a.dx * side];
         face(out, at(a, w(a), -FLOOR - 0.1), at(b, w(b), -FLOOR - 0.1), at(b, w(b), top(b)), at(a, w(a), top(a)), CONCRETE, inward);
         face(out, at(a, w(a), top(a)), at(b, w(b), top(b)), at(b, w(b) + side * THICK, top(b)), at(a, w(a) + side * THICK, top(a)), COPING, [0, 1, 0]);
@@ -186,13 +194,18 @@ export class Cutting {
         const out0: Vec = [q.dx * way, 0, q.dz * way];
         face(out, at(q, -q.l - THICK, -FLOOR), at(q, q.r + THICK, -FLOOR), at(q, q.r + THICK, -DEEP), at(q, -q.l - THICK, -DEEP), DARK, out0);
         for (const side of [-1, 1] as const) if (side < 0 ? q.wl : q.wr) {
-          const w = side < 0 ? -q.l : q.r, [x, , z] = at(q, w + side * (THICK + 0.1)), up = Math.max(0.6, land(x, z) - q.y + UP);
+          const w = side < 0 ? -q.l : q.r, up = rim(q, side);
           face(out, at(q, w, -FLOOR), at(q, w + side * THICK, -FLOOR), at(q, w + side * THICK, up), at(q, w, up), CONCRETE, out0);
         }
       }
     }
     for (const b of this.bridges) if (`${Math.floor(b.x / size)}_${Math.floor(b.z / size)}` === key) this.bridge(out, b, land);
   }
+
+  /** Whether the middle of a piece lies under a bridge, `by` metres or more inside its edges. */
+  private over(a: Section, b: Section, by: number): boolean { return this.bridged((a.x + b.x) / 2, (a.z + b.z) / 2, by); }
+  /** How much lower the land behind a wall lies somewhere along a piece than on the straight line between its ends. */
+  private dip(a: Section, b: Section, side: 1 | -1, land: Land): number { return Math.max(0, ...along(a, b, side, land)); }
 
   /** A bridge over a cutting: its underside, the faces of its edges, and a parapet along both sides of the road on it, from wall to wall. */
   private bridge(out: Mesher, b: Bridge, land: (x: number, z: number) => number): void {
@@ -224,6 +237,16 @@ export class Cutting {
   }
 }
 
+type Land = (x: number, z: number) => number;
+/** How high the land lies over the rails right behind a wall. */
+function behind(q: Section, side: 1 | -1, land: Land): number { const [x, , z] = at(q, (side < 0 ? -q.l : q.r) + side * (THICK + 0.1)); return land(x, z) - q.y; }
+/** How far under the straight line between the land behind a wall at both ends of a piece that land lies, every half metre or so. */
+function along(a: Section, b: Section, side: 1 | -1, land: Land): number[] {
+  const p = (q: Section): Vec => at(q, (side < 0 ? -q.l : q.r) + side * (THICK + 0.1)), [A, B] = [p(a), p(b)], n = Math.ceil(Math.hypot(B[0] - A[0], B[2] - A[2]) / 0.5), [ha, hb] = [land(A[0], A[2]), land(B[0], B[2])];
+  return Array.from({ length: Math.max(0, n - 1) }, (_, i) => { const t = (i + 1) / n; return ha + (hb - ha) * t - land(A[0] + (B[0] - A[0]) * t, A[2] + (B[2] - A[2]) * t); });
+}
+/** How much higher a wall has to be at both ends of a piece for the land behind it to stay a little under its top all along. */
+const rise = (a: Section, b: Section, side: 1 | -1, land: Land): number => Math.max(0, ...along(a, b, side, land).map((d) => -d - UP + 0.1));
 const cell = (x: number, z: number): string => `${Math.floor(x / 10)},${Math.floor(z / 10)}`;
 /** The unbroken stretches of a track's cross-sections. */
 function runs(list: Section[]): Section[][] {

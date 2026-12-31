@@ -84,3 +84,18 @@ export const PICTURES: ((c: Ctx, i: number) => void)[] = [
     for (const x of [84, 131]) for (const y of [58, 101, 144]) pane(c, x, y, 41, 37, i + y); box(c, 'rgba(0,0,0,.05)', 0, 252, 256, 4);
   },
 ];
+
+/**
+ * Windowless columns [left, right) across four bays, and mean linear brightness
+ * measured on the whole picture and on those columns. Where glass runs right
+ * across, use plain paint (white) instead.
+ */
+export const BLANK: Record<number, readonly [left: number, right: number, whole: number, strip: number]> = {
+  0: [226, 286, 0.8102, 0.9952], 1: [250, 262, 0.5180, 0.9863], 2: [790, 816, 0.5449, 0.9858],
+  5: [466, 530, 0.8150, 0.9619], 6: [0, 0, 0.6062, 1.0000], 7: [270, 284, 0.6248, 0.9595],
+  8: [220, 292, 0.6720, 0.6843], 9: [800, 975, 0.7013, 0.7587], 10: [208, 304, 0.6691, 0.9653],
+  11: [206, 306, 0.5610, 0.6096], 12: [226, 286, 0.6499, 0.6802], 13: [214, 298, 0.6313, 0.6754],
+  14: [212, 300, 0.7835, 0.9530], 15: [228, 282, 0.6272, 0.8636], 16: [242, 270, 0.4680, 0.8420],
+  17: [0, 0, 0.2118, 1.0000], 18: [212, 300, 0.7181, 0.7899], 31: [800, 960, 0.9306, 0.9324],
+  32: [800, 816, 0.7689, 0.8916], 33: [800, 816, 0.4056, 0.8916], 34: [0, 0, 0.6725, 1.0000],
+};

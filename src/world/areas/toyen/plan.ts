@@ -1,5 +1,6 @@
 import type { ChunkData } from '../../../map';
 import { rgb, type Mesher } from '../../mesh';
+import { onTrack } from '../../oldways';
 import { near } from '../gronland/street';
 import type { Spot } from '../gronland/kit';
 
@@ -23,6 +24,7 @@ export function square(to: Mesher, g: Ground): number {
   const [[ax, az], [bx, bz]] = SQUARE, len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len; let n = 0;
   for (let s = 8; s < len - 6; s += 9) for (const side of [-1, 1]) {
     const o = 4.2 * side, x = ax + ux * s - uz * o, z = az + uz * s + ux * o, y = g(x, z), back = side; // the back away from the footway
+    if (onTrack(x, z, 0.95) || onTrack(x + ux * 4.5, z + uz * 4.5, 1.3)) continue; // the old tracks across the square
     to.box(x, y + 0.42, z, ux, uz, 0.45, 0.06, 1.8, SEAT); to.box(x - uz * 0.22 * back, y + 0.48, z + ux * 0.22 * back, ux, uz, 0.06, 0.42, 1.8, SEAT);
     for (const f of [-0.75, 0.75]) to.box(x + ux * f, y - 0.05, z + uz * f, ux, uz, 0.45, 0.47, 0.06, IRON); // a little into the ground, which is not quite flat
     const px = x + ux * 4.5, pz = z + uz * 4.5, py = g(px, pz); to.box(px, py - 0.1, pz, ux, uz, 1.2, 0.6, 2.4, SOIL); to.box(px, py + 0.5, pz, ux, uz, 1, 0.35, 2.2, LEAVES);

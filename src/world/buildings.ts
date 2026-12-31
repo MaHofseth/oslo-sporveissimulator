@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ChunkData } from '../map';
-import { FRONTS } from './houses/fronts';
+import { BLANK, FRONTS } from './houses/fronts';
 import { Neighbours } from './houses/neighbours';
 import { USE } from './houses/roofplan';
 import { Roof } from './houses/roofs';
@@ -51,7 +51,7 @@ export function buildings(list: ChunkData['buildings'], x0: number, z0: number, 
         const [bays, shift] = shared?.get(i) ?? [len < 1.6 ? 0 : Math.max(1, Math.round(len / (front?.bay ?? BAY))), 0];
         if (doors?.has(i)) { wall(out, p, q, low - 1, street, 1, 1, STONE, LAYER.plain); return wall(out, p, q, street, top, Math.max(1, Math.round(len / GARAGE)), 1, color, GARAGES); }
         if (hut && b.f === 5) return wall(out, p, q, low - 1, top, 0.6, (top - low + 1) / 2.9, color, front!.layer, 0.8); // sheds of boards: of the four bays of that picture the last has no window
-        if (hut || bays === 0 || b.h < (b.f ? 2.4 : 4.5)) return wall(out, p, q, low - 1, top, 1, 1, color, LAYER.plain);
+        if (hut || (!bays && (inner || b.d || b.w?.includes(i))) || b.h < (b.f ? 2.4 : 4.5)) return wall(out, p, q, low - 1, top, 1, 1, color, LAYER.plain);
         const yard = !inner && !!b.w?.includes(i), base = !yard && front?.foot && !shops && top - street > shop4 + 2.4 ? shop4 : 0, split = shops && !yard ? street + shop4 : street + (base || 0.3), floors = rows(split), list: Storeys[] = []; // `base`: a ground floor with a picture of its own
         let u = bays, foot = STONE, bare = below;
         if (yard) { const { bay, floor: high, layer } = FRONTS[11]; u = len < 1.6 ? bays : Math.max(1, Math.round(len / bay)); bare = color; list.push({ y0: split, y1: top, rows: Math.max(1, Math.round((top - split) / high)), c: color, layer }); }
@@ -65,8 +65,20 @@ export function buildings(list: ChunkData['buildings'], x0: number, z0: number, 
           if (first > split) list.push({ y0: split, y1: first, rows: 1, c: rgb(b.gc!, front ? front.tone ** -2.2 : 1), layer });
           list.push({ y0: first, y1: top, rows: first > split ? floors - 1 : floors, c: painted, layer });
         }
+        if (!bays) { // A short step in the front keeps the same storeys, without glass.
+          wall(out, p, q, low - 1, list[0].y0, 1, 1, foot, LAYER.plain);
+          for (const { y0, y1, rows, c, layer } of list) {
+            const [left, right, whole, strip] = BLANK[layer];
+            wall(out, p, q, y0, y1, (right - left) / 256, rows, dim(c, whole / strip), right ? layer : LAYER.plain, left / 1024);
+          }
+          return;
+        }
         // The foot goes down to sloping ground, and on the upper side as far up as the ground covers windows.
         const [nx, nz] = [(q.y - p.y) / len, (p.x - q.x) / len], hidden = (ax: number, az: number, bx: number, bz: number): boolean => next.shared(b, ax, az, bx, bz, nx, nz, 3) === 1, lift = lifted(p, q, u, list, height, hidden, inner ? undefined : Math.max(heights[i], heights[(i + 1) % ring.length])), from = list[0].y0, least = lift ? Math.min(...lift.map((r) => r[2])) : from;
+        if (lift && !inner && !yard && !b.d) {
+          const { c, layer } = list[0];
+          bare = dim(c, BLANK[layer][2]);
+        }
         wall(out, p, q, low - 1, least, 1, 1, least > from ? bare : foot, LAYER.plain);
         if (lift) { if (!inner) lifts.set(i, lift); for (const [t0, t1, y] of lift) if (y > least) wall(out, p, q, least, y, 1, 1, bare, LAYER.plain, 0, [[t0, t1, least]]); }
         const hung = inner ? [] : hanging(p, q, list[0], u, shift, height, hidden, Math.min(heights[i], heights[(i + 1) % ring.length])); // on the lower side the bay beside it is drawn instead, without a door
@@ -101,6 +113,10 @@ export function gates(ring: readonly P[], drive?: (x: number, z: number, by: num
   if (long.l < 9) return new Set([nearest(walls, (w) => out(w) + w.l * 0.1).i]); // with nothing to tell, under the gable
   const deep = Math.max(...ring.map((p) => Math.abs((p.x - long.x) * long.uz - (p.y - long.z) * long.ux))), sides = [1, -1].map((k) => walls.filter((w) => (w.ux * long.ux + w.uz * long.uz) * k > 0.9)).filter((l) => l.length);
   return new Set((deep > 9.5 ? sides.flat() : nearest(sides, (l) => Math.min(...l.map(out)))).map((w) => w.i));
+}
+
+function dim([r, g, b]: RGB, k: number): RGB {
+  return [Math.round(r * k), Math.round(g * k), Math.round(b * k)];
 }
 
 function toPoints(p: number[]): P[] {

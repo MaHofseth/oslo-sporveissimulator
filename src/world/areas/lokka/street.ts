@@ -1,4 +1,5 @@
 import type { Cell, Face, Point } from '../../landmarks/builder';
+import { offTracks, onTrack, TALL } from '../../oldways';
 import { PLAIN, face, lantern, type Works } from '../karljohan/kit';
 import { bench, disc, type Sets } from '../karljohansgate/street';
 import type { Built, Height, House } from './houses';
@@ -18,9 +19,9 @@ const PARASOLS: readonly [x: number, z: number, dx: number, dz: number, n: numbe
 export function tables(h: House, { main: { f, street }, corner }: Built): Table[] {
   if (street < 0 || !h.show?.length || h.show.some((s) => s !== 'cafe' && s !== 'dim') || h.show[0] !== 'cafe') return [];
   const n = Math.min(4, Math.floor(f.len / 4)), out = 0.62, from = corner ? 1 : 1.4;
-  return Array.from({ length: n }, (_, i): Table => { const x = from + ((f.len - 2 * from) * (i + 0.5)) / n; return { x: f.u + f.du * x + f.dv * out, z: -(f.v + f.dv * x - f.du * out), dx: f.du, dz: -f.dv }; });
+  return offTracks(Array.from({ length: n }, (_, i): Table => { const x = from + ((f.len - 2 * from) * (i + 0.5)) / n; return { x: f.u + f.du * x + f.dv * out, z: -(f.v + f.dv * x - f.du * out), dx: f.du, dz: -f.dv }; }), () => 0.9);
 }
-export const parasols = (): Table[] => PARASOLS.flatMap(([x, z, dx, dz, n, css]) => Array.from({ length: n }, (_, i): Table => { const k = (i - (n - 1) / 2) * 3.1; return { x: x + dx * k, z: z + dz * k, dx, dz, css }; }));
+export const parasols = (): Table[] => offTracks(PARASOLS.flatMap(([x, z, dx, dz, n, css]) => Array.from({ length: n }, (_, i): Table => { const k = (i - (n - 1) / 2) * 3.1; return { x: x + dx * k, z: z + dz * k, dx, dz, css }; })), () => 1.4, TALL);
 /** Where one sits at a table and which way one looks. */
 export const seats = (t: Table): { x: number; z: number; yaw: number }[] => [-1, 1].map((s) => ({ x: t.x + t.dx * s * 0.72, z: t.z + t.dz * s * 0.72, yaw: Math.atan2(t.dx * s, t.dz * s) }));
 
@@ -134,9 +135,9 @@ function nybrua(b: Works): void {
 export function dressPlace(part: number, o: Sets, y: Height): void {
   const b = o.always, here = (z: number): boolean => part === (z > -400 ? 0 : z > -700 ? 1 : 2);
   if (part === 0) { nybrua(b); schous(o, y); } else if (part === 1) olaf(o, y); else birkelunden(o, y);
-  for (const [x, z] of LAMPS) if (here(z)) { const g = y(x, z); lantern(b, x, -z, g, 3.6, 0); b.block([x - 0.15, -z - 0.15, x + 0.15, -z + 0.15], g - 0.5, g + 3.6); }
-  for (const [x, z, look] of BENCHES) if (here(z)) bench(b, x, z, y(x, z), look - Math.PI / 2, true);
-  for (const [x, z, dx, dz, n, turn] of RACKS) if (here(z)) for (let i = 0; i < n; i++) { const u = x + dx * i, w = z + dz * i; bicycle(b, u, w, y(u, w), turn + (i % 3) * 0.04, ['#2f4858', '#8d2f2a', '#3c3f42', '#c9b25a', '#48705a', '#d8d5cc'][(i * 5) % 6]); }
+  for (const [x, z] of LAMPS) if (here(z) && !onTrack(x, z, 0.3, TALL)) { const g = y(x, z); lantern(b, x, -z, g, 3.6, 0); b.block([x - 0.15, -z - 0.15, x + 0.15, -z + 0.15], g - 0.5, g + 3.6); }
+  for (const [x, z, look] of BENCHES) if (here(z) && !onTrack(x, z, 1.1)) bench(b, x, z, y(x, z), look - Math.PI / 2, true);
+  for (const [x, z, dx, dz, n, turn] of RACKS) if (here(z)) for (let i = 0; i < n; i++) { const u = x + dx * i, w = z + dz * i; if (!onTrack(u, w, 0.85)) bicycle(b, u, w, y(u, w), turn + (i % 3) * 0.04, ['#2f4858', '#8d2f2a', '#3c3f42', '#c9b25a', '#48705a', '#d8d5cc'][(i * 5) % 6]); }
 }
 
 /** Rounds for people to stroll: up one side of a pavement and back, between the streets that cross it; `d` metres from the middle of Thorvald Meyers gate, the wall to one side and the rails to the other. */

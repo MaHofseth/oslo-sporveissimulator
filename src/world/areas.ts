@@ -59,6 +59,7 @@ import { East } from './structures/east';
 import { abutmentsSoon, MetroStructures } from './metro/structures';
 import { town } from './structures/town';
 import { structures as west } from './structures/west';
+import { oldWays } from './oldways';
 import { PICTURE, Turns } from './turns';
 
 /** A part of town with models of its own. The buildings it draws are listed in LANDMARKS in tools/build-map.mjs. */
@@ -94,6 +95,7 @@ export class Areas implements Area {
   constructor(net: NetworkData, now = true) { if (now) atOnce(this.build(net)); }
 
   private *build(net: NetworkData): Pieces<void> {
+    oldWays(net);
     this.dipper = yield* BigDipper.making(net);
     yield; const square = new KarlJohan(net, false); yield* square.build();
     this.all.push(this.dipper, square);

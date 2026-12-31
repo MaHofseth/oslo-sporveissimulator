@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Weather } from '../../../sim/tram';
+import { offRails } from '../../oldways';
 import { alarmed, fright, watch } from '../../stops/manners';
 import { Crowd, Folk, wardrobe } from '../../stops/people';
 import type { Height } from './houses';
@@ -19,7 +20,7 @@ const LATE = [0.1, 1, 0.3, 0.2, 1, 0.15, 0.6]; // how much of the way ahead of s
 const BACK = 45; // seconds until somebody takes the place of one who was hit
 const STEP = 0.5, SIGHT = 110, ROOM = 1.3, MANY = 230, SKATERS = 14;
 
-function lap(line: [number, number][], y: Height): Round {
+function lap(line: readonly (readonly [number, number])[], y: Height): Round {
   const pts: [number, number][] = [];
   line.forEach(([x, z], i) => { const [a, b] = line[(i + 1) % line.length], l = Math.hypot(a - x, b - z), n = Math.max(1, Math.round(l / STEP)); for (let k = 0; k < n; k++) pts.push([x + ((a - x) * k) / n, z + ((b - z) * k) / n]); });
   return { x: Float32Array.from(pts, (p) => p[0]), z: Float32Array.from(pts, (p) => p[1]), y: Float32Array.from(pts, (p) => y(...p)), n: pts.length, from: 0 };
@@ -57,7 +58,8 @@ export class Strollers {
   constructor(y: Height, at: THREE.Vector3, lines?: [number, number][][], many = MANY) {
     this.reach = lines ? 75 : SIGHT; this.far = this.reach;
     this.crowd = new Crowd(wardrobe(), lines ? 36 : 90, at); this.mesh = this.crowd.mesh;
-    const rounds = (lines ?? ROUNDS.map((r) => roundOf(...r))).map((r) => lap(r, y)), total = rounds.reduce((s, r) => s + r.n, 0);
+    const all: readonly (readonly (readonly [number, number])[])[] = lines ?? ROUNDS.map((r) => roundOf(...r)), kept = all.map((r) => offRails(r)), cut = kept.some((k, i) => k[0] !== all[i]);
+    const rounds = kept.flat().map((r) => lap(r, y)), total = cut ? all.reduce((s, r) => s + lap(r, () => 0).n, 0) : rounds.reduce((s, r) => s + r.n, 0); // as many people to a metre as before
     let who = 0, seed = 7; const dice = (): number => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     rounds.forEach((round, i) => { const n = Math.round((many * round.n) / total); for (let k = 0; k < n && who < MANY; k++) this.list.push({ round, at: ((k + dice() * 0.7) / n) * round.n, v: (i % 2 ? 1.35 : 1.15) + dice() * 0.35, who: who++, px: 0, pz: 0 }); });
     this.crowd.onFell = (_, __, i) => { const p = this.list.find((o) => o.who === i); if (p) p.gone = 0; };

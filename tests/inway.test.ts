@@ -2,15 +2,12 @@
  * Along every track of the metro and the trams, in the open and in tunnels: nothing that a special place (src/world/areas.ts) or the metro's structures draw stands in the room of a
  * train, from the ends of the sleepers up to its roof. The ground, the tracks and the plain houses are clearways.test.ts's and metrostructures.test.ts's.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Area } from '../src/world/areas';
 import { town } from './clearways';
-import { drawn, inway, slices, stops, type Hit } from './inway';
-
-/** A canvas that takes whatever is drawn on it. */
-const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 1 : k === 'then' ? undefined : k === 'measureText' ? () => ({ width: 10 }) : k === 'createImageData' || k === 'getImageData' ? (...a: number[]) => ({ data: new Uint8ClampedArray((a.at(-1) ?? 1) * (a.at(-2) ?? 1) * 4) }) : pen), set: () => true, apply: () => pen });
+import { browser, drawn, inway, slices, stops, type Hit } from './inway';
 
 /** The places that draw the tracks through them themselves: their rails, sleepers and third rail lie a little higher than the map's here and there. */
 const TRACKS = /^(Majorstuen|Storo|Sinsen|Forskningsparken)\b/, RAILS = 0.5;
@@ -25,9 +22,7 @@ const KNOWN: { at: [x: number, z: number]; by: number; high: number; why: string
 describe.skipIf(!existsSync('public/map/network.json'))('the way of the trains', () => {
   let looked = 0, hits: Hit[] = []; const put = new Set<string>();
   beforeAll(async () => {
-    vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen, width: 1, height: 1, style: {} }), fonts: { load: async () => [], ready: Promise.resolve() } }); vi.stubGlobal('addEventListener', () => {});
-    vi.stubGlobal('Path2D', class { constructor() { return pen as object; } }); vi.stubGlobal('Image', class { constructor() { return pen as object; } });
-    vi.stubGlobal('fetch', async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${String(url).replace(/^\//, '')}`, 'utf8')) }));
+    browser((k, v) => vi.stubGlobal(k, v));
     const { net } = await town(), l = slices(net), only = (a: Area): boolean => a.constructor.name !== 'Vista'; // the hills far off, which are never seen from within them
     const parts = async function* () {
       for await (const q of drawn(net, stops(l), only)) { put.add(q.area.group.name || q.area.constructor.name); yield q; }

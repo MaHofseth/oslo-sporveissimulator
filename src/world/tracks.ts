@@ -13,7 +13,7 @@ import { inBox as sinsen } from './areas/sinsen/land';
 import { deckHeight } from './decks';
 import { PALETTES } from './palette';
 import { buried, roof, placeAt } from './land';
-import { Cutting } from './metro/cutting';
+import { Cutting, FLOOR as BOTTOM } from './metro/cutting';
 import { Bank } from './metro/bank';
 import { cover as thirdCover, ThirdRail } from './metro/thirdrail';
 import { buffers, DERAILERS, drawBuffers, drawDerailer } from './metro/tramstops';
@@ -435,7 +435,7 @@ export class Tracks {
       post(What.sign, ...foot, at.p.y + 2.8 - foot[1]);
     }
 
-    this.cutting.draw(props, key, this.net.chunkSize, near.height);
+    this.cutting.draw(props, key, this.net.chunkSize, near.drawn ?? near.height);
     const mine = (x: number, z: number) => key === `${Math.floor(x / this.net.chunkSize)}_${Math.floor(z / this.net.chunkSize)}`;
     this.bank.draw(props, mine, near.height);
     for (const b of this.blunt) if (mine(b.x, b.z)) drawBuffers(props, lights, b);
@@ -790,9 +790,13 @@ export class Tracks {
     const high = (c: Section, i: number): Section => ({ ...c, roof: roof(r.edge, i) }), first = lamps.length, every = Math.max(1, Math.round(8 / this.step[r.edge]));
     const sections = tube.wide.slice(r.from, r.to + 1).map((c, k) => high(c, r.from + k));
     const inner: [from: number, to: number][] = [], from = (n0: number): void => { inner.push([n0, out.count]); };
+    const lips = [r.from === 0 ? this.lip(r.edge, 'a', sections[0], near, low) : undefined, r.to === n ? this.lip(r.edge, 'b', sections[sections.length - 1], near, low) : undefined] as const;
     for (let k = 1; k < sections.length; k++) {
       const i = r.from + k, { lit, own, ...piece } = tube.pieces[i - 1], a = high(piece.a, i - 1), b = high(piece.b, i);
-      const floor = out.count; strip(out, a, b, [-1, low, 0.4], [1, low, 0.4], SHADE); from(floor);
+      const la = i === 1 ? lips[0] : undefined, lb = i === n ? lips[1] : undefined, floor = out.count;
+      if (la || lb) this.sill(out, a, b, la, lb, low); else strip(out, a, b, [-1, low, 0.4], [1, low, 0.4], SHADE);
+      from(floor);
+      if (la) this.apron(out, a, la, -1); if (lb) this.apron(out, b, lb, 1);
       if (own?.roof !== false) {
         const lid = out.count; strip(out, a, b, [1, UNDER], [-1, UNDER], lit ? CONCRETE : SHADE); from(lid);
         strip(out, a, b, [-1, OVER, 0.4], [1, OVER, 0.4], CONCRETE);
@@ -801,7 +805,8 @@ export class Tracks {
         const start = out.count, rooms = this.rooms(r.edge, (a.p.x + b.p.x) / 2, (a.p.y + b.p.y) / 2, (a.p.z + b.p.z) / 2, roof);
         for (const side of [-1, 1] as const) {
           const [u, v] = side > 0 ? [a.right, b.right] : [a.left, b.left], tiled = lit && lit.side === side;
-          const P = edgeAt(a, side * u.w, low), Q = edgeAt(b, side * v.w, low);
+          const foot = (l: Lip | undefined, w: number): number => (l ? Math.min(low, heightOn(l, side * w) - 0.02) : low); // down to the floor there, where that lies lower
+          const P = edgeAt(a, side * u.w, foot(la, u.w)), Q = edgeAt(b, side * v.w, foot(lb, v.w));
           shut(out, side > 0 ? P : Q, side > 0 ? Q : P, rooms, !u.air && !v.air, tiled ? TILES : SHADE, tiled);
         }
         // Where one edge ends and the next begins wider, narrower, higher or lower, what lies between the two is closed as well.
@@ -848,6 +853,45 @@ export class Tracks {
       // Where the metro's track ends in its tunnel, as where the map does, a wall closes it: both ways round, to be seen from either side.
       if (!e.next[end].length) for (const [u, v] of [[-left.w, right.w], [right.w, -left.w]]) out.quad(face(u, low), face(v, low), face(v, roof), face(u, roof), SHADE);
     }
+  }
+
+  /**
+   * How high the floor out in the open lies right in front of a tunnel's mouth, from wall to wall: the tube's own floor begins there, wherever it lies further in, or
+   * one would see the sky between the two. Nothing where no track goes out.
+   */
+  private lip(edge: number, end: 'a' | 'b', c: Section, near: Surroundings, low: number): Lip | undefined {
+    const on = this.net.edges[edge].next[end].filter((l) => !this.net.edges[l.edge].tunnel); if (!on.length) return undefined;
+    const out = end === 'a' ? -0.02 : 0.02, l = -c.left.w, w = c.right.w - l, n = Math.ceil(w / 0.1), all: Lip = [], known = on.some((l) => this.net.edges[l.edge].bridge) ? 0.02 : on.some((l) => { const { cut, y } = this.net.edges[l.edge], k = l.dir > 0 ? 0 : y.length - 1; return !!cut?.some((from, q) => q % 2 === 0 && k >= from && k <= cut[q + 1]); }) ? -BOTTOM : undefined; // a deck, or a cutting: else the ground
+    for (let i = 0; i <= n; i++) {
+      const o = l + (w * i) / n, [x, , z] = beside(c.p, Math.max(l + 0.03, Math.min(l + w - 0.03, o)));
+      const X = x + c.p.dx * out, Z = z + c.p.dz * out, up = known ?? (this.tubed(edge, X, c.p.y, Z) ? low : (near.drawn ?? near.height)(X, Z) - c.p.y);
+      all.push([o, Math.max(-1, Math.min(1.2, 0.02 + Math.max(0, Math.abs(o) - SWEPT) * 2, up)) - UNDERLAP]); // a bank beside the wall, but never where a train goes
+    }
+    // Only the corners that it takes.
+    const kept: Lip = [all[0]];
+    for (let i = 0; i < n;) { let j = n; while (j > i + 1 && all.slice(i + 1, j).some(([o, up]) => Math.abs(all[i][1] + ((all[j][1] - all[i][1]) * (o - all[i][0])) / (all[j][0] - all[i][0]) - up) > 0.002)) j--; kept.push(all[j]); i = j; }
+    return kept;
+  }
+  /** Whether a place lies in the tube of another track, at about the same height: where the next one's begins further out, that is what lies in front of this one's mouth. */
+  private tubed(edge: number, x: number, y: number, z: number): boolean {
+    for (const list of this.around(this.segments, x, z, 2)) for (let q = 0; q < list.length; q += 2) {
+      const e = this.net.edges[list[q]], k = list[q + 1] - 1; if (list[q] === edge || !e.tunnel || Math.abs(e.y[k] - y) > 2.7) continue;
+      const { a, b } = this.tube(list[q]).pieces[k], corner = (c: Section, side: 1 | -1): number[] => { const [u, , w] = beside(c.p, side * (side > 0 ? c.right : c.left).w); return [u, w]; };
+      if (inside(x, z, [...corner(a, -1), ...corner(a, 1), ...corner(b, 1), ...corner(b, -1)])) return true;
+    }
+    return false;
+  }
+  /** The floor of the first piece of a tube behind its mouth: from the height of the floor outside to its own. */
+  private sill(out: Mesher, a: Section, b: Section, la: Lip | undefined, lb: Lip | undefined, low: number): void {
+    const reach = (c: Section): [number, number] => [-c.left.w - (c.left.end ? 0.4 : 0), c.right.w + (c.right.end ? 0.4 : 0)], A = reach(a), B = reach(b);
+    const along = (l: Lip | undefined, [from, to]: [number, number]): number[] => (l ?? []).map(([o]) => (o - from) / (to - from)), parts = [0, ...along(la, A), ...along(lb, B), 1].sort((p, q) => p - q).filter((t, i, all) => !i || t - all[i - 1] > 1e-3);
+    const at = (c: Section, [from, to]: [number, number], l: Lip | undefined, t: number): Vec => { const o = from + (to - from) * t; return beside(c.p, o, l ? heightOn(l, o) : low); };
+    for (let i = 1; i < parts.length; i++) { const [t, u] = [parts[i - 1], parts[i]]; out.quad(at(a, A, la, t), at(a, A, la, u), at(b, B, lb, u), at(b, B, lb, t), SHADE); }
+  }
+  /** And a hand's breadth of it out under the edge of the ground, which is only cut to a tenth of a metre. */
+  private apron(out: Mesher, c: Section, l: Lip, way: 1 | -1): void {
+    const at = ([o, up]: Lip[number], far: number): Vec => { const [x, y, z] = beside(c.p, o, up); return [x + c.p.dx * far, y, z + c.p.dz * far]; }, [f, g] = way < 0 ? [-LIP, 0] : [0, LIP];
+    for (let i = 1; i < l.length; i++) out.quad(at(l[i - 1], f), at(l[i], f), at(l[i], g), at(l[i - 1], g), SHADE);
   }
 
   /** The inside of a tunnel lies in the light of its lamps alone: brightest round each, and dark between them. `rows` are those of this piece; the next ones along the track light its ends. */
@@ -1174,6 +1218,11 @@ function shut(out: Mesher, P: Foot, Q: Foot, rooms: readonly Room[], walled: boo
     if (here.every((m) => m.room.hall)) { panel(out, a, b, c, 0, [A[2], B[2]]); panel(out, b, a, c, 0, [B[2], A[2]]); }
   }
 }
+/** The floor in front of a tunnel's mouth, from its left wall to its right: metres to the right of the track, and over its rails. */
+type Lip = [across: number, up: number][];
+/** How far that floor goes on out under the edge of the ground, and how far under it, so that the ground is what is seen. */
+const LIP = 0.2, UNDERLAP = 0.004, /** So far from the middle of its track a train reaches, low down. */ SWEPT = 1.6;
+const heightOn = (l: Lip, o: number): number => { for (let i = 1; i < l.length; i++) if (o <= l[i][0] || i === l.length - 1) { const [a, b] = [l[i - 1], l[i]], t = Math.max(0, Math.min(1, (o - a[0]) / (b[0] - a[0] || 1))); return a[1] + (b[1] - a[1]) * t; } return l[0][1]; };
 type Up = number | ((s: Section) => number);
 /** The underside and the top of a tube's roof, and the top of the earth heaped on it. */
 /** Where a tunnel's mouth opens straight into a cutting of a place with land of its own, as at Røa, its last cross-section lies on the edge between them: what land it has over it is asked for a little further in. */

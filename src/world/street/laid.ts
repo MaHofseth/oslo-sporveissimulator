@@ -352,10 +352,11 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
     // Along a line where the land bends before any cut across, or the pieces end in teeth along it; but the rails come first.
     if (bend >= 0 && land(worst)) worst = bend;
     // A triangle can be so thin that it slips between those places, and hang down across a whole street (Voksenlia): each is looked at in its middle too.
+    const had = test.length;
     if (worst < 0) for (let q = 0; q < f.length; q += 3) {
-      const [a, b, c] = [v[f[q]], v[f[q + 1]], v[f[q + 2]]]; if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < THIN) continue;
+      const [a, b, c] = [v[f[q]], v[f[q + 1]], v[f[q + 2]]]; if (Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) < THIN && !(steep && Math.max(a[2], b[2], c[2]) - Math.min(a[2], b[2], c[2]) > CLIFF)) continue; // however thin, one as high as a wall stands out before it as a tooth
       const m = middle([a, b, c]), [lift, may] = probe(m[0], m[1]), miss = Math.abs(lift - m[2]) - may; if (miss <= Math.max(most, may)) continue; // in a street half as far off as down its banks is far too much
-      most = miss; worst = test.length; test.push(m[0], m[1], -1); dev.push(lift); slack.push(may); mine.push(worst);
+      most = miss; worst = test.length; test.push(m[0], m[1], steep ? parted(l, a, b, c) : -1); dev.push(lift); slack.push(may); mine.push(worst);
     }
     if (worst < 0 || (d >= CUTS && most < (slack[worst / 3] > WAY ? BANKED : GROSS) && land(worst))) { if (close || steep || street || tops.length) good.set(p, [d, mine]); continue; }
     const at = test[worst + 2], px = test[worst], pz = test[worst + 1], made: [P, P, P][] = [];
@@ -368,7 +369,7 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
       two = halve(p, px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]), x0, z0, x1, z1, made);
       if (two.length > 1) knife.push(px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]));
     }
-    if (two.length < 2) { if ((close || steep || street || at === -2) && mine.length > 1) work.push([p, d, mine.filter((i) => i !== worst)]); continue; } // STOPS: a sliver there, but maybe not at the next place
+    if (two.length < 2) { if ((close || steep || street || at === -2) && mine.length > 1 && (worst < had || !steep)) work.push([p, d, mine.filter((i) => i !== worst)]); continue; } // STOPS: a sliver there, but maybe not at the next place
     for (const q of two) height(q);
     all.splice(all.indexOf(p), 1, ...two);
     for (const [q, r, m] of made) for (const o of all) {
@@ -392,6 +393,16 @@ function strip(p: P[], tops: readonly number[], i: number, [x0, z0, x1, z1]: rea
   return two;
 }
 
+/** The line of `l` that cuts a triangle most evenly, or -1 where none leaves more than a sliver on both sides. */
+function parted(l: readonly number[], a: P, b: P, c: P): number {
+  let best = -1, most = NEAR;
+  for (let i = 0; i < l.length; i += 4) {
+    const nx = l[i + 1] - l[i + 3], nz = l[i + 2] - l[i], n = Math.hypot(nx, nz) || 1; let lo = 0, hi = 0;
+    for (const q of [a, b, c]) { const s = ((q[0] - l[i]) * nx + (q[1] - l[i + 1]) * nz) / n; lo = Math.max(lo, -s); hi = Math.max(hi, s); }
+    if (Math.min(lo, hi) > most) { most = Math.min(lo, hi); best = i; }
+  }
+  return best;
+}
 /** The height at (x, z) on the triangle a, b, c, if it lies on it. */
 function within(a: P, b: P, c: P, x: number, z: number): number | undefined {
   const d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); if (Math.abs(d) < 1e-12) return undefined;

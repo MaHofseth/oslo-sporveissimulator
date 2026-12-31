@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Face } from '../../landmarks/builder';
+import { offTracks } from '../../oldways';
 import { Works, type Material } from '../karljohan/kit';
 import { bench, sets } from '../karljohansgate/street';
 import { rowsOf } from './dress';
@@ -22,6 +23,9 @@ const CELL = 200, NEAR = 90;
 /** What one can bump into: half its width, half its depth, and its height. */
 const BODY: Partial<Record<Kind, readonly [number, number, number]>> = { bench: [1.1, 0.3, 0.9], table: [0.9, 0.75, 0.75], bins: [1.05, 0.4, 1.1], bin: [0.25, 0.25, 1], bike: [0.25, 0.85, 1], cafe: [0.35, 0.35, 0.75] };
 
+/** How far each kind reaches to its sides, whichever way it stands. */
+const WIDE: Record<Kind, number> = { bike: 0.85, bench: 1.1, table: 1, bins: 1.05, bin: 0.25, sand: 1.5, rack: 0.4, cafe: 0.95 };
+
 /** Everything there is, spread out: bikes one by one, and the tables of each café along its front. */
 export function things(): Thing[] {
   const out: Thing[] = [];
@@ -34,7 +38,7 @@ export function things(): Thing[] {
     }
   }
   for (const [x, z, wide, look] of rowsOf<[number, number, number, number]>(CAFES_OF)) { const n = Math.max(1, Math.min(3, Math.floor(wide / 2.4))); for (let i = 0; i < n; i++) { const k = (i - (n - 1) / 2) * 2.3; out.push({ kind: 'cafe', x: x + Math.cos(look) * 0.85 - Math.sin(look) * k, z: z + Math.sin(look) * 0.85 + Math.cos(look) * k, look }); } }
-  return out;
+  return offTracks(out, (t) => WIDE[t.kind]);
 }
 /** Rounds on the pavements of the streets beside Thorvald Meyers gate. */
 export const strolls = (): [number, number][][] => rowsOf<number[]>(STROLLS_OF).map((l) => l.flatMap((x, i): [number, number][] => (i % 2 ? [] : [[x, l[i + 1]]])));

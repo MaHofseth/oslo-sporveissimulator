@@ -59,12 +59,20 @@ export async function* drawn(net: NetworkData, at: readonly (readonly [number, n
 /** Places along the tracks to stand at, so that no track is further from one than STOPS. */
 export const stops = (l: readonly Slice[]): [number, number][] => { const out: [number, number][] = []; for (const s of l) if (!out.some(([x, z]) => Math.abs(x - s.x) < STOPS && Math.abs(z - s.z) < STOPS)) out.push([s.x, s.z]); return out; };
 
+/** What the places need of a browser: a canvas that takes whatever is drawn on it, and the squares of the map from its folder. */
+export function browser(stub: (name: string, value: unknown) => void): void {
+  const pen: unknown = new Proxy(() => pen, { get: (_, k) => (k === Symbol.toPrimitive ? () => 1 : k === 'then' ? undefined : k === 'measureText' ? () => ({ width: 10 }) : k === 'createImageData' || k === 'getImageData' ? (...a: number[]) => ({ data: new Uint8ClampedArray((a.at(-1) ?? 1) * (a.at(-2) ?? 1) * 4) }) : pen), set: () => true, apply: () => pen });
+  stub('document', { createElement: () => ({ getContext: () => pen, width: 1, height: 1, style: {} }), fonts: { load: async () => [], ready: Promise.resolve() } }); stub('addEventListener', () => {});
+  stub('Path2D', class { constructor() { return pen as object; } }); stub('Image', class { constructor() { return pen as object; } });
+  stub('fetch', async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${String(url).replace(/^\//, '')}`, 'utf8')) }));
+}
+
 /** Where a thing stands in the world. Worked out anew, as those out of sight are not kept up to date (lean.ts). */
 export function placed(o: THREE.Object3D): THREE.Matrix4 { if (o.matrixAutoUpdate) o.updateMatrix(); return o.parent ? placed(o.parent).multiply(o.matrix) : o.matrix.clone(); }
 
-/** All that stands in the room of a train in what `parts` gives. */
-export async function inway(l: readonly Slice[], parts: AsyncIterable<{ area: Area; mesh: THREE.Mesh }>): Promise<{ looked: number; hits: Hit[] }> {
-  const cells = new Map<number, Slice[]>(), key = (i: number, j: number): number => (i + 5000) * 20000 + j + 5000, near = 2.2, hits: Hit[] = []; let looked = 0;
+/** All that stands in the room of a train in what `parts` gives, or in a wider one: `wide` metres to each side. */
+export async function inway(l: readonly Slice[], parts: AsyncIterable<{ area: Area; mesh: THREE.Mesh }>, wide?: number): Promise<{ looked: number; hits: Hit[] }> {
+  const cells = new Map<number, Slice[]>(), key = (i: number, j: number): number => (i + 5000) * 20000 + j + 5000, near = (wide ?? 1.2) + 1, hits: Hit[] = []; let looked = 0;
   for (const s of l) for (let i = Math.floor((s.x - near) / C); i <= Math.floor((s.x + near) / C); i++) for (let j = Math.floor((s.z - near) / C); j <= Math.floor((s.z + near) / C); j++) { const k = key(i, j), c = cells.get(k); if (c) c.push(s); else cells.set(k, [s]); }
   const tri = new Float64Array(9), loc = new Float64Array(9), one = new THREE.Matrix4();
   const look = (name: () => string, g: THREE.BufferGeometry, m: ArrayLike<number>): void => {
@@ -77,7 +85,7 @@ export async function inway(l: readonly Slice[], parts: AsyncIterable<{ area: Ar
         if (hx < s.x - near || lx > s.x + near || hz < s.z - near || lz > s.z + near || hy < s.y || ly > s.y + HIGH + 0.2) continue;
         if (many) { if ((done ??= new Set()).has(s)) continue; done.add(s); }
         looked++; for (let c = 0; c < 9; c += 3) { const x = tri[c] - s.x, z = tri[c + 2] - s.z, w = x * s.dx + z * s.dz; loc[c] = z * s.dx - x * s.dz; loc[c + 1] = tri[c + 1] - s.y - w * s.climb; loc[c + 2] = w; }
-        const half = s.metro ? HALF.metro : HALF.tram; if (!meets(loc, (LOW + HIGH) / 2, half, (HIGH - LOW) / 2, s.half)) continue;
+        const half = wide ?? (s.metro ? HALF.metro : HALF.tram); if (!meets(loc, (LOW + HIGH) / 2, half, (HIGH - LOW) / 2, s.half)) continue;
         // How far in from the side: the narrowest train that would still meet it.
         let a = 0, b: number = half; for (let q = 0; q < 7; q++) { const mid = (a + b) / 2; if (mid > 0.01 && meets(loc, (LOW + HIGH) / 2, mid, (HIGH - LOW) / 2, s.half)) b = mid; else a = mid; }
         const what = name(), by = half - b, low = Math.max(LOW, Math.min(loc[1], loc[4], loc[7])), high = Math.min(HIGH, Math.max(loc[1], loc[4], loc[7])), old = hits.find((h) => h.what === what && Math.hypot(h.x - s.x, h.z - s.z) < 14);

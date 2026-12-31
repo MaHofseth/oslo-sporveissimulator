@@ -1,7 +1,7 @@
 /** Nothing is drawn over a road that does not belong there: the measure is in clearways.ts, which follows every road over its whole width.
  * The two longest measures have files of their own, so that they run beside this one: clearways.wheels.test.ts and clearways.small.test.ts. */
 import { describe, expect, it } from 'vitest';
-import { borders, cracks, hanging, heaps, KERB, ledge, ledges, places, town, TUBE, splinters, teeth } from './clearways';
+import { borders, brims, cracks, hanging, heaps, KERB, ledge, ledges, places, sills, town, TUBE, splinters, teeth } from './clearways';
 
 /**
  * Where a tube still comes up through a street, by the station closest to it: the place, how many metres round it, how many of the places looked at
@@ -19,6 +19,9 @@ const BESIDE: readonly { what: string; x: number; z: number; most: number }[] = 
   { what: 'the bridge Storo bru', x: 2817, z: -2972, most: 5 }, { what: 'the ground', x: 2808, z: -2952, most: 1 }, { what: 'the bridge Traktorveien at 4916, 2062', x: 4915, z: 2063, most: 5 },
   { what: 'the bridge The cycleway over the metro', x: 4749, z: 1046, most: 2 }, { what: 'the cutting The footway under Kolsåsbanen at Haslum', x: -9250, z: 394, most: 2 }, { what: 'the bridge Cycle path over Hoffselva at Hoff', x: -2806, z: -677, most: 1 },
 ];
+
+/** Mouths with a floor that does not quite meet the ground, close by the wall and far from any wheel: 9 cm on a steep bank, and 2 cm. Nothing may be added here to make a test pass. */
+const STEEP: readonly { x: number; z: number }[] = [{ x: 7112, z: -3405 }, { x: 8858, z: -1836 }];
 
 const the = town(); // loaded once for all of these
 
@@ -77,6 +80,19 @@ describe('the land', () => {
 });
 
 describe('the tracks', () => {
+  it('go on over one floor into every tunnel, from wall to wall', async () => {
+    const { mouths, off } = sills(await the), known = (f: { x: number; z: number }): boolean => STEEP.some((q) => Math.hypot(q.x - f.x, q.z - f.z) < 3);
+    expect(mouths).toBeGreaterThan(110);
+    expect(off.filter((f) => !known(f)).map((f) => `${f.name} at ${f.x.toFixed(0)}, ${f.z.toFixed(0)}: ${f.by.toFixed(3)} m, ${f.across.toFixed(1)} m across`)).toEqual([]); // 97 of 115 before the floors were laid together
+    expect(off.filter(known).filter((f) => f.by > 0.1 || Math.abs(f.across) < 2).map((f) => f.name)).toEqual([]);
+  }, 600_000);
+
+  it('lie between walls that reach up to the land in the metro\'s cuttings', async () => {
+    const { looked, off } = brims(await the);
+    expect(looked).toBeGreaterThan(4000);
+    expect(off.filter((f) => f.by > 0.1).map((f) => `${f.x.toFixed(0)}, ${f.z.toFixed(0)}: ${f.by.toFixed(2)} m`)).toEqual([]);
+  }, 600_000);
+
   it('have nothing over them, from the first metre in the open to the last', async () => {
     const { net, survey } = await the, { looked, faults } = survey(net.chunks, (way) => way === 'tram' || way === 'metro');
     expect(looked.tram).toBeGreaterThan(40_000); expect(looked.metro).toBeGreaterThan(55_000);

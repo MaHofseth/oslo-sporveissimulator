@@ -1,5 +1,6 @@
 import { corners, Grown } from '../grown';
 import * as THREE from 'three';
+import type { Footways } from './street/ledge';
 import type { Weather } from '../sim/tram';
 import type { Stands } from '../ride/stands';
 import type { Footing } from './sidewalks/walks';
@@ -30,7 +31,7 @@ export interface ChunkResult {
   /** Zebra crossings and driveways, which a car that waits keeps clear of. */
   mouths?: { w: number; p: number[] }[];
   /** Streets wide enough for traffic. */
-  streets: { w: number; p: number[]; o?: 1; low?: 1; l?: number[][]; /** Heights of a car road: see ChunkData. */ h?: number[] }[];
+  streets: { w: number; p: number[]; o?: 1; low?: 1; l?: number[][]; /** Heights of a car road: see ChunkData. */ h?: number[]; /** How far its footways go past its edges (street/ledge.ts). */ f?: Footways }[];
   /** Where bicycles stand. */
   bikes?: Stands;
   ground: Part; texture: ImageBitmap;

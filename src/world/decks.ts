@@ -232,8 +232,7 @@ export class Deck {
         else if (!on && from !== undefined) { this.gaps[side].push([from, s - 0.25]); from = undefined; }
       }
       if (from !== undefined) this.gaps[side].push([from, this.length]);
-      const g = this.gaps[side].sort((a, b) => a[0] - b[0]); // a railing shorter than a car is no railing
-      for (let i = g.length - 1; i > 0; i--) if (g[i][0] - g[i - 1][1] < 2) { g[i - 1][1] = Math.max(g[i - 1][1], g[i][1]); g.splice(i, 1); }
+      short(this.gaps[side]);
     }
   }
 
@@ -258,6 +257,8 @@ export class Deck {
     }
   }
 }
+/** A railing shorter than a car is no railing: gaps that are nearer than that to each other are one. */
+function short(g: [number, number][]): void { g.sort((a, b) => a[0] - b[0]); for (let i = g.length - 1; i > 0; i--) if (g[i][0] - g[i - 1][1] < 2) { g[i - 1][1] = Math.max(g[i - 1][1], g[i][1]); g.splice(i, 1); } }
 /** A point `side` metres to the right of a station and `up` above its road. */
 export const out = (q: Station, side: number, up = 0): readonly [number, number, number] => [q.x - q.dz * side, q.y + up, q.z + q.dx * side];
 
@@ -282,15 +283,21 @@ export function stairFloor(x: number, z: number): number | undefined {
 /** On the map with the old tracks: leaves the railings of the bridges out where an old track runs through them, and the path from Galleri Oslo, which is not there. */
 export function openForTracks(edges: NetworkData['edges']): void {
   for (const [k, l] of grid) if (l.some((d) => d.plan === BUSPATH)) grid.set(k, l.filter((d) => d.plan !== BUSPATH));
-  const cut = new Map<number[][], number[]>();
+  const cut = new Map<[number, number][], number[]>();
   for (const e of edges) if (e.old && !e.tunnel) for (let k = 1; k < e.y.length; k++) for (const t of [0, 0.5]) {
     const x = e.p[k * 2 - 2] * (1 - t) + e.p[k * 2] * t, z = e.p[k * 2 - 1] * (1 - t) + e.p[k * 2 + 1] * t;
-    for (const d of here(x, z)) {
-      const q = d.find(x, z, HALF_TRAM); if (!q || Math.abs(q.y - e.y[k]) > SEAM) continue;
-      const a = d.at(q.s); for (const side of [0, 1] as const) if (Math.abs(q.side - (side ? a.r : -a.l)) < HALF_TRAM) cut.get(d.gaps[side])?.push(q.s) ?? cut.set(d.gaps[side], [q.s]);
+    const l = Math.hypot(e.p[k * 2] - e.p[k * 2 - 2], e.p[k * 2 + 1] - e.p[k * 2 - 1]) || 1, nx = -(e.p[k * 2 + 1] - e.p[k * 2 - 1]) / l, nz = (e.p[k * 2] - e.p[k * 2 - 2]) / l;
+    for (const o of [0, -HALF_TRAM, HALF_TRAM]) for (const d of here(x + nx * o, z + nz * o)) { // the middle of the track, and both sides of a tram where a railing crosses it
+      const q = d.find(x + nx * o, z + nz * o, HALF_TRAM); if (!q || Math.abs(q.y - e.y[k]) > SEAM) continue;
+      const a = d.at(q.s); for (const side of [0, 1] as const) if (Math.abs(q.side - (side ? a.r : -a.l)) < (o ? 0.8 : HALF_TRAM)) cut.get(d.gaps[side])?.push(q.s) ?? cut.set(d.gaps[side], [q.s]);
+      // Where today's road lies over the old rails it comes down to them.
+      if (Math.abs(q.side) < (q.side < 0 ? a.l : a.r) + 0.1 && q.y > e.y[k] + 0.05) for (const p of d.stations) if (Math.abs(p.s - q.s) < STEP) p.y = Math.min(p.y, e.y[k]);
     }
   }
-  for (const [gaps, at] of cut) for (const s of at.sort((p, q) => p - q)) { const last = gaps[gaps.length - 1]; if (last && s - 1 <= last[1] && s > last[0]) last[1] = Math.max(last[1], s + 1); else gaps.push([s - 1, s + 1]); }
+  for (const [gaps, at] of cut) {
+    for (const s of at.sort((p, q) => p - q)) { const last = gaps[gaps.length - 1]; if (last && s - 1 <= last[1] && s > last[0]) last[1] = Math.max(last[1], s + 1); else gaps.push([s - 1, s + 1]); }
+    short(gaps);
+  }
 }
 /** Metres from the middle of a track that a railing has to keep. */
 const HALF_TRAM = 1.6;

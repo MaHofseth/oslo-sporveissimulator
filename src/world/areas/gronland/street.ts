@@ -1,5 +1,6 @@
 import type { ChunkData } from '../../../map';
 import { inside } from '../../index2d';
+import { onTrack } from '../../oldways';
 import { rgb, type Mesher, type RGB, type Vec } from '../../mesh';
 import { dice, flat, on, sides, spots, type Side, type Spot } from './kit';
 import { ENTRANCE, OWN, RIVER, ROOM, WALKS } from './plan';
@@ -45,6 +46,7 @@ export function stalls(to: Mesher, fronts: readonly { side: Side }[], g: Ground)
       const t0 = 0.5 + ((s.long - 1) * k) / bays + 0.3, t1 = 0.5 + ((s.long - 1) * (k + 1)) / bays - 0.3, r = dice(s.a[0] + k, s.a[1]);
       const [mx, , mz] = on(s, (t0 + t1) / 2, 0, 1);
       if (r > 0.8 || t1 - t0 < 2 || Math.hypot(mx - door[0], mz - door[1]) < 5) continue; // the way down to the T-bane is kept free
+      if ([t0, (t0 + t1) / 2, t1].some((t) => { const [x, , z] = on(s, t, 0, 1.5); return onTrack(x, z); })) continue; // nor any cloth over an old track
       const y = g(mx, mz), c = CLOTH[Math.floor(r * 97) % CLOTH.length], hi = y + 3.3, lo = y + 2.75;
       // The awning: cloth sloping out from the wall, both of its faces, and a short hanging edge.
       const p = (t: number, h: number, o: number): Vec => on(s, t, h, o);

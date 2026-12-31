@@ -7,6 +7,8 @@ import type { Area } from '../areas';
 import { DECKS, type Deck } from '../decks';
 import { DeckLook, Works, drawDeck } from '../decks/model';
 import { Mesher, type RGB, type Vec } from '../mesh';
+import { land as lie } from '../land';
+import { lend } from '../street/bed';
 import { Terrain } from '../terrain';
 import { canvas } from './karljohan/textures';
 import { acrobat, island, nets, nordengaTruss } from './oslos/bridges';
@@ -53,6 +55,9 @@ export class OsloS implements Area {
   private started = false;
   /** Kept from one try to the next. */
   private terrain?: Terrain;
+  /** The same while all of it is made, for the land under the streets. */
+  private lent?: Terrain;
+  private lending = false;
   private sight = SIGHT.clear;
   /** Milliseconds of work so far, and the longest piece of it. */
   readonly took = { all: 0, most: 0 };
@@ -102,6 +107,7 @@ export class OsloS implements Area {
     this.started = true;
     const terrain = this.terrain ??= new Terrain(this.net, import.meta.env.BASE_URL);
     try { await Promise.all(CHUNKS.filter((k) => this.net.chunks.includes(k)).map((k) => terrain.load(k))); } catch { this.started = false; return; } // tried again on the next frame
+    this.lent = terrain; if (!this.lending) { this.lending = true; lend((key) => this.lent?.cells.get(key)?.data?.roads); } // it may be made before the world has the streets there
     this.work = this.build((x, z) => terrain.drawn(x, z) ?? 4); this.terrain = undefined;
   }
 
@@ -137,7 +143,7 @@ export class OsloS implements Area {
     // Cuttings, tunnels and the overhead line.
     const lit = new THREE.MeshBasicMaterial({ vertexColors: true }), black = new THREE.MeshBasicMaterial({ color: '#08090b' });
     to = new Works(2000, 1200); const beds = new Mesher(2000, 1200, true), holes = new Mesher(2000, 1200), lights = new Mesher(2000, 1200), wires: number[] = [];
-    for (const _ of cuttings(to.stone, beds, land)) yield;
+    for (const _ of cuttings(to.stone, beds, (x, z) => lie(x, z, land(x, z)))) yield; // their walls stand in the land with the streets in it
     portalsOfTunnels(to.stone, holes, land); this.add(look.mesh(beds, 2000, 1200, 'track', false)); this.add(look.mesh(holes, 2000, 1200, black, false));
     for (const _ of overhead(to.steel, (x, z) => near(x, z).steel, wires, lights, land)) yield;
     for (const m of this.decks.meshes(to)) { m.castShadow = m.material !== this.decks.mats.steel; this.add(m); } // the masts are too thin for shadows
@@ -156,7 +162,7 @@ export class OsloS implements Area {
   private toil(budget: number): void {
     const from = performance.now(); let more = true, last = from;
     while (more && last - from < budget) { more = !this.work!.next().done; const now = performance.now(); this.took.most = Math.max(this.took.most, now - last); last = now; }
-    this.took.all += last - from; if (!more) this.work = undefined;
+    this.took.all += last - from; if (!more) this.work = this.lent = undefined;
   }
   /** All of it at once, for the bench. */
   async finish(): Promise<void> { if (!this.started) await this.start(); while (this.work) this.toil(1e6); }

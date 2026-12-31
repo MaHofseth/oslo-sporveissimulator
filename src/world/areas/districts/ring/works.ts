@@ -1,6 +1,7 @@
 /** Sagene folkebad (1915), Trikkestallen at Torshov (1899) and Bjølsenhallen, once the garage of the buses of Oslo Sporveier. */
+import { onTrack } from '../../../oldways';
 import { PLAIN } from '../../../jernbanetorget/kit';
-import type { Site } from '../../churches/plan';
+import { onMap, type Site } from '../../churches/plan';
 import { PANE } from '../../lmeast/textures';
 import { House, type Coat } from '../kit';
 
@@ -23,8 +24,9 @@ export function folkebad(site: Site): House {
 
 /** The tram stable: a hall of brick, and in its gable four round-headed gates to the yard with the old rails. */
 export function stable(site: Site): House {
+  const near = onTrack(...onMap(site, 29.2, -11.1)) ? -8.6 : -11.1; // the old track past the shed cuts this corner
   const m = new House(site, false), W = '#cf9a94', S = '#e2dac6', C: Coat = { wall: W, layer: 'brick', roof: '#6b6a69', metal: true, edge: '#5b5350', over: 0.3, foot: '#b5aea2' }, G = '#5e6a5c'; m.deep = 3;
-  const hall = m.pitched([-29.6, -11.1, 29.2, 4.9], 5.7, 9.1, 'u', C), side = m.lean([1.6, 4.8, 29.4, 11.1], 5.5, 3.6, 'v', C), tail = m.lean([-4.4, 4.8, 1.7, 9.4], 5.5, 4, 'v', C);
+  const hall = m.pitched([-29.6, near, 29.2, 4.9], 5.7, 9.1, 'u', C), side = m.lean([1.6, 4.8, 29.4, 11.1], 5.5, 3.6, 'v', C), tail = m.lean([-4.4, 4.8, 1.7, 9.4], 5.5, 4, 'v', C);
   { const f = hall[1], c = f.len / 2, y = (x: number): number => 5.9 + (1 - Math.abs(x - c) / c) * 3.6; m.shape('brick', f, [[0, m.h(-1)], [f.len, m.h(-1)], [f.len, m.h(6.2)], [c, m.h(9.9)], [0, m.h(6.2)]], 0.35, W); m.rake('stone', f, [-0.2, m.h(6.4)], [c, m.h(10)], 0.4, 0, 0.5, S); m.rake('stone', f, [c, m.h(10)], [f.len + 0.2, m.h(6.4)], 0.4, 0, 0.5, S);
     m.slab('brick', f, c - 1, c + 1, m.h(8.8), m.h(11.4), 0, 0.5, W); m.slab('stone', f, c - 1.3, c + 1.3, m.h(11.4), m.h(11.7), -0.4, 0.7, S); m.slab('stone', f, c - 1.05, c + 1.05, m.h(11.7), m.h(12.1), -0.3, 0.55, '#7a4a55'); m.sign(f, c, 10.2, 0.8, '33', S, { middle: true, out: 0.54, bold: 0.6 }); m.sign(f, c, 8.55, 0.42, 'TRIKKESTALLEN', S, { middle: true, out: 0.42, bold: 0.6 });
     for (const x of [0, f.len - 0.6]) for (let i = 0; i < 8; i++) m.slab('stone', f, x + (i % 2 && x ? 0.25 : 0), x + (i % 2 && !x ? 0.35 : 0.6), m.h(-0.8 + i * 0.85), m.h(-0.2 + i * 0.85), 0.3, 0.44, S); m.panel('stone', f, 0, f.len, m.h(-1), m.h(0.45), 0.37, '#b5aea2', 1, PLAIN);
@@ -33,7 +35,7 @@ export function stable(site: Site): House {
   { const f = side[1]; m.arched(f, f.len / 2, 1.5, -0.1, 2.9, G, S); for (const x of [0, f.len - 0.5]) m.slab('stone', f, x, x + 0.5, m.h(-0.8), m.h(3.4), 0, 0.14, S); }
   for (const [f, n] of [[hall[0], 14], [side[2], 7]] as const) for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n) * f.len; m.arched(f, x, 1.5, 1.1, 3.1, PANE.nine, S); m.slab('brick', f, x + f.len / n / 2 - 0.25, x + f.len / n / 2 + 0.25, m.h(-0.6), m.h(f === hall[0] ? 5.2 : 3.4), 0, 0.14, W); }
   { const f = hall[2]; for (let i = 0; i < 6; i++) m.arched(f, 36 + i * 3.8, 1.5, 1.3, 4, PANE.nine, S); const e = hall[3]; for (let i = 0; i < 4; i++) m.arched(e, 2 + i * 4, 1.5, 1.3, 4, PANE.nine, S); } void tail;
-  m.pitched([-22, -4.1, 22, -2.1], 9.5, 10.1, 'u', { wall: '#8d9693', roof: '#8fa3a8', metal: true, edge: '#5b5350', over: 0.1 }, 8.4); return m;
+  m.pitched([-22, (near + 2.9) / 2, 22, (near + 6.9) / 2], 9.5, 10.1, 'u', { wall: '#8d9693', roof: '#8fa3a8', metal: true, edge: '#5b5350', over: 0.1 }, 8.4); return m;
 }
 
 /** The bus garage: one great arch, 49 metres wide, stiffened by four bands that stand up over the rest. */

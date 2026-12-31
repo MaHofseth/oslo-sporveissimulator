@@ -36,11 +36,13 @@ import { PLANS } from './areas/undergrounds/plans';
 import { plots, sidewalks, type Laid, type Town } from './sidewalks';
 import { footing, mesh, Walks, type Footing } from './sidewalks/walks';
 import { kerbs } from './street/brink';
+import { footways } from './street/ledge';
 import { reserved, verges } from './street/eufemia';
 import { lay } from './street/lay';
 import { marks } from './street/marks';
 import { crosses, driven } from './street/roads';
-import { pave } from './street/bed';
+import { bedAt, pave } from './street/bed';
+import { fencedBy, terraces } from './street/terrace';
 import { Terrain, type Cell } from './terrain';
 import { Tracks, platformPoints } from './tracks';
 import { known, layout, Tracks as Rails } from './stops/layout';
@@ -167,7 +169,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   for (const [ax, az, bx, bz, y] of water(x0, z0, size)) sea.quad([ax, y, bz], [bx, y, bz], [bx, y, az], [ax, y, az], blue);
   add('sea', sea.part());
   const lines = pylons(data?.power, x0, z0); if (lines.towers) parts.push({ mat: 'prop', part: lines.towers, solid: 1 });
-  const track = tracks.build(key, x0, z0, { ...surroundings, stones: (x, z) => stonesOf(cell).has(`${x}_${z}`) });
+  const track = tracks.build(key, x0, z0, { ...surroundings, drawn: drawnFor(terrain, cell), stones: (x, z) => stonesOf(cell).has(`${x}_${z}`) });
   const portals = new Mesher(x0, z0), busy = scenery.town(cell), parks = (data?.areas ?? []).filter((a) => a.t !== 'p');
   for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) {
     portal(portals, m, { height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => surroundings.building(x, z) || tracks.distance(x, z) < 4 || built(x, z), town: (x, z) => busy(x, z) && !parks.some((a) => inside(x, z, a.p)) });
@@ -195,14 +197,18 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   const sown = [...(data?.hedges ?? []), ...verges(x0, z0, size), ...fences(tracks, key, data, sides), ...tramside(tracks, key, data, sides)]; // and those along the tracks in Dronning Eufemias gate
   const notes = new Notes();
   if (sown.length) add('facade', hedges(sown, x0, z0, size, { houses: housesBy(cell), height: drawn, street: onStreet, house: surroundings.building, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z) }, notes), notes.rows);
+  // Walls of stone beside footways high over the street or the tracks next to them, with a low wall on top where the map has nothing there.
+  const upper = bedAt(x0 + size / 2, z0 + size / 2)?.terraces((x, z) => terrain.drawn(x, z) ?? 0) ?? [];
+  if (upper.length) { const held = new Mesher(x0, z0, true); terraces(held, upper, x0, z0, size, fencedBy(data?.hedges ?? [], (x, z) => !onStreet(x, z))); add('facade', held.part()); }
   // Just behind a tunnel's mouth the land may lie lower than its roof: what grew there would hang in the opening (Berg).
   const shafts = tubes.map(({ q, high }) => ({ p: q.flatMap((c) => [c.x, c.z]), high, x: q[0].x, z: q[0].z }));
   const inTube = (x: number, z: number): boolean => { let y: number | undefined; return shafts.some((t) => Math.abs(t.x - x) < 25 && Math.abs(t.z - z) < 25 && inside(x, z, t.p) && (y ??= height(x, z)) < t.high - 0.3); };
   const forests = trees([{ at: data?.trees ?? [], spruce: 0, mapped: 1 }, { at: extra.trees, spruce: 0.35 }, { at: extra.wood, spruce: 0.7 }], x0, z0, size, (x, z) => fortress(x, z) ?? height(x, z), tracks, (x, z, mapped) => built(x, z) || decked(x, z, 0.6) || surroundings.building(x, z) || (known && !mapped && onStreet(x, z)) || reserved(x, z) || inTube(x, z), data?.garden, canopyOf(data, x0, z0, size).trees); // areas/eufemia.ts draws those
   forests.push(...tufts(vergeOf(cell), x0, z0, size, drawn, (x, z) => built(x, z) || decked(x, z, 0) || surroundings.building(x, z) || onStreet(x, z) || reserved(x, z) || tracks.platform(x, z) < 1));
   if (!far) parts.push(...detail(cell));
+  const walks = footways(data?.roads ?? []);
   const result: ChunkResult = {
-    kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: (data?.roads ?? []).filter(driven).map(({ w, p, o, l, h }): ChunkResult['streets'][number] => ({ w, p, o, l, h })).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: patch(terrain, cell, x0, z0, size), parts, forests, walks: feet,
+    kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: (data?.roads ?? []).filter(driven).map((r): ChunkResult['streets'][number] => { const { w, p, o, l, h } = r, f = walks.get(r); return { w, p, o, l, h, ...(f && { f }) }; }).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: patch(terrain, cell, x0, z0, size), parts, forests, walks: feet,
     quiet: farOf(cell).roads.filter(driven).map(({ w, p }) => ({ w, p })), mouths: (data?.roads ?? []).filter(crosses).map(({ w, p }) => ({ w, p })), ...(lacks.length && { lacks }),
     bikes: data && stands({ ...data, trees: [...data.trees, ...extra.trees, ...extra.wood] }, halts, { x: x0, z: z0, size }, {
       road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),

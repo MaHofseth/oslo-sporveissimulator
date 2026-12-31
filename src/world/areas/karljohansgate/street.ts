@@ -1,4 +1,5 @@
 import { lamps } from '../../../shade/lamps';
+import { offTracks, onTrack, TALL } from '../../oldways';
 import { Works, face, type Plan } from '../karljohan/kit';
 import type { Cell, Face, Layer, Point } from '../../landmarks/builder';
 import type { Height } from './houses';
@@ -26,7 +27,15 @@ export function furniture(): Thing[] {
     }
     if (walk && a > WALK) out.push({ kind: 'sign', s: a + 0.4, d: 4 });
   }
-  return out.filter((t) => TRAMS.every((r) => Math.abs(t.s - r) > CLEAR - 0.1) && STRETCHES.some(([a, b]) => t.s > a && t.s < b));
+  return out.filter((t) => TRAMS.every((r) => Math.abs(t.s - r) > CLEAR - 0.1) && STRETCHES.some(([a, b]) => t.s > a && t.s < b)).flatMap(besideRails);
+}
+/** How far each of them reaches to its sides, and how far it may be moved towards the houses to stand clear of an old track. */
+const WIDE = { lamp: 0.3, planter: 0.9, bench: 0.3, bin: 0.3, sign: 0.35 } as const, OVER = { lamp: 0.5, planter: 0, bench: 0.4, bin: 0.4, sign: 0.4 } as const;
+/** A thing where it is, a little nearer to the houses or, if it is a lamp, across the street; nothing if an old track leaves no room for it. */
+function besideRails(t: Thing): Thing[] {
+  const clear = (d: number): boolean => { const { x, z } = along(t.s, d); return !onTrack(x, z, WIDE[t.kind], t.kind === 'lamp' ? TALL : undefined); };
+  for (const d of t.kind === 'lamp' ? [t.d, t.d < 0 ? 2.8 : -4] : [t.d]) for (let o = 0; o <= OVER[t.kind]; o += 0.1) if (clear(d + Math.sign(d) * o)) return [o || d !== t.d ? { ...t, d: d + Math.sign(d) * o } : t];
+  return [];
 }
 
 /** Tall dark lamp with its lantern hanging from a curl, as along the whole street. `tx`, `tz` points the way it leans. */
@@ -66,7 +75,7 @@ const CAFES: readonly [x: number, z: number, n: number, css: string][] = [[566, 
 function cafe(o: Sets, [x0, z0, n, css]: (typeof CAFES)[number], y: Height): void {
   const a = alongAt(x0, z0);
   for (let i = 0; i < n; i++) {
-    const k = (i - (n - 1) / 2) * 3, x = x0 + a.dx * k, z = z0 + a.dz * k, g = y(x, z), b = o.summer;
+    const k = (i - (n - 1) / 2) * 3, x = x0 + a.dx * k, z = z0 + a.dz * k, g = y(x, z), b = o.summer; if (onTrack(x, z, 1.35, TALL)) continue;
     b.lathe('stone', [x, -z], [[0.03, g], [0.03, g + 2.3]], '#b9b6ae', 4); b.lathe('stone', [x, -z], [[1.35, g + 2.1], [1.3, g + 2.22], [0.02, g + 2.75]], css, 8);
     b.lathe('stone', [x, -z], [[0.42, g + 0.72], [0.42, g + 0.76], [0.01, g + 0.765]], '#8b6b48', 8);
     for (let c = 0; c < 4; c++) { const t = c * 1.571 + 0.5, u = x + Math.cos(t) * 0.8, v = -z + Math.sin(t) * 0.8, f: Face = { u: u - Math.sin(t) * -0.2, v: v + Math.cos(t) * -0.2, du: -Math.sin(t), dv: Math.cos(t), len: 0.4 }; b.bar(f, 0, 0.4, g + 0.02, g + 0.46, -0.2, 0.2, '#3d4143', 0.9); b.bar(f, 0, 0.4, g + 0.46, g + 0.86, 0.15, 0.2, '#3d4143'); }
@@ -110,7 +119,7 @@ export function dressStreet(o: Sets, y: Height, from: number, to: number): void 
   for (const c of CAFES) if (here(c[0], c[1])) cafe(o, c, y);
   if (here(775, 635)) {
     // Iron bollards where the cars must turn off.
-    for (const [x, z] of [[731.1, 612.9], [736.2, 615.6], [738, 616.5], [741.9, 618.6]]) b.lathe('stone', [x, -z], [[0.1, y(x, z) - 0.2], [0.09, y(x, z) + 0.8], [0.12, y(x, z) + 0.95], [0.01, y(x, z) + 1]], IRON, 6);
+    for (const { x, z } of offTracks([{ x: 731.1, z: 612.9 }, { x: 736.2, z: 615.6 }, { x: 738, z: 616.5 }, { x: 741.9, z: 618.6 }], () => 0.1)) b.lathe('stone', [x, -z], [[0.1, y(x, z) - 0.2], [0.09, y(x, z) + 0.8], [0.12, y(x, z) + 0.95], [0.01, y(x, z) + 1]], IRON, 6);
   }
   if (here(1022, 722)) hut(b, 1026, 722.6, y(1026, 722.6), Math.atan2(0.414, 0.91), '#a8322c'); // waffles by Basarene
   strings({ quad: (...a: Parameters<Works['quad']>) => { if (here(a[1][0], -a[1][2])) o.winter.quad(...a); } } as Works, y);

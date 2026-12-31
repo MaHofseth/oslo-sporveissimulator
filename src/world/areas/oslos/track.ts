@@ -1,4 +1,5 @@
 /** The railway itself: ballast, sleepers and rails, buffers, cuttings with their walls, tunnel mouths, and the overhead line. */
+import { railsOver } from '../../oldways';
 import { deckHeight } from '../../decks';
 import { roof } from '../../land';
 import { Mesher, rgb, type RGB, type Vec } from '../../mesh';
@@ -99,7 +100,7 @@ export function portalsOfTunnels(m: Mesher, dark: Mesher, land: (x: number, z: n
     if (under || hill - w.y > top - 1) continue;
     let l = 16; const free = (f: number): boolean => [-3.4, 0, 3.4].every((o) => { const [a, , b] = right(p, o, 0, f), r = rail(a, b); return !r || r.d > 1.9 || r.y < w.y - 4 || Math.hypot(a - w.x, b - w.z) < 4; });
     while (l > 2 && ![...Array(Math.round(l / 2)).keys()].every((k) => free(3 + k * 2))) l -= 2;
-    const at = (o: number, f: number, y: number): Vec => { const v = right(p, o, 0, f); return [v[0], y, v[2]]; }, end = land(...((v: Vec): [number, number] => [v[0], v[2]])(at(0, l, 0))) - 0.2, high = w.y + top - 0.1, low = Math.min(end, w.y) - 1;
+    const at = (o: number, f: number, y: number): Vec => { const v = right(p, o, 0, f); return [v[0], y, v[2]]; }, end = land(...((v: Vec): [number, number] => [v[0], v[2]])(at(0, l, 0))) - 0.2, over = [-3.4, 0, 3.4].flatMap((o) => [...Array(l).keys()].map((f) => { const [a, , b] = right(p, o, 0, f + 1); return (railsOver(a, b) ?? Infinity) - 0.12; })), high = Math.min(w.y + top - 0.1, ...over), low = Math.min(end, w.y) - 1;
     m.quad(at(-3.4, 1, high), at(3.4, 1, high), at(3.4, l, Math.min(high, end + 0.3)), at(-3.4, l, Math.min(high, end + 0.3)), EARTH); m.quad(at(3.4, 1, high), at(-3.4, 1, high), at(-3.4, l, Math.min(high, end + 0.3)), at(3.4, l, Math.min(high, end + 0.3)), EARTH);
     for (const o of [-3.4, 3.4]) { const c = [at(o, 1, low), at(o, l, low), at(o, l, Math.min(high, end + 0.3)), at(o, 1, high)] as const; m.quad(...c, SHADE); m.quad(c[1], c[0], c[3], c[2], SHADE); }
   }

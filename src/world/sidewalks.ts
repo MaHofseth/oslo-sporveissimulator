@@ -18,6 +18,8 @@ export const KERB = 0.12, LOW = 0.02, SILL = 0.03;
 const WIDE = 2.7, MOST = 5, LEAST = 0.55, ROUND = 4.5; // metres: usual width, up to a house that stands back, and the radius of corners
 /** Between two streets, as between the halves of one: so wide is an island at most, and so far from kerb to kerb it is paved all over. Wider or green ones have a rim of stone. */
 const ISLAND = 13, SOLID = 7, BORDER = 0.7;
+/** So many metres up or down from one street to the other there is a wall between them, not a slope. */
+const TERRACE = 0.8;
 /** Below this there is no island beside a place where there is no room for one at all. */
 const THIN = 2.2;
 /** Metres: the squares in which scraps of ground are looked for, and how many of them to each side make a place broad enough to be kept. */
@@ -338,8 +340,14 @@ export function sidewalks(key: string, t: Town): Laid {
     for (const [lo, hi] of spans.values()) if (hi > 0.02 && lo < 2.2) from = Math.max(from, hi + 0.03); else if (lo > 0) to = Math.min(to, lo - 0.05);
     const island = other < ISLAND && house > other - 0.3;
     to = Math.min(to, other / 2, island ? (other > SOLID || green(x + (nx * other) / 2, z + (nz * other) / 2) ? BORDER : MOST) : house < MOST ? house : WIDE);
-    // Rails: the strip gives way to them on either side.
     const y = t.height(x, z);
+    // Between two streets where the one lies high over the other it goes as far as the wall between them, and the lower one's keeps clear of that.
+    let edge = false;
+    if (island && Math.abs(t.height(x + nx * other, z + nz * other) - y) > TERRACE) {
+      let r = 0, h = y; while (r < other && Math.abs((h = t.height(x + nx * (r + 0.1), z + nz * (r + 0.1))) - y) < 0.1 + r * 0.05) r += 0.1;
+      if (r < other && Math.abs(t.height(x + nx * (r + 0.5), z + nz * (r + 0.5)) - y) > TERRACE) { edge = h < y; bank = true; to = Math.min(house, r < WIDE + 1 ? r : WIDE, edge ? MOST : r - FALL - 0.1); }
+    }
+    // Rails: the strip gives way to them on either side.
     if (t.tracks.distance(x, z, y) < to + 4) {
       const tight = swept(x, z, nx, nz, y), bad = (r: number): boolean => tight(x + nx * r, z + nz * r);
       let clear = -1, shift = from;
@@ -350,8 +358,8 @@ export function sidewalks(key: string, t: Town): Laid {
     // Two edges in the same place leave only one behind, so the far one may be missing: nothing is laid in a street all the same.
     for (let r = from + 0.3; r < to + 0.4; r += 0.45) { const px = x + nx * Math.min(r, to), pz = z + nz * Math.min(r, to); if (inStreet(px, pz)) { to = Math.max(0, r - 0.8); break; } }
     if (to > 0.3 && Math.abs(t.height(x + nx * to, z + nz * to) - t.height(x + nx * from, z + nz * from)) > (to - from) * 0.3) { to = 0; bank = true; }
-    p.r0 = from; p.r1 = to; p.wall = house - to < 0.6 ? 1 : 0;
-    if (p.wall && own) p.top = SILL;
+    p.r0 = from; p.r1 = to; p.wall = house - to < 0.6 || edge ? 1 : 0;
+    if (p.wall && own && !edge) p.top = SILL;
     const low = sill(x + nx * to, z + nz * to); if (low !== undefined) p.top = Math.min(p.top, low);
     const mx2 = x + (nx * other) / 2, mz2 = z + (nz * other) / 2; if (island && !bank && other < SOLID && !green(mx2, mz2) && !bare(mx2, mz2, t.height)) p.seam = other;
     p.hard = to - from < LEAST;

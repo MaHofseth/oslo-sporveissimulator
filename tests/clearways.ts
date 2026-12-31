@@ -15,6 +15,7 @@ import { cutAway, drawnFor, patch } from '../src/world/ground';
 import { Index2d, Near } from '../src/world/index2d';
 import { charting, digging, land, placeAt, SITES } from '../src/world/land';
 import { Mesher, type Part } from '../src/world/mesh';
+import { Cutting } from '../src/world/metro/cutting';
 import { MetroStructures } from '../src/world/metro/structures';
 import { kerbs } from '../src/world/street/brink';
 import { mouthsOf, portal } from '../src/world/mouths';
@@ -98,8 +99,8 @@ export const TUBE = 'a tube or the earth on it';
 /** And the kerb of a street that ends over one, which is part of that street: only `gone`, where it lies on the very edge, is no fault of it. */
 export const KERB = 'a kerb over a tunnel';
 /** The town, loaded: what the chunk worker knows. */
-export async function town(): Promise<{ net: NetworkData; /** The ground of a square, as its triangles. */ ground: (key: string) => Part; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number; /** The map's own, before anything is laid into it. */ map: (x: number, z: number) => number | undefined }> {
-  const net: NetworkData = withMetro(JSON.parse(readFileSync('public/map/network.json', 'utf8'))), /* as the game has it: without its lines the metro has no platforms, nor the land round them */ terrain = new Terrain(net, ''), size = net.chunkSize, real = globalThis.fetch;
+export async function town(folder: 'map' | 'old' = 'map'): Promise<{ net: NetworkData; /** The ground of a square, as its triangles. */ ground: (key: string) => Part; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number; /** The map's own, before anything is laid into it. */ map: (x: number, z: number) => number | undefined }> {
+  const net: NetworkData = withMetro(JSON.parse(readFileSync(`public/${folder}/network.json`, 'utf8'))), /* as the game has it: without its lines the metro has no platforms, nor the land round them */ terrain = new Terrain(net, ''), size = net.chunkSize, real = globalThis.fetch;
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
   const platforms = layout(net), tracks = new Tracks(net), scenery = new Scenery(net, terrain);
@@ -117,7 +118,7 @@ export async function town(): Promise<{ net: NetworkData; /** The ground of a sq
   for (const p of PORTALS) { const to = new Works(Math.round(p.x), Math.round(p.z)); drawMouth(to, p); works('a portal', to); }
   for (const s of (new MetroStructures(net) as unknown as { sites: { x: number; z: number; r: number; draw(to: Works, ground: typeof height, inner: Mesher): void }[] }).sites) { const to = new Works(Math.round(s.x), Math.round(s.z)), inner = new Mesher(to.x0, to.z0); s.draw(to, drawn, inner); works('a structure of the metro', to, inner); }
   const mouths = mouthsOf(net.mouths), props = new Map<string, Part | undefined>();
-  const tubes = (key: string): Part | undefined => { if (!props.has(key)) { const [i, j] = key.split('_').map(Number); props.set(key, tracks.runs.has(key) ? tracks.build(key, i * size, j * size, near).props : undefined); } return props.get(key); };
+  const tubes = (key: string): Part | undefined => { if (!props.has(key)) { const [i, j] = key.split('_').map(Number); props.set(key, tracks.runs.has(key) ? tracks.build(key, i * size, j * size, { ...near, drawn: drawnFor(terrain, terrain.cells.get(key)! as Cell) }).props : undefined); } return props.get(key); };
 
   const pile = (key: string): { pile: Pile; cut: (x: number, z: number) => boolean } => {
     const cell = terrain.cells.get(key)! as Cell, x0 = cell.i * size, z0 = cell.j * size, M = 6, pile = new Pile([x0 - M, z0 - M, x0 + size + M, z0 + size + M]);
@@ -451,6 +452,52 @@ export function teeth(t: Town, keys: readonly string[], step = 1, by = 0.3): { l
           k = b + 2;
         }
       }
+    }
+  }
+  return out;
+}
+
+/** Every face of a pile that is seen from above at a place, no higher than `top`. */
+function floors(pile: Pile, x: number, z: number, top: number, but: (what: string) => boolean): number[] {
+  const q = pile as unknown as { cells: Map<number, number[]>; key(i: number, j: number): number }, P = pile.pos, out: number[] = [];
+  for (const t of q.cells.get(q.key(Math.floor(x / C), Math.floor(z / C))) ?? []) {
+    const o = t * 9, ax = P[o], az = P[o + 2], ux = P[o + 3] - ax, uz = P[o + 5] - az, vx = P[o + 6] - ax, vz = P[o + 8] - az, d = ux * vz - uz * vx; if (d > -1e-7) continue;
+    const px = x - ax, pz = z - az, u = (px * vz - pz * vx) / d, v = (ux * pz - uz * px) / d; if (u < -1e-4 || v < -1e-4 || u + v > 1.0001) continue;
+    const y = P[o + 1] + (P[o + 4] - P[o + 1]) * u + (P[o + 7] - P[o + 1]) * v; if (y < top && !but(pile.names[pile.kind[t]])) out.push(y);
+  }
+  return out;
+}
+
+/**
+ * The mouths of the tunnels, tram and metro, but for those the scenery draws itself: how far the floor right inside lies off the one right outside, at its worst from
+ * wall to wall. What lies on the floor, a rail's cover say, may end there: it is enough that what is on top on one side meets something on the other.
+ */
+export function sills(t: Town): { mouths: number; off: { name: string; x: number; z: number; by: number; across: number }[] } {
+  const at = near(t), out: ReturnType<typeof sills> = { mouths: 0, off: [] }, { edges } = t.net;
+  edges.forEach((e, i) => { if (e.tunnel) for (const end of ['a', 'b'] as const) {
+    const n = e.y.length - 1, k = end === 'a' ? 0 : n, j = end === 'a' ? 1 : n - 1; if (!e.next[end].some((l) => !edges[l.edge].tunnel) || e.own?.some((a, q) => q % 2 === 0 && k >= a && k <= e.own![q + 1])) continue;
+    const x = e.p[2 * k], z = e.p[2 * k + 1], y = e.y[k], l = Math.hypot(e.p[2 * j] - x, e.p[2 * j + 1] - z), dx = (e.p[2 * j] - x) / l, dz = (e.p[2 * j + 1] - z) / l; let by = 0, across = 0; out.mouths++;
+    for (let q = -12; q <= 12; q++) {
+      const o = q * 0.2; if (Math.abs(q) === 8) continue; // the very edge of the metro's ballast
+      const [a, b] = [-0.01, 0.01].map((s) => { const X = x + dx * s - dz * o, Z = z + dz * s + dx * o, q = at(X, Z)!, open = q.cut(X, Z); return floors(q.pile, X, Z, y + 1.3, (what) => what === 'the ground' && open); });
+      if (!b.length && Math.abs(o) > 2.1) continue; // in the wall, where two tubes part
+      const d = a.length && b.length ? Math.min(...a.map((h) => Math.abs(h - Math.max(...b))), ...b.map((h) => Math.abs(h - Math.max(...a)))) : 9; if (d > by) { by = d; across = o; }
+    }
+    if (by > 0.01) out.off.push({ name: `${e.third ? 'metro' : 'tram'} ${i}${end}`, x, z, by, across });
+  } });
+  return out;
+}
+
+/** The walls of the metro's cuttings (metro/cutting.ts), every half metre: where the ground behind one stands over its top, so that one would look in under it. */
+export function brims(t: Town): { looked: number; off: { x: number; z: number; by: number }[] } {
+  const at = near(t), out: ReturnType<typeof brims> = { looked: 0, off: [] }, cutting = new Cutting(t.net);
+  for (const list of cutting.sections.values()) for (let i = 1; i < list.length; i++) for (const side of [-1, 1] as const) {
+    const [a, b] = [list[i - 1], list[i]]; if (b.k !== a.k + 1 || !(side < 0 ? a.wl && b.wl : a.wr && b.wr)) continue;
+    for (const f of [0, 0.25, 0.5, 0.75]) {
+      const m = (u: number, v: number): number => u + (v - u) * f, spot = (more: number): [number, number] => { const p = (q: typeof a): [number, number] => { const o = side * ((side < 0 ? q.l : q.r) + more); return [q.x - q.dz * o, q.z + q.dx * o]; }, [u, v] = [p(a), p(b)]; return [m(u[0], v[0]), m(u[1], v[1])]; };
+      const [x, z] = spot(0.2), [X, Z] = spot(0.4), y = m(a.y, b.y); if (cutting.bridged(x, z, -1.5)) continue; const p = at(x, z), q = at(X, Z); if (!p || !q || q.cut(X, Z)) continue;
+      const wall = floors(p.pile, x, z, y + 12, (what) => what !== TUBE), land = floors(q.pile, X, Z, y + 12, (what) => what !== 'the ground'); if (!wall.length || !land.length) continue;
+      out.looked++; const by = Math.max(...land) - Math.max(...wall); if (by > 0) out.off.push({ x, z, by });
     }
   }
   return out;
