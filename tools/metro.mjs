@@ -319,7 +319,7 @@ export function metroStops(index, geo, edges, first) {
  * station and its bridge at Forskningsparken), read from those sources so that both stay one: `at(x, z)` the height of its rails, if it has them there, and `own(x, z)` whether it draws the track
  * itself. `halls` are the stations whose platforms it draws.
  */
-export function scenery(read, land) {
+export function scenery(read) {
   const nums = (s) => [...s.matchAll(/\[([-\d.]+), ([-\d.]+), ([-\d.]+)\]/g)].map((m) => m.slice(1).map(Number));
   const storo = read('src/world/areas/storo/rails.ts'), sinsen = read('src/world/areas/sinsen/rails.ts'), major = read('src/world/areas/majorstuen/plan.ts'), park = read('src/world/areas/forskningsparken/plan.ts');
   const lines = [...['west', 'east'].map((k) => nums(storo.match(new RegExp(`${k}: (\\[\\[.*?\\]\\])`))[1])),
@@ -327,7 +327,7 @@ export function scenery(read, land) {
     ...sinsen.slice(sinsen.indexOf('export const UNDERGROUND'), sinsen.indexOf('const BOX')).split('[[').slice(1).map((p) => nums(`[${p}`))];
   const S = Object.fromEntries([...major.match(/STATION = \{([^}]*)\}/)[1].matchAll(/(\w+): ([-\d.]+)/g)].map((m) => [m[1], +m[2]]));
   const profile = major.match(/RAILS = line\('([^']*)'\)/)[1].trim().split(/\s+/).map((q) => q.split(',').map(Number));
-  const [cut, end] = ['CUT', 'END'].map((k) => +major.match(new RegExp(`${k} = ([\\d.]+)`))[1]), stones = 0.1 + +major.match(/STONES = ([\d.]+)/)[1];
+  const [cut, end] = ['CUT', 'END'].map((k) => +major.match(new RegExp(`${k} = ([\\d.]+)`))[1]);
   const station = (x, z) => { const a = x - S.x, b = z - S.z; return [a * S.ux + b * S.uz, a * S.nx + b * S.nz]; };
   const tracks = [...major.slice(major.indexOf('export const TRACKS')).matchAll(/line\('([^']*)'\)/g)].slice(0, 2).map((m) => m[1].trim().split(/\s+/).map((q) => q.split(',').map(Number)));
   const along = (p, s) => { for (let i = 1; i < p.length; i++) if (s <= p[i][0] || i === p.length - 1) { const [a, b] = p[i - 1], [c, e] = p[i]; return b + (e - b) * Math.max(0, Math.min(1, (s - a) / (c - a))); } };
@@ -342,24 +342,64 @@ export function scenery(read, land) {
     return best;
   };
   return {
-    // Beyond the cutting at Majorstuen the rails lie on the stones on the ground, as in railY of src/world/areas/majorstuen/ground.ts.
-    at(x, z) {
-      const [s] = station(x, z);
-      if (mine(x, z, -60)) { const t = Math.max(0, Math.min(1, (s - cut + 12) / 24)); return rails(Math.min(s, cut)) * (1 - t) + (land(x, z) + stones) * t; }
-      return onLine(x, z)?.y;
-    },
+    at(x, z) { return mine(x, z, -60) ? rails(station(x, z)[0]) : onLine(x, z)?.y; },
+    /** Beyond the cutting at Majorstuen the scenery's rails lie on the map's own land, which must follow them. */
+    onLand(x, z) { return mine(x, z, cut + 4); },
     own(x, z) { return mine(x, z, -40) || !!onLine(x, z); },
     halls: new Set(['Majorstuen', 'Storo', 'Forskningsparken', 'Røa']),
   };
 }
 
+/** What is steeper than the metro climbs is drawn out along the track, the two ends of each such step moved towards each other; `s` metres between the heights `y`, those in `keep` held. */
+function drawOut(y, s, keep, most = STEEPEST * 0.98) {
+  for (let round = 0, steep = true; steep && round < 3000; round++) {
+    steep = false;
+    for (let m = 1; m < y.length; m++) { const d = y[m] - y[m - 1], over = Math.abs(d) - most * s, p = keep[m - 1], q = keep[m]; if (over < 1e-4 || (p && q)) continue; steep = true; const by = Math.sign(d) * over; if (!p) y[m - 1] += q ? by : by / 2; if (!q) y[m] -= p ? by : by / 2; }
+  }
+}
+/** Where the gradient changes at a stroke it is eased, `keep` as above. */
+function unbend(y, s, keep) {
+  for (let pass = 0; pass < 400; pass++) {
+    let worst = 0;
+    for (let m = 1; m < y.length - 1; m++) { const c = y[m + 1] - 2 * y[m] + y[m - 1]; if (keep[m] || Math.abs(c) / s < 0.018) continue; y[m] += c / 3; worst = Math.max(worst, Math.abs(c) / s); }
+    if (!worst) break;
+  }
+}
+/** Metres between the middles of two tracks that still share a bed by their points, and where they are quite apart: for those that leave the same points, and for others side by side. */
+const SAME = [1.9, 5, 3.2];
+/**
+ * Two tracks that part at points lie at one height as long as they lie in each other's bed; each solved along its own line they came to differ by up to a quarter of a metre.
+ * Each goes half of the way to the other, square across, and it fades out as they part. Not between a track and the one it goes on as, nor where one crosses over the other.
+ * The heights of `edges` are changed, not at their nodes, nor where `own` has them by hand. Returns the most that any was moved.
+ */
+export function together(edges, own = () => false) {
+  const C = 5, cells = new Map(), key = (x, z) => `${Math.floor(x / C)},${Math.floor(z / C)}`, by = edges.map((e) => e.y.map(() => 0)); let most = 0;
+  edges.forEach((e, i) => { for (let k = 1; k < e.xz.length; k++) for (const q of new Set([key(...e.xz[k - 1]), key(...e.xz[k])])) { const l = cells.get(q); if (l) l.push([i, k]); else cells.set(q, [[i, k]]); } });
+  edges.forEach((e, i) => e.xz.forEach(([x, z], k) => {
+    if (own(x, z)) return; const best = new Map();
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [j, m] of cells.get(key(x + a * C, z + b * C)) ?? []) {
+      if (j === i) continue; const f = edges[j], [p, q] = [f.xz[m - 1], f.xz[m]], ux = q[0] - p[0], uz = q[1] - p[1], t = ((x - p[0]) * ux + (z - p[1]) * uz) / (ux * ux + uz * uz || 1); if (t < 0 || t > 1) continue;
+      const d = Math.hypot(p[0] + ux * t - x, p[1] + uz * t - z), dy = f.y[m - 1] + (f.y[m] - f.y[m - 1]) * t - e.y[k]; if (Math.abs(dy) < 0.5 && d < (best.get(j)?.d ?? ([e.a, e.b].some((n) => n === f.a || n === f.b) ? SAME[1] : SAME[2]))) best.set(j, { d, dy, far: [e.a, e.b].some((n) => n === f.a || n === f.b) ? SAME[1] : SAME[2] });
+    }
+    let sum = 0, n = 0; for (const { d, dy, far } of best.values()) { sum += (dy / 2) * Math.max(0, Math.min(1, (far - d) / (far - SAME[0]))); n++; }
+    if (n) by[i][k] = sum / n;
+  }));
+  // Eased over 10 m along each, and to nothing at its ends and where it is held, so that no gradient jumps.
+  edges.forEach((e, i) => {
+    const last = e.y.length - 1, step = e.length / last, r = Math.max(1, Math.round(5 / step)), v = by[i]; if (!v.some((q) => q)) return;
+    const held = e.xz.flatMap(([x, z], k) => (k === 0 || k === last || own(x, z) ? [k] : [])), free = (k) => Math.min(...held.map((h) => Math.abs(h - k))) * step;
+    const w = v.map((_, k) => { let s = 0; for (let j = k - r; j <= k + r; j++) s += v[Math.max(0, Math.min(last, j))]; return (s / (2 * r + 1)) * Math.min(1, free(k) / 8); }); const steepest = Math.max(STEEPEST * 0.98, ...e.y.slice(1).map((y, k) => Math.abs(y - e.y[k]) / step)); e.y = e.y.map((y, k) => y + w[k]); const keep = e.xz.map(([x, z], k) => k === 0 || k === last || own(x, z)); drawOut(e.y, step, keep, steepest); unbend(e.y, step, keep); most = Math.max(most, ...w.map(Math.abs)); });
+  return most;
+}
+
 /** Sample ranges of each edge whose track the scenery draws, as pairs of first and last; undefined where there are none. */
-export function ownRanges(edges, own) {
+export function ownRanges(edges, own, onLand = () => false) {
   for (const e of edges) {
     if (!e.third) continue;
     const out = [];
     e.xz.forEach(([x, z], k) => { if (!own(x, z)) return; if (out.length && out.at(-1) === k - 1) out[out.length - 1] = k; else out.push(k, k); });
     e.own = out.length ? out : undefined;
+    if (e.own) e.laid = e.xz.map(([x, z]) => onLand(x, z)); // only for the builder's land
   }
 }
 
@@ -473,7 +513,7 @@ export const GRADES = {
   gap: 5.6, room: 4.6, reach: 18, grade: 0.025,
   over: [
     { name: 'Holmenkollbanen over Sognsvannsbanen at Frøen', at: [-1055, -1810], up: 0, grade: 0.02, low: 0.035, reach: 12 },
-    { name: 'Røabanen over Sognsvannsbanen and Holmenkollbanen west of Majorstuen', at: [-1032, -1643], up: 0, grade: 0.02, low: 0.035, reach: 12 },
+    { name: 'Røabanen over Sognsvannsbanen and Holmenkollbanen west of Majorstuen', at: [-1032, -1643], up: 0.1, grade: 0.012, low: 0.055, reach: 8, beside: true }, // hardly raised, as Holmenkollbanen's track beside it lies on the ground; the lower are level again before they lie beside their neighbours
   ],
   roads: [
     { name: 'Slemdalsveien at Frøen', at: [-1036, -1954], top: 62, thick: 0.5, grade: 0.02, reach: 12 }, // a thin slab, and a short dip, so that the street beside it does not drop like a stair
@@ -575,7 +615,7 @@ export const GRADES = {
  * steeper than STEEPEST.
  */
 export const LEVELS = [
-  { name: 'Majorstuen to Frøen', box: [-1130, -1875, -960, -1580], rails: [-1135, -1895, -955, -1545], reach: 30, lift: { axis: 1, at: [[-1580, 1.2], [-1890, 0]] }, west: { z: -1665, x: [-1060, -1150] } },
+  { name: 'Majorstuen to Frøen', box: [-1130, -1875, -960, -1580], rails: [-1135, -1895, -955, -1545], reach: 30, lift: { axis: 1, at: [[-1580, 0], [-1890, 0]] }, from: [0, 14], west: { z: -1665, x: [-1060, -1150] } },
   { name: 'Hasle to Økern', box: [3840, -990, 4170, -690], rails: [3855, -965, 4140, -700], reach: 30, lift: { axis: 0, at: [[3855, -0.55], [4120, 0]] } },
   // Stovner: the track comes in through a trough with its floor at 172 to 173 m, and the platforms lie under a lid with the roundabout of
   // Fossumveien on it at 178.6 m. `hold`: from the portal the rails climb gently through the station, as far as `to` metres, and are back at
@@ -583,6 +623,7 @@ export const LEVELS = [
   { name: 'Stovner', box: [10690, -4910, 10990, -4770], rails: [10700, -4860, 10850, -4795], reach: 40, lift: { axis: 0, at: [[10690, 0], [10990, 0]] }, hold: { grade: 0.007, to: 112, back: 150 } },
 ];
 const STEEPEST = 0.065;
+/** Metres along the track from the scenery's where the rails begin to count, and over how many more; `from` of a place, where the scenery's lie at Kartverket's height too. */
 const HOLD = [40, 60];
 
 /** The ground of a place every 5 m, with a point more than 1.5 m off the middle of the nine round it (a ramp down to a garage, say) brought to that. */
@@ -634,7 +675,7 @@ function levels(place, edges, nodeY, own, file) {
     const s = step(e), last = e.y.length - 1, at = owned[i].flatMap((v, m) => (v ? [m] : []));
     return e.y.map((_, m) => {
       const d = Math.min(...at.map((k) => Math.abs(k - m) * s), (far.get(e.a) ?? Infinity) + m * s, (far.get(e.b) ?? Infinity) + (last - m) * s);
-      return 1 - fade(Math.max(0, d - HOLD[0]) / HOLD[1]);
+      const [a, b] = place.from ?? HOLD; return 1 - fade(Math.max(0, d - a) / b);
     });
   };
   const notes = [], touched = new Set(), off = edges.map(() => []);
@@ -746,7 +787,7 @@ export function grades(edges, nodeY, own, file = 'data/raw/metro-bridges-dtm1.js
   // Every change, as an edge, a place on it, how far up (or down), and how fast it may fade.
   const changes = [];
   for (const o of GRADES.over) {
-    const near = (e) => e.xz.some(([x, z]) => Math.hypot(x - o.at[0], z - o.at[1]) < 40);
+    const near = (e) => e.xz.some(([x, z]) => Math.hypot(x - o.at[0], z - o.at[1]) < 40), from = changes.length;
     edges.forEach((e, i) => {
       if (!e.bridge || !near(e)) return;
       edges.forEach((f, j) => {
@@ -760,6 +801,8 @@ export function grades(edges, nodeY, own, file = 'data/raw/metro-bridges-dtm1.js
         }
       });
     });
+    // Those under it that lie beside each other go as deep as the one that must go furthest: else there is a step between them.
+    if (o.beside) { const under = changes.slice(from).filter((c) => c.by < 0), most = Math.min(...under.map((c) => c.by)); for (const c of under) c.by = most; }
   }
   // Every track under a road is lowered as far as the one that must go furthest, so that they stay level with each other.
   for (const r of GRADES.roads) {
@@ -796,15 +839,8 @@ export function grades(edges, nodeY, own, file = 'data/raw/metro-bridges-dtm1.js
   edges.forEach((e, k) => {
     if (e.y.every((y, m) => Math.abs(y - was[k][m]) < 0.005)) return;
     const s = step(e), last = e.y.length - 1, keep = e.xz.map(([x, z], m) => m === 0 || m === last || own(x, z));
-    for (let pass = 0; pass < 400; pass++) {
-      let worst = 0;
-      for (let m = 1; m < last; m++) {
-        const c = e.y[m + 1] - 2 * e.y[m] + e.y[m - 1];
-        if (keep[m] || Math.abs(c) / s < 0.018) continue;
-        e.y[m] += c / 3; worst = Math.max(worst, Math.abs(c) / s);
-      }
-      if (!worst) break;
-    }
+    drawOut(e.y, s, keep);
+    unbend(e.y, s, keep);
     e.y = e.y.map((y) => Math.round(y * 100) / 100);
   });
   return notes;

@@ -144,11 +144,7 @@ export function* station(out: Sheets, land: Height): Generator<void> {
   for (const left of [false, true]) upright(out, across, (x, z) => Math.min(here(x, z), past(x, z)) - 0.15, (x, z) => Math.max(here(x, z), past(x, z)), BALLAST, left, 'asphalt'); yield;
   for (const n of [0, 1] as const) {
     const cuts: number[] = []; for (let s = CUT; s < END; s += 8) cuts.push(s); cuts.push(END);
-    const side = (o: number): Spot[] => cuts.map((s) => at(s, track(n, s) + o)), bed: Height = (x, z) => land(x, z) + 0.1, foot: Height = (x, z) => { const [s, d] = toStation(x, z); return Math.abs(d - track(n, s)) > 2 ? land(x, z) - 0.06 : bed(x, z); };
+    const side = (o: number): Spot[] => cuts.map((s) => at(s, track(n, s) + o)), bed: Height = (x, z) => rails(toStation(x, z)[0]) - STONES, foot: Height = (x, z) => { const [s, d] = toStation(x, z); return Math.abs(d - track(n, s)) > 2 ? Math.min(land(x, z) - 0.06, bed(x, z)) : bed(x, z); };
     lay(out, band(side(-1.7), side(1.7), false), stones, bed); lay(out, band(side(-2.4), side(-1.7), false), stones, foot); lay(out, band(side(1.7), side(2.4), false), stones, foot); yield;
   }
 }
-/** Top of the rails anywhere along them. Outside the cutting they lie on the land. */
-export const railY = (s: number, n: 0 | 1, land: Height): number => railAt(s, at(s, track(n, s)), land);
-/** The same at any place `s` metres along: also on the other way of the points at the far end. */
-export const railAt = (s: number, spot: Spot, land: Height): number => { if (s <= CUT - 12) return rails(s); const q = land(...spot) + 0.1 + STONES, t = Math.min(1, (s - CUT + 12) / 24); return s < CUT + 12 ? rails(Math.min(s, CUT)) * (1 - t) + q * t : q; };

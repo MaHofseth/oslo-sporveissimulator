@@ -7,6 +7,7 @@ import { area, inside, underground } from './osm.mjs';
 import { LINKS, PLACES, along, wallColour } from './places.mjs';
 import { writeFileSync } from 'node:fs';
 import { WIDTH, aside, middles } from './widths.mjs';
+import { apart, pieces } from './apart.mjs';
 import { bedSpots, clearRails, gentleStreets, liftRails, noPeaks, carRoads, lifts, profiles, refit } from './roadbed.mjs';
 
 const SIZE = 500, N = 50, G = SIZE / N; // chunk size, grid cells per chunk side, grid spacing
@@ -214,7 +215,7 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
   const walled = (e, k) => { for (let i = 0; i < (e.cut?.length ?? 0); i += 2) if (k >= e.cut[i] && k <= e.cut[i + 1]) return true; return false; };
   // Nor does it follow the trams' track on a bank of its own over the metro's (tools/bekkestua.mjs).
   const banked = (e, k) => !!e.bank?.some((_, j) => j % 2 === 0 && k >= e.bank[j] && k <= e.bank[j + 1]);
-  edges.forEach((e, i) => e.xz.forEach(([x, z], k) => samples.push({ x, z, y: e.y[k], e: i, k, bank: banked(e, k), deep: e.third && (e.tunnel || own(e, k)), bed: e.third ? (own(e, k, 10) ? 0.07 : BED) : 0, cut: walled(e, k) })));
+  edges.forEach((e, i) => e.xz.forEach(([x, z], k) => samples.push({ x, z, y: e.y[k], e: i, k, bank: banked(e, k), deep: e.third && (e.tunnel || (own(e, k) && !e.laid?.[k])), bed: e.third ? (e.laid?.[k] ? 0.25 : own(e, k, 10) ? 0.07 : BED) : 0, cut: walled(e, k) })));
   const key = (i, j) => (i + 4096) * 8192 + (j + 4096);
   const places = along(10);
   const street = new Map(); // grid point -> distance to the nearest track outside the depots
@@ -368,6 +369,7 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
       for (let o = 7; o <= 43; o += 6) for (const side of [-1, 1]) spots.push([s.x - (dz / l) * o * side, s.z + (dx / l) * o * side, (s.y + cover - SHOULDER * (o - 3)) * 100, true]);
     }
   }
+  const moves = heights.firm ? (i, j) => !heights.firm(i * G, j * G) : () => true; // the land of a street beside a cutting stays (tools/patches.mjs)
   for (let round = 0; round < 260; round++) for (const [x, z, y, least] of spots) { // BUILDCACHE: each corner read once, no arrays made for each spot
     const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j, low = u + v < 1; // the two triangles that get drawn
     const w0 = low ? 1 - u - v : 0, w1 = low ? u : 1 - v, w2 = low ? v : 1 - u, w3 = low ? 0 : u + v - 1;
@@ -376,10 +378,13 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
     // First fit all, then only the worst. Ground over the rails is worse than under them, as they stand up 5 cm.
     // Where two tracks side by side differ in height neither can be had, and the last rounds only see to it that no rail is covered.
     if (err > (round < 30 ? -1 : round < 200 ? -3 : -8) && err < (round < 30 ? 1 : round < 200 ? 9 : 16)) continue;
-    const f = (0.5 * err) / (w0 ** 2 + w1 ** 2 + w2 ** 2 + w3 ** 2);
-    memo.set(key(i, j), g0 + f * w0); memo.set(key(i + 1, j), g1 + f * w1); memo.set(key(i, j + 1), g2 + f * w2); memo.set(key(i + 1, j + 1), g3 + f * w3);
+    const m0 = moves(i, j) ? w0 : 0, m1 = moves(i + 1, j) ? w1 : 0, m2 = moves(i, j + 1) ? w2 : 0, m3 = moves(i + 1, j + 1) ? w3 : 0, all = m0 ** 2 + m1 ** 2 + m2 ** 2 + m3 ** 2;
+    if (!all) continue;
+    const f = (0.5 * err) / all;
+    memo.set(key(i, j), g0 + f * m0); memo.set(key(i + 1, j), g1 + f * m1); memo.set(key(i, j + 1), g2 + f * m2); memo.set(key(i + 1, j + 1), g3 + f * m3);
   }
   // Then the car roads, smooth along and level across, on the land as it is now (tools/roadbed.mjs); the rails and the rest keep the last word.
+  let slim = () => undefined; // a way's sample at a place on it, narrowed or moved as tools/apart.mjs says
   let lift = () => undefined; // the heights the game lays each piece of car road at (ROAD2)
   {
     const on = (x, z) => { const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j; return ((ground(i, j) * (1 - u) + ground(i + 1, j) * u) * (1 - v) + (ground(i, j + 1) * (1 - u) + ground(i + 1, j + 1) * u) * v) / 100; };
@@ -414,8 +419,9 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
     const roads = carRoads({ index, geo, ways, low, near: (e, pts) => ROADS.has(e.id) || (!e.fresh && (closestAlong(pts) <= REACH || LINKS.has(e.id))) || !!city && pts.some(([x, z]) => city.has(`${Math.floor(x / SIZE)}_${Math.floor(z / SIZE)}`)) }); // CITY: the land follows the streets that are only painted on it too
     if (process.env.ROAD_LINES) writeFileSync(process.env.ROAD_LINES, JSON.stringify(roads.map((r) => ({ id: r.id, p: r.pts.map((q) => q.map((v) => Math.round(v * 10) / 10)) })))); // for tools/roadheights.mjs
     if (roadHeights) for (const r of roads) roadHeights.add(r.id, r.pts);
-    const laid = profiles(roads, real, rail, over, (id) => !!roadHeights?.has(id)), beds = bedSpots(laid, rail, on, finer);
+    const laid = profiles(roads, real, rail, over, (id) => !!roadHeights?.has(id)), slimmed = apart(laid), was = lifts(laid.map((c) => Object.assign(c.map((q) => ({ ...q })), { ids: c.ids })), (q) => q); slim = was; for (const c of laid) for (const q of c) { if (q.narrow) q.w = q.narrow; if (q.move) { q.x -= q.dz * q.move; q.z += q.dx * q.move; } } const beds = bedSpots(laid, rail, on, finer);
     lift = lifts(laid);
+    notes.push(`${slimmed.places.length} places where two carriageways lay over each other at different heights: ${slimmed.n * 2} m of road narrowed, ${slimmed.moved * 2} m moved by up to a metre; worst ${slimmed.places.slice(0, 6).map((p) => `${p.x},${p.z} (${p.over.toFixed(1)} m over each other, ${p.dy.toFixed(1)} m apart)`).join('; ')}`);
     // Nor do they move the land heaped over the metro's tunnels.
     const heaped = new Set(); for (const [x, z, , least] of spots) if (least) for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) heaped.add(key(Math.floor(x / G) + a, Math.floor(z / G) + b));
     // Nor the land on and beside track in the open, nor over a tunnel by its mouth: the track's land wins (ROAD2: a road 15 m off raised the
@@ -437,7 +443,7 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
     }
     const set = (i, j, h) => memo.set(key(i, j), h), lines = PLACES.map((p) => along(G, [p])); let low = 0;
     // The one may undo a little of the other where a street runs close by the rails; the rails have the last word.
-    for (let round = 0; round < 3; round++) { gentleStreets({ lines, ground, set, size: G, kept: (i, j) => kept.has(key(i, j)) }); low = Math.max(low, clearRails({ spots, ground, set, size: G }).low); }
+    for (let round = 0; round < 3; round++) { gentleStreets({ lines, ground, set, size: G, kept: (i, j) => kept.has(key(i, j)) }); low = Math.max(low, clearRails({ spots, ground, set, size: G, firm: heights.firm && ((i, j) => !moves(i, j)) }).low); }
     notes.push(`and up again by at most ${(liftRails({ spots, ground, set, size: G }) / 100).toFixed(2)} m where it hung under them`);
     notes.push(`the land kept under every rail in the open, by at most ${(low / 100).toFixed(1)} m at a point of the grid`);
   }
@@ -526,8 +532,9 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
         : w && { t: /footway|path|cycleway|steps|pedestrian/.test(t.highway) ? 'f' : 'r', w, ...(lane && w < NARROW && { k: 1 }), ...(lane && middles(lane) && { l: middles(lane) }), ...(lane && /^(sett|cobblestone|unhewn_cobblestone)/.test(t.surface ?? '') && { q: 1 }) };
       const near = ROADS.has(e.id) || (!e.fresh && (closestAlong(pts) <= REACH || LINKS.has(e.id)));
       if (city && !near && !crossing && t.footway !== 'sidewalk' && road && pts.length > 1) into(pts, 15, (c, box) => { for (const p of clipLine(pts, ...box)) (c.far ??= { houses: [], roads: [] }).roads.push({ e, t: road.t, w, p }); });
-      if (road && pts.length > 1 && near) into(pts, 15, (c, box) => { const way = road.t !== 'r' ? 0 : t.oneway === '-1' ? -1 : t.oneway === 'yes' || t.junction === 'roundabout' || t.junction === 'circular' ? 1 : 0;
-        for (const p of clipLine(pts, ...box)) { const f = flat(way < 0 ? [...p].reverse() : p), h = road.t === 'r' ? lift(e.id, f) : undefined; c.roads.push({ ...road, p: f, ...(way && { o: 1 }), ...(h && { h }) }); } });
+      for (const part of road && pts.length > 1 && near ? (road.t === 'r' ? pieces(pts, w, (x, z) => slim(e.id, x, z)) : [{ p: pts, w }]) : []) into(part.p, 15, (c, box) => { const way = road.t !== 'r' ? 0 : t.oneway === '-1' ? -1 : t.oneway === 'yes' || t.junction === 'roundabout' || t.junction === 'circular' ? 1 : 0;
+        const { k, l, ...bare } = road, mine = part.w === w ? road : { ...bare, w: part.w, ...(lane && part.w < NARROW && { k: 1 }), ...(lane && middles({ ...lane, w: part.w }) && { l: middles({ ...lane, w: part.w }) }) };
+        for (const p of clipLine(part.p, ...box)) { const f = flat(way < 0 ? [...p].reverse() : p), h = road.t === 'r' ? lift(e.id, f) : undefined; c.roads.push({ ...mine, p: f, ...(way && { o: 1 }), ...(h && { h }) }); } });
     }
     const kind = t.natural === 'water' ? 'w'
       : t.golf === 'green' ? 'e' : t.golf === 'rough' ? 'm' : t.golf === 'bunker' ? 's' // Bogstad golfbane

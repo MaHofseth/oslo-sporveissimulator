@@ -7,12 +7,13 @@ import { inTheWay, leftToRight, level, oldHeights, oldLines, oldTracks, platform
 import { fitLand } from './oldland.mjs';
 import { ahead, buildChains, buildGraph, smoothHeights, smoothPlan } from './track.mjs';
 import { DEPOT_WAYS, JAR, SIDINGS, TRAMLINE, addLimits, buildDepots, buildSignals, buildStops, depotSites } from './railway.mjs';
-import { CUTTING, beneath, beside, bridgesOver, cutting, grades, joinUp, metroDirections, metroStops, metroWays, ownRanges, platformLines, roadland, scenery } from './metro.mjs';
+import { CUTTING, beneath, beside, bridgesOver, cutting, grades, joinUp, metroDirections, metroStops, metroWays, ownRanges, platformLines, roadland, scenery, together } from './metro.mjs';
 import { copyFileSync, existsSync, readFileSync, statSync } from 'node:fs'; // BUILDCACHE: copyFileSync, existsSync, statSync
 import { missing, removeOldChunks } from './files.mjs';
 import { packed } from './squares.mjs';
 import { deepWoods } from './woods.mjs';
 import { raise } from './raised.mjs';
+import { patched } from './patches.mjs';
 import { evenLand } from './even.mjs';
 import { AREAS, PLACES, rows } from './places.mjs';
 import { underBridges } from './underbridge.mjs';
@@ -75,7 +76,7 @@ if (lacking.length) {
 
 // Round Røabanen from the portal at Volvat to Hovseter the land and the rails are Kartverket's (tools/roabanen.mjs).
 const roa = roabanen(), roaland = roa ? roa.land : (h) => h;
-const osm = await loadOsm(), geo = geometry(osm.index), H = JSON.parse(await readFile('data/raw/heights.json', 'utf8')), land = heightGrid(H), measured = underBridges(land), heights = roadland(roaland(kolsasland(jarland(land14(eastland(ekland(westland(upland(measured)))), lines14Ways(osm.index, geo)))))); // kolsasland (WEST): Kolsåsbanen and Røabanen past Røa on Kartverket's ground (tools/kolsas.mjs); roadland: by the roads over the metro (tools/metro.mjs)
+const osm = await loadOsm(), geo = geometry(osm.index), H = JSON.parse(await readFile('data/raw/heights.json', 'utf8')), land = heightGrid(H), measured = underBridges(land), heights = roadland(patched(roaland(kolsasland(jarland(land14(eastland(ekland(westland(upland(measured)))), lines14Ways(osm.index, geo))))))); // kolsasland (WEST): Kolsåsbanen and Røabanen past Røa on Kartverket's ground (tools/kolsas.mjs); roadland: by the roads over the metro (tools/metro.mjs)
 log(`${osm.tiles.length} tiles, ${osm.index.size} elements`);
 
 // The Briskeby line, line 11's own, is being rebuilt until 2027. Its missing middle is laid already here, or the track would end in the street.
@@ -285,7 +286,7 @@ const sites = depotSites(osm.index, geo);
 const halls = sites.flatMap((d) => d.buildings.filter((b) => b.hall).map((b) => b.outer));
 // Where the scenery models the metro by hand (tools/metro.mjs), its bridges are its own: the track on them is not cut off from the rest, as at
 // Forskningsparken the platforms reach over the bridge, and a train must have them whole on its edge.
-const handmade = scenery((f) => readFileSync(f, 'utf8'), heights.at);
+const handmade = scenery((f) => readFileSync(f, 'utf8'));
 stops14(osm.index, geo); // L14: a stop position OSM leaves out at Frognerseteren
 const metroLaid = metroWays(osm.index, geo, heights.covered, new Set(JAR.ways)).map((w) => (w.tags.bridge && w.nodes.every((n) => handmade.own(...geo.pos(n))) ? { ...w, tags: { ...w.tags, bridge: undefined } } : w)).map(underLid); // EAST: the track under its lids
 const graph = buildGraph(osm, geo, (way) => sites.find((d) => d.owns(way))?.id, heights.covered, metroLaid);
@@ -344,6 +345,16 @@ pins.push(...sunken.pins); metroNodeY = metroY();
   const at = [...osm.index.values()].filter((n) => n.type === 'node' && n.tags?.public_transport === 'stop_position' && n.tags.subway === 'yes' && n.tags.name).map((n) => { const [x, z] = geo.pos(n.id); return { name: n.tags.name, x, z }; });
   log(eastLevels(metro, metroNodeY, heights.at, at, platformLines(osm.index, geo), eastWays(osm.index, geo)).join('\n'));
 }
+// Beyond the cutting at Majorstuen the solver would draw the rails up towards the coarse land over the last metres: they are the station's to the end, and go on level from there
+// until Kartverket's ground takes over (`from` of LEVELS in tools/metro.mjs).
+metro.forEach((e) => {
+  const last = e.y.length - 1, step = e.length / last, mine = e.xz.map((p) => handmade.onLand(...p)); if (!mine.includes(true)) return;
+  e.y = e.y.map((y, k) => {
+    if (mine[k]) return Math.round(handmade.at(...e.xz[k]) * 100) / 100;
+    let n = -1; mine.forEach((v, m) => { if (v && (n < 0 || Math.abs(m - k) < Math.abs(n - k))) n = m; }); const end = handmade.at(...e.xz[n]), f = Math.max(0, Math.min(1, (Math.abs(n - k) * step - 18) / 14)); return end + (y - end) * f;
+  });
+  for (const [n, k] of [[e.a, 0], [e.b, last]]) if (mine[k]) metroNodeY[n] = e.y[k];
+});
 // Where one track crosses over another in the open, and roads cross on bridges, the heights are drawn apart (GRADES in tools/metro.mjs).
 log(asOpen(metro, () => grades(metro, metroNodeY, handmade.own)).join('\n'));
 // The Ring's tracks lie between walls where they go down beside Sognsvannsbanen's to their tunnel by Berg.
@@ -355,11 +366,12 @@ metro.forEach((e, i) => { const k = beside(metro, i); if (k.length) edges[T + i]
   const mine = (e) => !e.segs.some((g) => east.has(String(g.way.id).split(/[/.]/)[0]) || lidded(g.way.id) || /Røabanen|Kolsåsbanen/.test(g.way.tags.name ?? ''));
   log(asOpen(metro, () => tubes(metro, metroNodeY, { ground: heights.at, own: handmade.own, stations: at, platforms: platformLines(osm.index, geo), mine })).join('\n'));
 }
+{ let most = 0; for (let i = 0; i < 3; i++) most = Math.max(most, together(metro, handmade.own)); log(`metro: tracks that part at points lie level with each other, moved by up to ${most.toFixed(2)} m`); }
 nodeY.push(...metroNodeY); back();
 // WEST: the trams' link from Øraker and Kolsåsbanen are one track again where they meet, now that each is solved (joinUp in tools/metro.mjs).
 const joined = joinUp(edges, plan.nodes, nodeY, nodeIds, new Set(SIDINGS.flatMap((id) => osm.index.get(`way/${id}`)?.nodes ?? [])));
 joined.push(...onToBekkestua(edges, osm.routes, paths));
-ownRanges(edges, handmade.own);
+ownRanges(edges, handmade.own, handmade.onLand);
 hump(tram);
 viaduct(tram, nodeY);
 joined.push(banks(edges));
@@ -378,6 +390,7 @@ addLimits(edges, chains, osm.index, geo);
 const signals = buildSignals(edges, chains, stops, osm.index, geo);
 const { depots, notes: depotNotes } = buildDepots(edges, sites);
 log(`track solved, ${edges.length} edges, moved at most ${plan.moved.toFixed(2)} m from OSM`);
+if (process.env.TRACKS) { await writeFile(process.env.TRACKS, JSON.stringify({ edges: edges.map((e) => ({ a: e.a, b: e.b, length: e.length, p: e.xz.flat(), y: e.y, tunnel: e.tunnel || undefined, bridge: e.bridge || undefined, third: e.third || undefined, own: e.own })), nodes: plan.nodes.map(([x, z], i) => ({ x, y: nodeY[i], z })) })); process.exit(0); } // only the tracks, to look at their heights: a minute, not ten
 
 // ---------- world ----------
 const landmarks = LANDMARKS.map((l) => ({ ...l, shape: geo.polygons(osm.index.get(l.relation ? `relation/${l.relation}` : `way/${l.way}`))[0] }));

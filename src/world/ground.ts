@@ -137,12 +137,14 @@ export class Painter {
     for (const p of APRONS) fill([p], 'road'); // under and round the squares at Majorstuen
     if (buses.there && cell.i * this.size < BUSES[2] && (cell.i + 1) * this.size > BUSES[0] && cell.j * this.size < BUSES[3] && (cell.j + 1) * this.size > BUSES[1]) fill([[...BUSYARD]], 'road'); // the yard of the bus terminal and all that lies under it
     if (laid) for (const p of laid.street) fill([p], 'road');
-    const beds = (tracks.touching.get(cell.key) ?? []).flatMap((r) => split(r, tracks, onRoad).map((b) => ({ ...b, metro: tracks.net.edges[r.edge].metro })));
+    const beds = (tracks.touching.get(cell.key) ?? []).flatMap((r) => split(r, tracks, onRoad).map((b) => ({ ...b, metro: tracks.net.edges[r.edge].metro, old: !!tracks.net.edges[r.edge].old })));
     for (const p of lawns(cell.i * this.size, cell.j * this.size, this.size)) fill([p], 'green'); // rails in grass
     for (const b of beds) if (b.kind === 'ballast' && !inside(b.p[0], b.p[1], CENTRE)) stroke(b.p, 'rough', 7.5, [], 'butt'); // nobody mows beside the rails
     for (const b of ROA.beds) if (b.color === 'ballast') fill([b.p], 'ballast'); // no grass between the tracks at Røa's platforms
     for (const b of beds) if (b.kind === 'ballast') stroke(b.p, 'ballast', b.metro ? 4.4 : 3.4, [], 'butt'); // the metro has stones from one track to the next
     for (const b of beds) if (b.kind === 'ballast') stroke(b.p, 'sleeper', 2.5, [0.26, 0.4], 'butt');
+    // Between old rails and the street of today lies asphalt too, not lawn in points. In town the ground is paved but for the lawns of the map.
+    for (const b of beds) if (b.old && b.kind === 'street') { let run: number[] = []; for (let i = 0; i <= b.p.length; i += 2) if (i < b.p.length && (!paving(b.p[i], b.p[i + 1]) || parks.some((a) => inside(b.p[i], b.p[i + 1], a.p))) && byStreet(onRoad, b.p[i], b.p[i + 1])) run.push(b.p[i], b.p[i + 1]); else { if (run.length > 2) stroke(run, 'road', APRON * 2); run = []; } }
     for (const b of beds) if (b.kind === 'street') stroke(b.p, 'bed', 2.42, [], 'butt'); // close by, a strip with exact edges lies on it: see street/marks.ts
     for (const sw of tracks.switches.get(cell.key) ?? []) sw.blades.forEach((b) => {
       const e = tracks.net.edges[sw.edges[b.option]], n = e.y.length, on = e.a === sw.node ? 1 : -1, first = on > 0 ? 0 : n - 1; let k = 0;
@@ -332,6 +334,10 @@ function unseen(e: Tracks['net']['edges'][number], k: number): boolean {
   const f = placeAt(x, z)?.floor(x, z, true); return !!f && Math.abs(f.y - e.y[k]) < 1.5;
 }
 
+/** Whether a street runs within a few metres of a place on old track: how wide one lane more is, and half the asphalt that lies along the rails there. */
+const LANE = 5, APRON = 4.2, ROUND: readonly (readonly [number, number])[] = Array.from({ length: 8 }, (_, i) => [LANE * Math.cos((i * Math.PI) / 4), LANE * Math.sin((i * Math.PI) / 4)]);
+const byStreet = (onRoad: (x: number, z: number) => boolean, x: number, z: number): boolean => onRoad(x, z) || ROUND.some(([a, b]) => onRoad(x + a, z + b));
+
 /** Cuts a run where the track leaves or joins a street. */
 export function split(r: Run, tracks: Tracks, onRoad: (x: number, z: number) => boolean): { kind: 'street' | 'ballast' | 'grass'; p: number[] }[] {
   const e = tracks.net.edges[r.edge];
@@ -340,6 +346,8 @@ export function split(r: Run, tracks: Tracks, onRoad: (x: number, z: number) => 
   for (let i = r.from; i <= r.to; i++) road.push(!!e.depot || onRoad(e.p[i * 2], e.p[i * 2 + 1]) || (!e.metro && (paving(e.p[i * 2], e.p[i * 2 + 1]) || filled(e.p[i * 2], e.p[i * 2 + 1]))));
   const out: { kind: 'street' | 'ballast' | 'grass'; p: number[] }[] = [];
   let kind: 'street' | 'ballast' | 'grass' | undefined;
+  // Old track right beside a street of today lay in it: those were wider then, and the lawns and the earth beside them came later.
+  if (e.old) road.forEach((on, k) => { if (!on) road[k] = byStreet(onRoad, e.p[(r.from + k) * 2], e.p[(r.from + k) * 2 + 1]); });
   // A crossing street does not turn the track into a street; look 16 m either way.
   const paved = road.map((on, k) => { let yes = 0, all = 0; for (let q = Math.max(0, k - 8); q <= Math.min(road.length - 1, k + 8); q++) { all++; if (road[q]) yes++; } return on || yes > all * 0.6; });
   // Nor is there a bed of stones for less than SHORT samples between two streets, as beside a platform in the middle of one.

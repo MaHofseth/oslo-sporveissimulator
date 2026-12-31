@@ -869,11 +869,11 @@ export class Tracks {
 
   /**
    * How high the floor out in the open lies right in front of a tunnel's mouth, from wall to wall: the tube's own floor begins there, wherever it lies further in, or
-   * one would see the sky between the two. Nothing where no track goes out.
+   * one would see the sky between the two; as far as that floor reaches (sill). Nothing where no track goes out.
    */
   private lip(edge: number, end: 'a' | 'b', c: Section, near: Surroundings, low: number): Lip | undefined {
     const on = this.net.edges[edge].next[end].filter((l) => !this.net.edges[l.edge].tunnel); if (!on.length) return undefined;
-    const out = end === 'a' ? -0.02 : 0.02, l = -c.left.w, w = c.right.w - l, n = Math.ceil(w / 0.1), all: Lip = [], known = on.some((l) => this.net.edges[l.edge].bridge) ? 0.02 : on.some((l) => { const { cut, y } = this.net.edges[l.edge], k = l.dir > 0 ? 0 : y.length - 1; return !!cut?.some((from, q) => q % 2 === 0 && k >= from && k <= cut[q + 1]); }) ? -BOTTOM : undefined; // a deck, or a cutting: else the ground
+    const out = end === 'a' ? -0.02 : 0.02, l = -c.left.w - (c.left.end ? 0.4 : 0), w = c.right.w + (c.right.end ? 0.4 : 0) - l, n = Math.ceil(w / 0.04), all: Lip = [], known = on.some((l) => this.net.edges[l.edge].bridge) ? 0.02 : on.some((l) => { const { cut, y } = this.net.edges[l.edge], k = l.dir > 0 ? 0 : y.length - 1; return !!cut?.some((from, q) => q % 2 === 0 && k >= from && k <= cut[q + 1]); }) ? -BOTTOM : undefined; // a deck, or a cutting: else the ground
     for (let i = 0; i <= n; i++) {
       const o = l + (w * i) / n, [x, , z] = beside(c.p, Math.max(l + 0.03, Math.min(l + w - 0.03, o)));
       const X = x + c.p.dx * out, Z = z + c.p.dz * out, up = known ?? (this.tubed(edge, X, c.p.y, Z) ? low : (near.drawn ?? near.height)(X, Z) - c.p.y);

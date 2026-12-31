@@ -12,12 +12,7 @@ import { browser, drawn, inway, slices, stops, type Hit } from './inway';
 /** The places that draw the tracks through them themselves: their rails, sleepers and third rail lie a little higher than the map's here and there. */
 const TRACKS = /^(Majorstuen|Storo|Sinsen|Forskningsparken)\b/, RAILS = 0.5;
 /** What is known to reach a little into a train, where tracks at different heights run into each other: how far in from its side, and how high over the rails. None may grow, and none come to them. */
-const KNOWN: { at: [x: number, z: number]; by: number; high: number; why: string }[] = [
-  { at: [-997, -1594.7], by: 0.6, high: 0.7, why: 'towards Frøen two tracks less than a metre apart lie half a metre apart in height on the map, and the floor of the higher ends there' },
-  { at: [-979.7, -1607.5], by: 0.4, high: 0.85, why: 'the low wall between two of the tracks there, 2.6 m apart and up to 0.7 m in height' },
-  { at: [-938.5, -1550], by: 1.45, high: 0.8, why: 'the rails and beds that Majorstuen draws where its tracks run together, over those of the map' }, { at: [-950, -1552], by: 1.45, high: 0.8, why: 'the same' },
-  { at: [-934.6, -1532.9], by: 0.8, high: 0.8, why: 'the same' }, { at: [-875, -1477], by: 0.8, high: 0.55, why: 'the same' },
-];
+const KNOWN: { at: [x: number, z: number]; by: number; high: number; why: string }[] = [];
 
 describe.skipIf(!existsSync('public/map/network.json'))('the way of the trains', () => {
   let looked = 0, hits: Hit[] = []; const put = new Set<string>();

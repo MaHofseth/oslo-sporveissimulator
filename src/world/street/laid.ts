@@ -6,7 +6,7 @@
  * on an edge another piece has goes into that piece too, so no crack opens. No graphics: the worker that makes the ground uses it.
  */
 import { FINE_STEP } from '../cuts/site';
-import { roadbed } from '../land';
+import { aslant, roadbed } from '../land';
 import { CLEAR, bedAt, type Bed } from './bed';
 
 /** Metres a road must cut or fill the land by before the edges of its shoulders are lines to cut the ground along. */
@@ -128,7 +128,8 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
         }
         const fill = (s0: number, h0: number, s1: number, h1: number, d: number, out: number[]): void => {
           if (d >= DEPTH || s1 - s0 < 4 * NEAR) return;
-          const m = (s0 + s1) / 2, hm = h(m); if (Math.abs(hm - (h0 + h1) / 2) <= slack()) return;
+          let m = (s0 + s1) / 2, hm = h(m); if (Math.abs(hm - (h0 + h1) / 2) <= slack()) return;
+          const b = turned(h, s0, h0, s1, h1); if (b) [m, hm] = b;
           fill(s0, h0, m, hm, d + 1, out); out.push(m, hm); fill(m, hm, s1, h1, d + 1, out);
         };
         const out = [e[0], e[1]];
@@ -318,7 +319,7 @@ const middle = (p: P[]): P => { const m: P = [0, 0, 0]; for (const q of p) { m[0
  * of a piece; `base` is the land under the roads, and `probe(x, z)` how far the roads lift it at a place and how far off that may be drawn.
  * The lines it was cut along go in `knife`.
  */
-function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[]) => void, base: (x: number, z: number) => number, probe: (x: number, z: number) => readonly [number, number], knife: number[] = [], /** STOPS: looked at more closely, beside a platform. */ close = false, /** Places along rails it must stay under (Bed.tops). */ tops: readonly number[] = [], /** Cut from corner to corner first, as the grid is. */ fold = false, /** A small street runs through it. */ street = false): P[][] {
+function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[]) => void, base: (x: number, z: number) => number, probe: (x: number, z: number) => readonly [number, number], knife: number[] = [], /** STOPS: looked at more closely, beside a platform. */ close = false, /** Places along rails it must stay under (Bed.tops). */ tops: readonly number[] = [], /** Cut from corner to corner first, as the grid is. */ fold = false, /** A small street runs through it. */ street = false, /** Metres it must be off for a bend to be looked for (brow). */ bold = 0): P[][] {
   // Where to look: along the lines, every few metres, and over a grid.
   const test: number[] = [], dev: number[] = [], slack: number[] = [], [x0, z0, x1, z1] = box; height(ring);
   let low = Infinity, high = -Infinity; for (const p of ring) { low = Math.min(low, p[2]); high = Math.max(high, p[2]); } const steep = high - low > CLIFF, look = steep ? LOOK / 3 : street ? LOOK / 2 : LOOK;
@@ -363,11 +364,15 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
     let two = at === -2 ? strip(p, tops, (worst - first) * 2, [x0, z0, x1, z1], knife, made) : at >= 0 ? halve(p, l[at], l[at + 1], l[at + 2], l[at + 3], x0, z0, x1, z1, made) : [p];
     if (two.length > 1) { if (at >= 0) knife.push(l[at], l[at + 1], l[at + 2], l[at + 3]); }
     else {
-      // Across its longest way, through there.
-      let a = p[0], b = p[1], far = 0;
-      for (const q of p) for (const r of p) { const e = (q[0] - r[0]) ** 2 + (q[1] - r[1]) ** 2; if (e > far) { far = e; a = q; b = r; } }
-      two = halve(p, px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]), x0, z0, x1, z1, made);
-      if (two.length > 1) knife.push(px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]));
+      // Along the bend itself, where two slopes meet that no line is known for: the brow of the bank beside rails, wherever that comes up through the land.
+      const c = land(worst) && most + slack[worst / 3] > bold && (hx - lx) * (hz - lz) > ROOM ? brow(p, px, pz, (x, z) => probe(x, z)[0]) : undefined; if (c) { two = halve(p, c[0], c[1], c[2], c[3], x0, z0, x1, z1, made); if (two.length > 1) knife.push(...c); }
+      if (two.length < 2) {
+        // Or across its longest way, through there.
+        let a = p[0], b = p[1], far = 0;
+        for (const q of p) for (const r of p) { const e = (q[0] - r[0]) ** 2 + (q[1] - r[1]) ** 2; if (e > far) { far = e; a = q; b = r; } }
+        two = halve(p, px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]), x0, z0, x1, z1, made);
+        if (two.length > 1) knife.push(px, pz, px - (b[1] - a[1]), pz + (b[0] - a[0]));
+      }
     }
     if (two.length < 2) { if ((close || steep || street || at === -2) && mine.length > 1 && (worst < had || !steep)) work.push([p, d, mine.filter((i) => i !== worst)]); continue; } // STOPS: a sliver there, but maybe not at the next place
     for (const q of two) height(q);
@@ -379,6 +384,32 @@ function refine(ring: P[], l: number[], box: readonly number[], height: (p: P[])
     for (const q of two) work.push([q, d + 1, mine]);
   }
   return all;
+}
+
+/** Metres over which a slope is felt to find where it meets the next, how much the two must differ, and how far off their line the ground may be there. */
+const FEEL = 0.05, UNLIKE = 0.25, TRUE = 0.06, /** And how large the box round a piece must be, in square metres, for it to be looked for: it is asked for at a few of its corners, which costs time. */ ROOM = 1.5, /** In a place with land of its own, whose squares are half as wide, small bends are let be: cut out, each side of one would have a light of its own. */ BOLD = 0.35;
+/** Where on an edge from s0 to s1 the slope from the one end meets that from the other, and how high, if the ground bends there: cut anywhere else the bend is drawn as teeth. */
+function turned(h: (s: number) => number, s0: number, h0: number, s1: number, h1: number): [s: number, h: number] | undefined {
+  const a = (h(s0 + FEEL) - h0) / FEEL, b = (h1 - h(s1 - FEEL)) / FEEL; if (Math.abs(a - b) < UNLIKE) return undefined;
+  const s = (h1 - h0 + a * s0 - b * s1) / (a - b); if (!(s > s0 + 2 * NEAR && s < s1 - 2 * NEAR)) return undefined;
+  const y = h(s); return Math.abs(y - h0 - a * (s - s0)) < TRUE ? [s, y] : undefined;
+}
+/** The line along which two slopes meet within a piece, as two places on it, if it is found: of the slopes at its corners and at (x, z), the two that differ most. `h` is how high the ground is. */
+function brow(p: readonly P[], x: number, z: number, h: (x: number, z: number) => number): [number, number, number, number] | undefined {
+  const mid = middle(p as P[]), at = [[x, z], ...p.filter((_, i) => p.length < 6 || i % 2 === 0).map((q) => [q[0] + (mid[0] - q[0]) * 0.08, q[1] + (mid[1] - q[1]) * 0.08])].map(([a, b]) => { const y = h(a, b); return [a, b, y, (h(a + FEEL, b) - y) / FEEL, (h(a, b + FEEL) - y) / FEEL] as const; });
+  let best: [number, number, number, number] | undefined, most = UNLIKE;
+  for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) {
+    const [ax, az, ay, au, aw] = at[i], [bx, bz, by, bu, bw] = at[j], u = au - bu, w = aw - bw, d = Math.hypot(u, w); if (d <= most) continue;
+    // The one's height less the other's, 0 along the line: the place on that nearest the middle, and its way.
+    const off = (ay + au * (mid[0] - ax) + aw * (mid[1] - az) - by - bu * (mid[0] - bx) - bw * (mid[1] - bz)) / d, cx = mid[0] - (u / d) * off, cz = mid[1] - (w / d) * off, dx = -w / d, dz = u / d;
+    let lo = Infinity, hi = -Infinity; // where it crosses the piece
+    p.forEach((q, k) => { const r = p[(k + 1) % p.length], s = (q[0] - cx) * dz - (q[1] - cz) * dx, t = (r[0] - cx) * dz - (r[1] - cz) * dx; if (s > 0 === t > 0) return; const f = s / (s - t), v = (q[0] + (r[0] - q[0]) * f - cx) * dx + (q[1] + (r[1] - q[1]) * f - cz) * dz; lo = Math.min(lo, v); hi = Math.max(hi, v); });
+    if (!(hi - lo > 4 * NEAR)) continue;
+    if ([0.2, 0.5, 0.8].some((f) => { const t = lo + (hi - lo) * f, qx = cx + dx * t, qz = cz + dz * t; return Math.abs(h(qx, qz) - ay - au * (qx - ax) - aw * (qz - az)) > TRUE; })) continue;
+    let a = 0, b = 0; for (const q of p) { const s = (q[0] - cx) * dz - (q[1] - cz) * dx; a = Math.max(a, -s); b = Math.max(b, s); } if (Math.min(a, b) <= 2 * NEAR) continue;
+    most = d; best = [cx, cz, cx + dx, cz + dz];
+  }
+  return best;
 }
 
 /** Metres from the middle of a track, just past its sleepers. */
@@ -572,7 +603,8 @@ export function piece(out: Mesh, p: readonly P[], box: readonly number[], f: Fin
     if (u < e6 && w < e6) return undefined; // a corner of the grid
     if (u < e6) return [X(i), Z(j), X(i), Z(j + 1), w];
     if (w < e6) return [X(i), Z(j), X(i + 1), Z(j), u];
-    return Math.abs(u + w - 1) < e6 ? [X(i + 1), Z(j), X(i), Z(j + 1), w] : undefined;
+    if (Math.abs(u + w - 1) >= e6 && Math.abs(u - w) >= e6) return undefined;
+    return aslant(X(i) + h / 2, Z(j) + h / 2) ? (Math.abs(u - w) < e6 ? [X(i), Z(j), X(i + 1), Z(j + 1), w] : undefined) : Math.abs(u + w - 1) < e6 ? [X(i + 1), Z(j), X(i), Z(j + 1), w] : undefined;
   };
   let seams = lined.get(f); if (!seams) lined.set(f, seams = new Map());
   /**
@@ -599,7 +631,8 @@ export function piece(out: Mesh, p: readonly P[], box: readonly number[], f: Fin
       }
       const out = [e[0], e[1]], fill = (t0: number, h0: number, t1: number, h1: number, d: number): void => {
         if (d >= DEPTH - 1 || (t1 - t0) * FINE_STEP < 4 * NEAR) return;
-        const [m, y, slack] = look((t0 + t1) / 2); if (Math.abs(y - (h0 + h1) / 2) <= slack) return;
+        let [m, y, slack] = look((t0 + t1) / 2); if (Math.abs(y - (h0 + h1) / 2) <= slack) return;
+        const b = turned((s) => look(s / FINE_STEP)[1], t0 * FINE_STEP, h0, t1 * FINE_STEP, h1); if (b) { m = b[0] / FINE_STEP; y = b[1]; }
         fill(t0, h0, m, y, d + 1); out.push(m, y); fill(m, y, t1, h1, d + 1);
       };
       for (let i = 2; i < e.length; i += 2) { fill(e[i - 2], e[i - 1], e[i], e[i + 1], 0); out.push(e[i], e[i + 1]); }
@@ -641,6 +674,6 @@ export function piece(out: Mesh, p: readonly P[], box: readonly number[], f: Fin
     }
   };
   const probe = (x: number, z: number): [number, number] => { const h = roadbed(x, z, plane(x, z)); return [h - plane(x, z), bedAt(x, z)?.inside ? TOL : f.way(x, z) ? WAY : LOOSE]; };
-  for (const q of refine(ring, b.creases(lx, lz, hx, hz, f.land, LEAST), [lx, lz, hx, hz], height, plane, probe, [], b.station((lx + hx) / 2, (lz + hz) / 2), rails(lx, lz, hx, hz, plane))) lay(out, q, cx, cz, x0, z0, span, f);
+  for (const q of refine(ring, b.creases(lx, lz, hx, hz, f.land, LEAST), [lx, lz, hx, hz], height, plane, probe, [], b.station((lx + hx) / 2, (lz + hz) / 2), rails(lx, lz, hx, hz, plane), false, false, BOLD)) lay(out, q, cx, cz, x0, z0, span, f);
   return true;
 }

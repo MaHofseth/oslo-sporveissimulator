@@ -128,7 +128,7 @@ export class Shelves {
     this.under = this.close = false;
     const k = key(Math.floor(x / CELL), Math.floor(z / CELL)), l = this.cells.get(k), flats = this.flats.get(k); if (!l && !flats) return undefined;
     let best: number | undefined;
-    for (const { p, at } of flats ?? []) { const d = outside(x, z, p), cap = at[1] + (x - at[0]) * at[2] + d * SHEER; if (d <= RISE && (best === undefined || cap < best)) best = cap; }
+    for (const { p, at } of flats ?? []) { const d = outside(x, z, p), cap = at[1] + (x - at[0]) * at[2] + d * SHEER; if (d <= RISE && (best === undefined || cap < best)) best = cap; if (d <= 0) this.under = true; } // as under a platform: only a carriageway counts there, or the bank of the street beside would bring back some of the map's land
     if (!l) return best;
     for (const { a, b, l: long, first, last, before, after } of l) {
       const ox = x - a.x, oz = z - a.z, q = ox * a.tx + oz * a.tz;

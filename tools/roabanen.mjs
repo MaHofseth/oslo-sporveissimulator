@@ -285,11 +285,10 @@ export function realRails({ n, step, portal, stop, want, level, grade, real }) {
  * climb a little through the tunnel. The 50 m grid has the hill beside them there, and laid by that they were up to 5 m too high, and Thaulows vei
  * on top of their tunnel 8 m too high. Kartverket's dtm1 along the tracks, x and metres above the sea; between the last two the tunnel climbs evenly.
  */
-const VOLVAT = [[-1113, 50.3], [-1123, 50.0], [-1133, 49.65], [-1143, 49.3], [-1153, 48.95], [-1163, 48.65], [-1173, 48.6], [-1183, 48.95], [-1192, 49.4], [-1202, 49.95], [-1212, 50.4], [-1392, 52.65]];
+const VOLVAT = [[-1113, 49.35], [-1123, 49.2], [-1133, 49.05], [-1143, 48.95], [-1153, 48.88], [-1163, 48.65], [-1173, 48.6], [-1183, 48.95], [-1192, 49.4], [-1202, 49.95], [-1212, 50.4], [-1392, 52.65]];
 /**
- * Those heights at each point of the metro's tracks there, for the solver to hold firmly. As far as x = -1130 the scenery's land lies some 0.9 m over
- * Kartverket's (`lift` in LEVELS, tools/metro.mjs), and so do they; from there they come down to it before the tunnel. The track from Frøen, north of
- * the other, comes in half a metre higher.
+ * Those heights at each point of the metro's tracks there, for the solver to hold firmly. The track from Frøen, north of the other, comes in half a metre
+ * higher.
  */
 export const volvatRails = (metro) => metro.flatMap((e) => e.xz.flatMap(([x, z]) => {
   if (x > VOLVAT[0][0] || x < VOLVAT.at(-1)[0] || z < -1662 || z > -1605) return [];

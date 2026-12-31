@@ -14,6 +14,13 @@ const HILL = 2.5;
 /** How finely the land is known and drawn there, in metres. */
 export const FINE_STEP = STEP;
 
+/** So many metres less the two must differ by. */
+const SLANT = 1.5;
+/** Whether a square of 5 m with these heights at its corners (its first at x and z, a step on along x, along z, and both) is folded from its first corner to its last, and not across as the map's are: where a slope runs that way, as a bank beside a track on the slant, its brow would else be drawn in peaks and gullies (Øraker). */
+export const slanted = (x: number, z: number, a: number, b: number, c: number, d: number): boolean => Math.abs(a - d) + SLANT < Math.abs(b - c) && !ACROSS.some((o) => x >= o[0] && z >= o[1] && x < o[2] && z < o[3]);
+/** But not in these (x0, z0, x1, z1), where stairs lie in the gully: up to the bridge at Brynseng, west. */
+const ACROSS: readonly (readonly [number, number, number, number])[] = [[4745, 1045, 4765, 1060]];
+
 let last = '', numbers: readonly number[] = [];
 /** The heights of a survey, in centimetres above 100 m. The last one is kept: whoever makes a site asks for it a few times in a row. */
 export function surveyed(ground: string): readonly number[] { if (ground !== last) { numbers = ground.trim().split(/\s+/).map(Number); last = ground; } return numbers; }
@@ -54,27 +61,31 @@ export class Site {
 
   /**
    * Digs the land away where its triangles lie over the rails of `tracks`: a slope that the 5 m grid lays right across them, beside a wall
-   * or past the end of a cutting. Between a cutting's walls its floor is what counts.
+   * or past the end of a cutting. Between a cutting's walls its floor is what counts. No point is dug down more than `pit` metres under the rails
+   * for that, but the others the more: the one by the track would else lie as a hole under them beside a high bank (Øraker).
    */
-  protected uncover(tracks: readonly Rails[]): void {
+  protected uncover(tracks: readonly Rails[], pit = Infinity): void {
     // Behind a tunnel's mouth the land is to stand over the track.
     const mouths = new Map<Cut, [boolean, boolean]>(), hill = (cut: Cut, s: number, way: number): boolean => { const q = cut.deck.at(s), y = this.surface(q.x + q.dx * way, q.z + q.dz * way, q.y); return y > q.y + HILL; };
     const mouth = (cut: Cut, s: number): boolean => { let m = mouths.get(cut); if (!m) mouths.set(cut, m = [hill(cut, 0, -1), hill(cut, cut.deck.length, 1)]); return m[s < cut.deck.length / 2 ? 0 : 1]; };
-    const { grid, nx, nz, box } = this, spots: { k: readonly number[]; w: readonly number[]; y: number }[] = [];
+    const { grid, nx, nz, box } = this, spots: { k: readonly number[]; w: readonly number[]; y: number; /** The first corner of its square, and which of the two folds this is for. */ at: number; slant: boolean }[] = [];
     for (const t of tracks) t.forEach((p, n) => {
       const a = t[Math.max(0, n - 1)], b = t[Math.min(t.length - 1, n + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       for (const o of BESIDE) {
         const x = p.x - ((b.z - a.z) / l) * o, z = p.z + ((b.x - a.x) / l) * o, fx = (x - box[0]) / STEP, fz = (z - box[1]) / STEP, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = j * nx + i;
         if (i < 0 || j < 0 || i > nx - 2 || j > nz - 2) continue;
         const f = this.floor(x, z); if (f && ((f.s > SEAM && f.s < f.cut.deck.length - SEAM) || mouth(f.cut, f.s))) continue;
-        spots.push(u + v < 1 ? { k: [k, k + 1, k + nx], w: [1 - u - v, u, v], y: p.y - UNDER } : { k: [k + nx + 1, k + nx, k + 1], w: [u + v - 1, 1 - u, 1 - v], y: p.y - UNDER });
+        spots.push(u > v ? { k: [k, k + 1, k + nx + 1], w: [1 - u, u - v, v], y: p.y - UNDER, at: k, slant: true } : { k: [k, k + nx, k + nx + 1], w: [1 - v, v - u, u], y: p.y - UNDER, at: k, slant: true });
+        spots.push(u + v < 1 ? { k: [k, k + 1, k + nx], w: [1 - u - v, u, v], y: p.y - UNDER, at: k, slant: false } : { k: [k + nx + 1, k + nx, k + 1], w: [u + v - 1, 1 - u, 1 - v], y: p.y - UNDER, at: k, slant: false });
       }
     });
     for (let round = 0, moved = true; moved && round < 60; round++) {
       moved = false;
-      for (const { k, w, y } of spots) {
+      for (const { k, w, y, at, slant } of spots) {
+        if (slanted(box[0] + (at % nx) * STEP, box[1] + Math.floor(at / nx) * STEP, grid[at], grid[at + 1], grid[at + nx], grid[at + nx + 1]) !== slant) continue;
         const over = grid[k[0]] * w[0] + grid[k[1]] * w[1] + grid[k[2]] * w[2] - y; if (over < 0.005) continue;
-        const f = over / (w[0] ** 2 + w[1] ** 2 + w[2] ** 2); moved = true; k.forEach((c, n) => { grid[c] -= f * w[n]; });
+        const least = y - pit; let sum = 0; k.forEach((c, n) => { if (grid[c] > least) sum += w[n] ** 2; }); if (!sum) continue;
+        moved = true; k.forEach((c, n) => { if (grid[c] > least) grid[c] = Math.max(least, grid[c] - (over / sum) * w[n]); });
       }
     }
   }
@@ -106,7 +117,7 @@ export class Site {
     for (let z = from[1]; z < to[1]; z += STEP) for (let x = from[0]; x < to[0]; x += STEP) {
       const at = (a: number, b: number): P => [a, b, high(a, b)], A = at(x, z), B = at(x + STEP, z), C = at(x, z + STEP), D = at(x + STEP, z + STEP);
       const near = this.quads.filter(({ box }) => box[0] < x + STEP && box[2] > x && box[1] < z + STEP && box[3] > z);
-      for (const t of [[A, C, B], [B, C, D]]) {
+      for (const t of slanted(x, z, A[2], B[2], C[2], D[2]) ? [[A, C, D], [A, D, B]] : [[A, C, B], [B, C, D]]) {
         let rest: P[][] = [t];
         for (const q of near) {
           const next: P[][] = [];

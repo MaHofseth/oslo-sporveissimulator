@@ -23,7 +23,7 @@ import { SITE as SKOYEN } from './areas/skoyen/land';
 import { SITE as STORO, clear } from './areas/storo/land';
 import { walled } from './areas/stwest/cutting';
 import { BRIDGE, SITE as EIKSMARKA } from './areas/stwest/land';
-import { FINE_STEP, type Site } from './cuts/site';
+import { FINE_STEP, slanted, type Site } from './cuts/site';
 import { ceiling, deckHeight } from './decks';
 
 /** Places with finer land and cuttings in it. A new one is added here. */
@@ -61,13 +61,19 @@ function corner(i: number, j: number): number | undefined {
   let y = rim ? h : layered(x, z, h); for (const [lx, lz, low] of LOW) if (lx === x && lz === z) y = Math.min(y, low);
   return sheet[at] = y;
 }
+/** The same of the square of a place that somewhere is in. */
+export function aslant(x: number, z: number): boolean {
+  if (!charted) return false; const i = Math.floor(x / FINE_STEP), j = Math.floor(z / FINE_STEP), a = corner(i, j), b = corner(i + 1, j), c = corner(i, j + 1), d = corner(i + 1, j + 1);
+  return a !== undefined && b !== undefined && c !== undefined && d !== undefined && slanted(i * FINE_STEP, j * FINE_STEP, a, b, c, d);
+}
 /** The land there as it is drawn, without the car roads: on the two flat triangles of each square of 5 m, as terrain.ts has it for the map's of 10 m. `h` is the map's. */
 export function bare(x: number, z: number, h: number): number {
   if (!charted || !site(x, z)) return layered(x, z, h);
   const u = x / FINE_STEP, v = z / FINE_STEP, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
   if (!a && !b) return corner(i, j) ?? layered(x, z, h);
-  const p = corner(i + 1, j), q = corner(i, j + 1), r = a + b < 1 ? corner(i, j) : corner(i + 1, j + 1); if (p === undefined || q === undefined || r === undefined) return layered(x, z, h);
-  return a + b < 1 ? r + (p - r) * a + (q - r) * b : r + (q - r) * (1 - a) + (p - r) * (1 - b);
+  const p = corner(i + 1, j), q = corner(i, j + 1), r = corner(i, j), s = corner(i + 1, j + 1); if (p === undefined || q === undefined || r === undefined || s === undefined) return layered(x, z, h);
+  if (slanted(i * FINE_STEP, j * FINE_STEP, r, p, q, s)) return a > b ? r + (p - r) * a + (s - p) * b : r + (q - r) * b + (s - q) * a;
+  return a + b < 1 ? r + (p - r) * a + (q - r) * b : s + (q - s) * (1 - a) + (p - s) * (1 - b);
 }
 // ----------
 let dug: ((x: number, z: number) => number | undefined) | undefined, spanned: ((x: number, z: number) => { y: number; high: number } | undefined) | undefined;

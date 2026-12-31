@@ -84,10 +84,10 @@ export const track = (n: 0 | 1, s: number): number => along(TRACKS[n], s);
 /** Height of the platforms, and of the ground before them down from the square; then of the paths beside the tracks. The heights are estimated from photographs and the steps on the map. */
 // The square lies a little higher over the portals, so that their roof under it leaves a train of 3.72 m its room.
 // CLEAN2: the rails as the network has them (tools/metro.mjs), rounded where they climb out of the tunnel, and the platforms 1.1 m over them.
-const FLOOR = line('-60,47.85 0,47.85 12,47.55 41,46.55 50,46.89 60,47.18 70,47.37 162,48.5 228,50 262,49.75');
-const RAILS = line('-60,42.3 -50,42.73 -40,43.03 -30,43.24 -20,43.41 -10,43.58 -5,43.68 0,43.8 5,43.94 10,44.1 15,44.29 20,44.49 25,44.69 30,44.92 35,45.13 40,45.34 45,45.53 50,45.72 55,45.88 60,46.02 70,46.25 80,46.42 100,46.67 120,46.89 140,47.12 162,47.46 262,49.75');
+const FLOOR = line('-60,47.85 0,47.85 12,47.55 41,46.55 50,46.89 60,47.18 70,47.37 162,48.5 200,49.15 228,49.3 262,49.1');
+const RAILS = line('-60,42.3 -50,42.73 -40,43.03 -30,43.24 -20,43.41 -10,43.58 -5,43.68 0,43.8 5,43.94 10,44.1 15,44.29 20,44.49 25,44.69 30,44.92 35,45.13 40,45.34 45,45.53 50,45.72 55,45.88 60,46.02 70,46.25 80,46.42 100,46.67 120,46.89 140,47.12 162,47.46 215,48.67 230,48.9 245,49.02 262,49.08 320,49.11 335,49.18 350,49.37 360,49.52 370,49.61 385,49.65 429,49.62');
 export const floor = (s: number): number => along(FLOOR, s);
-/** Top of the rails. Beyond the cutting they follow the land, see `bed`. */
+/** Top of the rails, all the way to END: beyond the cutting at the height of Kartverket's ground along the real ones, which is all but level. The map's network has the same (`scenery` in tools/metro.mjs), and its land lies under them. */
 export const rails = (s: number): number => along(RAILS, s);
 /** The stones lie this far below the top of the rails. */
 export const STONES = 0.185;

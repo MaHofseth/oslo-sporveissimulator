@@ -92,7 +92,7 @@ describe('the metro\'s third rail', () => {
   });
 
   it('has its rails beside it at Majorstuen, where the station lays them: on both ways of the points too', () => {
-    const decks = laid(net, () => 0), off: string[] = []; let seen = 0;
+    const decks = laid(net), off: string[] = []; let seen = 0;
     for (const i of metro) { const { p, own = [] } = net.edges[i]; for (let k = 0; k < own.length; k += 2) for (let q = own[k]; q <= own[k + 1]; q++) {
       const x = p[2 * q], z = p[2 * q + 1]; if (Math.hypot(x + 820, z + 1390) > 260) continue; seen++;
       if (!decks.some((d) => d.stations.some((a, j, l) => { const b = l[j + 1]; if (!b) return false; const ux = b.x - a.x, uz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * ux + (z - a.z) * uz) / (ux * ux + uz * uz || 1))); return Math.hypot(a.x + ux * t - x, a.z + uz * t - z) < 0.05; }))) off.push(`${i} ${x.toFixed(0)},${z.toFixed(0)}`);

@@ -46,7 +46,7 @@ export function seams(m: Mesh, ox: number, oz: number, span: number): void {
 }
 
 /** Metres that a strip stands outside the edge of a floor, behind the face of the wall there, and how long its pieces are, as the land beside may bend. */
-const BEHIND = 0.03, PIECE = 2.5, /** Less than this is not worth a strip. */ SLIT = 0.04, /** And the ground beside is looked up just outside it: further off a steep slope would seem a step. */ JUST = 0.008;
+const BEHIND = 0.03, PIECE = 2.5, /** Less than this is not worth a strip. */ SLIT = 0.02, /** And the ground beside is looked up just outside it: further off a steep slope would seem a step. */ JUST = 0.008;
 /** Metres of the squares by which the triangles are found again. */
 const CELL = 2.5;
 

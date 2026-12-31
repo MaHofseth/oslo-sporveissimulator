@@ -14,6 +14,20 @@ const FILE = 'data/raw/road-heights.json', EVERY = 8, CELL = 20;
 const STRAIGHT = [
   [[-1156.5, -1669.5, 56.3], [-1174.2, -1625.5, 55.1]], // Thaulows vei over Røabanen, by the mouth of the tunnel at Volvat
 ];
+/**
+ * Where the survey has, for short ways under a bridge or by a tunnel's mouth, the height of what is over them: `ways` within `r` metres of `at`. They go on as they are on
+ * either side, or from the side that is known.
+ */
+const WRONG = [
+  { ways: [26122552, 88600730, 314149272, 318612120], at: [-2730, -422], r: 18 }, // Drammensveien's roundabout under the bridge of E 18 at Skøyen: 8 m for 2.3
+  { ways: [515410702], at: [-2743, -418], r: 10 }, // and the piece after it
+  { ways: [38959459, 971107166], at: [-7651, 14], r: 3 }, // Bærumsveien out of Bekkestutunnelen: the lid, 5 m up
+];
+function mended(id, q, h) {
+  const bad = WRONG.filter((w) => w.ways.includes(id)); if (!bad.length) return h;
+  const ok = h.map((v, i) => v !== null && !bad.some((w) => Math.hypot(q[i][0] - w.at[0], q[i][1] - w.at[1]) < w.r));
+  return h.map((v, i) => { if (ok[i]) return v; const a = ok.lastIndexOf(true, i), b = ok.indexOf(true, i); return a < 0 && b < 0 ? v : a < 0 ? h[b] : b < 0 ? h[a] : Math.round(h[a] + ((h[b] - h[a]) * (i - a)) / (b - a)); });
+}
 function straight(x, z) {
   for (const [a, b] of STRAIGHT) {
     const ux = b[0] - a[0], uz = b[1] - a[1], t = ((x - a[0]) * ux + (z - a[1]) * uz) / (ux * ux + uz * uz);
@@ -37,8 +51,8 @@ export function roadHeights() {
   const add = (id, pts) => {
     const h = roads[id]; if (!h || Math.abs(h[0] - lengthOf(pts)) > 1) { unknown.add(id); return; }
     fits.add(id);
-    const n = h[1].length - 1, q = even(pts, n);
-    for (let i = 1; i <= n; i++) { if (h[1][i] === null || h[1][i - 1] === null) continue; const [a, b] = [q[i - 1], q[i]], s = [a, b, h[1][i - 1] / 100, h[1][i] / 100];
+    const n = h[1].length - 1, q = even(pts, n), v = mended(id, q, h[1]);
+    for (let i = 1; i <= n; i++) { if (v[i] === null || v[i - 1] === null) continue; const [a, b] = [q[i - 1], q[i]], s = [a, b, v[i - 1] / 100, v[i] / 100];
       for (let x = Math.floor((Math.min(a[0], b[0]) - 2) / CELL); x <= Math.floor((Math.max(a[0], b[0]) + 2) / CELL); x++) for (let z = Math.floor((Math.min(a[1], b[1]) - 2) / CELL); z <= Math.floor((Math.max(a[1], b[1]) + 2) / CELL); z++) { const k = `${x},${z}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(s); } }
   };
   const at = (x, z) => {

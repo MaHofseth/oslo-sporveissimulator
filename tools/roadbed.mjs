@@ -70,7 +70,7 @@ export function carRoads({ index, geo, ways, low, near }) {
     if (pts.length < 2 || !near(e, pts)) continue;
     // Bridges are laid too, on the land, for where the game has no deck for them (where it has, the deck counts), but they neither move the
     // land nor are pulled down to rails under them (ROAD2).
-    out.push({ id: e.id, nodes: e.nodes, marks: e.nodes.map((n) => [n, ...geo.pos(n)]), pts, w, ...(t.bridge && t.bridge !== 'no' && { bridge: true }) });
+    out.push({ id: e.id, nodes: e.nodes, marks: e.nodes.map((n) => [n, ...geo.pos(n)]), pts, w, one: !!one, ...(t.bridge && t.bridge !== 'no' && { bridge: true }) });
   }
   return out;
 }
@@ -86,17 +86,17 @@ function chains(roads) {
   for (const r of roads) {
     if (used.has(r)) continue;
     used.add(r);
-    let nodes = [...r.nodes], pts = [...r.pts], w = r.pts.map(() => r.w), marks = [...r.marks], ids = new Set([r.id]), over = r.pts.map(() => !!r.bridge); // over: of the piece that ends at each point
+    let nodes = [...r.nodes], pts = [...r.pts], w = r.pts.map(() => r.w), marks = [...r.marks], ids = new Set([r.id]), one = r.one, over = r.pts.map(() => !!r.bridge); // over: of the piece that ends at each point
     for (const dir of [1, -1]) for (;;) { // on from the last node, then back from the first
       const n = dir > 0 ? nodes.at(-1) : nodes[0], q = other(n, r);
       if (!q || nodes[0] === nodes.at(-1)) break;
-      used.add(q); ids.add(q.id);
+      used.add(q); ids.add(q.id); one &&= q.one;
       const fwd = dir > 0 ? q.nodes[0] === n : q.nodes.at(-1) === n, qn = fwd ? q.nodes : [...q.nodes].reverse(), qp = fwd ? q.pts : [...q.pts].reverse();
       if (dir > 0) { nodes.push(...qn.slice(1)); pts.push(...qp.slice(1)); w.push(...qp.slice(1).map(() => q.w)); over.push(...qp.slice(1).map(() => !!q.bridge)); }
       else { nodes = [...qn.slice(0, -1), ...nodes]; pts = [...qp.slice(0, -1), ...pts]; w = [...qp.slice(0, -1).map(() => q.w), ...w]; over = [false, ...qp.slice(0, -1).map(() => !!q.bridge), ...over.slice(1)]; }
       marks.push(...q.marks);
     }
-    out.push({ marks, pts, w, ids, over });
+    out.push({ marks, pts, w, ids, one, over });
   }
   return out;
 }
@@ -185,7 +185,7 @@ function smooth(p, y, ok, pin, fine = false) {
  * samples { x, z, s, w, y, dx, dz }, (dx, dz) along the road. Where `fixed(x, z)`, over the cutting of the metro, a road keeps the land as it is.
  */
 export function profiles(roads, height, rail, fixed = () => false, known = () => false) {
-  const list = chains(roads).map((c) => ({ ...resample(c), ids: c.ids })).filter((c) => c.p.length > 1);
+  const list = chains(roads).map((c) => ({ ...resample(c), ids: c.ids, one: c.one })).filter((c) => c.p.length > 1);
   const spanned = new Set(list.filter((c) => c.p.every((q) => q.bridge)).flatMap((c) => [...c.at.keys()])); // the nodes of bridges
   for (const c of list) {
     // Where the land is kept (KEEP) the game draws its own, but it meets the map's at the edges, and the roads are laid on that there (ROAD2).
@@ -244,7 +244,7 @@ export function profiles(roads, height, rail, fixed = () => false, known = () =>
     }
     list.forEach((c, k) => { for (let j = 0; j < c.p.length; j++) if (sum[k][j] && !c.pin[j]) c.y[j] += (shift[k][j] / Math.max(1, sum[k][j])) * 0.8; });
   }
-  return list.map((c) => Object.assign(c.p.map((q, i) => ({ ...q, y: c.y[i], ok: c.ok[i], fixed: c.fixed[i] })), { ids: c.ids }));
+  return list.map((c) => Object.assign(c.p.map((q, i) => ({ ...q, ...(c.one && { one: true }), y: c.y[i], ok: c.ok[i], fixed: c.fixed[i] })), { ids: c.ids }));
 }
 
 // ---------- heights for the game (ROAD2) ----------
@@ -253,9 +253,9 @@ const TOLERANCE = 0.01;
 /**
  * The heights the game lays each car road at (`h` of a road in a chunk, src/map.ts): for a piece of road `p` (x, z pairs, as in the chunk) of
  * way `id`, pairs of decimetres along it from its first point and centimetres up, as few as keep within TOLERANCE of its profile. Undefined for
- * ways without one (`profiles` of `roads`).
+ * ways without one (`profiles` of `roads`). With `what`, instead: what that says of the nearest sample of way `id` at a place.
  */
-export function lifts(list) {
+export function lifts(list, what) {
   const C = 8, of = new Map(), cells = new Map(), cell = (x, z) => `${Math.floor(x / C)},${Math.floor(z / C)}`;
   list.forEach((p) => { for (const id of p.ids ?? []) of.set(id, p); });
   const index = (p) => { let m = cells.get(p); if (!m) { cells.set(p, m = new Map()); p.forEach((q, i) => { const k = cell(q.x, q.z); if (!m.has(k)) m.set(k, []); m.get(k).push(i); }); } return m; };
@@ -265,10 +265,11 @@ export function lifts(list) {
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of m.get(cell(x + a * C, z + b * C)) ?? []) for (const j of [i - 1, i]) {
       const q = p[j], r = p[j + 1]; if (!q || !r) continue;
       const ux = r.x - q.x, uz = r.z - q.z, t = Math.max(0, Math.min(1, ((x - q.x) * ux + (z - q.z) * uz) / (ux * ux + uz * uz || 1))), e = Math.hypot(q.x + ux * t - x, q.z + uz * t - z);
-      if (e < d) { d = e; best = q.y + (r.y - q.y) * t; }
+      if (e < d) { d = e; best = what ? what(t < 0.5 ? q : r) : q.y + (r.y - q.y) * t; }
     }
     return d < 1 ? best : undefined;
   };
+  if (what) return (id, x, z) => { const p = of.get(id); return p && at(p, x, z); };
   return (id, flat) => {
     const p = of.get(id); if (!p) return undefined;
     const s = [], y = [];
@@ -382,16 +383,17 @@ export function noPeaks({ spots, ground, set, bare, size }) {
  * over where it should lie beside every one; and where that takes it too far down beside others, they have it back but for BELOW. No point
  * of the grid ends higher than it was, or more than DEEP under the lowest rail near it: where one track passes over another both cannot be had,
  * and the two would push the land ever further apart.
+ * A point that is `firm` stays, unless it is alone.
  */
 const OVER = 3, BELOW = 16, DEEP = 200;
-export function clearRails({ spots, ground, set, size }) {
+export function clearRails({ spots, ground, set, size, firm }) {
   const at = (s) => {
     const i = Math.floor(s[0] / size), j = Math.floor(s[1] / size), u = s[0] / size - i, v = s[1] / size - j, w = u + v < 1 ? [1 - u - v, u, v, 0] : [0, 1 - v, 1 - u, u + v - 1];
     const c = [[i, j], [i + 1, j], [i, j + 1], [i + 1, j + 1]], g = c.map(([a, b]) => ground(a, b)); return { c, g, w, err: g.reduce((a, h, k) => a + h * w[k], 0) - s[2] };
   };
   const rails = spots.filter((s) => !s[3]), first = rails.map((s) => at(s).err), room = new Map(); let low = 0;
   for (const s of rails) for (const [a, b] of at(s).c) { const id = `${a},${b}`, h = ground(a, b), q = room.get(id); room.set(id, { top: h, foot: Math.min(q?.foot ?? h, s[2] - DEEP) }); }
-  const move = ({ c, g, w }, by) => { const f = by / w.reduce((a, k) => a + k * k, 0); c.forEach(([a, b], k) => { if (w[k]) { const q = room.get(`${a},${b}`), h = Math.min(q.top, Math.max(q.foot, g[k] + f * w[k])); set(a, b, h); low = Math.max(low, q.top - h); } }); };
+  const move = ({ c, g, w: all }, by) => { const free = firm ? all.map((k, n) => (firm(...c[n]) ? 0 : k)) : all, w = free.some((k) => k) ? free : all, f = by / w.reduce((a, k) => a + k * k, 0); c.forEach(([a, b], k) => { if (w[k]) { const q = room.get(`${a},${b}`), h = Math.min(q.top, Math.max(q.foot, g[k] + f * w[k])); set(a, b, h); low = Math.max(low, q.top - h); } }); };
   for (let round = 0; round < 700; round++) {
     let moved = false;
     rails.forEach((s, k) => {

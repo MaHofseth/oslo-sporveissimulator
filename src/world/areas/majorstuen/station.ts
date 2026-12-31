@@ -9,7 +9,7 @@ import { line, track as rail } from '../../metro/track';
 import { Works, type Plan } from '../karljohan/kit';
 import { face, walls as sides } from '../../jernbanetorget/kit';
 import { GLASS as PANE } from '../karljohansgate/textures';
-import { railAt, type Height } from './ground';
+import type { Height } from './ground';
 import { BACK, EDGE, END, FROM, KERB, STATION, STEPS, STONES, TO, TUNNEL, at, floor, rails, toStation, yard } from './plan';
 
 /*
@@ -149,11 +149,11 @@ export function houses(b: Yard): void {
   b.cap(P, g + 4.6, SLATE); b.belt(P, g + 4.5, g + 4.85, 0.14, '#3b3d3f'); b.prism(P, g - 2, g + 4.8);
 }
 
-/** The tracks where trains run, on the stones as they are drawn, where network.json leaves them to the station (`own`), with both ways of the points at its far end; in world coordinates, as the footbridge is. */
-export function tracks(net: Pick<NetworkData, 'edges'>, land: Height): Deck[] {
-  return net.edges.flatMap(({ p, third, own }) => (third && own ? own : []).flatMap((from, k, l) => {
+/** The tracks where trains run, on the stones as they are drawn, where network.json leaves them to the station (`own`), with both ways of the points at its far end; in world coordinates, as the footbridge is, and at the very heights the trains run at. */
+export function tracks(net: Pick<NetworkData, 'edges'>): Deck[] {
+  return net.edges.flatMap(({ p, y, third, own }) => (third && own ? own : []).flatMap((from, k, l) => {
     if (k % 2) return []; const [s, d] = toStation(p[2 * from], p[2 * from + 1]); if (s < -60 || s > END || Math.abs(d) > 30) return [];
-    const spots: Spot3[] = []; for (let i = from; i <= l[k + 1]; i = i < l[k + 1] ? Math.min(i + 2, l[k + 1]) : i + 1) { const x = p[2 * i], z = p[2 * i + 1]; spots.push([x, z, railAt(toStation(x, z)[0], [x, z], land)]); }
+    const spots: Spot3[] = []; for (let i = from; i <= l[k + 1]; i = i < l[k + 1] ? Math.min(i + 2, l[k + 1]) : i + 1) { spots.push([p[2 * i], p[2 * i + 1], y[i]]); }
     return [line('Majorstuen', spots)];
   }));
 }

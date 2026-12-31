@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { draft, hidden, lots } from '../src/world/areas/majorstuen';
-import { railY, squares, station } from '../src/world/areas/majorstuen/ground';
+import { squares, station } from '../src/world/areas/majorstuen/ground';
 import { HOUSES, church, rear, vinkel } from '../src/world/areas/majorstuen/houses';
-import { BRIDGE, CUT, END, HOLE, MAJORSTUEN, RINGS, SQUARES, TRACKS, at, exact, ground, inYard, kept, rails as railsOf, square, toStation, track, within, type Spot } from '../src/world/areas/majorstuen/plan';
+import { BRIDGE, CUT, END, HOLE, MAJORSTUEN, RINGS, SQUARES, STONES, TRACKS, at, exact, ground, inYard, kept, rails as railsOf, square, toStation, track, within, type Spot } from '../src/world/areas/majorstuen/plan';
 import { BEAR, BEDS, BENCHES, BINS, BOLLARDS, COLUMN, LAMPS, Leaves, MAST, RACKS, ROUNDS, SHELTERS, TABLES, TREES, bear, beds, furniture, racks, trees } from '../src/world/areas/majorstuen/squares';
-import { FRAME, Yard, houses, roofs, walls } from '../src/world/areas/majorstuen/station';
+import { FRAME, Yard, houses, roofs, tracks, walls } from '../src/world/areas/majorstuen/station';
 import { SCREENS } from '../src/world/areas/majorstuen/screens';
 import { OWN } from '../src/world/areas/majorstuen/textures';
 import { Works, type Plan } from '../src/world/areas/karljohan/kit';
@@ -110,7 +110,11 @@ describe('Majorstuen', () => {
   });
 
   it('runs the underground under the bridge, on land that is not too steep', () => {
-    for (const n of [0, 1] as const) { let last = railY(-8, n, land); for (let s = -6; s <= END; s += 2) { const y = railY(s, n, land); expect(Math.abs(y - last), `${n} at ${s}`).toBeLessThan(0.17); last = y; if (s > CUT + 12) expect(y - land(...at(s, track(n, s)))).toBeCloseTo(0.285, 2); } }
+    for (const n of [0, 1] as const) for (let s = -6; s <= END; s += 2) { const y = railsOf(s); expect(Math.abs(y - railsOf(s - 2)), `${s}`).toBeLessThan(0.17); if (s > CUT + 12) { const stones = y - STONES - land(...at(s, track(n, s))); expect(stones, `stones over the land, ${n} at ${s}`).toBeGreaterThan(0); expect(stones, `${n} at ${s}`).toBeLessThan(0.5); } }
+    // Where trains run, the rails that are drawn and those of the network are the same, and those are the station's.
+    const laid = tracks(net); expect(laid.length).toBeGreaterThan(2); let seen = 0;
+    for (const e of net.edges) for (let k = 0; k < (e.own?.length ?? 0); k += 2) for (let i = e.own![k]; i <= e.own![k + 1]; i++) { const x = e.p[2 * i], z = e.p[2 * i + 1], [s, d] = toStation(x, z); if (s < 0 || s > END - 4 || Math.min(Math.abs(d - track(0, s)), Math.abs(d - track(1, s))) > 1.5) continue; seen++; expect(Math.abs(e.y[i] - railsOf(s)), `${s}`).toBeLessThan(s > CUT ? 0.05 : 0.1); }
+    expect(seen).toBeGreaterThan(300);
     expect(BRIDGE.y - 0.45 - railsOf(BRIDGE.s)).toBeGreaterThan(4.2); expect(TRACKS.length).toBe(2);
     const decks = DECKS.filter((d) => MAJORSTUEN.some((p) => p.name === d.plan.name)); expect(decks.length).toBe(3);
     for (const d of decks) { for (let s = 0; s < d.length; s += 1) { const q = d.at(s), over = q.y - floor(q.x, q.z); expect(over, `${d.plan.name} ${s}`).toBeGreaterThan(-0.12); } const a = d.at(0); expect(Math.abs(a.y - floor(a.x, a.z)), d.plan.name).toBeLessThan(0.2); }

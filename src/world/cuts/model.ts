@@ -9,6 +9,14 @@ const COPING = rgb('#b9b6ad'), DARK = rgb('#8d8a83');
 /** Inside the tunnels colours are fixed, as if lit by their own lamps: neither sun nor clouds reach them, and the weather makes no difference. */
 const INSIDE = { wall: '#8f8c84', roof: '#6d6b66', floor: '#5a5854' }, LAMPS = 9;
 const WALL = 0.35; // thickness of what shows on top of a wall
+/** The earth behind a crack too low for a wall, in the colour of rough grass: the step itself is drawn with the ground (rims in ../seams.ts). */
+const EARTH = rgb('#7a7f57');
+/** A wall's top lies even over dips in the land this many metres to either side, and is rounded off over so many; but no higher over the land than so much. */
+const EVEN = 5, ROUND = 3, LIFT = 1, /** And where it falls more than so much within half of that, it ends upright. */ TIP = 0.6;
+/** A shorter railing than this is a loose piece in the air. */
+const SHORT = 4;
+/** Land less than this over a floor needs no wall, and a stretch of wall that gets no higher than this anywhere is a step in the grass. */
+const CRACK = 0.25, SLIGHT = 0.9, /** And so far behind the step that the ground draws there it is closed once more, where that is not true to the last centimetre. */ LAST = 0.06;
 
 /** The land of the place there alone, going over into the height `y` along its edges: what closes a floor is no higher than that, or it would stand across a track that goes on in a tunnel there, or beside it in another. */
 const own = (x: number, z: number, y: number): number => placeAt(x, z)?.surface(x, z, y) ?? y;
@@ -32,6 +40,23 @@ function followed(deck: Deck, l: readonly Station[], land: (q: Station) => numbe
   for (let i = 1; i < l.length; i++) fill(l[i - 1], l[i]); return all;
 }
 
+/** How high the top of a wall is at places along it, where the land behind is as high as `raw`: over its dips, not up and down with each hump. Only where it stands `free`, and no bridge lies on it. */
+export function evened(s: readonly number[], raw: readonly number[], free: readonly boolean[]): number[] {
+  const out = [...raw];
+  for (let i = 0; i < s.length; i++) {
+    if (!free[i]) continue; let j = i; while (j + 1 < s.length && free[j + 1]) j++;
+    const over = (by: number, put: (a: number, b: number) => void): void => { let a = i, b = i; for (let k = i; k <= j; k++) { while (s[a] < s[k] - by) a++; while (b < j && s[b + 1] <= s[k] + by) b++; put(a, b); } };
+    const high: number[] = [], low: number[] = [], wide: number[] = [], mean: number[] = [];
+    over(EVEN, (a, b) => { let y = -Infinity; for (let k = a; k <= b; k++) y = Math.max(y, raw[k]); high.push(y); });
+    over(EVEN, (a, b) => { let y = Infinity; for (let k = a; k <= b; k++) y = Math.min(y, high[k - i]); low.push(y); });
+    over(ROUND, (a, b) => { let y = -Infinity; for (let k = a; k <= b; k++) y = Math.max(y, low[k - i]); wide.push(y); }); // so that the mean of it is nowhere under the land
+    over(ROUND, (a, b) => { let y = 0, w = 0; for (let k = a; k <= b; k++) { const m = (s[Math.min(j, k + 1)] - s[Math.max(i, k - 1)]) || 1e-6; y += wide[k - i] * m; w += m; } mean.push(y / w); }); // places lie closer where the land bends
+    for (let k = i; k <= j; k++) { const by = Math.min(1, (s[k] - s[i]) / ROUND, (s[j] - s[k]) / ROUND); out[k] = raw[k] + Math.max(0, Math.min(LIFT, mean[k - i] - raw[k])) * by; }
+    i = j;
+  }
+  return out;
+}
+
 /** Walls, mouths and insides of one cutting. `inner` takes the insides of tunnels. */
 export function drawCut(to: Works, inner: Mesher, cut: Cut): void { const steps = cutting(to, inner, cut); while (!steps.next().done); }
 /** The same a little at a time, for a long one. */
@@ -48,11 +73,17 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
       /** The edge of the ground there, as it is drawn: where a road lies on the wall its face goes on up to that, as a slit under it would show the sky. */
       const brim = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.02); return top(p[0], p[2], q.y); };
       const l = followed(deck, followed(deck, stations, land), (q) => (cut.walled(side, q.s) && cut.carries(side, q.s, top) ? brim(q) : land(q)), SLIT);
+      const raw = l.map(land), free = l.map((q) => cut.walled(side, q.s) && !cut.carries(side, q.s, top)), tops = plan.kind === 'plain' ? evened(l.map((q) => q.s), raw, free) : raw; // not where tracks come in over a wall that is low there, as at Sinsen
+      // A stretch that is low all along has none: a loose slab in the grass.
+      if (plan.kind === 'plain') for (let i = 0; i < l.length; i++) { if (!free[i] || tops[i] - l[i].y < CRACK) continue; let j = i, most = 0; for (; j < l.length && free[j] && tops[j] - l[j].y >= CRACK; j++) most = Math.max(most, raw[j] - l[j].y); if (most < SLIGHT && (i === 0 || free[i - 1]) && (j === l.length || free[j])) for (let k = i; k < j; k++) tops[k] = Math.min(raw[k], l[k].y + CRACK - 0.01); i = j - 1; }
+      yield;
       for (let i = 1; i < l.length; i++) {
         if (i % 8 === 0) yield;
         // Its face is towards the middle, and what shows of its back above the ground away from it.
         const mid = (l[i - 1].s + l[i].s) / 2, flush = cut.carries(side, mid, top), bare = !cut.walled(side, mid);
-        const [a, b] = side > 0 ? [l[i - 1], l[i]] : [l[i], l[i - 1]], A = land(a), B = land(b), w = (q: Station): number => edge(q, side);
+        const [n, m] = side > 0 ? [i - 1, i] : [i, i - 1], [p, q] = [l[n], l[m]], [ya, yb] = flush ? [raw[n], raw[m]] : [tops[n], tops[m]], w = (q: Station): number => edge(q, side);
+        // Where the land steps down, as at the edge of a place's own, the wall ends upright: its coping would run down the step as a white strip (Manglerud).
+        const falls = !flush && !bare && Math.abs(ya - yb) > TIP && Math.abs(p.s - q.s) < TIP / 2, on = (o: Station, from: Station): Station => deck.at(o.s + Math.sign(o.s - from.s) * PAST), a = falls && ya < yb ? on(p, q) : p, b = falls && ya > yb ? on(q, p) : q, fall = falls ? (ya < yb ? a : b) : undefined, [A, B] = falls ? [Math.max(ya, yb), Math.max(ya, yb)] : [ya, yb];
         if (bare) { // no wall, but nothing to look through either: the land bends every 5 m, so in short pieces
           const n = Math.ceil(Math.abs(b.s - a.s)), at = Array.from({ length: n + 1 }, (_, k) => deck.at(a.s + ((b.s - a.s) * k) / n));
           // Up to the land, or to the floor of another a step higher that begins there, and down to whatever lies lower; but not where the land only just begins to rise: tracks may go over there.
@@ -63,24 +94,26 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
           for (let k = 1; k <= n; k++) for (const [p, q] of [[at[k], at[k - 1]], [at[k - 1], at[k]]]) to.stone.quad(out(p, w(p), low(p)), out(q, w(q), low(q)), out(q, w(q), high(q)), out(p, w(p), high(p)), DARK);
           continue;
         }
-        if (Math.max(Math.abs(A - a.y), Math.abs(B - b.y)) < 0.25) { // only the crack between floor and land is closed, also where the floor leans down to its edge
-          for (const [p, q, P, Q] of [[b, a, B, A], [a, b, A, B]] as const) to.stone.quad(out(p, w(p), Math.min(0, P - p.y) - 0.4), out(q, w(q), Math.min(0, Q - q.y) - 0.4), out(q, w(q), Math.max(0, Q - q.y)), out(p, w(p), Math.max(0, P - p.y)), DARK);
+        if (Math.max(Math.abs(A - a.y), Math.abs(B - b.y)) < CRACK) { // only the crack between floor and land is closed, also where the floor leans down to its edge: the ground does it, and this is what one sees through the last of it
+          // Lit from above and coloured as the grass there, so that nobody sees where it shows: the ground is not drawn to the last decimetre.
+          const step = (q: Station, y: number): [Vec, Vec] => { const o = w(q) + (y < q.y ? -side : side) * LAST; return [out(q, o, Math.min(0, y - q.y) - 0.4), out(q, o, Math.max(0, y - q.y) - 0.01)]; }, [[p0, p1], [q0, q1]] = [step(a, raw[n]), step(b, raw[m])]; // all of the step, which may be more than a crack where a low wall was left out
+          for (const l of [[p0, q0, q1, p1], [q0, p0, p1, q1]]) { const [c, d, e, f] = l.map((v) => to.stone.vertex(...v, 0, 1, 0, EARTH)); to.stone.idx.push(c, d, e, c, e, f); }
           continue;
         }
-        const high = (q: Station, y: number): number => Math.max(y, q.y) - q.y + (flush ? -0.06 : 0.14), low = (q: Station, y: number): number => Math.min(y, q.y) - q.y - 0.5;
+        const high = (q: Station, y: number): number => Math.max(y, q.y) - q.y + (flush ? -0.06 : 0.14), low = (q: Station, y: number): number => Math.min(y, q.y) - q.y - 0.5, [ra, rb] = [raw[n], raw[m]];
         const face = (q: Station, y: number): number => (flush ? Math.max(high(q, y), brim(q) - q.y - 0.01) : high(q, y));
         to.stone.quad(out(b, w(b), -0.5), out(a, w(a), -0.5), out(a, w(a), face(a, A)), out(b, w(b), face(b, B)), CONCRETE);
         const o = side * WALL, over = (q: Station): number => w(q) + side * Math.max(WALL, reach(q) ?? 0); // its top goes on to the floor beside
         to.stone.quad(out(a, w(a), high(a, A)), out(a, over(a), high(a, A)), out(b, over(b), high(b, B)), out(b, w(b), high(b, B)), COPING);
-        to.stone.quad(out(a, w(a) + o, low(a, A)), out(b, w(b) + o, low(b, B)), out(b, w(b) + o, high(b, B)), out(a, w(a) + o, high(a, A)), DARK);
+        to.stone.quad(out(a, w(a) + o, low(a, ra)), out(b, w(b) + o, low(b, rb)), out(b, w(b) + o, high(b, B)), out(a, w(a) + o, high(a, A)), DARK);
         // Where it ends in the open, its end is closed too: else one looks in between its face and its back.
-        for (const [q, y] of [[a, A], [b, B]] as const) if (q === l[0] || q === l[l.length - 1]) for (const [u, v] of [[w(q), over(q)], [over(q), w(q)]]) to.stone.quad(out(q, u, Math.min(low(q, y), -0.5)), out(q, v, Math.min(low(q, y), -0.5)), out(q, v, high(q, y)), out(q, u, high(q, y)), CONCRETE);
+        for (const [q, y, r] of [[a, A, ra], [b, B, rb]] as const) if (q === l[0] || q === l[l.length - 1] || q === fall) for (const [u, v] of [[w(q), over(q)], [over(q), w(q)]]) to.stone.quad(out(q, u, Math.min(low(q, r), -0.5)), out(q, v, Math.min(low(q, r), -0.5)), out(q, v, high(q, y)), out(q, u, high(q, y)), CONCRETE);
       }
       // A railing where one could fall down.
       const rail: Rail = plan.rail ?? 'bars';
-      let run: Station[] = [];
-      const end = (): void => { if (run.length > 1) along(to, run, rail, (q) => edge(q, side) + side * WALL / 2, (q) => Math.max(land(q), q.y) + 0.14); run = []; };
-      for (const q of l) { if (land(q) - q.y > (rail === 'bars' ? 1.5 : 0.5) && cut.walled(side, q.s) && !cut.carries(side, q.s, top)) run.push(q); else end(); }
+      let run: Station[] = []; const at = new Map(l.map((q, i) => [q, tops[i]]));
+      const end = (): void => { if (run.length > 1 && run[run.length - 1].s - run[0].s >= SHORT) along(to, run, rail, (q) => edge(q, side) + side * WALL / 2, (q) => Math.max(at.get(q)!, q.y) + 0.14); run = []; };
+      for (const q of l) { if (at.get(q)! - q.y > (rail === 'bars' ? 1.5 : 0.5) && cut.walled(side, q.s) && !cut.carries(side, q.s, top)) run.push(q); else end(); }
       end(); yield;
     }
   }

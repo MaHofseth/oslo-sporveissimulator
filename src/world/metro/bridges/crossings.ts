@@ -15,13 +15,17 @@ import { UNDERS, type Over, type Under } from './survey';
 /** The floor of a cutting under the rails, below the ballast that tracks.ts lays. */
 const FLOOR = 0.05;
 /** How far out from the walls Kartverket's own cutting is filled in, and how far from there the land goes over into Kartverket's. */
-const FILL = 7, BLEND = 4;
+/** Nor where a path goes under the track in a tunnel near by, which needs its earth (Montebello). */
+const tunnel = (x: number, z: number): boolean => UNDERS.some((u) => Math.hypot(u.at[0] - x, u.at[1] - z) < 30);
+const FILL = 7, BLEND = 4, /** And how far past the ends of the deck that holds, and over how many metres more no longer; but all along where it takes less than HIGH metres, and OVER less than that all of it. */ NIGH = 6, BY = 8, HIGH = 7.5, OVER = 3;
 /** Where a rail is no more than so many metres off along x and along z the land lies at its height, then Kartverket's over BLEND more (as land.ts). */
 const LEVEL = 5.5;
 /** Room over a path in its tunnel, the roof and the bed of the track over that, and how steep its way down may be where it must be dug down. */
 const HEAD = 2.6, ROOF = 0.55, DIG = 0.06, STEEP = 0.08;
 /** Kartverket's points along a path no further under the rails than this are on the bank of the track, and those further off than 16 m never. */
 const BANK = 2;
+/** How far a point of the land may be dug down under the rails for them to lie clear. */
+const PIT = 0.4;
 /** Metres of level land beside a street that goes over a path (STREETS). */
 const LID = 3;
 /** Land so far under the end of a deck is the cutting beside it, and isn't filled up to it (Bekkestua). */
@@ -50,7 +54,7 @@ class Shaped extends Site {
     };
     const made = typeof shape !== 'function' ? shape : h.map((y, k) => Math.round((shape(s.x0 + (k % nx) * FINE_STEP, s.z0 + Math.floor(k / nx) * FINE_STEP, y, at) - 100) * 100));
     super(s.x0, s.z0, nx, made, cuts);
-    this.made = made; this.tracks = tracks; this.keep = keep && ((x, z) => keep(x, z, at)); this.uncover(tracks);
+    this.made = made; this.tracks = tracks; this.keep = keep && ((x, z) => keep(x, z, at)); this.uncover(tracks, PIT);
   }
   override surface(x: number, z: number, coarse: number): number {
     const y = this.keep?.(x, z); if (y === undefined) return super.surface(x, z, coarse);
@@ -132,7 +136,7 @@ function pastDeck(line: readonly Spot3[], deck: Deck, half: number): Spot3[] {
 }
 
 /** Tracks under a road further than this off its cutting's floor lean the floor over to them. */
-const LEAN = 0.12, /** And half a sleeper, whose ends a floor that leans would cover, and the least the floor lies under a rail's height. */ SLEEPER = 1.25, UNDER = 0.02;
+const LEAN = 0.12, /** And half a sleeper, whose ends a floor that leans would cover, and the least the floor lies under a rail's height. */ SLEEPER = 1.25, UNDER = 0.02, /** How far the top of the ballast lies under the rails. */ BALLAST = 0.05;
 /**
  * The floor under tracks that lie at different heights side by side, as Østensjøbanen's by Hellerud (0.7 m): straight across through the rails
  * of each, so that none stands over it on nothing. Undefined where they are as good as level.
@@ -228,10 +232,11 @@ function over(r: Road, i: number): OverPlace {
     if (k0 > 0 || k1 < line.length - 1) { line = line.slice(k0, k1 + 1); wide = backs(line, r.half, box, o.platforms); probe = new Deck({ name: '', line, half: wide }); under0 = opened(); }
   }
   const a = Math.min(...under0) - 0.5, b = Math.max(...under0) + 0.5;
-  const cut = new Cut({ name: `The metro under ${o.name}`, kind: 'plain', line, half: wide, covered: [], inner: 1, clear: 5, meets: true, rail: 'bars', flush: [[-1, a, b], [1, a, b]], lean: leaning(line, r.half, all),
-    low: (x, z) => Math.min(...all.map((t) => nearest(t, x, z)).map((n) => (n && n.d < 2.4 ? n.y + 0.08 : Infinity))) });
   // The trams' track beside it, as at Øraker, has the land at its rails as the map's has, and so has the metro's own further on (`further`).
-  const trams = [...o.trams ?? [], ...o.further ?? []].map((t) => points(t)), near = trams.flat();
+  const trams = [...o.trams ?? [], ...o.further ?? []].map((t) => points(t));
+  const cut = new Cut({ name: `The metro under ${o.name}`, kind: 'plain', line, half: wide, covered: [], inner: 1, clear: 5, meets: true, rail: 'bars', flush: [[-1, a, b], [1, a, b]], lean: leaning(line, r.half, all),
+    low: (x, z) => Math.min(...[...all, ...trams].map((t) => nearest(t, x, z)).map((n) => (n && n.d < 2.15 ? n.y + (n.d < SLEEPER + 0.35 ? -BALLAST : 0.08) : Infinity))) }); // under the ballast itself: over it a sill lies black across the track (Øraker)
+  const near = trams.flat();
   const roads = [deck, ...others], site = new Shaped(o, [cut], (x, z, h, at) => {
     const u = beneath(roads, x, z, at); if (u !== undefined) return u;
     const y = beside(x, z, h, at), t = near.length ? level(near, x, z) : undefined; if (!t || probe.find(x, z, 1)) return y;
@@ -248,7 +253,8 @@ function over(r: Road, i: number): OverPlace {
     // L14: on the track past the ends of the cutting the land lies no higher than the rails: Kartverket's 5 m grid can catch the road's
     // own bank where it crosses at a slant (Lillevannsveien at Holmenkollen, 7 m over the platform's end).
     if (w < 0 && past) return Math.min(h, q.y + cut.lean(f.s, f.side));
-    const by = w < FILL ? Math.max(out, q.y + 1.2) : h + (out - h) * Math.max(0, 1 - (w - FILL) / BLEND);
+    // Only by the deck, whose abutments they are, where that is high: further along the track goes on in Kartverket's own cutting, and its banks filled in would stand up in peaks, as the points are 5 m apart (Hauger).
+    const full = w < FILL ? Math.max(out, q.y + 1.2) : h + (out - h) * Math.max(0, 1 - (w - FILL) / BLEND), by = h + (full - h) * Math.max(0, Math.min(1, Math.max(1 - (Math.max(0, a - f.s, f.s - b) - NIGH) / BY, tunnel(x, z) ? 1 : (HIGH - full + h) / OVER)));
     // Never over the rails of a track that has parted from the others, past the ends of the deck.
     const n = past ? nearest(rows, x, z) : undefined;
     return n && n.d < 8 ? Math.min(by, n.y - FLOOR + Math.max(0, n.d - 5) * 1.5) : by; // its 5 m squares slope between their corners
