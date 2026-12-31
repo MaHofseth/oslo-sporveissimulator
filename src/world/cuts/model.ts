@@ -14,6 +14,8 @@ const WALL = 0.35; // thickness of what shows on top of a wall
 const own = (x: number, z: number, y: number): number => placeAt(x, z)?.surface(x, z, y) ?? y;
 /** Metres the land beside a wall may bend between two places on its line before there is one more between them, and how close together they may come. */
 const /** So much higher at least the floor beside must be to count as what stands up on the wall: else tracks may go over from the one to the other. */ STEP = 0.3, /** Of one that is less, no more than this: only the crack is closed, and nothing stands up. */ LOW = 0.24, BEND = 0.12, CLOSE = 0.6, /** But where it steps, as at the edge of the place's own land, so close. */ STEPS = 0.08, /** And how much it may bend at a wall that ends under the edge of the ground. */ SLIT = 0.03;
+/** Metres outside the edge of a floor at which one beside it is looked for: the first is just behind the wall. */
+const STRIP = [WALL + 0.1, 0.6, 0.75, 0.9] as const;
 /** So far out from the edge of a floor that of another may begin: between the two is a strip of land, or the one reaches in under the other. */
 const BESIDE = [-0.3, -0.15, 0.02, 0.15, 0.3, 0.45] as const;
 /** And no more than so much lower than this one: further down is another line's, with walls of its own. */
@@ -40,7 +42,9 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
     for (const side of [-1, 1] as const) {
       /** What stands up on the wall there: the land, or the floor of the cutting beside this one, which may begin only behind the wall's thickness. */
       const floor = (q: Station, by: number): number | undefined => { const p = out(q, edge(q, side) + side * by), f = placeAt(p[0], p[2])?.floor(p[0], p[2]); return f && f.cut !== cut ? f.y : undefined; };
-      const land = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.2); const h = top(p[0], p[2], q.y), f = floor(q, WALL + 0.1); return f !== undefined && f > h ? (f > q.y + STEP ? f : Math.max(h, Math.min(f, q.y + LOW))) : h; };
+/** How far out the floor beside begins, if it lies higher: between the two there may be a strip of land less than a metre wide, whose few points would cut the wall's top into teeth. */
+      const reach = (q: Station): number | undefined => STRIP.find((by) => { const f = floor(q, by); return f !== undefined && f > q.y + STEP; });
+      const land = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.2); const h = top(p[0], p[2], q.y), f = floor(q, reach(q) ?? STRIP[0]); return f !== undefined && f > h ? (f > q.y + STEP ? f : Math.max(h, Math.min(f, q.y + LOW))) : h; };
       /** The edge of the ground there, as it is drawn: where a road lies on the wall its face goes on up to that, as a slit under it would show the sky. */
       const brim = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.02); return top(p[0], p[2], q.y); };
       const l = followed(deck, followed(deck, stations, land), (q) => (cut.walled(side, q.s) && cut.carries(side, q.s, top) ? brim(q) : land(q)), SLIT);
@@ -66,8 +70,8 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
         const high = (q: Station, y: number): number => Math.max(y, q.y) - q.y + (flush ? -0.06 : 0.14), low = (q: Station, y: number): number => Math.min(y, q.y) - q.y - 0.5;
         const face = (q: Station, y: number): number => (flush ? Math.max(high(q, y), brim(q) - q.y - 0.01) : high(q, y));
         to.stone.quad(out(b, w(b), -0.5), out(a, w(a), -0.5), out(a, w(a), face(a, A)), out(b, w(b), face(b, B)), CONCRETE);
-        const o = side * WALL;
-        to.stone.quad(out(a, w(a), high(a, A)), out(a, w(a) + o, high(a, A)), out(b, w(b) + o, high(b, B)), out(b, w(b), high(b, B)), COPING);
+        const o = side * WALL, over = (q: Station): number => w(q) + side * Math.max(WALL, reach(q) ?? 0); // its top goes on to the floor beside
+        to.stone.quad(out(a, w(a), high(a, A)), out(a, over(a), high(a, A)), out(b, over(b), high(b, B)), out(b, w(b), high(b, B)), COPING);
         to.stone.quad(out(a, w(a) + o, low(a, A)), out(b, w(b) + o, low(b, B)), out(b, w(b) + o, high(b, B)), out(a, w(a) + o, high(a, A)), DARK);
       }
       // A railing where one could fall down.

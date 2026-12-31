@@ -27,7 +27,7 @@ import { inside } from './index2d';
 import { BENDS, aside } from './areas/akerselva/plan';
 import { bedAt } from './street/bed';
 import type { Edges } from './street/brink';
-import { seams } from './seams';
+import { rims, seams } from './seams';
 import { type Finer, finer, lay, type Mesh, piece, rest, smooth, square } from './street/laid';
 
 type Ctx = OffscreenCanvasRenderingContext2D;
@@ -439,6 +439,7 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
       return;
     }
   });
+  const sites = more.idx.length;
   for (const s of SITES) s.fine(x0, z0, span, own, (p, floor) => {
     if (!mine(s, p)) return;
     if (!floor && piece(more, p, s.box, roads, cx, cz, x0, z0, span)) return; // a road comes near (ROAD2)
@@ -450,7 +451,7 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
     for (let i = 2; i < p.length; i++) more.idx.push(first, first + i - 1, first + i);
     if (floor) skirt(more, p, s);
   }, (x, z) => bare(x, z, own(x, z)));
-  smooth(more, (n + 1) ** 2); seams(more, x0 - cx, z0 - cz, span);
+  smooth(more, (n + 1) ** 2); seams(more, x0 - cx, z0 - cz, span); rims(more, sites, x0 - cx, z0 - cz, span);
   const all = new Float32Array(more.pos);
   return { pos: all, nor: new Int8Array(more.nor), uv: new Float32Array(more.uv), idx: all.length < 3 * 65536 ? new Uint16Array(more.idx) : new Uint32Array(more.idx), sphere: sphereOf(all) };
 }

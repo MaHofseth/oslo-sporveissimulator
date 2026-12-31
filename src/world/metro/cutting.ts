@@ -13,6 +13,8 @@ export const WALL = 2.5;
 const SHARED = 14;
 /** The floor under the top of the rails, below the ballast that tracks.ts lays. */
 export const FLOOR = 0.06;
+/** So far to either side of a track nothing stands up over its rails. */
+const CLEAR = 1.9;
 /** How far under the rails it is closed at its ends: past the floor of a tunnel that goes on there. */
 const DEEP = 0.8;
 /** How thick the walls are, how far they stand up out of the land, and the fence on top. */
@@ -95,11 +97,12 @@ export class Cutting {
     return this.bridges.some((b) => Math.abs(x - b.x) < 40 && Math.abs(z - b.z) < 40 && Math.abs((x - b.x) * -b.dz + (z - b.z) * b.dx) < b.w / 2 - by);
   }
 
-  /** The cross-section a place lies in, between the walls of a cutting, if it does; or within `by` metres outside them. */
-  within(x: number, z: number, by = 0): Section | undefined {
+  /** The cross-section a place lies in, between the walls of a cutting, if it does; or within `by` metres outside them. That of the track `but` does not count. */
+  within(x: number, z: number, by = 0, but = -1): Section | undefined {
     if (x < this.box[0] || z < this.box[1] || x > this.box[2] || z > this.box[3]) return undefined;
     let best: Section | undefined, off = 1.6;
     for (const q of this.beside(x, z)) {
+      if (q.edge === but) continue;
       const a = (x - q.x) * q.dx + (z - q.z) * q.dz, lateral = (z - q.z) * q.dx - (x - q.x) * q.dz;
       if (Math.abs(a) < off && lateral > -q.l - 0.02 - by && lateral < q.r + 0.02 + by) { off = Math.abs(a); best = q; }
     }
@@ -169,7 +172,11 @@ export class Cutting {
     for (const [a, b] of this.pieces(key, size)) {
       face(out, at(a, -a.l, -FLOOR), at(a, a.r, -FLOOR), at(b, b.r, -FLOOR), at(b, -b.l, -FLOOR), GRAVEL, [0, 1, 0]);
       for (const side of [-1, 1] as const) {
-        if (!(side < 0 ? a.wl || b.wl : a.wr || b.wr)) continue;
+        if (!(side < 0 ? a.wl || b.wl : a.wr || b.wr)) { // open to the next track; but where that one has no cutting there, the land begins right beside
+          const w = (q: Section): number => (side < 0 ? -q.l : q.r), h = [a, b].map((q) => this.edge(q, w(q) + side * 0.1, land)), t: Vec = [a.dz * side, 0, -a.dx * side];
+          const [u, v] = [h[0] ?? h[1], h[1] ?? h[0]]; if (u !== undefined && v !== undefined && Math.max(u, v) > -FLOOR) face(out, at(a, w(a), -DEEP), at(b, w(b), -DEEP), at(b, w(b), v), at(a, w(a), u), DARK, t);
+          continue;
+        }
         const w = (q: Section): number => (side < 0 ? -q.l : q.r), under = this.over(a, b, -0.4), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
         const top = (q: Section): number => rim(q, side, under), sunk = this.dip(a, b, side, land), low = (q: Section): number => Math.min(behind(q, side, land), top(q)) - 0.6 - sunk;
         const inward: Vec = [a.dz * side, 0, -a.dx * side], outward: Vec = [-a.dz * side, 0, a.dx * side];
@@ -193,6 +200,12 @@ export class Cutting {
         const i = list.indexOf(q); if (list[i + way]?.k === q.k + way) continue;
         const out0: Vec = [q.dx * way, 0, q.dz * way];
         face(out, at(q, -q.l - THICK, -FLOOR), at(q, q.r + THICK, -FLOOR), at(q, q.r + THICK, -DEEP), at(q, -q.l - THICK, -DEEP), DARK, out0);
+        // And up to the land past its end, where that is higher beside the track: but not at a tunnel, which has a front of its own.
+        const [mx, , mz] = at(q, 0), past = (o: number): Vec => { const p = at(q, o); return [p[0] + out0[0] * 0.15, 0, p[2] + out0[2] * 0.15]; };
+        if (land(mx + out0[0] * 1.5, mz + out0[2] * 1.5) - q.y < 1.5) {
+          const n = Math.ceil(q.l + q.r), h = Array.from({ length: n + 1 }, (_, i) => { const o = -q.l + ((q.l + q.r) * i) / n, [x, , z] = past(o); return [o, this.within(x, z, 0, q.edge) ? undefined : Math.min(land(x, z) - q.y, Math.abs(o) < CLEAR ? 0 : Infinity)] as const; });
+          for (let i = 1; i <= n; i++) { const [[o, l], [p, r]] = [h[i - 1], h[i]], [u, v] = [l ?? r, r ?? l]; if (u !== undefined && v !== undefined && Math.max(u, v) > -FLOOR) face(out, at(q, o, -FLOOR - 0.1), at(q, p, -FLOOR - 0.1), at(q, p, Math.max(-FLOOR, v)), at(q, o, Math.max(-FLOOR, u)), DARK, [-out0[0], 0, -out0[2]]); }
+        }
         for (const side of [-1, 1] as const) if (side < 0 ? q.wl : q.wr) {
           const w = side < 0 ? -q.l : q.r, up = rim(q, side);
           face(out, at(q, w, -FLOOR), at(q, w + side * THICK, -FLOOR), at(q, w + side * THICK, up), at(q, w, up), CONCRETE, out0);
@@ -201,6 +214,9 @@ export class Cutting {
     }
     for (const b of this.bridges) if (`${Math.floor(b.x / size)}_${Math.floor(b.z / size)}` === key) this.bridge(out, b, land);
   }
+
+  /** How high the land lies over the rails at a place beside them, no higher than the rails where a train goes; or nothing if it is another track's cutting. */
+  private edge(q: Section, o: number, land: Land): number | undefined { const [x, , z] = at(q, o); return this.within(x, z) ? undefined : Math.min(land(x, z) - q.y, Math.abs(o) < CLEAR ? 0 : Infinity); }
 
   /** Whether the middle of a piece lies under a bridge, `by` metres or more inside its edges. */
   private over(a: Section, b: Section, by: number): boolean { return this.bridged((a.x + b.x) / 2, (a.z + b.z) / 2, by); }

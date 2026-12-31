@@ -517,9 +517,9 @@ export function gaps(t: Town, reach = 8, only = (_metro: boolean): boolean => tr
     let before: number | undefined;
     for (let s = 0; s <= l; s += D) {
       const bx = x + dx * s, bz = z + dz * s, now = top(bx, bz), ax = bx - dx * D, az = bz - dz * D, was = before; before = now; out.looked++;
-      if (was === undefined || now === undefined || s === 0 || mouth(bx, bz)) continue; const low = Math.min(was, now), high = Math.max(was, now);
-      if (low === -Infinity) { if (high > low) out.off.push({ x: bx, z: bz, y: high, by: 9 }); continue; }
-      if (high - low < 0.06) continue;
+      if (was === undefined || now === undefined || s === 0) continue; const low = Math.min(was, now), high = Math.max(was, now);
+      if (low === -Infinity) { if (high > low && !mouth(bx, bz)) out.off.push({ x: bx, z: bz, y: high, by: 9 }); continue; }
+      if (high - low < 0.06 || mouth(bx, bz)) continue;
       // The ground itself, if it only is steep; or what closes it, which may stand a little to the one side or the other: the edge of the ground hangs over it, or it stands out from it. That is asked for straight on and to both sides, as the line may run almost along it.
       const up = now > was ? 1 : -1, px = (ax + bx) / 2, pz = (az + bz) / 2, two = [at(ax, az), at(bx, bz)], shut = (y: number): boolean => two.some((p) => p?.pile.across(ax, y, az, bx, y, bz) !== undefined) || [0, 0.9, -0.9].some((a) => { const c = Math.cos(a) * HANGS * up, k = Math.sin(a) * HANGS * up, ex = dx * c - dz * k, ez = dz * c + dx * k; return [at(px - ex, pz - ez), at(px + ex, pz + ez)].some((p) => p?.pile.across(px - ex, y, pz - ez, px + ex, y, pz + ez, 'the ground') !== undefined); });
       if ([0.25, 0.5, 0.75].some((q) => !shut(low + (high - low) * q))) out.off.push({ x: bx, z: bz, y: high, by: high - low });
