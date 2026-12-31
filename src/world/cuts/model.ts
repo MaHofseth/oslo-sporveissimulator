@@ -13,7 +13,7 @@ const WALL = 0.35; // thickness of what shows on top of a wall
 /** The land of the place there alone, going over into the height `y` along its edges: what closes a floor is no higher than that, or it would stand across a track that goes on in a tunnel there, or beside it in another. */
 const own = (x: number, z: number, y: number): number => placeAt(x, z)?.surface(x, z, y) ?? y;
 /** Metres the land beside a wall may bend between two places on its line before there is one more between them, and how close together they may come. */
-const BEND = 0.12, CLOSE = 0.6, /** But where it steps, as at the edge of the place's own land, so close. */ STEPS = 0.08;
+const /** So much higher at least the floor beside must be to count as what stands up on the wall: else tracks may go over from the one to the other. */ STEP = 0.3, BEND = 0.12, CLOSE = 0.6, /** But where it steps, as at the edge of the place's own land, so close. */ STEPS = 0.08;
 /** Metres past the end of a floor at which the land there is asked for: up to 5 cm on it is still the floor (Deck.find). */
 const PAST = 0.12;
 /** Those places, and more where the land beside the wall bends: else its top would run straight from one to the next, and leave a gap under the land. */
@@ -36,7 +36,7 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
     for (const side of [-1, 1] as const) {
       /** What stands up on the wall there: the land, or the floor of the cutting beside this one, which may begin only behind the wall's thickness. */
       const floor = (q: Station, by: number): number | undefined => { const p = out(q, edge(q, side) + side * by), f = placeAt(p[0], p[2])?.floor(p[0], p[2]); return f && f.cut !== cut ? f.y : undefined; };
-      const land = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.2); return Math.max(floor(q, 0.2) ?? top(p[0], p[2], q.y), floor(q, WALL + 0.1) ?? -Infinity); }, l = followed(deck, stations, land);
+      const land = (q: Station): number => { const p = out(q, edge(q, side) + side * 0.2); const h = top(p[0], p[2], q.y), f = floor(q, WALL + 0.1); return f !== undefined && f > h && f > q.y + STEP ? f : h; }, l = followed(deck, stations, land);
       for (let i = 1; i < l.length; i++) {
         if (i % 8 === 0) yield;
         // Its face is towards the middle, and what shows of its back above the ground away from it.
@@ -44,7 +44,7 @@ export function* cutting(to: Works, inner: Mesher, cut: Cut): Generator<void> {
         const [a, b] = side > 0 ? [l[i - 1], l[i]] : [l[i], l[i - 1]], A = land(a), B = land(b), w = (q: Station): number => edge(q, side);
         if (bare) { // no wall, but nothing to look through either: the land bends every 5 m, so in short pieces
           const n = Math.ceil(Math.abs(b.s - a.s)), at = Array.from({ length: n + 1 }, (_, k) => deck.at(a.s + ((b.s - a.s) * k) / n));
-          const up = (q: Station): number => { const p = out(q, w(q)); return (floor(q, 0.08) ?? own(p[0], p[2], q.y)) - q.y; }; // the floor of the one beside it, or the land
+          const up = (q: Station): number => { const p = out(q, w(q)); return own(p[0], p[2], q.y) - q.y; };
           for (let k = 1; k <= n; k++) for (const [p, q] of [[at[k], at[k - 1]], [at[k - 1], at[k]]]) to.stone.quad(out(p, w(p), Math.min(0, up(p)) - 0.2), out(q, w(q), Math.min(0, up(q)) - 0.2), out(q, w(q), Math.max(0, up(q)) + 0.1), out(p, w(p), Math.max(0, up(p)) + 0.1), DARK);
           continue;
         }
