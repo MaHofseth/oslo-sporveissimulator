@@ -8,6 +8,7 @@ import { LINKS, PLACES, along, wallColour } from './places.mjs';
 import { writeFileSync } from 'node:fs';
 import { WIDTH, aside, middles } from './widths.mjs';
 import { apart, pieces } from './apart.mjs';
+import { pavements } from './pavements.mjs';
 import { bedSpots, clearRails, gentleStreets, liftRails, noPeaks, carRoads, lifts, profiles, refit } from './roadbed.mjs';
 
 const SIZE = 500, N = 50, G = SIZE / N; // chunk size, grid cells per chunk side, grid spacing
@@ -455,6 +456,7 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
   const height = (x, z) => { const i = Math.floor(x / G), j = Math.floor(z / G), u = x / G - i, v = z / G - j; return ((ground(i, j) * (1 - u) + ground(i + 1, j) * u) * (1 - v) + (ground(i, j + 1) * (1 - u) + ground(i + 1, j + 1) * u) * v) / 100; };
 
   // ---------- city ----------
+  const walks = pavements({ index, polygons });
   const into = (pts, margin, put) => { // calls put for every chunk the bounding box touches
     const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
     for (let i = Math.floor((Math.min(...xs) - margin) / SIZE); i <= Math.floor((Math.max(...xs) + margin) / SIZE); i++)
@@ -528,13 +530,14 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
     }
     if (t.highway && e.type === 'way' && !(closed(e) && t.area === 'yes')) {
       const lane = ways.get(e.id), w = lane?.w ?? (parseFloat(t.width) || WIDTH[t.highway.replace('_link', '')]), pts = lane ? aside(line(e), lane) : line(e), crossing = t.footway === 'crossing';
-      const road = crossing ? t['crossing:markings'] !== 'no' && pts.some((p) => toTrack(p) < 60 || read(main, p) < 60) && { t: 'x', w: 3, ...(/^(unmarked|informal|no)$/.test(t.crossing) && !t['crossing:markings'] && t.crossing_ref !== 'zebra' && { u: 1 }) }
+      const road = crossing ? t['crossing:markings'] !== 'no' && (!!city || pts.some((p) => toTrack(p) < 60 || read(main, p) < 60)) && { t: 'x', w: 3, ...(/^(unmarked|informal|no)$/.test(t.crossing) && !t['crossing:markings'] && t.crossing_ref !== 'zebra' && { u: 1 }) }
         : w && { t: /footway|path|cycleway|steps|pedestrian/.test(t.highway) ? 'f' : 'r', w, ...(lane && w < NARROW && { k: 1 }), ...(lane && middles(lane) && { l: middles(lane) }), ...(lane && /^(sett|cobblestone|unhewn_cobblestone)/.test(t.surface ?? '') && { q: 1 }) };
-      const near = ROADS.has(e.id) || (!e.fresh && (closestAlong(pts) <= REACH || LINKS.has(e.id)));
-      if (city && !near && !crossing && t.footway !== 'sidewalk' && road && pts.length > 1) into(pts, 15, (c, box) => { for (const p of clipLine(pts, ...box)) (c.far ??= { houses: [], roads: [] }).roads.push({ e, t: road.t, w, p }); });
-      for (const part of road && pts.length > 1 && near ? (road.t === 'r' ? pieces(pts, w, (x, z) => slim(e.id, x, z)) : [{ p: pts, w }]) : []) into(part.p, 15, (c, box) => { const way = road.t !== 'r' ? 0 : t.oneway === '-1' ? -1 : t.oneway === 'yes' || t.junction === 'roundabout' || t.junction === 'circular' ? 1 : 0;
+      const near = (ROADS.has(e.id) || (!e.fresh && (closestAlong(pts) <= REACH || LINKS.has(e.id)))) && (!crossing || pts.some((p) => toTrack(p) < 60 || read(main, p) < 60));
+      const one = !road || road.t !== 'r' ? 0 : t.oneway === '-1' ? -1 : t.oneway === 'yes' || t.junction === 'roundabout' || t.junction === 'circular' ? 1 : 0, bare = road && road.t === 'r' && walks.bare(e, pts);
+      if (city && !near && t.footway !== 'sidewalk' && road && !road.u && pts.length > 1) into(pts, 15, (c, box) => { for (const p of clipLine(pts, ...box)) (c.far ??= { houses: [], roads: [] }).roads.push({ e, t: road.t, w, p: one < 0 ? [...p].reverse() : p, ...(one && { o: 1 }), ...(road.k && { k: 1 }), ...(bare && { n: 1 }), ...(road.t === 'r' && { lift: (q) => lift(e.id, q) }) }); });
+      for (const part of road && pts.length > 1 && near ? (road.t === 'r' ? pieces(pts, w, (x, z) => slim(e.id, x, z)) : [{ p: pts, w }]) : []) into(part.p, 15, (c, box) => { const way = one;
         const { k, l, ...bare } = road, mine = part.w === w ? road : { ...bare, w: part.w, ...(lane && part.w < NARROW && { k: 1 }), ...(lane && middles({ ...lane, w: part.w }) && { l: middles({ ...lane, w: part.w }) }) };
-        for (const p of clipLine(part.p, ...box)) { const f = flat(way < 0 ? [...p].reverse() : p), h = road.t === 'r' ? lift(e.id, f) : undefined; c.roads.push({ ...mine, p: f, ...(way && { o: 1 }), ...(h && { h }) }); } });
+        for (const p of clipLine(part.p, ...box)) { const f = flat(way < 0 ? [...p].reverse() : p), h = road.t === 'r' ? lift(e.id, f) : undefined; c.roads.push({ ...mine, p: f, ...(way && { o: 1 }), ...(bare && { n: 1 }), ...(h && { h }) }); } });
     }
     const kind = t.natural === 'water' ? 'w'
       : t.golf === 'green' ? 'e' : t.golf === 'rough' ? 'm' : t.golf === 'bunker' ? 's' // Bogstad golfbane
@@ -579,6 +582,8 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
   // How well does the 10 m grid follow the rails?
   const gaps = open.filter((s) => !s.cut && !s.bank && !(edges[s.e].depot && sunk(s.x, s.z))).map((s) => height(s.x, s.z) - s.y + s.bed).sort((a, b) => a - b);
   notes.push(`${total} buildings, ${dressed.count.measured} of ${dressed.count.houses} without anything of their own measured, ${dressed.count.steps} in steps, ${through} left out; ground against rail: ${gaps[0].toFixed(2)} to ${gaps.at(-1).toFixed(2)} m, 1 % ${gaps[Math.floor(gaps.length * 0.01)].toFixed(2)}, 99 % ${gaps[Math.floor(gaps.length * 0.99)].toFixed(2)}`);
+  for (const c of chunks.values()) c.kinds = 1; // its streets say whether they have pavements
+  { const { streets, none, country, walkless } = walks.count, km = (v) => (v / 1000).toFixed(0); notes.push(`${km(streets)} km of street with pavements, ${km(none)} km of them without any by OpenStreetMap; none along ${km(walkless)} km of fast roads, drives and yards and ${km(country)} km in the country`); }
   if (city) for (const [k, c] of chunks) if (!city.has(k)) delete c.far;
   return { chunks, bare, chunkSize: SIZE, notes, height, groundUnder: (ring) => Math.min(...ring.map(([x, z]) => height(x, z))) };
 }

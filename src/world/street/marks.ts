@@ -11,6 +11,7 @@ import { KERB, type Laid, type Town } from '../sidewalks';
 import { bare } from '../sidewalks/places';
 import { letters } from './letters';
 import type { Tracks } from '../tracks';
+import { allRoads } from '../plain';
 import { kerbed } from './roads';
 import { area, without, type Ring } from './shape';
 import { STONES, setts } from './grefsen';
@@ -114,7 +115,8 @@ export function marks(key: string, t: Place): Mark[] {
   const mine = (x: number, z: number): boolean => x >= x0 && x < x0 + size && z >= z0 && z < z0 + size;
   const data = t.cells.get(key)?.data;
   if (!data) return out;
-  for (const r of data.roads) if (r.t === 'r') for (let i = 3; i < r.p.length; i += 2) streets.push([r.p[i - 3], r.p[i - 2], r.p[i - 1], r.p[i], r.w / 2]);
+  const roads = allRoads(data, x0, z0); // the streets away from the lines too
+  for (const r of roads) if (r.t === 'r') for (let i = 3; i < r.p.length; i += 2) streets.push([r.p[i - 3], r.p[i - 2], r.p[i - 1], r.p[i], r.w / 2]);
   const rails = t.lines.filter(([ax, az, bx, bz]) => Math.max(ax, bx) > x0 - 20 && Math.min(ax, bx) < x0 + size + 20 && Math.max(az, bz) > z0 - 20 && Math.min(az, bz) < z0 + size + 20);
   /** Ground that others draw, or a street up on a bridge. */
   const others = (x: number, z: number, lines = false): boolean => inBox(x, z) || sunk(x, z) || bare(x, z, t.height, lines) || carried(x - 0.5, z, x + 0.5, z) || carried(x, z - 0.5, x, z + 0.5);
@@ -151,15 +153,15 @@ export function marks(key: string, t: Place): Mark[] {
     if (!all.length) return [run];
     return [...all, run].filter((q) => { let l = 0; for (let i = 2; i < q.length; i += 2) l += Math.hypot(q[i] - q[i - 2], q[i + 1] - q[i - 1]); return l > STUB; });
   };
-  for (const r of data.roads) if (r.t === 'r') for (const side of [-1, 1]) {
+  for (const r of roads) if (r.t === 'r') for (const side of [-1, 1]) {
     const p = beside(r.p, side * (r.w / 2 + STONE - 0.05));
     for (const q of pieces(p, (x, z) => mine(x, z) && !walked(x, z) && !on(x, z, 0.05) && on(x, z, -0.25) && !taken(x, z) && !others(x, z) && !filled(x, z) && !dug(x, z))) for (const e of level(straight(q, 0.02))) band(out, Kind.edge, e, -STONE - SOFT, STONE + SOFT, 0, STONE, side < 0);
   }
 
   // ---------- setts ----------
   // Over the gutter's asphalt, and up to where a street of asphalt crosses.
-  const tar = data.roads.filter((r) => kerbed(r) && !r.q).flatMap((r): Seg[] => Array.from({ length: r.p.length / 2 - 1 }, (_, i) => [r.p[i * 2], r.p[i * 2 + 1], r.p[i * 2 + 2], r.p[i * 2 + 3], r.w / 2]));
-  for (const r of data.roads) if (r.q) {
+  const tar = roads.filter((r) => kerbed(r) && !r.q).flatMap((r): Seg[] => Array.from({ length: r.p.length / 2 - 1 }, (_, i) => [r.p[i * 2], r.p[i * 2 + 1], r.p[i * 2 + 2], r.p[i * 2 + 3], r.w / 2]));
+  for (const r of roads) if (r.q) {
     const b = r.p.reduce((v, c, i) => { const k = i % 2; v[k] = Math.min(v[k], c); v[k + 2] = Math.max(v[k + 2], c); return v; }, [Infinity, Infinity, -Infinity, -Infinity]);
     const by = tar.filter((g) => Math.min(g[0], g[2]) - g[4] < b[2] && Math.max(g[0], g[2]) + g[4] > b[0] && Math.min(g[1], g[3]) - g[4] < b[3] && Math.max(g[1], g[3]) + g[4] > b[1]);
     for (const q of pieces(beside(r.p, 0), (x, z) => mine(x, z) && !others(x, z) && !by.some((g) => away(g, x, z) < g[4] + 0.5))) band(out, Kind.setts, straight(q, 0.02), -r.w / 2 - 0.05, r.w / 2 + 0.05, 0, r.w / 2 + 0.05);
@@ -263,7 +265,7 @@ export function marks(key: string, t: Place): Mark[] {
 
   // ---------- road works ----------
   const free = (m: Mark, half: number, g: Seg): boolean => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0, 1], [0, -1]].every(([a, b]) => { const x = m.x + m.ux * m.hu * a - m.uz * m.hv * b, z = m.z + m.uz * m.hu * a + m.ux * m.hv * b; return mine(x, z) && away(g, x, z) < half && track(x, z) > BED + 0.12 && !red.some((r) => away(r, x, z) < r[4] + 0.1); }) && !others(m.x, m.z);
-  for (const r of data.roads) if (kerbed(r)) for (let i = 3; i < r.p.length; i += 2) {
+  for (const r of roads) if (kerbed(r)) for (let i = 3; i < r.p.length; i += 2) {
     const g: Seg = [r.p[i - 3], r.p[i - 2], r.p[i - 1], r.p[i], r.w / 2], l = Math.hypot(g[2] - g[0], g[3] - g[1]); if (l < 1) continue;
     const ux = (g[2] - g[0]) / l, uz = (g[3] - g[1]) / l, half = g[4], at = (s: number, side: number): [number, number] => [g[0] + ux * s - uz * side, g[1] + uz * s + ux * side];
     // The joint between the two halves the street was laid in.

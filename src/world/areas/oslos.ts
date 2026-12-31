@@ -7,6 +7,7 @@ import type { Area } from '../areas';
 import { DECKS, type Deck } from '../decks';
 import { DeckLook, Works, drawDeck } from '../decks/model';
 import { Mesher, type RGB, type Vec } from '../mesh';
+import { streetsOf } from '../plain';
 import { land as lie } from '../land';
 import { lend } from '../street/bed';
 import { Terrain } from '../terrain';
@@ -107,7 +108,7 @@ export class OsloS implements Area {
     this.started = true;
     const terrain = this.terrain ??= new Terrain(this.net, import.meta.env.BASE_URL);
     try { await Promise.all(CHUNKS.filter((k) => this.net.chunks.includes(k)).map((k) => terrain.load(k))); } catch { this.started = false; return; } // tried again on the next frame
-    this.lent = terrain; if (!this.lending) { this.lending = true; lend((key) => this.lent?.cells.get(key)?.data?.roads); } // it may be made before the world has the streets there
+    this.lent = terrain; if (!this.lending) { this.lending = true; lend((key) => this.lent && streetsOf(this.lent, key)); } // it may be made before the world has the streets there
     this.work = this.build((x, z) => terrain.drawn(x, z) ?? 4); this.terrain = undefined;
   }
 

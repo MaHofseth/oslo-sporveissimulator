@@ -2,9 +2,10 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { Walker } from '../src/car/walker';
 import { KERB, LOW, RAILS, TRAM, type Laid } from '../src/world/sidewalks';
 import { ORIGIN, toMap } from '../src/world/areas/bigdipper/place';
+import { plainOf, streetsOf } from '../src/world/plain';
 import { bare } from '../src/world/sidewalks/places';
 import { FALL, OVER, STRIDE, Walks, footing, mesh, walked } from '../src/world/sidewalks/walks';
-import { drawn, laid, net, platforms, rails, town } from './sidewalks.town';
+import { drawn, laid, net, platforms, rails, terrain, town } from './sidewalks.town';
 
 const SIZE = net.chunkSize, LOKKA = '3_-2';
 interface Place { key: string; x: number; z: number; nx: number; nz: number; w: number; h: number; k: number }
@@ -44,7 +45,7 @@ describe('sidewalks', () => {
   it('never lie in a street', async () => {
     const bad: string[] = [];
     for (const key of net.chunks) {
-      const t = await town(key), streets = t.cells.get(key)?.data?.roads.filter((r) => r.t === 'r' && r.w >= 5) ?? [];
+      const t = await town(key), streets = streetsOf(t, key)?.filter((r) => r.t === 'r' && r.w >= 5) ?? [];
       for (const { p, w } of streets) for (let i = 3; i < p.length; i += 2) {
         const ax = p[i - 3], az = p[i - 2], ux = p[i - 1] - ax, uz = p[i] - az, l = ux * ux + uz * uz, reach = w / 2 + 5;
         if (Math.hypot(ux, uz) > 0) for (const q of byChunk(key)) if (q.x > Math.min(ax, ax + ux) - reach && q.x < Math.max(ax, ax + ux) + reach && q.z > Math.min(az, az + uz) - reach && q.z < Math.max(az, az + uz) + reach) for (const r of [0.2, q.w / 2, q.w]) {
@@ -54,6 +55,17 @@ describe('sidewalks', () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it('lie along the streets away from the lines too, but not out in the country, and go through no house there', () => {
+    let far = 0; const bad: string[] = [];
+    for (const key of net.chunks) {
+      const c = terrain.cells.get(key)!, [i, j] = key.split('_').map(Number), { buildings } = plainOf(c.data, i * SIZE, j * SIZE), here = byChunk(key); if (!c.data?.roads.length) for (const { p } of all.get(key)!.strips) far += p[p.length - 1] - p[STRIDE - 1];
+      /* a street that runs through a house has its pavement in there too */ const boxes = buildings.map(({ p }) => { const xs = p.filter((_, n) => !(n % 2)), zs = p.filter((_, n) => n % 2); return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; });
+      for (const q of here) { const x = q.x + (q.nx * q.w) / 2, z = q.z + (q.nz * q.w) / 2; boxes.forEach((b, n) => { if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && inside(buildings[n].p, x, z) && !inside(buildings[n].p, q.x - q.nx, q.z - q.nz)) bad.push(`${x.toFixed(1)} ${z.toFixed(1)}`); }); }
+    }
+    expect(far).toBeGreaterThan(900_000); expect(bad).toEqual([]);
+    expect(places.some((q) => Math.hypot(q.x + 11159, q.z - 2539) < 60)).toBe(false); // by the water under Kolsås
   });
 
   it('end before platforms', async () => {
@@ -139,7 +151,7 @@ function placesIn(x0: number, x1: number, z0: number, z1: number): Place[] {
   for (let i = Math.floor(x0 / S); i <= Math.floor(x1 / S); i++) for (let j = Math.floor(z0 / S); j <= Math.floor(z1 / S); j++) found.push(...(squares.get(key(i, j)) ?? []));
   return found.sort((a, b) => a - b).map((n) => places[n]);
 }
-function byChunk(key: string): Place[] { let l = sorted.get(key); if (!l) sorted.set(key, l = places.filter((p) => p.key === key)); return l; }
+function byChunk(key: string): Place[] { if (!sorted.size) for (const p of places) { const l = sorted.get(p.key); if (l) l.push(p); else sorted.set(p.key, [p]); } return sorted.get(key) ?? []; }
 function standing(key: string): Walks { const w = new Walks(), [i, j] = key.split('_').map(Number); w.open(SIZE, () => {});
   for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) { const l = all.get(`${a}_${b}`); if (l) w.add(`${a}_${b}`, footing(l.strips, a * SIZE, b * SIZE, SIZE)); } // with those beside it, whose strips reach in
   return w;

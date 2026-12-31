@@ -8,13 +8,14 @@ import { pave } from '../src/world/street/bed';
 import { driven } from '../src/world/street/roads';
 import { TOWN } from '../src/world/structures/town/plan';
 import { Terrain } from '../src/world/terrain';
+import { streetsOf } from '../src/world/plain';
 
 // The bridges of the streets that nobody made by hand, which tools/bridges.mjs lays: on the ground at their ends, over it between them. The ground is the game's, with its streets in it.
 describe.skipIf(!existsSync('public/map/network.json'))('bridges of the streets', async () => {
   const net: NetworkData = JSON.parse(readFileSync('public/map/network.json', 'utf8')), size = net.chunkSize, decks = DECKS.filter((d) => TOWN.includes(d.plan)), terrain = new Terrain(net, ''), real = globalThis.fetch;
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
-  const chunk = (x: number, z: number): ChunkData | undefined => terrain.cells.get(`${Math.floor(x / size)}_${Math.floor(z / size)}`)?.data; pave(net, (k) => terrain.cells.get(k)?.data?.roads);
+  const chunk = (x: number, z: number): ChunkData | undefined => terrain.cells.get(`${Math.floor(x / size)}_${Math.floor(z / size)}`)?.data; pave(net, (k) => streetsOf(terrain, k));
   const ground = (x: number, z: number): number => { const h = terrain.drawn(x, z); return h === undefined ? NaN : land(x, z, h); }; // some bridges end at the edge of the map
 
   it('come down to the ground where the street goes on', () => {

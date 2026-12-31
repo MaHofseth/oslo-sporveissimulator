@@ -69,7 +69,7 @@ async function streets(map) {
   const spot = (x, z) => Math.round(x) * 1e6 + Math.round(z), mark = (set, p) => { for (let i = 1; i < p.length; i++) { const n = Math.ceil(between(p[i - 1], p[i])) || 1; for (let k = 0; k <= n; k++) set.add(spot(p[i - 1][0] + ((p[i][0] - p[i - 1][0]) * k) / n, p[i - 1][1] + ((p[i][1] - p[i - 1][1]) * k) / n)); } };
   for (const f of readdirSync(`${map}/chunks`)) {
     const c = readSquare(`${map}/chunks/${f}`), k = f.replace('.json', ''), [i, j] = k.split('_').map((v) => v * SIZE); chunks.set(k, c);
-    for (const r of c.plain?.r ?? []) if (!r[0]) { let x = i, z = j; const p = []; for (let q = 2; q < r.length; q += 2) p.push([(x += r[q] / 10), (z += r[q + 1] / 10)]); mark(seen, p); }
+    for (const r of c.plain?.r ?? []) if (!(r[0] & 17)) { let x = i, z = j; const p = []; for (let q = 2; q < r.length; q += 2) p.push([(x += r[q] / 10), (z += r[q + 1] / 10)]); mark(seen, p); }
     for (const r of c.roads) if (r.t === 'r') mark(lines, r.p.reduce((l, v, q) => (q % 2 ? l.at(-1).push(v) : l.push([v]), l), []));
   }
   const city = cityChunks(CITY), gone = unlaid(), ways = [], paths = [], deep = new Set();

@@ -9,6 +9,7 @@ import { Cutting } from '../src/world/metro/cutting';
 import { layout, type Platform, type Section } from '../src/world/stops/layout';
 import { pave } from '../src/world/street/bed';
 import { Terrain } from '../src/world/terrain';
+import { streetsOf } from '../src/world/plain';
 
 // Every stop and station in the open as it lies in the town: no earth, road or house on its platforms, no rails buried beside it, and a way up.
 const map = (f: string): any => JSON.parse(readFileSync(new URL(`../public/map/${f}`, import.meta.url), 'utf8'));
@@ -30,7 +31,7 @@ beforeAll(async () => {
   for (const k of near) if (known.has(k)) await terrain.load(k);
   vi.unstubAllGlobals();
   cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
-  pave(net, (k) => (terrain as any).cells.get(k)?.data?.roads);
+  pave(net, (k) => streetsOf(terrain as any, k));
 }, 120_000);
 
 describe('the stops in the open', () => {

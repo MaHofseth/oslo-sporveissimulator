@@ -6,6 +6,7 @@ import { charting, digging } from '../src/world/land';
 import { pave } from '../src/world/street/bed';
 import { Terrain } from '../src/world/terrain';
 import { Tracks } from '../src/world/tracks';
+import { streetsOf } from '../src/world/plain';
 
 export const net: NetworkData = JSON.parse(readFileSync('public/map/network.json', 'utf8')), terrain = new Terrain(net, ''), tracks = new Tracks(net);
 
@@ -38,5 +39,5 @@ export async function lay(): Promise<void> {
   const real = globalThis.fetch; globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
   digging((x, z) => tracks.cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
-  pave(net, (k) => terrain.cells.get(k)?.data?.roads); // the car roads at their own heights
+  pave(net, (k) => streetsOf(terrain, k)); // the car roads at their own heights
 }

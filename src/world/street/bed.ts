@@ -9,7 +9,7 @@ import { atOnce, type Pieces } from '../../breath';
 import { Filed } from '../../filed';
 import type { ChunkData, NetworkData } from '../../map';
 import type { Cut } from '../cuts/cut';
-import { streetHeight } from '../decks';
+import { DECKS, streetHeight } from '../decks';
 import { bare, layered, paving, placeAt, SITES } from '../land';
 import type { Platform } from '../stops/layout';
 import { shelvesOf, type Shelves } from '../stops/shelf';
@@ -91,6 +91,27 @@ const footed = (foot: number): number => Math.min(1, foot / FOOTED);
 
 const key = (i: number, j: number): number => (i + 4096) * 8192 + j + 4096;
 const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+
+/** Metres from a bridge of a street within which the streets away from the lines lie on the land as it is, and over which they come to their own height from there. */
+const CLEAROF = 16, RAMP = 48, WIDE = 64;
+/** Points along the bridges, by the squares of WIDE metres they count in: x, z, and how far the bridge reaches to its sides. */
+let bridges: Map<number, number[]> | undefined;
+/**
+ * How much of its own height such a street has at a place, 0 to 1. The bridges were fitted to the land and to the streets by the lines, so those away from the lines
+ * leave the land by them as it is. It goes by the way to the bridge and not along the street, of which a square knows no more than what is in it.
+ */
+function clearOf(x: number, z: number): number {
+  if (!bridges) {
+    bridges = new Map();
+    for (const d of DECKS) for (let s = 0, n = Math.max(1, Math.ceil(d.length / 8)); s <= n; s++) {
+      const q = d.at((d.length * s) / n), wide = Math.max(q.l, q.r), r = wide + CLEAROF + RAMP;
+      for (let a = Math.floor((q.x - r) / WIDE); a <= Math.floor((q.x + r) / WIDE); a++) for (let b = Math.floor((q.z - r) / WIDE); b <= Math.floor((q.z + r) / WIDE); b++) { const l = bridges.get(key(a, b)); if (l) l.push(q.x, q.z, wide); else bridges.set(key(a, b), [q.x, q.z, wide]); }
+    }
+  }
+  const l = bridges.get(key(Math.floor(x / WIDE), Math.floor(z / WIDE))); let f = 1;
+  if (l) for (let i = 0; i < l.length && f > 0; i += 3) f = Math.min(f, Math.max(0, (Math.hypot(l[i] - x, l[i + 1] - z) - l[i + 2] - CLEAROF) / RAMP));
+  return smooth(f);
+}
 
 /** How far from things made by hand a place is, from 0 inside them to 1 at BORDER metres and beyond. */
 function free(x: number, z: number): number {
@@ -285,10 +306,12 @@ export class Bed {
       };
       const sunk = placed(y, m, point, r.w / 2);
       const mine = new Float32Array(m); let deck: Float32Array | undefined;
-      for (let k = 0; k < m; k++) { const [x, z, dx, dz] = point(k), up = streetHeight(x, z, dx, dz); mine[k] = up !== undefined ? 0 : free(x, z); if (up !== undefined) (deck ??= new Float32Array(m).fill(NaN))[k] = up; }
-      for (let k = 0; k < m; k++) {
+      for (let k = 0; k < m; k++) { const [x, z, dx, dz] = point(k), up = streetHeight(x, z, dx, dz); mine[k] = up !== undefined ? 0 : r.far ? Math.min(clearOf(x, z), free(x, z)) : free(x, z); if (up !== undefined) (deck ??= new Float32Array(m).fill(NaN))[k] = up; }
+      const back = RETURN / STEP;
+      if (mine.every((v) => v === 1)) own.fill(1);
+      else for (let k = 0; k < m; k++) {
         let o = mine[k];
-        for (let j = Math.max(0, k - RETURN / STEP); j <= Math.min(m - 1, k + RETURN / STEP) && o > 0; j++) o = Math.min(o, Math.max(mine[j], Math.abs(j - k) * STEP / RETURN));
+        for (let j = Math.max(0, k - back); j <= Math.min(m - 1, k + back) && o > 0; j++) o = Math.min(o, Math.max(mine[j], Math.abs(j - k) / back));
         own[k] = o;
       }
       // STOPS: on the floor of a cutting, whose walls hold up the land beside it; but by its ends the road keeps its bed for MOUTH metres more, or the bank would come out over its edges there.
@@ -848,6 +871,8 @@ export function pave(net: Pick<NetworkData, 'edges' | 'chunkSize'>, roads: (key:
   const size = net.chunkSize, of = (x: number, z: number): Bed | undefined => {
     const i = Math.floor(x / size), j = Math.floor(z / size); if (i === li && j === lj && lb) return lb;
     const k = `${i}_${j}`; let list = roads(k); for (let n = 0; !list && n < further.length; n++) list = further[n](k);
+    // The very edge of the map is that of the square inside it.
+    const a = x === i * size ? 1 : 0, c = z === j * size ? 1 : 0; if (!list && (a || c)) list = (a ? roads(`${i - 1}_${j}`) : undefined) ?? (c ? roads(`${i}_${j - 1}`) : undefined) ?? (a && c ? roads(`${i - 1}_${j - 1}`) : undefined);
     if (!list) return undefined;
     let b = beds.get(list); if (!b) beds.set(list, b = finished(list) ?? new Bed(list, rails, shelves));
     li = i; lj = j; lb = b;

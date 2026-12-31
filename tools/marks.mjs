@@ -1,4 +1,5 @@
 // Lines, arrows and stop lines on the streets, as far as OpenStreetMap says how many lanes there are and where they lead.
+import { unlaid } from './bridges.mjs';
 import { underground } from './osm.mjs';
 import { across, beside } from './widths.mjs';
 
@@ -30,8 +31,9 @@ export function buildMarks({ osm, geo, chunks, size, ways: roadways, parked = ()
     ways.push(w); nodes.forEach((n, i) => { if (!at.has(n)) at.set(n, []); at.get(n).push({ w, i }); });
     for (let i = 1; i < p.length; i++) for (let a = Math.floor((Math.min(p[i][0], p[i - 1][0]) - 8) / 50); a * 50 <= Math.max(p[i][0], p[i - 1][0]) + 8; a++) for (let b = Math.floor((Math.min(p[i][1], p[i - 1][1]) - 8) / 50); b * 50 <= Math.max(p[i][1], p[i - 1][1]) + 8; b++) { const k = `${a}_${b}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push({ w, i }); }
   }
-  /** Streets far from the tracks are left out of the map, and so is their paint. */
-  const drawn = (c, x, z) => c.roads.some(({ t, w, p }) => { if (t === 'r') for (let i = 3; i < p.length; i += 2) { const ux = p[i - 1] - p[i - 3], uz = p[i] - p[i - 2], f = Math.max(0, Math.min(1, ((x - p[i - 3]) * ux + (z - p[i - 2]) * uz) / (ux * ux + uz * uz || 1))); if (Math.hypot(p[i - 3] + ux * f - x, p[i - 2] + uz * f - z) < w / 2) return true; } return false; });
+  const gone = unlaid();
+  /** Streets that are left out of the map have no paint either. Those away from the lines are in `far` until tools/city.mjs has packed them. */
+  const drawn = (c, x, z) => [...c.roads, ...(c.far?.roads ?? []).filter((r) => !gone.has(r.e.id)).map((r) => (r.flat ??= { t: r.t, w: r.w, p: r.p.flat() }))].some(({ t, w, p }) => { if (t === 'r') for (let i = 3; i < p.length; i += 2) { const ux = p[i - 1] - p[i - 3], uz = p[i] - p[i - 2], f = Math.max(0, Math.min(1, ((x - p[i - 3]) * ux + (z - p[i - 2]) * uz) / (ux * ux + uz * uz || 1))); if (Math.hypot(p[i - 3] + ux * f - x, p[i - 2] + uz * f - z) < w / 2) return true; } return false; });
   const put = (kind, x, z, ...v) => { const c = chunks.get(`${Math.floor(x / size)}_${Math.floor(z / size)}`); if (!c || !drawn(c, x, z)) return false; ((c.marks ??= {})[kind] ??= []).push(...v.map((o) => (typeof o === 'number' ? r2(o) : o))); return true; };
   /** A place `side` metres to the right of the middle of the roadway. */
   const point = (w, s, side = 0) => { side += beside(w.r, s, w.s.at(-1)); let i = 1; while (i < w.p.length - 1 && w.s[i] < s) i++; const l = w.s[i] - w.s[i - 1] || 1, u = (s - w.s[i - 1]) / l, dx = (w.p[i][0] - w.p[i - 1][0]) / l, dz = (w.p[i][1] - w.p[i - 1][1]) / l; return { x: w.p[i - 1][0] + dx * l * u - dz * side, z: w.p[i - 1][1] + dz * l * u + dx * side, dx, dz }; };

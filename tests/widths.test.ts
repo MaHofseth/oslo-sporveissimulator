@@ -7,6 +7,7 @@ import { SL18, frames, lay } from '../src/vehicle/plan';
 import { SL79 } from '../src/vehicle/sl79/plan';
 import { SL95 } from '../src/vehicle/sl95/plan';
 import { STRIDE } from '../src/world/sidewalks/walks';
+import { allRoads } from '../src/world/plain';
 import { kerbed } from '../src/world/street/roads';
 import { drawn, laid } from './sidewalks.town';
 // @ts-expect-error the tools are plain JavaScript
@@ -74,7 +75,7 @@ describe('widths of streets', () => {
 
   it('have stop lines that lie in a street, and setts where they are mapped', () => {
     const bad: string[] = []; let n = 0;
-    for (const { marks, roads } of chunks) for (let i = 0, l = marks?.stops ?? []; i < l.length; i += 4) {
+    for (const [c, chunk] of chunks.entries()) for (let i = 0, l = chunk.marks?.stops ?? [], [x0, z0] = net.chunks[c].split('_').map((v) => Number(v) * net.chunkSize), roads = allRoads(chunk, x0, z0); i < l.length; i += 4) {
       const x = (l[i] + l[i + 2]) / 2, z = (l[i + 1] + l[i + 3]) / 2; n++;
       if (!roads.some(({ p, w, t }) => t === 'r' && p.some((_, k) => { if (k < 3 || !(k % 2)) return false; const ux = p[k - 1] - p[k - 3], uz = p[k] - p[k - 2], q = Math.max(0, Math.min(1, ((x - p[k - 3]) * ux + (z - p[k - 2]) * uz) / (ux * ux + uz * uz || 1))); return Math.hypot(p[k - 3] + ux * q - x, p[k - 2] + uz * q - z) < w / 2; }))) bad.push(`${x}, ${z}`);
     }

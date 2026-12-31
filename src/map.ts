@@ -149,7 +149,9 @@ export interface ChunkData {
   /** Roads, areas and water that touch the chunk (repeated in every chunk they touch). x = zebra crossing. */
   roads: { t: 'r' | 'f' | 'x'; w: number; p: number[]; /** One way, in the order of the points. */ o?: 1; /** A crossing without stripes. */ u?: 1; /** A street with kerbs all the same, though it is narrower than 5.5 m. */ k?: 1; /** Where the lanes are if not as usual: metres to the right of the middle for those who drive along the points, and for those who come towards them. */ l?: number[][]; /** Of stone setts. */ q?: 1;
     /** A car road's own heights (tools/roadbed.mjs): pairs of decimetres along `p` from its first point and centimetres up, linear between them. */
-    h?: number[] }[];
+    h?: number[]; /** No pavement beside it: a fast road, a drive, or a road in the country (tools/pavements.mjs). */ n?: 1; /** Away from the lines: put on by src/world/plain.ts, and never in a file. */ far?: 1 }[];
+  /** The streets here say whether they have pavements (`n`). */
+  kinds?: 1;
   /** Streets in a cutting or a tunnel below those of `roads`: for traffic only, as their cutting is drawn by hand. */
   low?: { t: 'r'; w: number; p: number[]; o?: 1 }[];
   /** Paint on the streets, as far as the lanes are mapped. Each piece is in the one chunk its middle lies in. */
@@ -183,14 +185,15 @@ export interface ChunkData {
    */
   canopy?: string;
   /**
-   * The town away from the lines, filled in by tools/city.mjs and read by src/world/plain.ts: houses placed where they stand and streets that are only
-   * painted. Points are decimetres from the chunk's corner, each after the first from the one before.
+   * The town away from the lines, filled in by tools/city.mjs and read by src/world/plain.ts: houses placed where they stand, and streets
+   * without traffic. Points are decimetres from the chunk's corner, each after the first from the one before.
    * `c` the colours; `h` a house: kind of front, colour, height to the eaves and rise of the roof in decimetres (below nought if the ridge runs across
-   * the house), `y` as above and 100 more for garages, then its outline; `o` a yard: which house, then its outline; `r` a street (0) or a path (1), its width in decimetres, then its line;
+   * the house), `y` as above and 100 more for garages, then its outline; `o` a yard: which house, then its outline; `r` a path (1), a zebra crossing (16), or a street (0; 2 more if it has no pavement,
+   * 4 if it is one way, 8 if it has kerbs though it is narrow), its width in decimetres, then its line; `b` the heights of a street: which one, then the steps from pair to pair of its `h` as in `roads`;
    * `k` a roof on posts: how high in decimetres, then its outline;
    * `y` what else is painted on the land: asphalt (0) or the stones of a railway (1), then its outline, or a railway track (2), then its line.
    */
-  plain?: { c: string[]; h: number[][]; o?: number[][]; r: number[][]; k?: number[][]; y?: number[][] };
+  plain?: { c: string[]; h: number[][]; o?: number[][]; r: number[][]; b?: number[][]; k?: number[][]; y?: number[][] };
   /**
    * High-voltage lines (tools/pylons.mjs, drawn by src/world/pylons.ts). `t` the towers here: x, z, height above the sea at the foot, how high, how built (FORMS there), thousands
    * of volts, 0 steel, 1 concrete or 2 wood, and which way the wires go, degrees from east towards south. `s` the wires from one to the next: both towers, how many circuits, and how far down they hang.

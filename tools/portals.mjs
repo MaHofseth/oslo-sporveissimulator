@@ -17,7 +17,7 @@ const lengthOf = (p) => p.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0] -
 const [, , map, file = 'src/world/structures/town/portals.ts'] = process.argv, chunks = new Map(), seen = new Set();
 for (const f of readdirSync(`${map}/chunks`)) {
   const c = readSquare(`${map}/chunks/${f}`), k = f.replace('.json', ''), [i, j] = k.split('_').map((v) => v * SIZE); chunks.set(k, c.terrain.h);
-  for (const r of c.plain?.r ?? []) if (!r[0]) { let x = i, z = j; for (let q = 2; q < r.length; q += 2) { x += r[q] / 10; z += r[q + 1] / 10; seen.add(`${Math.round(x)}_${Math.round(z)}`); } }
+  for (const r of c.plain?.r ?? []) if (!(r[0] & 17)) { let x = i, z = j; for (let q = 2; q < r.length; q += 2) { x += r[q] / 10; z += r[q + 1] / 10; seen.add(`${Math.round(x)}_${Math.round(z)}`); } }
 }
 // The two flat triangles that each square of the ground is drawn with.
 const ground = (x, z) => { const i = Math.floor(x / SIZE), j = Math.floor(z / SIZE), h = chunks.get(`${i}_${j}`); if (!h) return NaN; const fx = (x - i * SIZE) / G, fz = (z - j * SIZE) / G, a = Math.min(49, Math.floor(fx)), b = Math.min(49, Math.floor(fz)), u = fx - a, v = fz - b, k = b * 51 + a; return (u + v < 1 ? h[k] + (h[k + 1] - h[k]) * u + (h[k + 51] - h[k]) * v : h[k + 52] + (h[k + 51] - h[k + 52]) * (1 - u) + (h[k + 1] - h[k + 52]) * (1 - v)) / 100; };

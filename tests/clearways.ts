@@ -19,7 +19,7 @@ import { Cutting } from '../src/world/metro/cutting';
 import { MetroStructures } from '../src/world/metro/structures';
 import { kerbs } from '../src/world/street/brink';
 import { mouthsOf, portal } from '../src/world/mouths';
-import { plainOf } from '../src/world/plain';
+import { allRoads, plainOf, streetsOf } from '../src/world/plain';
 import { Scenery } from '../src/world/scenery';
 import { plots, sidewalks } from '../src/world/sidewalks';
 import { mesh } from '../src/world/sidewalks/walks';
@@ -105,7 +105,7 @@ export async function town(folder: 'map' | 'old' = 'map'): Promise<{ net: Networ
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
   const platforms = layout(net), tracks = new Tracks(net), scenery = new Scenery(net, terrain);
   digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
-  pave(net, (k) => terrain.cells.get(k)?.data?.roads, platforms);
+  pave(net, (k) => streetsOf(terrain, k), platforms);
   const fixed = { ...plots(net, platforms), rails: new Rails(net.edges) }, halls = new Near([...net.depots.flatMap((d) => d.buildings.map((b) => b.p)), ...(net.landmarks ?? []).map((l) => l.p)], -1e6, -1e6, 2e6);
   const height = (x: number, z: number): number => land(x, z, terrain.height(x, z) ?? 0), drawn = (x: number, z: number): number => land(x, z, terrain.drawn(x, z) ?? 0);
   const plans = new Map<string, Index2d>(), local = (x: number, z: number): Index2d => { const k = `${Math.floor(x / size)}_${Math.floor(z / size)}`; let i = plans.get(k); if (!i) { const c = terrain.cells.get(k); plans.set(k, i = new Index2d(c?.data, c && plainOf(c.data, c.i * size, c.j * size))); } return i; };
@@ -294,7 +294,7 @@ export function lesser(t: Town, step: number): { looked: number; off: { x: numbe
 export function splinters(t: Town, keys: readonly string[], step: number, degrees = 14): { looked: number; off: { x: number; z: number; by: number }[] } {
   const out: ReturnType<typeof splinters> = { looked: 0, off: [] }, S = t.net.chunkSize, C = 5, W = Math.ceil(S / C);
   for (const k of keys) {
-    const [x0, z0] = k.split('_').map((v) => Number(v) * S), ways = (JSON.parse(readFileSync(`public/map/chunks/${k}.json`, 'utf8')) as ChunkData).roads.filter((r) => r.h && driven(r)); if (!ways.length) continue;
+    const [x0, z0] = k.split('_').map((v) => Number(v) * S), ways = allRoads(JSON.parse(readFileSync(`public/map/chunks/${k}.json`, 'utf8')) as ChunkData, x0, z0).filter((r) => r.h && driven(r)); if (!ways.length) continue;
     const { pos, nor = [], idx = [] } = t.ground(k), cells = new Map<number, number[]>();
     for (let i = 0; i < idx.length; i += 3) {
       const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3], to = (v: number): number => Math.floor(v / C);
@@ -325,7 +325,7 @@ export function splinters(t: Town, keys: readonly string[], step: number, degree
  */
 export function ledges(t: Town, keys: readonly string[], step: number, least = 0.07): { looked: number; off: { x: number; z: number; by: number }[] } {
   const out: ReturnType<typeof ledges> = { looked: 0, off: [] }, D = 0.2;
-  for (const k of keys) for (const r of (JSON.parse(readFileSync(`public/map/chunks/${k}.json`, 'utf8')) as ChunkData).roads) if (r.h && driven(r)) for (let i = 2; i < r.p.length; i += 2) {
+  for (const k of keys) for (const r of allRoads(JSON.parse(readFileSync(`public/map/chunks/${k}.json`, 'utf8')) as ChunkData, ...(k.split('_').map((v) => Number(v) * t.net.chunkSize) as [number, number]))) if (r.h && driven(r)) for (let i = 2; i < r.p.length; i += 2) {
     const [ax, az, bx, bz] = r.p.slice(i - 2, i + 2), dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), n = Math.floor((r.w * 0.45) / D);
     for (let s = Math.min(1, l / 2); s < l; s += step) {
       const at = (o: number): number => { const x = ax + (dx * s - dz * o * D) / l, z = az + (dz * s + dx * o * D) / l, y = t.height(x, z); return bedAt(x, z)?.inside ? y : NaN; }; let a = at(-n), b = at(1 - n);

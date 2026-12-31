@@ -24,6 +24,7 @@ import { Terrain } from '../src/world/terrain';
 import { layout } from '../src/world/stops/layout';
 import { pave } from '../src/world/street/bed';
 import { withMetro } from '../src/sim/metrolines';
+import { streetsOf } from '../src/world/plain';
 
 const boler_ = (u: number, v: number): [number, number] => onMap(BOLER, u, v) as [number, number];
 const lam_ = (u: number, v: number): [number, number] => onMap(LAMBERTSETER, u, v) as [number, number];
@@ -116,7 +117,7 @@ describe('the land by the stairs and ramps', () => {
     for (const p of FLIGHTS) for (const [x, z] of p.line) for (const a of [-20, 20]) for (const b of [-20, 20]) near.add(`${Math.floor((x + a) / size)}_${Math.floor((z + b) / size)}`);
     globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
     try { for (const k of near) if (net.chunks.includes(k)) await terrain.load(k); } finally { globalThis.fetch = real; }
-    digging((x, z) => cutting.floor(x, z) ?? bank.floor(x, z), (x, z) => cutting.under(x, z)); charting((x, z) => terrain.drawn(x, z)); pave(net, (k) => terrain.cells.get(k)?.data?.roads, layout(withMetro(structuredClone(net)))); // all as in the game
+    digging((x, z) => cutting.floor(x, z) ?? bank.floor(x, z), (x, z) => cutting.under(x, z)); charting((x, z) => terrain.drawn(x, z)); pave(net, (k) => streetsOf(terrain, k), layout(withMetro(structuredClone(net)))); // all as in the game
     const over: string[] = [], high: string[] = [];
     try {
       for (const p of FLIGHTS) {

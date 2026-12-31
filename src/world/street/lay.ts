@@ -8,7 +8,7 @@ import { type Ring, facets } from './shape';
 /** Paint: where the ground bulges up through it, a bite is missing from its white or red. What is as grey as the street does not show that, and the bed of the rails must stay under their heads. */
 const paint = (k: Kind): boolean => k === Kind.red || (k >= Kind.zebra && k !== Kind.edge);
 /** It is never lifted by more than this over the ground at its corners, metres: more is a step in the land. */
-const MOST = 0.06, APART = 0.8;
+const MOST = 0.06, APART = 0.8, /** And a hair: more would show in the height of a long piece on a steep street. */ HAIR = 0.003;
 const LIFT = 0.006, GRID = 10, TIGHT = 5; // the ground is drawn in squares of 10 m, and of 5 m where it is FINE
 
 /**
@@ -26,7 +26,7 @@ export function lay(marks: readonly Mark[], x0: number, z0: number, ground: (x: 
       const first = pos.length / 3, n = p.length / 2; let turn = 0, mx = 0, mz = 0;
       for (let i = 0; i < p.length; i += 2) { mx += p[i] / n; mz += p[i + 1] / n; }
       // Asked a hair towards its middle, as a corner on the line between two pieces of map belongs to the other one.
-      const ys: number[] = []; for (let i = 0; i < p.length; i += 2) { const y = height(p[i] + (mx - p[i]) * 1e-3, p[i + 1] + (mz - p[i + 1]) * 1e-3); if (y === undefined) return; ys.push(y); }
+      const ys: number[] = []; for (let i = 0; i < p.length; i += 2) { const ex = mx - p[i], ez = mz - p[i + 1], f = Math.min(1e-3, HAIR / (Math.hypot(ex, ez) || 1)), y = height(p[i] + ex * f, p[i + 1] + ez * f); if (y === undefined) return; ys.push(y); }
       // The ground may have a crease within a piece all the same, as where a kerb's bank meets a road's bed.
       if (paint(m.kind)) {
         const over = (x: number, z: number, y: number): void => { const h = height(x, z); if (h !== undefined && h - y > up && h - y < MOST) up = h - y; }; let my = 0; for (const y of ys) my += y / n;

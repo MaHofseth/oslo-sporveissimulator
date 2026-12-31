@@ -6,6 +6,7 @@
 //                                              measures the houses of `plain` in a map that has been built, for the next build: eaves, roof and its form.
 // Sources: OpenStreetMap (ODbL); Kartverket's heights (CC BY 4.0).
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { bankless, lids } from './bankless.mjs';
 import { unlaid } from './bridges.mjs';
 import { save } from './files.mjs';
 import { TILE, tileOf, unproject } from './geo.mjs';
@@ -209,10 +210,19 @@ export function beside(made = () => false) {
 
 /**
  * Writes what world.mjs left over into the field `plain` of its chunks (see ChunkData in src/map.ts): houses with their measured heights
- * (data/raw/city/houses.json, else as the map says or guessed), and streets.
+ * (data/raw/city/houses.json, else as the map says or guessed), and streets, which lie over the tunnels among `edges`.
  */
-export function fill(chunks, size, made = () => false) {
+export function fill(chunks, size, made = () => false, edges = []) {
   const measured = read(`${RAW}/houses.json`, {}), steps = partsOf(), gone = unlaid(), count = { open: 0, houses: 0, measured: 0, steps: 0, streets: 0, metres: 0 };
+  // The land as it is now, with the ground under the bridges dug out.
+  const land = (x, z) => {
+    const i = Math.floor(x / size), j = Math.floor(z / size), t = chunks.get(`${i}_${j}`)?.terrain; if (!t) return NaN;
+    const w = t.n + 1, u = ((x - i * size) / size) * t.n, v = ((z - j * size) / size) * t.n, a = Math.min(t.n - 1, Math.floor(u)), b = Math.min(t.n - 1, Math.floor(v)), f = u - a, g = v - b, at = (p, q) => t.h[(b + q) * w + a + p];
+    return ((at(0, 0) * (1 - f) + at(1, 0) * f) * (1 - g) + (at(0, 1) * (1 - f) + at(1, 1) * f) * g) / 100;
+  }, ways = new Map();
+  // The heights of the streets, and what they are along: those of all squares at once, as they are seen together (bankless.mjs).
+  for (const c of chunks.values()) for (const q of c.far?.roads ?? []) if (q.lift && !gone.has(q.e.id)) { const p = fewer(q.p, q.t === 'r' ? 0.15 : 0.35).flat(), h = q.lift(p); if (h) ways.set(q, { p, h }); }
+  const down = bankless([...ways.values()], [...chunks.values()].flatMap((c) => (c.roads ?? []).filter((r) => r.h).map((r) => r.p)), land, lids(edges));
   for (const [key, c] of chunks) {
     const far = c.far; delete c.far; if (!far) continue;
     const [x0, z0] = key.split('_').map((v) => v * size), css = [], h = [], o = [], r = [], k = [], colour = (v) => { let i = css.indexOf(v); if (i < 0) i = css.push(v) - 1; return i; };
@@ -229,13 +239,17 @@ export function fill(chunks, size, made = () => false) {
       if (holes.length) for (const q of holes) o.push([h.length, ...packed(ringOf(q.slice(0, -1), 0.2), x0, z0)]);
       h.push([front, colour(wall), Math.round(eaves * 10), Math.round(rise * 10) * (form === 4 ? -1 : 1), y, ...packed(ringOf(bare, 0.12), x0, z0)]); count.houses++; if (m) count.measured++;
     }
-    for (const { e, t, w, p } of far.roads) {
-      const s = e.tags; if (gone.has(e.id)) continue;
+    const b = [];
+    for (const road of far.roads) {
+      const { e, t, w, p, o: one, k: narrow, n: bare } = road, s = e.tags, own = ways.get(road); if (gone.has(e.id)) continue;
       if (/^(parking_aisle|driveway|drive-through)$/.test(s.service ?? '') && p.length < 3 && Math.hypot(p[0][0] - p.at(-1)[0], p[0][1] - p.at(-1)[1]) < 12) continue;
-      r.push([t === 'r' ? 0 : 1, Math.round(w * 10), ...packed(fewer(p, t === 'r' ? 0.15 : 0.35), x0, z0)]); count.streets++; for (let i = 1; i < p.length; i++) count.metres += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+      const line = fewer(p, t === 'r' ? 0.15 : 0.35), y = own && down(own.h, own.p), way = packed(line, x0, z0);
+      // Its heights: which street, and then the steps along it and up, from 0 and 0 (ChunkData in src/map.ts).
+      if (y) b.push([r.length, ...y.map((v, i) => v - (i > 1 ? y[i - 2] : 0))]);
+      r.push([t === 'x' ? 16 : t === 'r' ? (bare ? 2 : 0) + (one ? 4 : 0) + (narrow ? 8 : 0) : 1, Math.round(w * 10), ...way]); count.streets++; for (let i = 1; i < p.length; i++) count.metres += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
     }
     for (const { outer, h: guess } of far.open ?? []) { const m = seenOf(measured, outer[0], ringArea(outer)), high = m && m[0] > 20 && m[0] < 150 ? m[0] : Math.round(guess * 10); k.push([high, ...packed(ringOf(outer.slice(0, -1), 0.12), x0, z0)]); count.open++; }
-    if (h.length || r.length || k.length) c.plain = { c: css, h, ...(o.length && { o }), r, ...(k.length && { k }) };
+    if (h.length || r.length || k.length) c.plain = { c: css, h, ...(o.length && { o }), r, ...(b.length && { b }), ...(k.length && { k }) };
   }
   paved(chunks, size);
   return count;

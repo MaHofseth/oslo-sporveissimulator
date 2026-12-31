@@ -7,13 +7,14 @@ import { Cutting } from '../src/world/metro/cutting';
 import { bedAt, pave } from '../src/world/street/bed';
 import { driven } from '../src/world/street/roads';
 import { Terrain } from '../src/world/terrain';
+import { streetsOf } from '../src/world/plain';
 
 // Where roads run onto bridges and past cuttings: the ground there must be whole, without spikes or holes down to what lies below.
 const map = (f: string): any => JSON.parse(readFileSync(new URL(`../public/map/${f}`, import.meta.url), 'utf8'));
 const net: NetworkData = map('network.json'), size = net.chunkSize, terrain = new Terrain(net, '');
 interface Spot { x: number; z: number; nx: number; nz: number; high: number | undefined }
 /** Every car road with a height of its own, a spot for each metre, and the chunk it is in. */
-const roads: { w: number; cx: number; cz: number; l: Spot[] }[] = [];
+const roads: { far: boolean; w: number; cx: number; cz: number; l: Spot[] }[] = [];
 let cutting: Cutting;
 const height = (x: number, z: number): number => land(x, z, terrain.drawn(x, z) ?? 0);
 const dug = (x: number, z: number): boolean => bottom(x, z) !== undefined || cutting.floor(x, z) !== undefined;
@@ -23,7 +24,7 @@ beforeAll(async () => {
   for (const k of net.chunks) await terrain.load(k);
   vi.unstubAllGlobals();
   cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
-  const of = (k: string): any[] | undefined => (terrain as any).cells.get(k)?.data?.roads;
+  const of = (k: string): any[] | undefined => streetsOf(terrain as any, k);
   pave(net, of as Parameters<typeof pave>[1]);
   for (const k of net.chunks) for (const r of of(k) ?? []) {
     if (!r.h || (r.t && !driven(r))) continue;
@@ -32,14 +33,15 @@ beforeAll(async () => {
       const dx = r.p[i] - r.p[i - 2], dz = r.p[i + 1] - r.p[i - 1], d = Math.hypot(dx, dz) || 1;
       for (let u = 0; u < d; u++) { const x = r.p[i - 2] + (dx * u) / d, z = r.p[i - 1] + (dz * u) / d; l.push({ x, z, nx: -dz / d, nz: dx / d, high: streetHeight(x, z, dx, dz) }); }
     }
-    roads.push({ w: r.w, cx, cz, l });
+    roads.push({ far: !!r.far, w: r.w, cx, cz, l });
   }
 }, 120_000);
 
 describe('roads at bridges and cuttings', () => {
-  it('meet the ends of their bridges, and run on from them without a step', () => {
+  /** Where the ends of the bridges are torn from the streets, by the lines or away from them, and how many ends there are. */
+  const tears = (away: boolean): { torn: string[]; ends: number } => {
     const torn: string[] = []; let ends = 0;
-    for (const { w, cx, cz, l } of roads) for (let i = 1; i < l.length; i++) {
+    for (const { far, w, cx, cz, l } of roads) if (far === away) for (let i = 1; i < l.length; i++) {
       const on = l[i].high !== undefined; if (on === (l[i - 1].high !== undefined)) continue;
       const out = on ? -1 : 1, from = on ? i - 1 : i, deck = l[from - out], low = height(l[from].x, l[from].z) - deck.high!;
       const first = l[from]; if (dug(first.x, first.z)) continue;
@@ -57,8 +59,19 @@ describe('roads at bridges and cuttings', () => {
         }
       }
     }
+    return { torn, ends };
+  };
+  it('meet the ends of their bridges, and run on from them without a step', () => {
+    const { torn, ends } = tears(false);
     expect(ends).toBeGreaterThan(80);
     expect(torn).toEqual([]);
+  });
+
+  it('do so away from the lines as well, but for three bridges that stand off the land of the map', () => {
+    // Risbakken, Rolf Wickstrøms vei and the paths to Kværnerveien: the streets there lie on the land as it is.
+    const { torn, ends } = tears(true), known = [[-1615, -2789], [1918, -3886], [3118, 1523]];
+    expect(ends).toBeGreaterThan(40);
+    expect(torn.filter((t) => { const [x, z] = t.split(/[,:]/).map(Number); return !known.some(([a, b]) => Math.hypot(a - x, b - z) < 8); })).toEqual([]);
   });
 
   it('do not pull down the land above a cutting that they run in', () => {

@@ -18,10 +18,10 @@ import { Notes } from './knock/things';
 import { strips, tufts, verge, type Row } from './verge';
 import { fences, tramside } from './lineside';
 import { canopyOf } from './greenery';
-import { Painter, drawnFor, finerFor, patch, split } from './ground';
+import { Painter, drawnFor, finerFor, patch, rough, split, waits } from './ground';
 import { Index2d, inside, Near } from './index2d';
 import { canopies } from './canopies';
-import { plainOf } from './plain';
+import { allRoads, plainOf, streetsOf } from './plain';
 import { hung, pylons } from './pylons';
 import { gates } from './crossings';
 import { decked, openForTracks } from './decks';
@@ -212,13 +212,14 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   // Walls of stone beside footways high over the street or the tracks next to them, with a low wall on top where the map has nothing there.
   const upper = bedAt(x0 + size / 2, z0 + size / 2)?.terraces((x, z) => terrain.drawn(x, z) ?? 0) ?? [];
   if (upper.length) { const held = new Mesher(x0, z0, true); terraces(held, upper, x0, z0, size, fencedBy(data?.hedges ?? [], (x, z) => !onStreet(x, z))); add('facade', held.part()); }
-  const forests = trees([{ at: data?.trees ?? [], spruce: 0, mapped: 1 }, { at: extra.trees, spruce: 0.35 }, { at: extra.wood, spruce: 0.7 }], x0, z0, size, (x, z) => fortress(x, z) ?? height(x, z), tracks, (x, z, mapped) => built(x, z) || decked(x, z, 0.6) || surroundings.building(x, z) || (known && !mapped && onStreet(x, z)) || reserved(x, z), data?.garden, canopyOf(data, x0, z0, size).trees, rails); // areas/eufemia.ts draws those
+  const forests = trees([{ at: data?.trees ?? [], spruce: 0, mapped: 1 }, { at: extra.trees, spruce: 0.35 }, { at: extra.wood, spruce: 0.7 }], x0, z0, size, (x, z) => fortress(x, z) ?? height(x, z), tracks, (x, z, mapped) => built(x, z) || decked(x, z, 0.6) || surroundings.building(x, z) || ((known || data?.plain) && !mapped && onStreet(x, z)) || reserved(x, z), data?.garden, canopyOf(data, x0, z0, size).trees, rails); // areas/eufemia.ts draws those
   forests.push(...tufts(vergeOf(cell), x0, z0, size, drawn, (x, z) => built(x, z) || decked(x, z, 0) || surroundings.building(x, z) || onStreet(x, z) || reserved(x, z) || tracks.platform(x, z) < 1, rails));
   if (!far) parts.push(...detail(cell));
-  const walks = footways(data?.roads ?? []);
+  const all = allRoads(data, x0, z0), walks = footways(all), far0 = data?.roads.length ?? 0;
+  const bedded = (r: ChunkData['roads'][number]): ChunkResult['streets'][number] => { const { w, p, o, l, h, far } = r, f = walks.get(r); return { w, p, o, l, h, ...(far && { far }), ...(f && { f }) }; };
   const result: ChunkResult = {
-    kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: (data?.roads ?? []).filter(driven).map((r): ChunkResult['streets'][number] => { const { w, p, o, l, h } = r, f = walks.get(r); return { w, p, o, l, h, ...(f && { f }) }; }).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: patch(terrain, cell, x0, z0, size), parts, forests, walks: feet,
-    quiet: farOf(cell).roads.filter(driven).map(({ w, p }) => ({ w, p })), mouths: (data?.roads ?? []).filter(crosses).map(({ w, p }) => ({ w, p })), ...(lacks.length && { lacks }),
+    kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: all.slice(0, far0).filter(driven).map(bedded).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: far && waits(terrain, tracks, cell) ? rough(cell, size) : patch(terrain, cell, x0, z0, size), parts, forests, walks: feet,
+    quiet: all.slice(far0).filter(driven).map(bedded), mouths: (data?.roads ?? []).filter(crosses).map(({ w, p }) => ({ w, p })), ...(lacks.length && { lacks }),
     bikes: data && stands({ ...data, trees: [...data.trees, ...extra.trees, ...extra.wood] }, halts, { x: x0, z: z0, size }, {
       road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), height: drawn, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),
     }),
@@ -289,7 +290,7 @@ async function handle(m: Request): Promise<void> {
     const network = new Network(m.net), platforms = layout(m.net), points = placePointSignals(network);
     tracks = new Tracks(m.net, [...points, ...placeLineSignals(network, points), ...gates(m.net)].flatMap((s) => [s.x, s.z]), platformPoints(platforms));
     digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
-    pave(m.net, (key) => terrain.cells.get(key)?.data?.roads, platforms); // reuse the track layout for the land under the platforms
+    pave(m.net, (key) => streetsOf(terrain, key), platforms); // reuse the track layout for the land under the platforms
     shelters = platforms.flatMap((p) => p.items.filter((i) => i.kind === 'shelter' || i.kind === 'house').map((i) => ({ x: i.x, z: i.z, at: [i.x + i.nx * i.r, i.z + i.nz * i.r], reach: i.house ? i.along / 2 + 2.5 : 0 })));
     mouths = mouthsOf(m.net.mouths); dug = undergroundOf(m.net);
     halts = m.net.stops.map((site) => { const { x, z } = tracks.pose(site.edge, site.s); return { x, z, site }; });
@@ -305,7 +306,8 @@ async function handle(m: Request): Promise<void> {
     post.postMessage({ kind: 'walks', id: m.id, key: m.key, walks }, under(walks));
   } else if (m.type === 'chunk') await chunk(m.id, m.key, m.weather, m.res, m.far);
   else if (m.type === 'detail') {
-    const parts = detail(await around(m.key)); post.postMessage({ kind: 'detail', id: m.id, key: m.key, parts }, parts.flatMap(({ part }) => buffers(part)));
+    const cell = await around(m.key), { size } = terrain, parts = detail(cell), ground = waits(terrain, tracks, cell) ? patch(terrain, cell, cell.i * size, cell.j * size, size) : undefined;
+    post.postMessage({ kind: 'detail', id: m.id, key: m.key, parts, ground }, [...parts.map(({ part }) => part), ...(ground ? [ground] : [])].flatMap(buffers));
   }
   else {
     const { size } = terrain, tile = m.type === 'tile';

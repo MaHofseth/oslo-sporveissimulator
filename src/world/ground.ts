@@ -124,7 +124,7 @@ export class Painter {
     for (const { w, p } of data.streams ?? []) { stroke(p, 'wood', w + 2.4); stroke(p, 'water', w); }
     if (data.canopy) for (const b of data.buildings) this.garden(b, data.roads);
     for (const p of far.tracks) this.railway(p);
-    this.plain(far, stroke);
+    this.plain(far, stroke, !!laid && !!data.kinds);
     // What runs over a bridge is drawn with it, and not down here: see decks.ts.
     const low = (t: 'f' | 'r') => data.roads.flatMap((r) => (r.t === t ? grounded(r.p, t === 'f').flatMap(unsunk).map((p) => ({ p, t: r.t, k: r.k, w: r.w, cap: (p === r.p ? 'round' : 'butt') as CanvasLineCap })) : [])), streets = low('r');
     for (const r of low('f')) stroke(r.p, 'foot', r.w, [], r.cap);
@@ -166,14 +166,15 @@ export class Painter {
     } });
   }
 
-  /** The town away from the lines: earth along the walls of small houses, paths, and streets with a pavement on either side where they are wide enough. */
-  private plain({ buildings, roads }: Plain, stroke: (pts: number[], color: keyof Palette, width: number) => void): void {
+  /** The town away from the lines: earth along the walls of small houses, paths, and streets. A map that does not say which have a pavement gets one painted on either side of the wide ones; with the others `sidewalks` paints the real ones. */
+  private plain({ buildings, roads }: Plain, stroke: (pts: number[], color: keyof Palette, width: number) => void, real: boolean): void {
     for (const { p, h } of buildings) if (h < 11 && Math.abs(ringArea(p)) < 320) { const { path, box: [a, b, c, d] } = toPath([p], true); this.shapes.push({ path, box: [a - 1, b - 1, c + 1, d + 1], draw: (q, w, pal) => { q.strokeStyle = pal.wood; q.lineWidth = 1.6; q.stroke(w); } }); }
-    const low = roads.flatMap((r) => grounded(r.p, r.t === 'f').flatMap(unsunk).map((p) => ({ p, w: r.w, t: r.t, wide: r.w >= 5.5 && r.w < 10.5 }))), streets = low.filter((r) => r.t === 'r');
+    const low = roads.flatMap((r) => grounded(r.p, r.t === 'f').flatMap(unsunk).map((p) => ({ p, w: r.w, t: r.t, wide: !real && r.w >= 5.5 && r.w < 10.5, worn: kerbed(r) }))), streets = low.filter((r) => r.t === 'r');
     for (const r of low) if (r.t === 'f') stroke(r.p, 'foot', r.w);
     for (const r of streets) if (r.wide) stroke(r.p, 'foot', r.w + 4);
     for (const r of streets) stroke(r.p, 'kerb', r.w + 0.3);
     for (const r of streets) stroke(r.p, 'road', r.w);
+    if (real) for (const r of streets) if (r.worn) this.wheels(r.p, r.w);
   }
 
   /** A railway track nobody drives on: stones, sleepers as one band, and the rails. */
@@ -398,6 +399,19 @@ export function finerFor(terrain: Terrain, cell: Cell): Finer {
 /** How high the ground of a chunk is drawn: its banks are less steep than the land's, as its triangles are longer. */
 export const drawnFor = (terrain: Terrain, cell: Cell) => (x: number, z: number): number => (placeAt(x, z) ? undefined : finerFor(terrain, cell).drawn(x, z)) ?? land(x, z, terrain.drawn(x, z) ?? 0);
 // ----------
+
+/** Whether a chunk has nothing but streets away from the lines to draw its ground finer for: that can wait until somebody is near. */
+export const waits = (terrain: Terrain, tracks: Tracks, { i, j, key, data }: Cell): boolean => !!data?.plain && !data.roads.length && !tracks.touching.get(key)?.length && !finest(i * terrain.size, j * terrain.size, terrain.size).length;
+/** The ground of such a chunk as the map has it, in squares of 10 m, for whoever is far off. */
+export function rough({ h, n }: Cell, size: number): Part {
+  const w = n + 1, step = size / n, pos = new Float32Array(w * w * 3), nor = new Int8Array(w * w * 4), uv = new Float32Array(w * w * 2), idx = new Uint16Array(n * n * 6); let q = 0;
+  for (let j = 0, k = 0; j <= n; j++) for (let i = 0; i <= n; i++, k++) {
+    const a = Math.max(0, i - 1), b = Math.min(n, i + 1), c = Math.max(0, j - 1), d = Math.min(n, j + 1), nx = (h[j * w + a] - h[j * w + b]) / (b - a), nz = (h[c * w + i] - h[d * w + i]) / (d - c), l = Math.hypot(nx, step, nz) / 127;
+    pos.set([i * step, h[k], j * step], k * 3); nor.set([nx / l, step / l, nz / l], k * 4); uv.set([i / n, j / n], k * 2);
+    if (i < n && j < n) { idx.set([k, k + w, k + 1, k + 1, k + w, k + w + 1], q); q += 6; }
+  }
+  return { pos, nor, uv, idx, sphere: sphereOf(pos) };
+}
 
 /** A square of terrain. (cx, cz) is the chunk's corner; positions are relative to it. */
 export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span: number): Part {

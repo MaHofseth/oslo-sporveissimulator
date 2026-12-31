@@ -5,9 +5,11 @@ import type { ChunkData, NetworkData } from '../src/map';
 import { gates, orient } from '../src/world/buildings';
 import { FRONTS } from '../src/world/houses/fronts';
 import { Index2d } from '../src/world/index2d';
-import { plainOf } from '../src/world/plain';
+import { allRoads, plainOf } from '../src/world/plain';
 import { Scenery } from '../src/world/scenery';
 import { Terrain } from '../src/world/terrain';
+// @ts-expect-error tools are plain JavaScript
+import { bankless, lids } from '../tools/bankless.mjs';
 // @ts-expect-error tools are plain JavaScript
 import { believable, cityChunks, dress, fill, groundOf, hallOf, looks, measure, paved } from '../tools/city.mjs';
 // @ts-expect-error tools are plain JavaScript
@@ -42,7 +44,16 @@ describe('the town away from the lines, packed and read again', () => {
     expect(buildings[1].o).toHaveLength(1); expect(area(buildings[1].o[0])).toBeCloseTo(900, 0);
     for (const b of buildings) { expect(b.c).toMatch(/^#[0-9a-f]{6}$/); expect(FRONTS[b.f!]).toBeDefined(); }
   });
-  it('and streets', () => { expect(roads).toEqual([{ t: 'r', w: 6.5, p: [-515, 700, -300.2, 710.1, -120, 640] }]); });
+  it('and streets', () => { expect(roads).toEqual([{ t: 'r', w: 6.5, p: [-515, 700, -300.2, 710.1, -120, 640], far: 1 }]); });
+  it('with their heights, crossings, one way, narrow ones with kerbs and those without a pavement', () => {
+    const e = { id: 10, tags: { highway: 'residential' } }, d = { ...chunk({ terrain: { n: 1, h: [1250, 1250, 1250, 1250] } }), far: { houses: [], roads: [
+      { e, t: 'r', w: 7, p: [[-400, 700], [-300, 700]], lift: () => [0, 1250, 400, 1290, 1000, 1301] }, { e, t: 'r', w: 4, k: 1, o: 1, p: [[-400, 800], [-300, 800]] },
+      { e, t: 'r', w: 7, n: 1, p: [[-400, 900], [-300, 900]] }, { e, t: 'x', w: 3, p: [[-350, 695], [-350, 705]] }, { e, t: 'f', w: 2.5, p: [[-350, 705], [-350, 790]] }] } } as unknown as ChunkData;
+    fill(new Map([['-1_1', d]]), 500); const all = allRoads(d, -500, 500);
+    expect(all[0]).toMatchObject({ t: 'r', w: 7, h: [0, 1250, 400, 1290, 1000, 1301] }); expect(all[0].n).toBeUndefined(); expect(all[0].o).toBeUndefined();
+    expect(all[1]).toMatchObject({ t: 'r', w: 4, k: 1, o: 1 }); expect(all[2]).toMatchObject({ t: 'r', n: 1 }); expect(all[2].h).toBeUndefined(); expect(all.slice(3).map((r) => r.t)).toEqual(['x', 'f']);
+    expect(allRoads(d, -500, 500)).toBe(all); // the beds are kept by the list
+  });
   it('knows them when somebody asks what is there', () => {
     const at = new Index2d(c, plainOf(c, -500, 500));
     expect(at.building(-475, 525)).toBe(true); expect(at.building(-490, 525)).toBe(false); expect(at.road(-300, 712)).toBe(true); expect(at.road(-300, 730)).toBe(false);
@@ -137,5 +148,22 @@ describe.skipIf(!hasMap)('on the map', () => {
       expect(scenery.extras(cell, new Index2d(data, plainOf(data, ...corner(k))), () => 10).buildings).toEqual([]);
       expect(Math.max(...scenery.density(cell))).toBeGreaterThan(0.5);
     } finally { globalThis.fetch = real; }
+  });
+});
+
+describe('a street away from the lines, measured higher than its land', () => {
+  const p = [60, 0, 260, 0], way = (h: number[], q: number[]): number[] => bankless([{ h, p: q }], [], (x: number) => (x < 100 ? 5 : 14.5))(h, q);
+  it('lies on the land where that is far below, and keeps its height where they are close', () => {
+    const h = way([0, 1550, 2000, 1550], p), at = (s: number): number => { let i = 2; while (i < h.length - 2 && h[i] < s * 10) i += 2; return h[i + 1]; };
+    expect(at(0)).toBe(500); expect(at(8)).toBe(500); expect(at(120)).toBe(1550); expect(h.at(-2)).toBe(2000);
+  });
+  it('stays as it is where the two are nearly level', () => { expect(way([0, 1490, 300, 1500], [200, 0, 230, 0])).toEqual([0, 1490, 300, 1500]); });
+  it('lies over a shallow tunnel of the metro, and not over one that is deep', () => {
+    const edge = (y: number) => ({ tunnel: true, third: true, p: Array.from({ length: 41 }, (_, k) => [100, k * 2 - 40]).flat(), y: Array(41).fill(y) }), h0 = [0, 1000, 2000, 1000], p0 = [0, 0, 200, 0], over = (y: number): number[] => bankless([{ h: h0, p: p0 }], [], () => 10, lids([edge(y)]))(h0, p0);
+    const h = over(4); expect(Math.max(...h.filter((_, i) => i % 2))).toBe(1170); expect(h[1]).toBe(1000); expect(h.at(-1)).toBe(1000); expect(over(-20)).toEqual([0, 1000, 2000, 1000]);
+  });
+  it('still meets the others where it did', () => {
+    const a = { h: [0, 1550, 500, 1550, 1000, 1550], p: [0, 0, 100, 0] }, b = { h: [0, 1550, 1000, 1650], p: [50, 0, 50, 100] }, down = bankless([a, b], [], (_: number, z: number) => (z > 10 ? 3 : 14)), one = down(a.h, a.p) as number[], two = down(b.h, b.p) as number[];
+    expect(two[1]).toBeLessThan(1500); const k = one.indexOf(500); expect(k % 2).toBe(0); expect(one[k + 1]).toBe(two[1]);
   });
 });

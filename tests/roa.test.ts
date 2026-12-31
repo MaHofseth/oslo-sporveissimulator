@@ -14,6 +14,7 @@ import { SITE } from '../src/world/areas/roa/land';
 import { station, make, stops, type Built } from '../src/world/areas/roa/model';
 import { houses } from '../src/world/areas/roa/houses';
 import { ASIDE, BACK, COURT, EDGE, FLOOR, HOUSES, LOW, OWN, PASSAGE, PLATFORM, RAILS, ROA, SHELTERS, SOUTH, SQUARE, UP, hold, place, ramp, spot } from '../src/world/areas/roa/plan';
+import { streetsOf } from '../src/world/plain';
 
 const net = JSON.parse(readFileSync('public/map/network.json', 'utf8')) as NetworkData;
 /** Vækerøveien over the tunnel, as the map has it, and Kartverket's height of the street there (dtm1), read off along it. */
@@ -25,7 +26,7 @@ beforeAll(async () => {
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url.replace(/^\//, '')}`, 'utf8')) })) as unknown as typeof fetch;
   try { terrain = new Terrain(net, '/'); await Promise.all(['-10_-7', '-10_-8', '-9_-7', '-10_-6', '-9_-6', '-9_-8'].filter((k) => net.chunks.includes(k)).map((k) => terrain.load(k))); } finally { globalThis.fetch = real; }
-  pave(net, (k) => terrain.cells.get(k)?.data?.roads);
+  pave(net, (k) => streetsOf(terrain, k));
   const cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z), (x, z) => cutting.under(x, z)); charting((x, z) => terrain.drawn(x, z));
 }, 60000);
 

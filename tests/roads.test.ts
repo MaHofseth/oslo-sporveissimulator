@@ -14,6 +14,7 @@ import { driven } from '../src/world/street/roads';
 import { Terrain } from '../src/world/terrain';
 // @ts-expect-error the tools are plain JavaScript
 import { KEEP, profiles } from '../tools/roadbed.mjs';
+import { streetsOf } from '../src/world/plain';
 
 const net: NetworkData = JSON.parse(readFileSync('public/map/network.json', 'utf8'));
 
@@ -35,19 +36,19 @@ const PLACES = {
   'Voksenlia': [-4400, -5700, -3800, -5100],
 } as const;
 
-type Sample = { x: number; z: number; bend: number; fall: number };
+type Sample = { x: number; z: number; bend: number; fall: number; far: boolean };
 
 async function survey(): Promise<Sample[]> {
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   const terrain = new Terrain(net, '');
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
-  pave(net, (k) => terrain.cells.get(k)?.data?.roads); // the roads at their own heights, as the game lays them
+  pave(net, (k) => streetsOf(terrain, k)); // the roads at their own heights, as the game lays them
   const size = net.chunkSize, out: Sample[] = [];
   const h = (x: number, z: number): number | undefined => { const d = terrain.drawn(x, z); return d === undefined ? undefined : land(x, z, d); };
   for (const k of net.chunks) {
     const [ci, cj] = k.split('_').map(Number);
-    for (const r of terrain.cells.get(k)?.data?.roads ?? []) {
+    for (const r of streetsOf(terrain, k) ?? []) {
       if (!driven(r)) continue;
       const pts: number[][] = [];
       for (let i = 2; i < r.p.length; i += 2) { const l = Math.hypot(r.p[i] - r.p[i - 2], r.p[i + 1] - r.p[i - 1]), n = Math.max(1, Math.ceil(l / 2)); for (let t = i === 2 ? 0 : 1; t <= n; t++) pts.push([r.p[i - 2] + ((r.p[i] - r.p[i - 2]) * t) / n, r.p[i - 1] + ((r.p[i + 1] - r.p[i - 1]) * t) / n]); }
@@ -63,7 +64,7 @@ async function survey(): Promise<Sample[]> {
         const bend = whole ? Math.abs((y[b]! - y[i]!) / (s[b] - s[i]) - (y[i]! - y[a]!) / (s[i] - s[a])) : 0;
         const j = Math.min(pts.length - 1, i + 1), q = Math.max(0, i - 1), dx = pts[j][0] - pts[q][0], dz = pts[j][1] - pts[q][1], l = Math.hypot(dx, dz) || 1;
         const left = h(x + (dz / l) * half, z - (dx / l) * half), right = h(x - (dz / l) * half, z + (dx / l) * half);
-        out.push({ x, z, bend, fall: left === undefined || right === undefined ? 0 : (left - right) / (2 * half) });
+        out.push({ x, z, bend, fall: left === undefined || right === undefined ? 0 : (left - right) / (2 * half), far: !!r.far });
       }
     }
   }
@@ -73,7 +74,7 @@ const share = (l: Sample[], f: (s: Sample) => boolean): number => l.filter(f).le
 const pct = (v: number): string => `${(v * 100).toFixed(1)} %`;
 
 describe('car roads', async () => {
-  const all = await survey();
+  const every = await survey(), all = every.filter((s) => !s.far), far = every.filter((s) => s.far);
 
   it('are smooth along and level across all over the map', () => {
     expect(all.length).toBeGreaterThan(250000);
@@ -85,6 +86,13 @@ describe('car roads', async () => {
     // the 10 m grid can lay level, and where two roads at different heights lie closer than it can part.
     expect(share(all, (s) => Math.abs(s.fall) > 0.06), pct(share(all, (s) => Math.abs(s.fall) > 0.06))).toBeLessThanOrEqual(FALL_ALL);
     expect(share(all, (s) => Math.abs(s.fall) > 0.12), pct(share(all, (s) => Math.abs(s.fall) > 0.12))).toBeLessThanOrEqual(STEEP_ALL);
+  });
+
+  it('are so too away from the lines', () => {
+    expect(far.length).toBeGreaterThan(500000);
+    // Before they had beds of their own 5.8 % bent, 557 places sharply, and 49.5 % leaned.
+    expect(share(far, (s) => s.bend > 0.06)).toBeLessThan(0.015); expect(far.filter((s) => s.bend > 0.3).length).toBeLessThan(300);
+    expect(share(far, (s) => Math.abs(s.fall) > 0.06)).toBeLessThan(0.012); expect(share(far, (s) => Math.abs(s.fall) > 0.12)).toBeLessThan(0.006);
   });
 
   for (const [name, [x0, z0, x1, z1]] of Object.entries(PLACES)) it(`are smooth and level by the lines at ${name}`, () => {

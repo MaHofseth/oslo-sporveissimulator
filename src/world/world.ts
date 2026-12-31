@@ -189,7 +189,7 @@ export class World {
   private pave(net: NetworkData): void {
     const cutting = new Cutting(net), bank = new Bank(net);
     digging((x, z) => cutting.floor(x, z) ?? bank.floor(x, z), (x, z) => cutting.under(x, z)); charting((x, z) => this.charted(x, z));
-    pave(net, (key) => this.chunks.get(key)?.streets);
+    pave(net, (key) => this.chunks.get(key)?.roads);
   }
 
   constructor(private readonly net: NetworkData, private readonly opts: Options, paveNow = true) {
@@ -414,7 +414,7 @@ export class World {
   get laying(): boolean { return this.bare.length > 0; }
   private lay(ms: number): void {
     const until = performance.now() + ms, time = (): boolean => performance.now() < until;
-    while (this.bare.length && time()) { const c = this.bare[0]; if (this.chunks.get(c.key) === c && !bedAhead(c.streets, time)) return; this.bare.shift(); }
+    while (this.bare.length && time()) { const c = this.bare[0]; if (this.chunks.get(c.key) === c && !bedAhead(c.roads, time)) return; this.bare.shift(); }
   }
 
   /** The most urgent things missing. */
@@ -518,7 +518,7 @@ export class World {
       return;
     }
     if (r.kind === 'chunk') { if (this.chunks.has(r.key) && !this.chunks.get(r.key)!.lacks) r.texture.close(); else this.addChunk(r, res, far); return; }
-    if (r.kind === 'detail') { const c = this.chunks.get(r.key); if (c?.far) { c.far = false; this.fit(c, r.parts); } return; }
+    if (r.kind === 'detail') { const c = this.chunks.get(r.key); if (c?.far) { c.far = false; this.fit(c, r.parts); if (r.ground) this.relay(c, r.ground); } return; }
     if (r.kind === 'tile') return this.addTile(r.key, r.ground, r.texture, r.weather);
     const c = this.chunks.get(r.key);
     if (!c) return r.texture.close();
@@ -559,6 +559,7 @@ export class World {
       for (const [k, t] of this.tiles) if (this.chunkOf(k) === r.key) t.weather = LOST;
     }
     this.chunks.set(r.key, c); this.bare.push(c);
+    if (!old) for (const { p } of r.quiet ?? []) for (let k = 2; k < p.length; k += 2) for (let t = 0, n = Math.ceil(Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]) / 25); t <= n; t++) this.elsewhere.add(`${Math.floor((p[k - 2] + ((p[k] - p[k - 2]) * t) / n) / TILE)}_${Math.floor((p[k - 1] + ((p[k + 1] - p[k - 1]) * t) / n) / TILE)}`); // the ground right by a street is sharp, as its kerb is
     walks.add(r.key, r.walks); lamps.set(r.key, r.lamps); this.homes.set(r.key, r.homes);
     const { heights, n } = r; // and not all of `r`, which would stay as long as this does
     if (r.nooks) nookMap.set(r.key, i * this.size, j * this.size, r.nooks, (u, v) => bilinear(heights, n, this.size, u, v));
@@ -600,6 +601,12 @@ export class World {
     mesh.boundingSphere = sphere(f.sphere);
     const far = extent(mesh) + 1; mesh.boundingSphere.radius += Math.max(0, far - 14); // the worker reckons with trees of 14 m
     return around(mesh, far);
+  }
+
+  /** The ground with the streets laid into it, for that of the map alone. */
+  private relay(c: Chunk, part: Part): void {
+    const g = geometry(part); if (lean) ofSquare(g); c.waiting++;
+    this.queue.push({ bytes: sizeOf(part), chunk: c, show: () => { const was = c.ground.geometry; c.ground.geometry = g; if (lean) forget(was); was.dispose(); return c.ground; } });
   }
 
   private put(c: Chunk, o: THREE.Object3D, bytes: number, casts: boolean, receives: boolean): void {

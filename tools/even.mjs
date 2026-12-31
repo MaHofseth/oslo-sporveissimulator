@@ -150,12 +150,12 @@ function keeps(g, chunks, network, game) {
   }
 }
 
-/** The small streets of the squares, but for what a bridge carries, and the houses. `plainOf` and `grounded` are the game's own (src/world/plain.ts, decks.ts). */
+/** The small streets of the squares, but for what a bridge carries, and the houses. The larger ones away from the lines are among them though they have heights of their own: the nearer the land is to those, the less has to be cut and filled. `plainOf` and `grounded` are the game's own (src/world/plain.ts, decks.ts). */
 export function stand(chunks, size, { plainOf, grounded }) {
   const streets = [], houses = [];
   for (const [k, c] of chunks) {
     const [i, j] = k.split('_').map(Number), plain = plainOf(c, i * size, j * size);
-    for (const { t, h, p, w } of [...c.roads, ...plain.roads]) if (t === 'r' && !h) for (const q of grounded(p)) streets.push({ p: q, w });
+    for (const { t, h, p, w } of [...c.roads, ...plain.roads.map((r) => ({ ...r, h: undefined }))]) if (t === 'r' && !h) for (const q of grounded(p)) streets.push({ p: q, w });
     for (const b of [...c.buildings, ...plain.buildings]) houses.push(b.p);
   }
   return { streets, houses };

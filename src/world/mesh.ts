@@ -27,11 +27,11 @@ export interface ChunkResult {
   kind: 'chunk'; id: number; key: string; weather: Weather;
   n: number; heights: Float32Array;
   /** Streets of the town away from the lines, where one may drive but nobody else does. */
-  quiet?: { w: number; p: number[] }[];
+  quiet?: ChunkResult['streets'];
   /** Zebra crossings and driveways, which a car that waits keeps clear of. */
   mouths?: { w: number; p: number[] }[];
   /** Streets wide enough for traffic. */
-  streets: { w: number; p: number[]; o?: 1; low?: 1; l?: number[][]; /** Heights of a car road: see ChunkData. */ h?: number[]; /** How far its footways go past its edges (street/ledge.ts). */ f?: Footways }[];
+  streets: { w: number; p: number[]; o?: 1; low?: 1; /** Away from the lines. */ far?: 1; l?: number[][]; /** Heights of a car road: see ChunkData. */ h?: number[]; /** How far its footways go past its edges (street/ledge.ts). */ f?: Footways }[];
   /** Where bicycles stand. */
   bikes?: Stands;
   ground: Part; texture: ImageBitmap;
@@ -54,7 +54,7 @@ export interface ChunkResult {
 export interface PaintResult { kind: 'paint'; id: number; key: string; weather: Weather; texture: ImageBitmap }
 export interface TileResult { kind: 'tile'; id: number; key: string; weather: Weather; ground: Part; texture: ImageBitmap }
 /** What a chunk was made without, as it was far off. */
-export interface DetailResult { kind: 'detail'; id: number; key: string; parts: ChunkResult['parts'] }
+export interface DetailResult { kind: 'detail'; id: number; key: string; parts: ChunkResult['parts']; /** The ground as the streets have it, where the chunk came with that of the map alone. */ ground?: Part }
 export interface WalksResult { kind: 'walks'; id: number; key: string; walks: Footing }
 export interface Failure { kind: 'error'; id: number; key: string; message: string }
 /** The worker could not begin at all, so nothing will ever come. */

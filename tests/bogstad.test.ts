@@ -16,6 +16,7 @@ import { Cutting } from '../src/world/metro/cutting';
 import { pave } from '../src/world/street/bed';
 import { Terrain } from '../src/world/terrain';
 import { net, place, walk } from './grounds';
+import { streetsOf } from '../src/world/plain';
 
 type Road = ChunkData['roads'][number];
 const SIZE = 500, chunks = new Map<string, ChunkData | undefined>();
@@ -51,7 +52,7 @@ describe('the road from Vækerø through Røa to Bogstad', () => {
   it('lies in the game as it is on the map: no step, no fold and no dip along its middle', async () => {
     const before = globalThis.fetch; globalThis.fetch = (async (u: string) => { const f = `public/${u}`; return existsSync(f) ? { ok: true, json: async () => JSON.parse(readFileSync(f, 'utf8')) } : { ok: false, status: 404 }; }) as unknown as typeof fetch;
     const terrain = new Terrain(net, ''), had = new Set(net.chunks); for (let i = -14; i <= -8; i++) for (let j = -15; j <= 1; j++) if (had.has(`${i}_${j}`)) await terrain.load(`${i}_${j}`); globalThis.fetch = before;
-    pave(net, (k) => terrain.cells.get(k)?.data?.roads); const cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z), cutting.under?.bind(cutting)); charting((x, z) => terrain.drawn(x, z));
+    pave(net, (k) => streetsOf(terrain, k)); const cutting = new Cutting(net); digging((x, z) => cutting.floor(x, z), cutting.under?.bind(cutting)); charting((x, z) => terrain.drawn(x, z));
     const level = (x: number, z: number): number => land(x, z, terrain.drawn(x, z) ?? NaN), off: number[] = [], bad: string[] = [], ramps: string[] = [];
     for (let i = 1; i < spots.length; i++) {
       const [ax, az, ay] = spots[i - 1], [bx, bz] = spots[i], l = Math.hypot(bx - ax, bz - az); if (l > 25 || az > 180 || bz > 180 || metro(ax, az)) continue; // the next piece of road, or where a line crosses it

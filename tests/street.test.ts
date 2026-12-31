@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { split } from '../src/world/ground';
 import { Index2d } from '../src/world/index2d';
+import { streetsOf } from '../src/world/plain';
 import { asphalt, PALETTES } from '../src/world/palette';
 import { bare } from '../src/world/sidewalks/places';
 import { grit } from '../src/world/street/grit';
@@ -40,7 +41,7 @@ describe('marks on the streets', () => {
   it('have stripes along the direction of driving, square to some street that runs there', () => {
     const bad: string[] = [];
     for (const [key, list] of all) {
-      const streets = (terrain.cells.get(key)?.data ?? undefined)?.roads.filter((r) => r.t === 'r') ?? [];
+      const streets = streetsOf(terrain, key)?.filter((r) => r.t === 'r') ?? [];
       for (const m of list) if (m.kind === Kind.zebra) {
         let best = 1;
         for (const { p, w } of streets) for (let i = 3; i < p.length; i += 2) {
@@ -68,7 +69,7 @@ describe('marks on the streets', () => {
 
   it('have stones along the edge only where no sidewalk and no other street is', () => {
     const list = of(Kind.edge); expect(list.length).toBeGreaterThan(2000); const bad: string[] = [];
-    for (const [key, l] of all) { const streets = terrain.cells.get(key)?.data?.roads.filter((r) => r.t === 'r') ?? []; for (const m of l) if (m.kind === Kind.edge && !streets.some(({ p, w }) => { for (let i = 3; i < p.length; i += 2) { const ux = p[i - 1] - p[i - 3], uz = p[i] - p[i - 2], t = Math.max(0, Math.min(1, ((m.x - p[i - 3]) * ux + (m.z - p[i - 2]) * uz) / (ux * ux + uz * uz || 1))); if (Math.abs(Math.hypot(p[i - 3] + ux * t - m.x, p[i - 2] + uz * t - m.z) - w / 2 - 0.1) < 0.15) return true; } return false; })) bad.push(name(m)); }
+    for (const [key, l] of all) { const streets = streetsOf(terrain, key)?.filter((r) => r.t === 'r') ?? []; for (const m of l) if (m.kind === Kind.edge && !streets.some(({ p, w }) => { for (let i = 3; i < p.length; i += 2) { const ux = p[i - 1] - p[i - 3], uz = p[i] - p[i - 2], t = Math.max(0, Math.min(1, ((m.x - p[i - 3]) * ux + (m.z - p[i - 2]) * uz) / (ux * ux + uz * uz || 1))); if (Math.abs(Math.hypot(p[i - 3] + ux * t - m.x, p[i - 2] + uz * t - m.z) - w / 2 - 0.1) < 0.15) return true; } return false; })) bad.push(name(m)); }
     expect(bad).toEqual([]);
   });
 
@@ -84,7 +85,7 @@ describe('marks on the streets', () => {
   it('never lie beside the street', () => {
     const bad: string[] = [];
     for (const [key, list] of all) {
-      const streets = terrain.cells.get(key)?.data?.roads.filter((r) => r.t === 'r') ?? [];
+      const streets = streetsOf(terrain, key)?.filter((r) => r.t === 'r') ?? [];
       for (const m of list) if ([...PAINT, Kind.patch, Kind.lid].includes(m.kind) && !(tracks.distance(m.x, m.z) < 2.3)) {
         const on = streets.some(({ p, w }) => { for (let i = 3; i < p.length; i += 2) { const ux = p[i - 1] - p[i - 3], uz = p[i] - p[i - 2], t = Math.max(0, Math.min(1, ((m.x - p[i - 3]) * ux + (m.z - p[i - 2]) * uz) / (ux * ux + uz * uz || 1))); if (Math.hypot(p[i - 3] + ux * t - m.x, p[i - 2] + uz * t - m.z) < w / 2 + 0.05) return true; } return false; });
         if (!on) bad.push(name(m));
