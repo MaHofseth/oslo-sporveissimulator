@@ -6,7 +6,7 @@
  * on an edge another piece has goes into that piece too, so no crack opens. No graphics: the worker that makes the ground uses it.
  */
 import { FINE_STEP } from '../cuts/site';
-import { aslant, roadbed } from '../land';
+import { aslant, placeAt, roadbed } from '../land';
 import { CLEAR, bedAt, type Bed } from './bed';
 
 /** Metres a road must cut or fill the land by before the edges of its shoulders are lines to cut the ground along. */
@@ -598,9 +598,39 @@ const lined = new WeakMap<Finer, Map<string, number[]>>();
 export function piece(out: Mesh, p: readonly P[], box: readonly number[], f: Finer, cx: number, cz: number, x0: number, z0: number, span: number): boolean {
   let lx = Infinity, lz = Infinity, hx = -Infinity, hz = -Infinity;
   for (const [x, z] of p) { lx = Math.min(lx, x); lz = Math.min(lz, z); hx = Math.max(hx, x); hz = Math.max(hz, z); }
+  // Meet the floor of the metro where the step is too low for a wall. Ease the
+  // change out over the bank too, so the triangles next to the cut stay smooth.
+  const cuts = placeAt((lx + hx) / 2, (lz + hz) / 2)?.cuts;
+  function join(bank: P[]): boolean {
+    let moved = false;
+    if (cuts) for (const cut of cuts) if (cut.plan.kind === 'plain' && cut.plan.rail === 'bars') {
+      for (const v of bank) {
+        const [x, z, y] = v, q = cut.deck.find(x, z, 1.6);
+        if (!q || cut.covers(q.s)) continue;
+        const a = cut.deck.at(q.s), w = q.side < 0 ? a.l : a.r;
+        const across = Math.max(0, Math.abs(q.side) - w), past = Math.abs((x - a.x) * a.dx + (z - a.z) * a.dz);
+        const off = Math.hypot(across, past), rise = q.y + cut.lean(q.s, Math.sign(q.side) * Math.min(w, Math.abs(q.side))) - y;
+        if (off >= 1.6 || Math.abs(rise) >= 1) continue;
+        const bed = bedAt(x, z);
+        if (bed) { bed.height(x, z, y); if (bed.carriageway || bed.sheer) continue; }
+        const to = y + rise * Math.min(1, (1.6 - off) / 1.5);
+        v[2] = rise < 0 ? Math.max(to, Math.min(y, bed?.least(x, z, y) ?? to)) : to; // but not from under another track beside the cutting
+        moved = true;
+      }
+    }
+    return moved;
+  }
   const b = bedAt((lx + hx) / 2, (lz + hz) / 2);
   if (!b) return false;
-  const near = [[lx, lz], [hx, lz], [lx, hz], [hx, hz]].some(([x, z]) => b.reaches(x, z)); if (!near && !b.track(lx, lz, hx, hz)) return false;
+  function bankOnly(): boolean {
+    if (!cuts?.length) return false;
+    const bank = p.map((v): P => [...v]);
+    if (!join(bank)) return false;
+    lay(out, bank, cx, cz, x0, z0, span);
+    return true;
+  }
+  const near = [[lx, lz], [hx, lz], [lx, hz], [hx, hz]].some(([x, z]) => b.reaches(x, z));
+  if (!near && !b.track(lx, lz, hx, hz)) return bankOnly();
   // The plane the shape lies in, the land of the place without the roads.
   const [a, c, e] = p, ux = c[0] - a[0], uy = c[2] - a[2], uz = c[1] - a[1], vx = e[0] - a[0], vy = e[2] - a[2], vz = e[1] - a[1], d = ux * vz - uz * vx;
   const plane = (x: number, z: number): number => (Math.abs(d) < 1e-9 ? a[2] : a[2] + (((x - a[0]) * vz - (z - a[1]) * vx) * uy + ((z - a[1]) * ux - (x - a[0]) * uz) * vy) / d);
@@ -661,7 +691,7 @@ export function piece(out: Mesh, p: readonly P[], box: readonly number[], f: Fin
   if (!near && p.every((q, i) => {
     const r = p[(i + 1) % p.length], m = lineAt([(q[0] + r[0]) / 2, (q[1] + r[1]) / 2, 0]);
     return Math.abs(at(q[0], q[1]) - q[2]) < STILL && (!m || seam(m[0], m[1], m[2], m[3]).length <= 4);
-  })) { const l = b.tops(lx, lz, hx, hz); let over = false; for (let i = 0; i < l.length && !over; i += 6) over = plane(l[i], l[i + 1]) > l[i + 2] && holds(p, l[i], l[i + 1]); if (!over) return false; }
+  })) { const l = b.tops(lx, lz, hx, hz); let over = false; for (let i = 0; i < l.length && !over; i += 6) over = plane(l[i], l[i + 1]) > l[i + 2] && holds(p, l[i], l[i + 1]); if (!over) return bankOnly(); }
   const line = (v: P): number | undefined => { const l = lineAt(v); return l && bent(seam(l[0], l[1], l[2], l[3]), l[4]); };
   const ring: P[] = [];
   p.forEach((q, i) => {
@@ -679,18 +709,21 @@ export function piece(out: Mesh, p: readonly P[], box: readonly number[], f: Fin
   const sheer = (v: P): number | undefined => { const y = at(v[0], v[1]); return bedAt(v[0], v[1])?.sheer ? y : undefined; };
   const own = (v: P): number => (on(v) ? f.rim(v[0], v[1]) : sheer(v) ?? line(v) ?? at(v[0], v[1]));
   for (const v of ring) if (Number.isNaN(v[2])) v[2] = own(v);
-  const height = (q: P[]): void => {
-    for (const v of q) {
-      if (!Number.isNaN(v[2])) continue;
-      if (on(v)) { v[2] = f.rim(v[0], v[1]); continue; }
-      for (let i = 0; i < ring.length && Number.isNaN(v[2]); i++) {
-        const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz, t = ((v[0] - a[0]) * dx + (v[1] - a[1]) * dz) / (l2 || 1);
-        if (t > 0 && t < 1 && Math.abs((v[0] - a[0]) * dz - (v[1] - a[1]) * dx) < 1e-6 * Math.sqrt(l2)) v[2] = a[2] + (b[2] - a[2]) * t;
-      }
-      if (Number.isNaN(v[2])) v[2] = sheer(v) ?? line(v) ?? at(v[0], v[1]);
+  const along = (v: P): number | undefined => {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+      const t = ((v[0] - a[0]) * dx + (v[1] - a[1]) * dz) / (l2 || 1);
+      if (t >= 0 && t <= 1 && Math.abs((v[0] - a[0]) * dz - (v[1] - a[1]) * dx) < 1e-6 * Math.sqrt(l2)) return a[2] + (b[2] - a[2]) * t;
     }
+    return undefined;
+  };
+  const height = (q: P[]): void => {
+    for (const v of q) if (Number.isNaN(v[2])) v[2] = on(v) ? f.rim(v[0], v[1]) : along(v) ?? own(v);
   };
   const probe = (x: number, z: number): [number, number] => { const h = roadbed(x, z, plane(x, z)); return [h - plane(x, z), bedAt(x, z)?.inside ? TOL : f.way(x, z) ? WAY : LOOSE]; };
-  for (const q of refine(ring, b.creases(lx, lz, hx, hz, f.land, LEAST), [lx, lz, hx, hz], height, plane, probe, [], b.station((lx + hx) / 2, (lz + hz) / 2), rails(lx, lz, hx, hz, plane), false, false, BOLD)) lay(out, q, cx, cz, x0, z0, span, f);
+  const pieces = refine(ring, b.creases(lx, lz, hx, hz, f.land, LEAST), [lx, lz, hx, hz], height, plane, probe, [], b.station((lx + hx) / 2, (lz + hz) / 2), rails(lx, lz, hx, hz, plane), false, false, BOLD);
+  // Keep new points on shared edges in line with their ends, even if the other side stayed whole.
+  if (join(ring)) for (const q of pieces) for (const v of q) if (!ring.includes(v)) v[2] = along(v) ?? v[2];
+  for (const q of pieces) lay(out, q, cx, cz, x0, z0, span, f);
   return true;
 }

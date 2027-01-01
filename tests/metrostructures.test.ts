@@ -22,7 +22,7 @@ import { DECK, PLACES, ROOM } from '../src/world/metro/bridges/land';
 import { LEVEL_PLACES } from '../src/world/metro/bridges/levels';
 import { SURVEYS } from '../src/world/metro/bridges/survey';
 import { LIDS } from '../src/world/metro/lids';
-import { MetroStructures, abutments, drawAbutment, drawLid, lidFloor } from '../src/world/metro/structures';
+import { MetroStructures, abutments, drawAbutment, drawLid, lidFloor, portalTop } from '../src/world/metro/structures';
 import { onBridge as overMouth } from '../src/world/structures/mouth/plan';
 import { Terrain } from '../src/world/terrain';
 
@@ -603,4 +603,18 @@ describe('what the van and the walker bump into', () => {
       for (const s of mine) expect(walls.touch(s.x, s.z, 1.2, s.y + 0.3, s.y + 3.8), `${s.x.toFixed(0)},${s.z.toFixed(0)}`).toBeUndefined();
     } finally { globalThis.fetch = real; }
   });
+});
+
+it('takes the rear wall down into the ground over a shallow tunnel, leaving the mouth open', () => {
+  const track = [{ x: 0, z: 0, y: 100, dx: 1, dz: 0, tunnel: true }];
+  expect(portalTop(track, 0, 0, 105.6)).toBeCloseTo(105.1);
+  expect(portalTop(track, 0, 0, 104.5)).toBeCloseTo(104.4);
+  expect(portalTop(track, 0, 0, 101)).toBe(portalTop(track, 0, 0));
+});
+
+it('keeps the path open up to the pier at Ostadalsveien', async () => {
+  const terrain = await land(new Set([chunkOf(-4475, -3075)]));
+  const bridge = PLACES.find(p => p.ways.some(w => w.way.name === 'Ostadalsveien'))!;
+  expect(bridge.site.floor(-4476.84, -3076.48)).toBeDefined();
+  expect(landAt(-4475, -3075, terrain.drawn(-4475, -3075)!)).toBeLessThan(135);
 });

@@ -1,4 +1,5 @@
 /** Where sidewalks.ts lays nothing, because the ground is paved by hand or should stay flat, and where doors need it low. */
+import { placeAt } from '../land';
 import { level, taken } from '../areas/busterminal/plan';
 import { NO_WALK as FILIPSTAD } from '../areas/filipstad/plan';
 import { NO_WALK } from '../areas/forskningsparken/plan';
@@ -32,7 +33,14 @@ const PAINTED = new Set<Ring>([NO_WALK, SKOYEN, ...NO_WALKS, BARE[6]]);
 const BOXES = BARE.map((p) => [Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))]);
 const within = (x: number, z: number, p: Ring): boolean => { let hit = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) hit = !hit; return hit; };
 
+/** The street above a metro cutting has its own deck. */
+export function metroFloor(x: number, z: number): boolean {
+  const plan = placeAt(x, z)?.floor(x, z)?.cut.plan;
+  return plan?.kind === 'plain' && plan.rail === 'bars';
+}
+
 export function bare(x: number, z: number, height: (x: number, z: number) => number, /** Asks for lines and arrows on the streets and not for sidewalks. */ lines = false, /** For a footway of the map right beside a street: on the quays and round the fortress that is a sidewalk like others, and only what is laid by hand counts. */ foot = false): boolean {
+  if (metroFloor(x, z)) return true;
   if (taken(x, z) || (!lines && level(x, z)) || harbour(x, z, height(x, z)) < 0.75 || (!foot && (paved(x, z) || fortress(x, z))) || yard(x, z) || BARE.some((p, i) => !(lines && PAINTED.has(p)) && x > BOXES[i][0] && x < BOXES[i][2] && z > BOXES[i][1] && z < BOXES[i][3] && within(x, z, p))) return true;
   if (x < 270 || x > 1220 || z < 320 || z > 830) return false;
   const { d, s } = nearest(LINE, x, z); return s > (lines ? 5 : CROSS.akersgata + 2) && s < LENGTH - 5 && Math.abs(d) < 11; // Karl Johans gate: as far as cars drive there its slabs lie on sidewalks like others

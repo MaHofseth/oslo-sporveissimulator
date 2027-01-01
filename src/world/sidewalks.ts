@@ -5,7 +5,7 @@
  */
 import type { NetworkData } from '../map';
 import { avenue } from './areas/karljohansgate/line';
-import { bare, sill } from './sidewalks/places';
+import { bare, metroFloor, sill } from './sidewalks/places';
 import { FALL, OVER, type Strip } from './sidewalks/walks';
 import { allRoads, plainOf } from './plain';
 import type { Platform, Tracks as Rails } from './stops/layout';
@@ -434,6 +434,14 @@ export function sidewalks(key: string, t: Town, /** Is shown every edge as it wa
       if (clear < 0) to = 0; else { from = shift; to = Math.min(to, from + full); }
     }
     tell(Why.rails);
+    // A cutting can take the back of a corner without taking its kerb.
+    if (to > from && metro.list.length) {
+      const over = (r: number): boolean => metroFloor(x + nx * r, z + nz * r);
+      if (over(to + FALL) || over(to) || over((from + to) / 2)) {
+        for (let r = from; r <= to + FALL; r += 0.1) if (over(r)) { to = r - FALL - 0.1; break; }
+      }
+    }
+    tell(Why.bank);
     if (house > 0.6 && to > 0.3 && [0, 0.5, 1].some((f) => bare(x + nx * (from + (to - from) * f), z + nz * (from + (to - from) * f), t.height, false, foot > 0))) to = 0;
     tell(Why.hand);
     // Two edges in the same place leave only one behind, so the far one may be missing: nothing is laid in a street all the same.

@@ -117,6 +117,9 @@ function waysOf(s: Survey): { way: Way; cut: Cut }[] {
   const fits = s.under.map((way) => {
     const fit = (near: number): { line: Spot3[]; w: number; clear: number; probe: Cut } | undefined => {
       const line = floorOf(way, span, beside(way), near); if (line.length < 3) return undefined;
+      // At Ostadalsveien the walk turns into the bank at the pier. Carry the cutting
+      // straight on to the end of the deck so its wall meets the abutment.
+      if (way.id === 373427777) line[line.length - 1] = [-4477.04, -3076.03, line[line.length - 1][2]];
       // As wide as it is, with room for the walks beside a road, but never as far as a rail on the ground.
       const probe = new Cut({ name: '', kind: 'plain', line, half: [12, 12], covered: [], inner: 1, clear: 4 });
       const clear = Math.min(...rails.map((r) => { const f = probe.deck.find(r.x, r.z); return f ? Math.abs(f.side) - 0.8 : Infinity; }));

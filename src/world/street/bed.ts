@@ -243,6 +243,16 @@ export class Rails {
     }
     return this.top = best;
   }
+  /** How low the land about as high as rails in the open may be laid within FAR metres of them: a little less than that beside them, and lower further out. */
+  least(x: number, z: number, y: number): number | undefined {
+    const l = this.pieces, { low } = this; let best: number | undefined;
+    for (let e = low.from(key(Math.floor(x / CELL), Math.floor(z / CELL))); e >= 0; e = low.after(e)) {
+      const i = low.thing(e) * 7, ux = l[i + 3] - l[i], uz = l[i + 4] - l[i + 1], t = Math.max(0, Math.min(1, ((x - l[i]) * ux + (z - l[i + 1]) * uz) / (ux * ux + uz * uz || 1)));
+      const d = Math.hypot(l[i] + ux * t - x, l[i + 1] + uz * t - z), h = l[i + 2] + (l[i + 5] - l[i + 2]) * t; if (d >= FAR || Math.abs(h - y) > 1.2) continue;
+      const to = h - Math.max(0, d - CLEAR - 0.3) * 0.15; if (best === undefined || to > best) best = to;
+    }
+    return best;
+  }
   /** Whether the metro's rails lie more than DROP metres under y within FAR metres of a place, by the mouth of a tunnel or in a cutting: those have walls of their own. Along open track a street's footway has one, as over a tram's. */
   metro(x: number, z: number, y: number): boolean {
     const l = this.pieces, { low } = this;
@@ -765,6 +775,9 @@ export class Bed {
   /** The same, but also where the road gives way to a bridge or to things made by hand. */
   private beside = 0;
   /** The same on a carriageway, and nothing beside it. */
+  get carriageway(): boolean { return this.paved > 0; }
+  /** How low the land may be laid beside rails in the open, or they would hang in the air; nothing where there are none. */
+  least(x: number, z: number, y: number): number | undefined { return this.rails?.least(x, z, y); }
   private paved = 0;
   /** Of each road that reaches the place last asked for: its height, how much it counts, how much of the place is its, metres past its edge, or its footway's (under 0 on it), which it is, how much of a footway of its lies on that side, 0 to 1, metres past its end, and how much its height is its own, or 1 for one on a bridge or within OFF metres of it: by its ends the land is as the bridge was fitted to. */
   private readonly each: number[] = [];
@@ -802,12 +815,23 @@ export class Bed {
       sum += v * y; weights += v; most = Math.max(most, w); if (d < r.half + foot + KERB + (LEDGE - KERB) * footed(foot)) this.paved = Math.max(this.paved, w);
       each.push(y, v, w, past[k] > 0 ? Math.max(d - r.half - foot, past[k]) : d - r.half - foot, k, footed(foot), past[k], bridged(r, i) ? 1 : own);
     }
+    let slope = 0, blend = 0;
     if (each.length > EACH) {
       // The one whose road the place is on, or closest to; one at another height only counts across the line midway between the two.
       let b = 0; for (let i = EACH; i < each.length; i += EACH) if (each[i + 3] < each[b + 3]) b = i;
       let apart = 0, feet = 0; for (let i = 0; i < each.length; i += EACH) { apart = Math.max(apart, Math.abs(each[i] - each[b])); feet = Math.max(feet, each[i + 5]); }
       const [from, to] = [LEVELS[0] * (1 - feet / 2), LEVELS[1] * (1 - feet / 2)]; // by a footway already where they are half as far apart: the line between is not midway there
       if (apart > from) {
+        // Where one lane barely shapes the land, the bank rises to the land itself,
+        // not to a wall between the two lane heights (Teleplan). Not on a lane itself, which keeps the height that wheels drive at.
+        if (each.length === 2 * EACH && !feet) {
+          const a = each[7] > each[EACH + 7] ? 0 : EACH, b = EACH - a;
+          const gap = each[a + 3] + each[b + 3];
+          if (gap > 2 && each[a] < each[b] && each[b + 7] < LITTLE) {
+            slope = (each[a] - land) * each[a + 2];
+            blend = smooth((LITTLE - each[b + 7]) / 0.15) * smooth((gap - 2) / 2) * smooth((apart - from) / (to - from)) * smooth(Math.min(each[a + 3], each[b + 3]));
+          }
+        }
         // Past the wall beside its footway a place is the other's, though that is further off.
         if (each[b + 5] > 0) { let o = -1; for (let i = 0; i < each.length; i += EACH) if (i !== b && each[i + 5] < each[b + 5] && (o < 0 || each[i + 3] < each[o + 3]) && this.amid(b, i) < 0.5) { const up = Math.abs(each[i] - each[b]); if (up > from && each[b + 3] > ledge(up, each[i + 3] + each[b + 3], each[b + 5] - each[i + 5])) o = i; } if (o >= 0) b = o; }
         sum = 0; weights = 0; let own = 0;
@@ -826,7 +850,8 @@ export class Bed {
     if (land > under) { land = under; low = true; }
     if (!weights) { this.inside = low; if (low) return land; this.rails?.cap(x, z); this.inside = !!this.rails?.close; return land; } // by the rails the land is drawn as closely as on a road
     this.inside = most > 0.999; this.most = most;
-    let h = land + (sum / weights - land) * most * free(x, z);
+    const rise = (sum / weights - land) * most;
+    let h = land + (rise + (slope - rise) * blend) * free(x, z);
     // Street track keeps its own height, and the road meets it.
     const rail = this.rails?.near(x, z, h, this.paved > 0 ? APART : BESIDE); // beside the carriageway also where the road dives under the rails further on (Bestumveien at Furulund)
     if (rail) {

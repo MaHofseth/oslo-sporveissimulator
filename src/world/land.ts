@@ -50,7 +50,7 @@ export function layered(x: number, z: number, h: number): number {
   return h;
 }
 /** Corners of those squares that are lower than the survey has them, x, z and height, or a bank would lie on what comes down there: the ramp to the platform at Bøler. */
-const LOW: readonly (readonly [number, number, number])[] = [[6565, 3830, 152.9], /* the bank past the platform into town at Røa, which stood up in dark wedges by the track; the path from the platform goes over it at 144.6 */ [-4615, -3110, 144.5], [-4610, -3110, 144.62], [-4605, -3110, 144.66], [-4600, -3110, 143.6], [-4615, -3105, 145.3], [-4610, -3105, 145.1], [-4605, -3105, 145], [-4600, -3105, 144.6], [-4595, -3105, 144]];
+const LOW: readonly (readonly [number, number, number])[] = [/* The path beside the pier at Ostadalsveien. */ [-4475, -3075, 134.5], [6565, 3830, 152.9], /* the bank past the platform into town at Røa, which stood up in dark wedges by the track; the path from the platform goes over it at 144.6 */ [-4615, -3110, 144.5], [-4610, -3110, 144.62], [-4605, -3110, 144.66], [-4600, -3110, 143.6], [-4615, -3105, 145.3], [-4610, -3105, 145.1], [-4605, -3105, 145], [-4600, -3105, 144.6], [-4595, -3105, 144]];
 /** The same at a corner of the squares they are drawn in, kept. */
 function corner(i: number, j: number): number | undefined {
   const a = Math.floor(i / SIDE), b = Math.floor(j / SIDE), at = (j - b * SIDE) * SIDE + i - a * SIDE, k = key(a, b); let sheet = corners.get(k); if (!sheet) corners.set(k, sheet = new Float32Array(SIDE * SIDE).fill(NaN));
@@ -59,6 +59,9 @@ function corner(i: number, j: number): number | undefined {
   // On the edge of them all it is the map's, whose own squares begin there.
   const rim = [0, -1].some((a) => [0, -1].some((b) => !site(x + (a + 0.5) * FINE_STEP, z + (b + 0.5) * FINE_STEP)));
   let y = rim ? h : layered(x, z, h); for (const [lx, lz, low] of LOW) if (lx === x && lz === z) y = Math.min(y, low);
+  // The narrow bank at Åsjordet follows the street. The survey picked up
+  // a ridge between the sidewalk and the track that breaks into teeth.
+  if ((z === -1145 || z === -1140) && x >= -4560 && x <= -4505) y = Math.min(y, 88.36 + (x + 4540) * 0.017);
   return sheet[at] = y;
 }
 /** The same of the square of a place that somewhere is in. */

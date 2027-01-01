@@ -22,6 +22,7 @@ import { chartingToo, land } from '../land';
 import { Mesher, rgb, type RGB, type Vec } from '../mesh';
 import { lend } from '../street/bed';
 import { Terrain } from '../terrain';
+import { LOWEST } from '../tracks';
 import { LAP, OVER_PLACES, UNDER_PLACES } from './bridges/crossings';
 import { Deck, STAIR_DECKS, out as across } from '../decks';
 import { PLACES, TAKEN } from './bridges/land';
@@ -131,12 +132,15 @@ export function lidFloor(net: Pick<NetworkData, 'edges'>, lid: Lid): number {
 }
 
 /** Where a place lies over a track, under a house that stands on a lid: the height of the top of the way through, if it does. */
-export function portalTop(samples: readonly Sample[], x: number, z: number): number | undefined {
+export function portalTop(samples: readonly Sample[], x: number, z: number, land = Infinity): number | undefined {
   let best: { d: number; y: number } | undefined;
   for (const s of samples) {
     const along = (x - s.x) * s.dx + (z - s.z) * s.dz, across = Math.abs((x - s.x) * -s.dz + (z - s.z) * s.dx);
     if (Math.abs(along) > 1.2 || across > TUBE) continue;
-    const top = s.y + (s.tunnel ? LID : CEILING);
+    // Behind the portal a shallow tube lowers its roof under the land (Tracks.roofs).
+    // Carry the plinth down into that land too, leaving the opening at the mouth alone.
+    const cover = land - s.y;
+    const top = s.y + (s.tunnel ? cover >= LOWEST ? Math.min(LID, Math.max(LOWEST, cover - 0.5)) : LID : CEILING);
     if (!best || top < best.y) best = { d: across, y: top };
   }
   return best?.y;
@@ -258,7 +262,7 @@ export function drawLid(to: Works, net: Pick<NetworkData, 'edges'>, lid: Lid, gr
     // The plinth, in pieces of a metre or so: down to the land, or to the top of the way through where the track passes under.
     const pieces = Math.max(1, Math.ceil(l));
     for (let k = 0; k < pieces; k++) {
-      const f0 = k / pieces, f1 = (k + 1) / pieces, [mx, , mz] = v((f0 + f1) / 2, 0), way = portalTop(samples, mx, mz);
+      const f0 = k / pieces, f1 = (k + 1) / pieces, [mx, , mz] = v((f0 + f1) / 2, 0), way = portalTop(samples, mx, mz, ground(mx, mz));
       const low = (f: number): number => { const [x, , z] = v(f, 0), g = ground(x, z) - 0.5; return way === undefined ? g : Math.max(way, g); };
       const y0 = Math.min(low(f0), floor), y1 = Math.min(low(f1), floor);
       if (floor - y0 > 0.02 || floor - y1 > 0.02) face(to.stone, v(f0, y0), v(f1, y1), v(f1, floor), v(f0, floor), way === undefined ? CONCRETE : DARK, out);
