@@ -24,6 +24,11 @@ describe('changes to the shaders of three.js', () => {
   it.each(PATCHES.map((p) => [p.chunk, p] as const))('%s is still as expected', (chunk, { from, has }) => {
     for (const h of has ?? [from!]) expect(chunks[chunk].split(h).length).toBe(2);
   });
+  it('lets no grass shine in the rain, as wet asphalt does', () => {
+    const rain = PATCHES.find((p) => p.chunk === 'fog_pars_fragment')!.to, at = rain.indexOf('void airRain'), dull = rain.indexOf('rough = mix(max(rough, .88), rough, paved)', at);
+    expect(dull).toBeGreaterThan(rain.indexOf('rough = mix(rough, min(rough, .5), wet)', at)); // after the rain has made it smooth
+    expect(rain.indexOf('float pool', at)).toBeGreaterThan(dull);
+  });
   it('applies all of them, or none', () => {
     const copy = { ...chunks };
     expect(patch(copy)).toEqual([]);

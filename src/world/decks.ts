@@ -356,10 +356,17 @@ export function deckBelow(x: number, z: number, y: number): number | undefined {
 /** How nearly a street runs a bridge's way at a place, as a cosine. Where one begins on its middle line in a bend, the way it bends to counts as well. */
 const along = (d: Deck, f: { s: number; side: number; dx: number; dz: number }, ux: number, uz: number): number => { const c = Math.abs(f.dx * ux + f.dz * uz); return c > 0.85 || c < 0.75 || Math.abs(f.side) > 0.3 ? c : ([-0.5, 0.5].some((e) => { const q = d.at(f.s + e); return Math.abs(q.dx * ux + q.dz * uz) > 0.95; }) ? 1 : c); };
 /** Height of the street that runs along (dx, dz) through a place, for putting cars on it: of bridges that cross there, the right one. */
-export function streetHeight(x: number, z: number, dx: number, dz: number, /** How nearly it must run the deck's way, as a cosine. */ least = 0.85): number | undefined {
-  let best: number | undefined, off = Infinity; const l = Math.hypot(dx, dz) || 1;
-  for (const d of here(x, z)) { if (d.plan.foot) continue; const f = d.find(x, z); if (f && along(d, f, dx / l, dz / l) > least && Math.abs(f.side) < off) { off = Math.abs(f.side); best = f.y; } }
+export function streetHeight(x: number, z: number, dx: number, dz: number, /** How nearly it must run the deck's way, as a cosine. */ least = 0.85): number | undefined { return bearing(x, z, dx, dz, least)?.f.y; }
+/** That bridge, and where the place lies on it. */
+function bearing(x: number, z: number, dx: number, dz: number, least: number): { d: Deck; f: Found } | undefined {
+  let best: { d: Deck; f: Found } | undefined, off = Infinity; const l = Math.hypot(dx, dz) || 1;
+  for (const d of here(x, z)) { if (d.plan.foot) continue; const f = d.find(x, z); if (f && along(d, f, dx / l, dz / l) > least && Math.abs(f.side) < off) { off = Math.abs(f.side); best = { d, f }; } }
   return best;
+}
+/** How far that street is from the outer edges of the bridge it runs over: to the right of its way, and to the left. A bridge is often wider than the map's street. */
+export function verges(x: number, z: number, dx: number, dz: number): readonly [right: number, left: number] | undefined {
+  const on = bearing(x, z, dx, dz, 0.85); if (!on) return undefined;
+  const [l, r] = on.d.half(on.f.s), right = r + on.d.beam - on.f.side, left = l + on.d.beam + on.f.side; return dx * on.f.dx + dz * on.f.dz < 0 ? [left, right] : [right, left];
 }
 /** The lowest underside above y, for cameras, masts, the wire, and whoever might hit the roof. */
 export function ceiling(x: number, z: number, y: number): number | undefined {

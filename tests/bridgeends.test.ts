@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NetworkData } from '../src/map';
-import { streetHeight } from '../src/world/decks';
+import { DECKS, out, streetHeight } from '../src/world/decks';
 import { bottom, charting, digging, land, placeAt } from '../src/world/land';
 import { Cutting } from '../src/world/metro/cutting';
 import { bedAt, pave } from '../src/world/street/bed';
@@ -71,6 +71,28 @@ describe('roads at bridges and cuttings', () => {
     const { torn, ends } = tears(true);
     expect(ends).toBeGreaterThan(40);
     expect(torn).toEqual([]);
+  });
+
+  it('leave no earth over the end of a bridge that is wider than its street', () => {
+    // At Sinsen the land beside a street of 3.6 m came up through both sides of a bridge of 10 m, in green scraps.
+    const over: string[] = []; let seen = 0;
+    for (const name of ['Roundabout over Ring 3, north', 'Roundabout over Ring 3, south']) { const d = DECKS.find((q) => q.plan.name === name)!;
+      for (let s = 0.2; s < d.length; s += 0.5) { const q = d.at(s); for (let o = 0.2 - q.l; o < q.r; o += 0.4) { const [x, , z] = out(q, o), up = height(x, z) - q.y; seen++; if (up > 0.02) over.push(`${x.toFixed(1)}, ${z.toFixed(1)}: ${up.toFixed(2)}`); } } }
+    expect(seen).toBeGreaterThan(1000); expect(over).toEqual([]);
+  });
+
+  it('bring a street that ends on another to the height of that one', () => {
+    // At Jar the one was laid on land 1.2 m higher than the other where they meet, and a wall stood across the junction.
+    const apart: string[] = []; let seen = 0;
+    for (const [x, z] of [[-4018.5, -367.5]]) { const l = bedAt(x, z)!.near(x, z).filter((r) => r.d < 0.1); seen += l.length; if (Math.max(...l.map((r) => r.y)) - Math.min(...l.map((r) => r.y)) > 0.05) apart.push(`${x}, ${z}: ${l.map((r) => r.y.toFixed(2)).join(' and ')}`); }
+    expect(seen).toBe(2); expect(apart).toEqual([]);
+  });
+
+  it('raise no ridge in a lane that lies on the land above another', () => {
+    // At Teleplan the land stood up a metre over the upper lane along the wall down to the lower one.
+    const ridges: string[] = [];
+    for (let z = 1076; z <= 1084; z++) { const x = -5602.5 - (1080 - z) * 0.35, lane = height(x, z); for (let o = 0.5; o < 5; o += 0.25) { const up = height(x - o, z) - lane; if (up > 0.5) ridges.push(`${(x - o).toFixed(1)}, ${z}: ${up.toFixed(2)}`); } }
+    expect(ridges).toEqual([]);
   });
 
   it('do not lift a street that passes slantwise far under a bridge up onto it', () => {

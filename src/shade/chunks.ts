@@ -209,9 +209,10 @@ const PARS = /* glsl */`
       #endif
       color *= 1. - .18 * wet; rough = mix(rough, min(rough, .5), wet);
       #ifdef AIR_PUDDLES
+        float paved = 1. - smoothstep(0., .06, (color.g - max(color.r, color.b)) / max(color.g, .001)); // grass drinks it
+        rough = mix(max(rough, .88), rough, paved); // and does not shine, on a bank either
         if (airFull > .5) {
           vec2 at = vAir.xz * ${n(1 / RIPPLES)} + airRippleAt;
-          float paved = 1. - smoothstep(0., .06, (color.g - max(color.r, color.b)) / max(color.g, .001)); // grass drinks it
           float pool = smoothstep(.64, .8, texture2D(airMap, at).g) * wet * paved;
           vec2 drops = (texture2D(airMap, at * 13. + vec2(airTime * .3, 0.)).ba + texture2D(airMap, at.yx * 11. - vec2(0., airTime * .4)).ba - 1.) * .05 / (1. + off * .08);
           color *= 1. - .4 * pool; rough = mix(rough, .06, pool);
