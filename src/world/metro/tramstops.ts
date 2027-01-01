@@ -14,12 +14,16 @@ const CONCRETE = rgb('#a5a29b'), TOP = rgb('#bab7b0'), STEEL = rgb('#8a9196'), H
 /** From the end of the rails to the block, the block's own depth and height, and half of how wide it all is; the railing's height over the rails. */
 const BACK = 0.35, DEEP = 0.5, HIGH = 0.5, HALF = 1.45, RAILING = 1.35, FACE = 2.45;
 
+/** None is put up where another track runs as near as this to the block, as on the crossing in Grünerløkka where an old track ends. */
+const PASSES = 1.6;
 /** Where rails end at buffers, facing off the end. */
 export function buffers(net: Pick<NetworkData, 'edges' | 'nodes'>): { x: number; y: number; z: number; dx: number; dz: number }[] {
   return net.edges.flatMap((e) => ([['a', 0, 1], ['b', e.y.length - 1, -1]] as const).flatMap(([end, k, step]) => {
     if (!net.nodes[e[end]].buffers) return [];
     const q = k + 2 * step, dx = e.p[k * 2] - e.p[q * 2], dz = e.p[k * 2 + 1] - e.p[q * 2 + 1], l = Math.hypot(dx, dz) || 1;
-    return [{ x: e.p[k * 2], y: e.y[k], z: e.p[k * 2 + 1], dx: dx / l, dz: dz / l }];
+    const x = e.p[k * 2], z = e.p[k * 2 + 1], bx = x + (dx / l) * (BACK + DEEP / 2), bz = z + (dz / l) * (BACK + DEEP / 2);
+    if (net.edges.some((o) => o !== e && o.y.some((y, i) => Math.abs(y - e.y[k]) < 2 && Math.hypot(o.p[i * 2] - bx, o.p[i * 2 + 1] - bz) < PASSES))) return [];
+    return [{ x, y: e.y[k], z, dx: dx / l, dz: dz / l }];
   }));
 }
 

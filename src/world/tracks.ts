@@ -603,7 +603,9 @@ export class Tracks {
     if (!other) return { w: half - this.aside(p, side, self, half), end: true };
     // Two of the metro's tubes lap more, as the middle between two tracks that part is not quite the same place seen from each.
     if (other.same) {
-      if (!this.net.edges[self].third || !this.net.edges[self].tunnel) return { w: other.d / 2 + 0.02, end: false };
+      // Where tracks part or cross on a bridge the deck of each goes on as wide as it is: the next may begin there, and a hole would be left between them.
+      if (this.net.edges[self].bridge && other.d < PARTING && other.up < 0.05) return { w: half, end: false };
+      if (!this.net.edges[self].third || !this.net.edges[self].tunnel) return { w: other.d / 2 + (this.net.edges[self].bridge && other.d < PARTED && other.up < 0.05 ? LAP : 0.02), end: false };
       // Over points and where tracks cross, half-way to the next is not half-way to all of them: each takes in a little more, as they lie level.
       return { w: other.d < 3 && other.up < 0.15 ? Math.max(POINTS, other.d / 2 + LAP) : other.d / 2 + LAP, end: false };
     }
@@ -759,6 +761,20 @@ export class Tracks {
     }
     const out = { wide, pieces }; this.tubes.set(edge, out);
     return out;
+  }
+
+  /**
+   * A cross-section as wide as the tube is drawn there: with the platform where a station's hall lies over it, or the land would stay on that (Trosterud).
+   * A hall that begins less than a step inside a mouth is as wide out there too (Stovner).
+   */
+  private roomy(edge: number, i: number, c: Section): Section {
+    const { wide, pieces } = this.tube(edge); if (!pieces[i - 1]?.lit && !pieces[i]?.lit) { const k = i ? i - 1 : 1, on = i ? pieces[i - 2] : pieces[1]; if ((i && i < pieces.length) || !on?.lit) return c; i = k; }
+    return { ...c, left: wide[i].left, right: wide[i].right };
+  }
+
+  /** Whether a tunnel comes out into the open at a sample of its edge. */
+  private mouth(edge: number, i: number): boolean {
+    const e = this.net.edges[edge]; return (i === 0 || i === e.y.length - 1) && e.next[i ? 'b' : 'a'].some((l) => !this.net.edges[l.edge].tunnel);
   }
 
   /** The way across which the tubes that meet at an end of an edge are cut: the mean way of all of them, seen along this one. */
@@ -1026,7 +1042,7 @@ export class Tracks {
     for (const r of this.touching.get(key) ?? []) {
       const { tunnel, bridge } = this.net.edges[r.edge];
       if ((!tunnel && !bridge) || (tunnel && (sinsen(this.net.edges[r.edge].p[0], this.net.edges[r.edge].p[1]) || lidded(this.net.edges[r.edge].p[0], this.net.edges[r.edge].p[1]))) || (bridge && overMouth(this.net.edges[r.edge].p[0], this.net.edges[r.edge].p[1]))) continue;
-      const s = tunnel ? this.shallow(r, this.sections(r, 2.6), roof) : this.sections(r, 2.5), more = tunnel ? 0.2 : -0.1;
+      const s = tunnel ? this.shallow(r, this.sections(r, 2.6).map((c, k) => this.roomy(r.edge, r.from + k, c)), roof) : this.sections(r, 2.5), more = tunnel ? 0.2 : -0.1;
       // The first metres that the scenery draws, as at Storo, may still lie in its open cutting, whose floor is all there is under the track: the land there is no higher than the rails.
       const own = this.net.edges[r.edge].own, low = (c: Section): boolean => { const i = r.from + s.indexOf(c); return !!own?.some((a, q) => q % 2 === 0 && i >= a && i <= own[q + 1]) && height(c.p.x, c.p.z) < c.p.y + 0.3; };
       /** How far the land at a section rises past what a deck or tube lets stand there: more than 0 is in the way. */
@@ -1042,7 +1058,7 @@ export class Tracks {
         const under = ra <= 0 && rb <= 0, covered = !under && tunnel && this.beneath(r.edge, a, b, height, road);
         if (under || covered) {
           // Its ends lie deep enough, but a steep bank may begin between them, and hang down into the tube.
-          if (tunnel && !low(a) && !low(b) && Math.max(ra, rb) > -SHALLOW) {
+          if (tunnel && !low(a) && !low(b) && (Math.max(ra, rb) > -SHALLOW || a.left.w + a.right.w > HALL)) {
             const c = [beside(a.p, -a.left.w), beside(a.p, a.right.w), beside(b.p, b.right.w), beside(b.p, -b.left.w)];
             if (hangs(c, a.p.y, b.p.y, OVER(a), OVER(b), drawn)) { const { cut, end } = this.spared(c, OVER(a) + a.p.y, OVER(b) + b.p.y, drawn, () => true, last ?? before, edges); out.push(...cut); last = end; continue; }
           }
@@ -1064,6 +1080,11 @@ export class Tracks {
         }
         if (tunnel && (this.street(a, road) || this.street(b, road))) { const { cut, end } = this.spared(corners, OVER(a) + a.p.y, OVER(b) + b.p.y, drawn, road, before, edges); out.push(...cut); last = end; continue; }
         if (tunnel) { across(corners[0], corners[1], before, [], edges); last = []; }
+        // At a mouth where the land stands up right inside it, above a floor in front, as at Stovner: from a hand's breadth further out, or a thin strip of it is left across the tracks.
+        if (tunnel) for (const [i, c, u, v] of [[r.from + k - 1, a, 0, 1], [r.from + k, b, 3, 2]] as const) if (this.mouth(r.edge, i)) {
+          const way = u ? 1 : -1, rises = [-c.left.w / 2, 0, c.right.w / 2].some((o) => { const [x, , z] = beside(c.p, o), at = (f: number): number => drawn(x + c.p.dx * way * f, z + c.p.dz * way * f) - c.p.y; return at(-BRIM) > 0.2 && at(BRIM) < 0.1; });
+          if (rises) for (const q of [u, v]) corners[q] = [corners[q][0] + c.p.dx * way * BRIM, corners[q][1], corners[q][2] + c.p.dz * way * BRIM];
+        }
         out.push(corners.flatMap((c) => [c[0], c[2]]));
       }
     }
@@ -1114,8 +1135,10 @@ export class Tracks {
 
 /** So many metres under a deck the land beside its end is another's. */
 const AWAY = 1.2;
+/** So far out of its mouth a tunnel's floor goes on for certain. */
+const BRIM = 0.1;
 /** Over a tube with more metres of land than this nothing hangs down into it. */
-const SHALLOW = 3, /** And with so much of it over the lid all round nothing hangs between. */ WELL = 1;
+const SHALLOW = 3, /** And with so much of it over the lid all round nothing hangs between. */ WELL = 1, /** A tube wider than this is a station's hall: the land may lie deep over its track and still come down on its platform. */ HALL = 7;
 /** Whether the ground is drawn within a piece of tube, between its rails and its lid: `p` its corners, `ya` and `yb` its floor at both ends, `ha` and `hb` how high the lid is over that. */
 function hangs([p, q, r, s]: Vec[], ya: number, yb: number, ha: number, hb: number, drawn: Height): boolean {
   // First at nine places: where the land lies well over the lid at all of them it is not looked at more closely, as a place's own land takes long to ask.
@@ -1154,7 +1177,7 @@ interface Piece { a: Section; b: Section; lit?: Hall; own?: Shell }
 /** A tunnel edge: its cross-sections, and its pieces, which up to a station's own hall are narrower than those over a platform. */
 interface Tube { wide: Section[]; pieces: Piece[] }
 /** Two of the metro's tubes lap by this much on either side of the middle between them, as that is not quite the same place seen from each. */
-const LAP = 0.3, POINTS = 1.5;
+const LAP = 0.3, POINTS = 1.5, PARTING = 2.2, PARTED = 3;
 
 /**
  * The walls of the tunnels stand along the outline of all tubes together, wherever those of one end, begin, part, widen or lie higher: each side of

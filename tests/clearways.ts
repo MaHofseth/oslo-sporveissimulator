@@ -227,6 +227,21 @@ export const near = (t: Town): ((x: number, z: number) => ReturnType<Town['pile'
   return (x, z) => { const k = `${Math.floor(x / size)}_${Math.floor(z / size)}`; let p = kept.get(k); if (!p && all.has(k)) { if (kept.size > 7) kept.delete(kept.keys().next().value!); kept.set(k, p = t.pile(k)); } return p; };
 };
 
+/** Where ground stands on a metro platform in a tunnel: drawn there and not cut away, over the platform and under the lowest roof. Looked at every 0.7 m, at the stations that lie less than 12 m under the land somewhere. */
+export function banked(t: Town): { stations: number; at: { name: string; x: number; z: number; up: number }[] } {
+  const at = near(t), hits: { y: number; what: string }[] = [], out: ReturnType<typeof banked> = { stations: 0, at: [] };
+  for (const s of t.net.stops) {
+    const e = t.net.edges[s.edge], p = s.outline; if (!e.metro || !e.tunnel || !p) continue;
+    const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1), y = e.y[Math.round(((s.from + s.to) / 2 / e.length) * (e.y.length - 1))]; if (xs.every((x, i) => t.height(x, zs[i]) > y + 12)) continue; out.stations++;
+    for (let x = Math.min(...xs); x < Math.max(...xs); x += 0.7) for (let z = Math.min(...zs); z < Math.max(...zs); z += 0.7) {
+      if (!holds(x, z, p)) continue; let k = 0, far = Infinity; for (let i = 0; i < e.y.length; i++) { const d = Math.hypot(e.p[i * 2] - x, e.p[i * 2 + 1] - z); if (d < far) { far = d; k = i; } }
+      if (!k || k === e.y.length - 1) continue; /* in front of the mouth */ const q = at(x, z); if (!q || q.cut(x, z)) continue;
+      const g = q.pile.through(x, z, hits).find((h) => h.what === 'the ground' && h.y > y + 1.3 && h.y < y + 4.2); if (g) out.at.push({ name: s.name, x, z, up: g.y - y });
+    }
+  }
+  return out;
+}
+
 /** Where ground hangs down into a tunnel: drawn there and not cut away, over the rails and under the lid. Looked at every 0.4 m along and 0.3 m across, where the land lies less than 9 m over the rails. */
 export function hanging(t: Town): { looked: number; at: { x: number; z: number; up: number }[] } {
   const at = near(t), hits: { y: number; what: string }[] = [], out: ReturnType<typeof hanging> = { looked: 0, at: [] };

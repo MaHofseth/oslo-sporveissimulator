@@ -1,17 +1,23 @@
-/** Nothing of what stands or lies beside a bridge comes up through its roadway. */
+/** Nothing of what stands or lies beside a bridge comes up through its roadway, and streets that part at a junction do so without a wall across it. */
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { ChunkData } from '../src/map';
+// @ts-expect-error plain JavaScript
+import { readSquare } from '../tools/squares.mjs';
 import { BENDS, PLANS } from '../src/world/areas/akerselva/plan';
 import { banks } from '../src/world/areas/akerselva/model';
-import { DECKS, deckHeight, out } from '../src/world/decks';
+import { DECKS, deckHeight, out, streetHeight } from '../src/world/decks';
 import { Works } from '../src/world/decks/model';
+import { allRoads } from '../src/world/plain';
 import { backWall, BEFORE, THICK } from '../src/world/stops/backwall';
 import { layout } from '../src/world/stops/layout';
 import { town } from './clearways';
 
-/** Squares with the worst of it once, and some others: bars over the road at Hauger, Bøler, Lambertseter and Nybrua. */
+/** Squares with the worst of it once, and some others: bars over the road at Hauger, Bøler, Lambertseter and Nybrua, junctions at Strandveien and Jar. */
 const SQUARES = ['-25_1', '13_7', '9_10', '2_-1', '3_0', '-10_1', '-11_0', '15_-2', '7_3', '6_14'];
 /** What is left there today: places on the bridges' roads and pavements with ground or sidewalks more than 2 cm over them. */
 const OVER = 189;
+/** Squares with junctions where streets part while one climbs, at Strandveien and Sandvika, and the places in their streets, every half metre, that are still steeper than STEEP today: the ground is painted as rock there, and lay in heaps. */
+const PARTING: readonly (readonly [string, number])[] = [['-10_1', 0], ['-11_0', 74]], STEEP = 0.75;
 /** Roads of bridges for cars that reach a place on them. */
 const ROADS = DECKS.filter((d) => !d.plan.foot);
 
@@ -40,7 +46,21 @@ describe('the roads of bridges', () => {
           for (const h of hits) if ((h.what === 'a sidewalk' || (h.what === 'the ground' && !cut(x, z))) && h.y > y + 0.02 && h.y < y + 1.5) { over.push(`${d.plan.name} ${x.toFixed(0)}, ${z.toFixed(0)}: ${h.what} ${(h.y - y).toFixed(2)}`); break; }
         } } }
     }
-    console.log(`${looked} places on bridges, ${over.length} covered: ${over.slice(0, 30).join('; ')}`);
+    console.log(`${looked} places on bridges, ${over.length} covered: ${over.slice(0, 12).join('; ')}`);
     expect(over.length).toBeLessThanOrEqual(OVER); expect(looked).toBeGreaterThan(5000);
   });
+  it.each(PARTING)('streets part at a junction without heaps between them: %s', (key, most) => {
+    const S = t.net.chunkSize, [i, j] = key.split('_').map(Number), { cut } = t.pile(key), seen = new Set<string>(), steep: string[] = []; let trod = 0;
+    for (const r of allRoads(readSquare(`public/map/chunks/${key}.json`) as ChunkData, i * S, j * S)) if (r.h && r.w >= 3.5) for (let k = 2; k < r.p.length; k += 2) {
+      const [ax, az, bx, bz] = r.p.slice(k - 2, k + 2), dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz); if (!l) continue;
+      for (let s = 0.25; s < l; s += 0.5) for (let o = -0.9; o <= 0.91; o += 0.15) {
+        const w = (o * r.w) / 2, x = Math.round((ax + (dx * s - dz * w) / l) * 2) / 2, z = Math.round((az + (dz * s + dx * w) / l) * 2) / 2, id = `${x}, ${z}`;
+        if (seen.has(id) || Math.floor(x / S) !== i || Math.floor(z / S) !== j) continue; seen.add(id);
+        if (streetHeight(x, z, dx, dz) !== undefined || deckHeight(x, z, t.height(x, z) + 1.5) !== undefined || cut(x, z)) continue; trod++;
+        if (Math.hypot(t.height(x + 0.25, z) - t.height(x - 0.25, z), t.height(x, z + 0.25) - t.height(x, z - 0.25)) / 0.5 > STEEP) steep.push(id);
+      }
+    }
+    console.log(`${key}: ${trod} places in streets, ${steep.length} too steep: ${steep.slice(0, 20).join('; ')}`);
+    expect(steep.length).toBeLessThanOrEqual(most); expect(trod).toBeGreaterThan(20000);
+  }, 120000);
 });

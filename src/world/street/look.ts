@@ -110,7 +110,10 @@ function ground(s: THREE.WebGLProgramParametersWithUniforms, r?: THREE.WebGLRend
       #ifndef STREET_ALL
         // Use the triangle itself. At the lip of a cutting its smooth normal can point straight up.
         vec3 face = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-        float up = abs(dot(face, viewMatrix[1].xyz)), side = 1. - smoothstep(.58, .8, up);
+        float up = abs(dot(face, viewMatrix[1].xyz));
+        // But a bank is one slope, and not each of its triangles by itself.
+        up = mix(up, abs(dot(normalize(vNormal), viewMatrix[1].xyz)), smoothstep(.3, .5, up));
+        float side = 1. - smoothstep(.58, .8, up);
         // Earth laid over a tunnel has no rock in it, and the streets and paths on it run up its banks.
         #ifdef USE_MAP
           if (vEarth > .5) { side = 0.; up = 1.; }

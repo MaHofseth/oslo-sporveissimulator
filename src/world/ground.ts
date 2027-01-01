@@ -496,7 +496,7 @@ export function patch(terrain: Terrain, cell: Cell, x0: number, z0: number, span
     for (let i = 2; i < p.length; i++) more.idx.push(first, first + i - 1, first + i);
     if (floor) skirt(more, p, s);
   }, (x, z) => bare(x, z, own(x, z)));
-  smooth(more, (n + 1) ** 2); seams(more, x0 - cx, z0 - cz, span); rims(more, sites, x0 - cx, z0 - cz, span);
+  smooth(more, (n + 1) ** 2, (x, z) => slope(x + cx, z + cz)); seams(more, x0 - cx, z0 - cz, span); rims(more, sites, x0 - cx, z0 - cz, span);
   const all = new Float32Array(more.pos);
   return { pos: all, nor: new Int8Array(more.nor), uv: new Float32Array(more.uv), idx: all.length < 3 * 65536 ? new Uint16Array(more.idx) : new Uint32Array(more.idx), sphere: sphereOf(all) };
 }

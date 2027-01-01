@@ -180,6 +180,28 @@ describe('the tracks on the bridges', () => {
     for (const p of near(-4016, -388, 8)) { let d = Infinity; for (let i = 0; i < gravel!.pos.length; i += 3) { d = Math.min(d, Math.hypot(gravel!.pos[i] + x0 - p.x, gravel!.pos[i + 2] + z0 - p.z)); } expect(d, `at ${p.x}, ${p.z}`).toBeLessThan(1.6); }
     for (let i = 0; i < gravel!.pos.length; i += 3) { const x = gravel!.pos[i] + x0, z = gravel!.pos[i + 2] + z0, y = near(x, z, 4).reduce((a, p) => Math.max(a, p.y), -Infinity); expect(gravel!.pos[i + 1], `at ${x}, ${z}`).toBeLessThan(y + 0.054); }
   });
+  it('have a floor under them all the way, also where a track leaves another on the bridge', () => {
+    const keys = new Set<string>(), squares = new Map<string, number[][]>(), on = net.edges.filter((e) => e.bridge && !e.third && !e.tunnel && !e.old), open: string[] = []; let looked = 0;
+    for (const e of on) for (let i = 0; i < e.p.length; i += 2) keys.add(`${Math.floor(e.p[i] / size)}_${Math.floor(e.p[i + 1] / size)}`);
+    for (const k of keys) {
+      const [x0, z0] = k.split('_').map((v) => Number(v) * size), { gravel, props } = build(x0, z0, true);
+      for (const m of [gravel, props]) if (m) for (let t = 0, n = m.idx ? m.idx.length : m.pos.length / 3; t + 2 < n; t += 3) {
+        const q = [0, 1, 2].flatMap((c) => { const v = (m.idx ? m.idx[t + c] : t + c) * 3; return [m.pos[v] + x0, m.pos[v + 1], m.pos[v + 2] + z0]; }), xs = [q[0], q[3], q[6]], zs = [q[2], q[5], q[8]];
+        for (let a = Math.floor(Math.min(...xs) / 4); a <= Math.max(...xs) / 4; a++) for (let b = Math.floor(Math.min(...zs) / 4); b <= Math.max(...zs) / 4; b++) { const s = `${a} ${b}`, l = squares.get(s); if (l) l.push(q); else squares.set(s, [q]); }
+      }
+    }
+    const floor = (x: number, z: number, y: number): boolean => (squares.get(`${Math.floor(x / 4)} ${Math.floor(z / 4)}`) ?? []).some(([ax, ay, az, bx, by, bz, cx, cy, cz]) => {
+      const n = (bx - ax) * (cz - az) - (cx - ax) * (bz - az); if (Math.abs(n) < 1e-6) return false;
+      const b = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / n, c = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / n; if (b < -0.003 || c < -0.003 || b + c > 1.006) return false;
+      return Math.abs(ay + (by - ay) * b + (cy - ay) * c - y) < 0.3;
+    });
+    for (const e of on) for (let i = 1; i < e.y.length; i++) {
+      const [ax, az, bx, bz] = e.p.slice(i * 2 - 2, i * 2 + 2), l = Math.hypot(bx - ax, bz - az) || 1, x = (ax + bx) / 2, z = (az + bz) / 2, y = (e.y[i - 1] + e.y[i]) / 2;
+      if (!floor(x, z, y) && !floor(x - (bz - az) / l, z + (bx - ax) / l, y)) continue; // it lies on a road's bridge, which has its own
+      looked++; for (const o of [-1.4, -1.05, -0.7, -0.35, 0, 0.35, 0.7, 1.05, 1.4]) if (!floor(x - ((bz - az) / l) * o, z + ((bx - ax) / l) * o, y)) open.push(`${x.toFixed(1)}, ${z.toFixed(1)} at ${o}`);
+    }
+    expect(looked).toBeGreaterThan(100); expect(open).toEqual([]);
+  });
 });
 
 describe('the models', () => {

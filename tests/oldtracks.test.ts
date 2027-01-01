@@ -5,6 +5,7 @@ import type { ChunkData, EdgeData, Link, NetworkData } from '../src/map';
 import { numberOf, yearOf } from '../src/oldlines';
 import { Network } from '../src/sim/network';
 import { clearStreet, height as fortress } from '../src/world/areas/akershus/ground';
+import { buffers } from '../src/world/metro/tramstops';
 import { noUpperLevel, stepped } from '../src/world/steps';
 
 const read = (f: string) => JSON.parse(readFileSync(f, 'utf8'));
@@ -21,6 +22,11 @@ const links = edges.flatMap((_, edge) => ([1, -1] as const).map((dir): Link => (
 const bad: string[] = [], none = (label: string) => { const found = bad.splice(0); expect(found.slice(0, 8), `${found.length} ${label}`).toEqual([]); };
 
 describe('track', () => {
+  it('has no buffers across another track, and today\'s all where they were', () => {
+    const marked = (n: NetworkData): number => n.edges.flatMap((e) => [e.a, e.b]).filter((v) => n.nodes[v].buffers).length;
+    expect(buffers(today)).toHaveLength(marked(today)); expect(buffers(net)).toHaveLength(marked(net) - 1);
+    for (const b of buffers(net)) expect(edges.filter((e) => e.y.some((y, k) => Math.abs(y - b.y) < 2 && Math.hypot(e.p[2 * k] - b.x, e.p[2 * k + 1] - b.z) < 1)), `at ${Math.round(b.x)}, ${Math.round(b.z)}`).toHaveLength(1);
+  });
   it('meets at the nodes, and goes on both ways', () => {
     edges.forEach((e, i) => { const n = e.y.length - 1; for (const [k, v] of [[0, e.a], [n, e.b]]) if (at(e, k)[0] !== nodes[v].x || at(e, k)[1] !== nodes[v].z || e.y[k] !== nodes[v].y) bad.push(`${i} misses node ${v}`); });
     for (const l of links) for (const n of ahead(l)) if (exit(l, 0).join() !== entry(n, 0).join() || !ahead(back(n)).some((q) => q.edge === l.edge && q.dir === -l.dir)) bad.push(`${l.edge} and ${n.edge} at ${spot(exit(l, 0))}`);

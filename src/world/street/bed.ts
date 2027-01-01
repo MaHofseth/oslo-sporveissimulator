@@ -49,6 +49,8 @@ const GAUGE = 0.72, SLEEPER = 1.25, SHOW = 0.03;
 const BALLAST = 0.055;
 /** Where a footway belongs to a road (ledge.ts), a wall beside it stands so many metres past its outer edge, and the road's height holds as far as the wall's foot; for each metre along the road that edge moves so many at most. */
 const TOP = 0.2, LEDGE = 0.36, EASE = 0.25, /** And a footway this wide or more counts as a whole one. */ FOOTED = 1;
+/** Metres from a junction within which the one of two roads that run over each other goes with the other, all of it and none (Bed.part), and metres up or down for each along at which it goes back to its own height. */
+const PART: readonly [number, number] = [9, 13], GRADE = 0.1;
 const BORDER = 10; // metres outside them over which roads come back to the land
 const CELL = 10;
 /** How quickly a road counts for less beyond its edges, against another whose carriageway a place is on: by e for each so many metres. */
@@ -261,7 +263,7 @@ export interface Terrace { up: boolean; left: boolean; at: { x: number; z: numbe
 const WALL = 0.8, CLOSE = 0.06, WORTH = 0.04, /** And from this width on it is a bank. */ BROAD = 2.2;
 
 /** One car road of a chunk: its middle, and tables every STEP metres of its height and of how much it is its own (0 where it meets things made by hand). */
-interface Lane { p: number[]; s: Float64Array; half: number; core: number; reach: number; weight: number; y: Float32Array; own: Float32Array; /** The height of the deck it lies on, or NaN; nothing where it lies on none. */ deck?: Float32Array; /** In a place with land of its own: which heights lie on the floor of a cutting. */ sunk?: Uint8Array; /** Places on it, x and z for each height, and how much of a mean its height is there (TURN); nothing where it never is. */ turn?: { p: Float32Array; soft: Float32Array }; /** Metres past its edge that its footway goes, for each height, to the left and to the right; nothing where it has none. */ foot?: readonly (Float32Array | undefined)[] }
+interface Lane { p: number[]; s: Float64Array; half: number; core: number; reach: number; weight: number; y: Float32Array; own: Float32Array; /** The height of the deck it lies on, or NaN; nothing where it lies on none. */ deck?: Float32Array; /** Its box, x0, z0, x1, z1, once it is asked for. */ box?: readonly number[]; /** In a place with land of its own: which heights lie on the floor of a cutting. */ sunk?: Uint8Array; /** Places on it, x and z for each height, and how much of a mean its height is there (TURN); nothing where it never is. */ turn?: { p: Float32Array; soft: Float32Array }; /** Metres past its edge that its footway goes, for each height, to the left and to the right; nothing where it has none. */ foot?: readonly (Float32Array | undefined)[] }
 /** How far past the edge of a road its footway goes at height number i and a bit more, to one side (0 left, 1 right). */
 const footOf = (r: Lane, side: number, i: number, u: number): number => { const f = r.foot?.[side]; return f ? f[i] + (f[i + 1] - f[i]) * u : 0; };
 /** How far from its middle the ground is level with it. */
@@ -287,6 +289,8 @@ function round({ y }: Lane, { p }: NonNullable<Lane['turn']>, i: number, d: numb
   for (let k = Math.max(0, i - TURN.look / STEP); k <= to; k++) { const u = p[k * 2] - x, v = p[k * 2 + 1] - z, q = u * u + v * v; if (q >= far * far) continue; const w = smooth((far - Math.sqrt(q)) / TURN.wide); sum += w * y[k]; all += w; }
   return all > 0 ? sum / all : y0;
 }
+
+const boxOf = (p: readonly number[]): readonly number[] => { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (let i = 0; i < p.length; i += 2) { b[0] = Math.min(b[0], p[i]); b[1] = Math.min(b[1], p[i + 1]); b[2] = Math.max(b[2], p[i]); b[3] = Math.max(b[3], p[i + 1]); } return b; };
 
 /** The car roads of one chunk, as heights. */
 export class Bed {
@@ -349,7 +353,7 @@ export class Bed {
       }
       yield;
     }
-    this.meet(); for (const r of this.lanes) if (r.foot) { this.clear(r); yield; }
+    this.meet(); this.part(); for (const r of this.lanes) if (r.foot) { this.clear(r); yield; }
     for (const r of this.lanes) { r.turn = turns(r); if (r.turn) yield; }
     this.used = new Int32Array(this.lanes.length); this.first = new Int32Array(this.lanes.length);
     let many = 0; this.lanes.forEach((r, k) => { this.first[k] = (many - 1) * SEG; many += r.s.length - 1; });
@@ -406,6 +410,40 @@ export class Bed {
       const y = sum / many; if (l.some(({ r }, i) => Math.abs(r.y[at[i]] - y) > APART * 3)) continue; // one over the other
       l.forEach(({ r, last }, i) => { const off = y - r.y[at[i]], m = r.y.length, far = Math.min(RETURN / STEP, m - 1); for (let k = 0; k < far; k++) { const q = last ? m - 1 - k : k; if (r.sunk?.[q] && k) break; r.y[q] += off * (1 - smooth(k / far)); } });
     }
+  }
+
+  /**
+   * Two roads that leave a junction side by side are one roadway until their edges part. Where the one climbs so much faster that they would lie at two
+   * heights before that, with a wall across the junction (LEVELS), the narrower goes with the wider as long as it runs over it, and the steeper with the
+   * other of two as wide. Not further from the junction than a neighbouring square knows of it (PART).
+   */
+  private part(): void {
+    /** The nearest spot of a road beside a place, if that is not past an end of it: how far, and how high the road is there. */
+    const spot = (r: Lane, x: number, z: number): { d: number; y: number; end: boolean } => {
+      let d = Infinity, at = 0, end = true; const { p, s, y } = r, n = s.length;
+      for (let q = 1; q < n; q++) { const ax = p[q * 2 - 2], az = p[q * 2 - 1], ux = p[q * 2] - ax, uz = p[q * 2 + 1] - az, f = ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1), t = Math.max(0, Math.min(1, f)), e = Math.hypot(ax + ux * t - x, az + uz * t - z); if (e < d) { d = e; at = s[q - 1] + (s[q] - s[q - 1]) * t; end = (q === 1 && f < 0) || (q === n - 1 && f > 1); } }
+      const f = at / STEP, k = Math.min(y.length - 2, Math.floor(f)); return { d, y: y[k] + (y[k + 1] - y[k]) * Math.min(1, f - k), end };
+    };
+    const place = ({ p, s }: Lane, at: number): [number, number] => { let i = 1; while (i < s.length - 1 && s[i] < at) i++; const t = (at - s[i - 1]) / (s[i] - s[i - 1] || 1); return [p[i * 2 - 2] + (p[i * 2] - p[i * 2 - 2]) * t, p[i * 2 - 1] + (p[i * 2 + 1] - p[i * 2 - 1]) * t]; };
+    const shifts: [Lane, Float32Array][] = [];
+    for (const r of this.lanes) for (const last of [false, true]) {
+      if (r.sunk) continue; const n = r.s.length - 1, m = r.y.length, x = r.p[last ? n * 2 : 0], z = r.p[last ? n * 2 + 1 : 1], top = r.y[last ? m - 1 : 0]; let all: Float32Array | undefined;
+      for (const o of this.lanes) {
+        if (o === r || o.sunk || o.half < r.half - 0.01) continue; const b = o.box ??= boxOf(o.p); if (x < b[0] - 1 || z < b[1] - 1 || x > b[2] + 1 || z > b[3] + 1) continue;
+        const there = spot(o, x, z); if (there.d > 0.5 || Math.abs(there.y - top) > LEVELS[0] / 2) continue;
+        const off = new Float32Array(m); let most = 0, rise = 0, other = 0;
+        for (let k = 1; k < m; k++) {
+          const at = last ? m - 1 - k : k, [u, v] = place(r, Math.min(r.s[n], at * STEP)), far = Math.hypot(u - x, v - z); if (far > PART[1]) break;
+          const near = spot(o, u, v), on = near.end ? 0 : smooth((o.half + r.half - near.d) / r.half), d = near.y - r.y[at]; if (on > 0) { most = Math.max(most, Math.abs(d)); rise = Math.max(rise, Math.abs(r.y[at] - top)); other = Math.max(other, Math.abs(near.y - top)); }
+          // Off the other again it comes back to its own height no faster than GRADE.
+          const was = off[last ? at + 1 : k - 1], keep = Math.sign(was) * Math.max(0, Math.abs(was) - GRADE * STEP), own = d * on;
+          off[at] = (Math.abs(own) > Math.abs(keep) ? own : keep) * (1 - smooth((far - PART[0]) / (PART[1] - PART[0])));
+        }
+        if (most > LEVELS[0] * 0.75 && (o.half > r.half + 0.01 || rise > other)) { if (all) for (let k = 0; k < m; k++) { if (Math.abs(off[k]) > Math.abs(all[k])) all[k] = off[k]; } else all = off; }
+      }
+      if (all) shifts.push([r, all]);
+    }
+    for (const [r, off] of shifts) for (let k = 0; k < off.length; k++) r.y[k] += off[k];
   }
 
   /** The roads near a place: how wide, how far, and how high each wants to be there. */
@@ -691,6 +729,12 @@ export class Bed {
   private paved = 0;
   /** Of each road that reaches the place last asked for: its height, how much it counts, how much of the place is its, metres past its edge, or its footway's (under 0 on it), which it is, how much of a footway of its lies on that side, 0 to 1, and metres past its end. */
   private readonly each: number[] = [];
+  /** Of the roads in `each`: how far a place by road `b` lies between that and another at about its height, 0 to 1, as seen from `i`, which lies lower or higher than both and no nearer: what is between the two is theirs. */
+  private amid(b: number, i: number): number {
+    const { each } = this, up = Math.abs(each[i] - each[b]); let most = 0;
+    for (let j = 0; j < each.length && most < 1; j += EACH) if (j !== b && j !== i) most = Math.max(most, smooth((0.6 - Math.abs(each[j] - each[b]) / up) / 0.2) * smooth(each[i + 3] - Math.max(each[j + 3], each[b + 3]) + 0.5));
+    return most;
+  }
   private roads(x: number, z: number, land: number): number {
     this.most = 0; this.beside = 0; this.paved = 0; this.kept = 0;
     const l = this.cells.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
@@ -726,11 +770,12 @@ export class Bed {
       const [from, to] = [LEVELS[0] * (1 - feet / 2), LEVELS[1] * (1 - feet / 2)]; // by a footway already where they are half as far apart: the line between is not midway there
       if (apart > from) {
         // Past the wall beside its footway a place is the other's, though that is further off.
-        if (each[b + 5] > 0) { let o = -1; for (let i = 0; i < each.length; i += EACH) if (i !== b && each[i + 5] < each[b + 5] && (o < 0 || each[i + 3] < each[o + 3])) { const up = Math.abs(each[i] - each[b]); if (up > from && each[b + 3] > ledge(up, each[i + 3] + each[b + 3], each[b + 5] - each[i + 5])) o = i; } if (o >= 0) b = o; }
+        if (each[b + 5] > 0) { let o = -1; for (let i = 0; i < each.length; i += EACH) if (i !== b && each[i + 5] < each[b + 5] && (o < 0 || each[i + 3] < each[o + 3]) && this.amid(b, i) < 0.5) { const up = Math.abs(each[i] - each[b]); if (up > from && each[b + 3] > ledge(up, each[i + 3] + each[b + 3], each[b + 5] - each[i + 5])) o = i; } if (o >= 0) b = o; }
         sum = 0; weights = 0;
         for (let i = 0; i < each.length; i += EACH) {
           const up = Math.abs(each[i] - each[b]), far = smooth((up - from) / (to - from)); let v = each[i + 1];
           if (far > 0) { const gap = each[i + 3] + each[b + 3], more = each[i + 5] - each[b + 5], mid = more >= 0 ? ledge(up, gap, more) : gap - ledge(up, gap, -more), share = Math.min(0.5, Math.max(0, 0.5 - (each[i + 3] - mid) / between(up, gap, Math.max(each[i + 5], each[b + 5])))); v += ((each[b + 1] * each[i + 2] / Math.max(0.01, each[b + 2]) * share) / (1 - share) - v) * far; }
+          if (far > 0) v *= 1 - this.amid(b, i) * far;
           // Past its end, where another goes on from it at the same height, only that one counts: the line to the lower road lies further out from this one's end, and the ground went up to it before the wall (Rådhusgata by Kontraskjæret).
           if (each[i + 6] > 0 && far > 0) for (let j = 0; j < each.length; j += EACH) if (j !== i && !each[j + 6] && each[j + 3] < each[i + 3] && Math.abs(each[j] - each[i]) < LEVELS[0] / 2) { v *= 1 - smooth(each[i + 6] / HEM); break; }
           sum += v * each[i]; weights += v;

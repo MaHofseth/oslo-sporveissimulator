@@ -515,11 +515,23 @@ export function lay(out: Mesh, p: P[], cx: number, cz: number, x0: number, z0: n
 
 /** The cosine of the angle within which pieces that meet at a point count as one surface, and how finely points are told apart, per metre. */
 const ALIKE = Math.cos((32 * Math.PI) / 180), POINTS = 50;
+/** The same for earth, which is no steeper than UPRIGHT (the cosine): a bank folded more than that looked like heaps of broken rock. What stands up straighter is a wall, and keeps its edges; and what is LEVEL keeps its own light, or the asphalt at the foot of a bank would shine in splinters. */
+const ROUNDED = Math.cos((70 * Math.PI) / 180), UPRIGHT = 0.3;
+/** Earth steeper than this (the cosine) is lit by the slope of the land itself, felt so many metres to each side, where it is drawn no further than NIGH from that: its pieces do not all meet point to point, and each fold between two of them showed. */
+const BANK = 0.87, AROUND = 1.25, NIGH = 0.3;
 /**
  * Lets the light run on from piece to piece from the point `from` on: each point gets the slope of all triangles there that lie much like its own piece, by their size.
  * By itself each piece is lit as one flat face, and a street of pieces a hair's breadth off each other looks laid with glass.
  */
-export function smooth({ pos, nor, idx, lit }: Mesh, from: number): void {
+export function smooth({ pos, nor, idx, lit }: Mesh, from: number, /** The height of the land, at a position in the mesh. */ land?: (x: number, z: number) => number): void {
+  const sloped = new Map<number, readonly [number, number, number] | undefined>();
+  /** The slope of the land at a point of a steep piece, if that is earth and lies on it. */
+  const bank = (v: number, k: number): readonly [number, number, number] | undefined => {
+    if (sloped.has(k)) return sloped.get(k);
+    const x = pos[v * 3], z = pos[v * 3 + 2]; let n: [number, number, number] | undefined;
+    if (Math.abs(land!(x, z) - pos[v * 3 + 1]) < NIGH) { const a = land!(x - AROUND, z) - land!(x + AROUND, z), c = land!(x, z - AROUND) - land!(x, z + AROUND), l = Math.hypot(a, 2 * AROUND, c) / 127; n = [Math.round(a / l), Math.round((2 * AROUND) / l), Math.round(c / l)]; }
+    sloped.set(k, n); return n;
+  };
   const key = (v: number): number => Math.round(pos[v * 3] * POINTS + 1000) * 65536 + Math.round(pos[v * 3 + 2] * POINTS + 1000), at = new Map<number, number[]>();
   for (let i = 0; i < idx.length; i += 3) {
     const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3]; if (idx[i] < from) continue;
@@ -529,9 +541,11 @@ export function smooth({ pos, nor, idx, lit }: Mesh, from: number): void {
   }
   for (let v = from; v < pos.length / 3; v++) {
     if (lit?.has(v)) continue;
-    const o = at.get(key(v)); if (!o || o.length < 8) continue;
-    const a = nor[v * 4], b = nor[v * 4 + 1], c = nor[v * 4 + 2], own = Math.hypot(a, b, c) * ALIKE; let x = 0, y = 0, z = 0;
-    for (let i = 0; i < o.length; i += 4) if (o[i] * a + o[i + 1] * b + o[i + 2] * c >= own * o[i + 3]) { x += o[i]; y += o[i + 1]; z += o[i + 2]; }
+    const here = key(v), o = at.get(here), up = nor[v * 4 + 1] / 127;
+    if (land && up < BANK && up > UPRIGHT) { const n = bank(v, here); if (n) { nor[v * 4] = n[0]; nor[v * 4 + 1] = n[1]; nor[v * 4 + 2] = n[2]; continue; } }
+    if (!o || o.length < 8) continue;
+    const a = nor[v * 4], b = nor[v * 4 + 1], c = nor[v * 4 + 2], long = Math.hypot(a, b, c), earth = b > long * UPRIGHT && b < long * LEVEL; let x = 0, y = 0, z = 0;
+    for (let i = 0; i < o.length; i += 4) if (o[i] * a + o[i + 1] * b + o[i + 2] * c >= long * o[i + 3] * (earth && o[i + 1] > o[i + 3] * UPRIGHT ? ROUNDED : ALIKE)) { x += o[i]; y += o[i + 1]; z += o[i + 2]; }
     const l = Math.hypot(x, y, z) / 127; if (l > 0) { nor[v * 4] = Math.round(x / l); nor[v * 4 + 1] = Math.round(y / l); nor[v * 4 + 2] = Math.round(z / l); }
   }
 }

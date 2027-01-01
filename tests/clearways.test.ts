@@ -1,7 +1,7 @@
 /** Nothing is drawn over a road that does not belong there: the measure is in clearways.ts, which follows every road over its whole width.
  * The two longest measures have files of their own, so that they run beside this one: clearways.wheels.test.ts and clearways.small.test.ts. */
 import { describe, expect, it } from 'vitest';
-import { borders, brims, cracks, hanging, heaps, KERB, ledge, ledges, places, sills, town, TUBE, splinters, teeth } from './clearways';
+import { banked, borders, brims, cracks, hanging, heaps, KERB, ledge, ledges, places, sills, town, TUBE, splinters, teeth } from './clearways';
 
 /**
  * Where a tube still comes up through a street, by the station closest to it: the place, how many metres round it, how many of the places looked at
@@ -116,5 +116,10 @@ describe('the tunnels', () => {
     const { looked, at } = hanging(await the);
     expect(looked).toBeGreaterThan(100_000);
     expect(at.map((q) => `${Math.round(q.x)}, ${Math.round(q.z)}: ${q.up.toFixed(1)} m over the rails`)).toEqual([]);
+  }, 600_000);
+  it('have none on the platforms of their stations', async () => {
+    const { stations, at } = banked(await the);
+    expect(stations).toBeGreaterThan(5);
+    expect(at.slice(0, 20).map((q) => `${q.name} ${Math.round(q.x)}, ${Math.round(q.z)}: ${q.up.toFixed(1)} m over the rails`)).toEqual([]);
   }, 600_000);
 });
