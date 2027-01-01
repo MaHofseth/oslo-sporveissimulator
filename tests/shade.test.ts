@@ -5,11 +5,20 @@ import { FIELDS, PATCHES, patch, SKY } from '../src/shade/chunks';
 import { weatherMap } from '../src/shade/noise';
 import { Roofs, SPAN } from '../src/shade/roofs';
 import type { Weather } from '../src/sim/tram';
+import { street } from '../src/world/street/look';
 
 const ALL: Weather[] = ['clear', 'rain', 'snow'], TIMES = [0, 0.2, 0.5, 0.62, 0.75, 0.9, 1];
 const light = (c: string) => [1, 3, 5].reduce((sum, i) => sum + parseInt(c.slice(i, i + 2), 16), 0) / 765;
 
 describe('changes to the shaders of three.js', () => {
+  it('lays grain up the face of a cutting even when its vertices share normals with a lawn', () => {
+    const material = street(new THREE.MeshStandardMaterial());
+    const shader = { ...THREE.ShaderLib.standard, uniforms: {} } as THREE.WebGLProgramParametersWithUniforms;
+    material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+    expect(shader.fragmentShader).toContain('cross(dFdx(vViewPosition), dFdy(vViewPosition))');
+    expect(shader.fragmentShader).toContain('streetGrain(vec2(across, (vAir.y + airRoofAt.z)');
+  });
+
   const chunks = THREE.ShaderChunk as unknown as Record<string, string>;
   // After a new version of three.js one of these may fail: the piece has changed, and all effects would stay off without a word in the game.
   it.each(PATCHES.map((p) => [p.chunk, p] as const))('%s is still as expected', (chunk, { from, has }) => {

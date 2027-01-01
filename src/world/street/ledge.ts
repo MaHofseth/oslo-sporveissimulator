@@ -3,6 +3,7 @@
  * street's height, whatever the land beside it does, and a wall holds it up where another street or rails lie lower (bed.ts). No graphics.
  */
 import type { ChunkData } from '../../map';
+import { avenue, BROAD } from '../areas/karljohansgate/line';
 import { driven } from './roads';
 
 type Road = Pick<ChunkData['roads'][number], 'w' | 'p' | 'h'> & Partial<ChunkData['roads'][number]> & { /** Worked out before: see footways(). */ f?: Footways };
@@ -44,6 +45,10 @@ export function footways(roads: readonly Road[]): Map<Road, Footways> {
         }
       }
     }
+  }
+  // Those of Karl Johans gate are broad, and no lines on the map.
+  for (const { r, ax, az, ux, uz, l, s } of segs) for (let k = Math.ceil(s); k <= s + l; k++) if (avenue(ax + ux * (k - s), az + uz * (k - s))) {
+    let e = found.get(r); if (!e) { const m = Math.max(2, Math.ceil(long.get(r)!) + 1); found.set(r, e = [new Float32Array(m), new Float32Array(m)]); } for (const side of e) side[k] = Math.max(side[k], BROAD);
   }
   for (const [r, sides] of found) {
     const whole = sides.map((e) => {

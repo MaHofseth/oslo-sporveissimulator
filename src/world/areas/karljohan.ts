@@ -1,4 +1,4 @@
-import { atOnce, type Pieces } from '../../breath';
+import { atOnce, calmly, type Pieces } from '../../breath';
 import { flood } from '../../shade/flood';
 import { afar } from '../../reach';
 import { rooms } from '../../shade/rooms';
@@ -17,6 +17,7 @@ import { Leaves, type Material, type Works } from './karljohan/kit';
 import { nasjonalgalleriet } from './karljohan/nasjonalgalleriet';
 import { slottet } from './karljohan/slottet';
 import { blooms, carpets, outdoors } from './karljohan/squares';
+import { OnLand } from './onland';
 import { ashlar, buff, decals, glass, plaster, red } from './karljohan/textures';
 
 const SIGHT: Record<Weather, number> = { clear: 900, rain: 480, snow: 330 }; // where the fog closes
@@ -111,10 +112,10 @@ export class KarlJohan implements Area {
     const terrain = this.terrain ??= new Terrain(net, import.meta.env.BASE_URL); this.missing = false;
     try { await Promise.all(['-1_0', '0_0', '1_0'].map((k) => terrain.load(k))); } catch { this.missing = true; return; } // the buildings do without until then
     this.terrain = undefined;
-    const at = { x: 0, z: 0, turn: 0 }, height = (x: number, z: number): number => terrain.height(x, z) ?? 0;
-    this.carpets = carpets(terrain);
+    const at = { x: 0, z: 0, turn: 0 }, on = new OnLand(terrain), height = on.y; await calmly(on.begin());
+    this.carpets = await calmly(carpets(on.faces));
     this.summer = [...this.carpets, ...this.draw([{ at, works: blooms(height) }], SMALL).children];
-    outdoors(height).forEach((works, i) => this.draw([{ at, works }], SMALL).add(this.carpets[i]));
+    outdoors(height).forEach((works, i) => this.draw([{ at, works }], SMALL).add(this.carpets[i])); on.end();
     this.setWeather(this.weather);
   }
 

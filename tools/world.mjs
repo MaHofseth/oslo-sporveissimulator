@@ -6,7 +6,7 @@ import { thin } from './greenery.mjs';
 import { area, inside, underground } from './osm.mjs';
 import { LINKS, PLACES, along, wallColour } from './places.mjs';
 import { writeFileSync } from 'node:fs';
-import { WIDTH, aside, middles } from './widths.mjs';
+import { WIDTH, aside, eased, middles } from './widths.mjs';
 import { apart, pieces } from './apart.mjs';
 import { pavements } from './pavements.mjs';
 import { bedSpots, clearRails, gentleStreets, liftRails, noPeaks, carRoads, lifts, profiles, refit } from './roadbed.mjs';
@@ -534,9 +534,9 @@ export function buildWorld({ osm: { index, tiles: downloaded }, geo, edges, heig
         : w && { t: /footway|path|cycleway|steps|pedestrian/.test(t.highway) ? 'f' : 'r', w, ...(lane && w < NARROW && { k: 1 }), ...(lane && middles(lane) && { l: middles(lane) }), ...(lane && /^(sett|cobblestone|unhewn_cobblestone)/.test(t.surface ?? '') && { q: 1 }) };
       const near = (ROADS.has(e.id) || (!e.fresh && (closestAlong(pts) <= REACH || LINKS.has(e.id)))) && (!crossing || pts.some((p) => toTrack(p) < 60 || read(main, p) < 60));
       const one = !road || road.t !== 'r' ? 0 : t.oneway === '-1' ? -1 : t.oneway === 'yes' || t.junction === 'roundabout' || t.junction === 'circular' ? 1 : 0, bare = road && road.t === 'r' && walks.bare(e, pts);
-      if (city && !near && t.footway !== 'sidewalk' && road && !road.u && pts.length > 1) into(pts, 15, (c, box) => { for (const p of clipLine(pts, ...box)) (c.far ??= { houses: [], roads: [] }).roads.push({ e, t: road.t, w, p: one < 0 ? [...p].reverse() : p, ...(one && { o: 1 }), ...(road.k && { k: 1 }), ...(bare && { n: 1 }), ...(road.t === 'r' && { lift: (q) => lift(e.id, q) }) }); });
-      for (const part of road && pts.length > 1 && near ? (road.t === 'r' ? pieces(pts, w, (x, z) => slim(e.id, x, z)) : [{ p: pts, w }]) : []) into(part.p, 15, (c, box) => { const way = one;
-        const { k, l, ...bare } = road, mine = part.w === w ? road : { ...bare, w: part.w, ...(lane && part.w < NARROW && { k: 1 }), ...(lane && middles({ ...lane, w: part.w }) && { l: middles({ ...lane, w: part.w }) }) };
+      if (city && !near && t.footway !== 'sidewalk' && road && !road.u && pts.length > 1) for (const { p: pts1, w: w1 } of road.t === 'r' ? eased(pts, w, lane?.ease) : [{ p: pts, w }]) into(pts1, 15, (c, box) => { for (const p of clipLine(pts1, ...box)) (c.far ??= { houses: [], roads: [] }).roads.push({ e, t: road.t, w: w1, p: one < 0 ? [...p].reverse() : p, ...(one && { o: 1 }), ...(road.k && { k: 1 }), ...(bare && { n: 1 }), ...(road.t === 'r' && { lift: (q) => lift(e.id, q) }) }); });
+      for (const part of road && pts.length > 1 && near ? (road.t === 'r' ? pieces(pts, w, (x, z) => slim(e.id, x, z)).flatMap((q) => (q.w === w ? eased(q.p, w, [0, 1].map((k) => { const [a, b] = k ? [q.p.at(-1), pts.at(-1)] : [q.p[0], pts[0]]; return Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01 ? lane?.ease?.[k] : undefined; })) : [q])) : [{ p: pts, w }]) : []) into(part.p, 15, (c, box) => { const way = one;
+        const { k, l, ...others } = road, mine = part.w === w ? road : { ...others, w: part.w, ...(lane && part.w < NARROW && { k: 1 }), ...(lane && middles({ ...lane, w: part.w }) && { l: middles({ ...lane, w: part.w }) }) };
         for (const p of clipLine(part.p, ...box)) { const f = flat(way < 0 ? [...p].reverse() : p), h = road.t === 'r' ? lift(e.id, f) : undefined; c.roads.push({ ...mine, p: f, ...(way && { o: 1 }), ...(bare && { n: 1 }), ...(h && { h }) }); } });
     }
     const kind = t.natural === 'water' ? 'w'

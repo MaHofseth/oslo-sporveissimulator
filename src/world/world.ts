@@ -25,6 +25,7 @@ import { walks, type Spot } from './sidewalks/walks';
 import { MARK_RANGE, street } from './street/look';
 import { RAIL } from './tracks';
 import { Outlines, packed } from './outlines';
+import { DRAWN } from './mound';
 import { forget, ofSquare, tend } from './shapes';
 import type { Square } from './knock/things';
 import { known, plot } from './stops/layout';
@@ -549,7 +550,7 @@ export class World {
     const [i, j] = r.key.split('_').map(Number), group = new THREE.Group();
     group.position.set(i * this.size, 0, j * this.size);
     // Sharp tiles share the chunk's exact triangles; the offset makes them win cleanly.
-    const ground: GroundMesh = new THREE.Mesh(geometry(r.ground), street(paved({ map: this.texture(r.texture), roughness: 1, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 })));
+    const ground: GroundMesh = new THREE.Mesh(geometry(r.ground), street(paved({ map: this.texture(r.texture), roughness: 1, alphaTest: DRAWN, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 })));
     const c: Chunk = { key: r.key, group, n: r.n, heights: r.heights, streets: r.streets, roads: r.quiet?.length ? [...r.streets, ...r.quiet] : r.streets, mouths: r.mouths, bikes: r.bikes, signals: r.signals, solids: [], things: { key: r.key, x: i * this.size, z: j * this.size, woods: [], rows: [] }, waiting: 0, ground, weather: r.weather, res, far };
     if (r.lacks) c.lacks = { keys: r.lacks, after: performance.now() + PAUSE };
     const old = this.chunks.get(r.key);
@@ -651,7 +652,7 @@ export class World {
 
   private addTile(key: string, ground: Part, bitmap: ImageBitmap, weather: Weather): void {
     const [i, j] = this.chunkOf(key).split('_').map(Number);
-    const mesh: GroundMesh = new THREE.Mesh(geometry(ground), street(paved({ map: this.texture(bitmap), roughness: weather === 'rain' ? 0.45 : 1, alphaTest: 0.5 })));
+    const mesh: GroundMesh = new THREE.Mesh(geometry(ground), street(paved({ map: this.texture(bitmap), roughness: weather === 'rain' ? 0.45 : 1, alphaTest: DRAWN })));
     mesh.position.set(i * this.size, 0, j * this.size);
     mesh.receiveShadow = true;
     const tile: Tile = { mesh, weather, waiting: true };
@@ -695,7 +696,7 @@ export class World {
     const part: Part = { pos: zero(9), nor: new Int8Array(12), col: new Uint8Array(12), uv: zero(6), mark: zero(12), sphere: [0, 0, 0, 1] };
     const pixel = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     pixel.needsUpdate = true;
-    const ground = street(paved({ map: pixel, alphaTest: 0.5 })), m = this.materials;
+    const ground = street(paved({ map: pixel, alphaTest: DRAWN })), m = this.materials;
     for (const mat of [m.prop, m.gravel, m.rail, m.light, m.sea, m.sign, m.facade, m.walk, m.mark, ground]) {
       const o = new THREE.Mesh(geometry(part), mat);
       o.castShadow = mat === m.prop; o.receiveShadow = mat !== m.light;

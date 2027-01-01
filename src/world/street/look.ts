@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RIPPLES } from '../../shade/air';
 import type { Weather } from '../../sim/tram';
+import { FAINT, MARK } from '../mound';
 import { LIES, PALETTES } from '../palette';
 import { grit, SIZE } from './grit';
 import { SOFT } from './marks';
@@ -15,7 +16,7 @@ function picture(): THREE.DataTexture {
   return (grain = t);
 }
 const color = (): { value: THREE.Color } => ({ value: new THREE.Color() });
-const shared = { streetSnow: { value: 0 }, streetPaint: color(), streetBed: color(), streetRoad: color(), streetKerb: color(), streetSlab: color() };
+const shared = { streetSnow: { value: 0 }, streetPaint: color(), streetBed: color(), streetRoad: color(), streetKerb: color(), streetSlab: color(), streetThin: { value: 1 } };
 
 /**
  * Where a spot lies in a square of 24 m, from which every scale is taken as a whole part, so that nothing ends at its edge. It
@@ -32,9 +33,8 @@ const GRAIN = /* glsl */`
     #define streetAt vec2(0.)
     #define streetFull false
   #endif
-  void streetGrain() {
+  void streetGrain(vec2 at) {
     if (!streetFull) return;
-    vec2 at = streetAt;
     streetFine = mix(vec4(.5), texture2D(streetGrit, at * 16.), 1. - smoothstep(14., 70., length(vAir))); // before its repeats show
     streetCloud = texture2D(streetGrit, mat2(3., 1., -1., 3.) * at).g * .6 + texture2D(streetGrit, at.yx).g * .4;
   }
@@ -67,19 +67,65 @@ const SLABS = /* glsl */`
     return mix(vec3(1., .94, .82) * c.r / max(1. - much, .05), mix(slab, vec3(.74, .79, .86), .6 * streetCover()), much);
   }`;
 
+/**
+ * Earth over a tunnel wears the picture of the ground where that is cut away (mound.ts). The picture is left there with FAINT of its strength, and some browsers hand it to
+ * the card with its colours as much darker, others with them as they were. `whole` gives them back: between the two strengths, where the cut begins, by how much of each there is.
+ */
+const EARTH = /* glsl */`
+  uniform float streetThin;
+  #ifdef USE_MAP
+    varying float vEarth;
+  #endif
+  vec4 streetWhole(vec4 c) {
+    if (streetThin < .5) return vec4(c.rgb, 1.);
+    vec3 full = sRGBTransferEOTF(vec4(sRGBTransferOETF(vec4(c.rgb, 1.)).rgb / max(c.a, .01), 1.)).rgb; float cut = clamp((1. - c.a) / ${(1 - FAINT).toFixed(4)}, 0., 1.);
+    return vec4(full * (1. - .36 * cut * (1. - cut)), 1.); // at the edge of the cut, where the card has mixed the two, a little less
+  }`;
+let asked = false;
+/** Finds out which of the two this browser does, with one dot. */
+function thin(r?: THREE.WebGLRenderer): void {
+  if (asked || typeof OffscreenCanvas === 'undefined' || !r?.getContext) return; asked = true;
+  const gl = r.getContext() as WebGL2RenderingContext, dot = new OffscreenCanvas(1, 1), c = dot.getContext('2d'); if (!c) return;
+  c.fillStyle = `rgba(255,255,255,${FAINT})`; c.fillRect(0, 0, 1, 1); const bitmap = dot.transferToImageBitmap();
+  const bound = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null, frame = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, t = gl.createTexture(), f = gl.createFramebuffer(), out = new Uint8Array(4);
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out); gl.bindFramebuffer(gl.FRAMEBUFFER, frame); gl.bindTexture(gl.TEXTURE_2D, bound); gl.deleteFramebuffer(f); gl.deleteTexture(t); bitmap.close();
+  if (out[3]) shared.streetThin.value = out[0] < 190 ? 1 : 0;
+}
+
 /** The picture on the ground has asphalt in violet, which nothing else is: so the shader knows it, and gives it its own colour back. See `asphalt` in palette.ts. */
-function ground(s: THREE.WebGLProgramParametersWithUniforms): void {
+function ground(s: THREE.WebGLProgramParametersWithUniforms, r?: THREE.WebGLRenderer): void {
+  thin(r);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef USE_MAP\n  varying float vEarth;\n#endif')
+    .replace('#include <uv_vertex>', `#include <uv_vertex>\n#ifdef USE_MAP\n  vEarth = step(${(MARK - 0.5).toFixed(1)}, vMapUv.x); vMapUv.x -= ${MARK.toFixed(1)} * vEarth;\n#endif`);
   Object.assign(s.uniforms, shared, { streetGrit: { value: picture() } });
   s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat streetTar = 0.;')
-    .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${GRAIN}\n${SLABS}`)
+    .replace('#include <fog_pars_fragment>', `#include <fog_pars_fragment>\n${EARTH}\n${GRAIN}\n${SLABS}`)
     .replace('#include <map_fragment>', /* glsl */`#include <map_fragment>
+    #ifdef USE_MAP
+      if (vEarth > .5) diffuseColor = streetWhole(diffuseColor);
+    #endif
     {
       vec3 c = diffuseColor.rgb; float much = clamp((c.b - c.r) / .8, 0., 1.);
-      streetGrain();
       #ifndef STREET_ALL
+        // Use the triangle itself. At the lip of a cutting its smooth normal can point straight up.
+        vec3 face = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+        float up = abs(dot(face, viewMatrix[1].xyz)), side = 1. - smoothstep(.58, .8, up);
+        if (side < 1.) streetGrain(streetAt);
+        #ifdef USE_FOG
+          // Read the same grain across the face and up it. Only the banks in between need both views.
+          if (side > 0. && streetFull) {
+            vec4 fine = streetFine; float cloud = streetCloud;
+            vec2 at = streetAt;
+            float across = abs(dot(face, viewMatrix[0].xyz)) > abs(dot(face, viewMatrix[2].xyz)) ? at.y : at.x;
+            streetGrain(vec2(across, (vAir.y + airRoofAt.z) * ${(1 / RIPPLES).toFixed(6)}));
+            streetFine = mix(fine, streetFine, side);
+            streetCloud = mix(cloud, streetCloud, side);
+          }
+        #endif
         if (much > .15 || (much > .01 && c.r > .2 && streetSnow < .5)) c = streetSquare(c, much); else much = 0.; // the sea is blue as well, but dark
       #else
-        much = 0.;
+        streetGrain(streetAt); much = 0.;
       #endif
       float low = min(c.r, c.b);
       #ifdef STREET_ALL
@@ -92,10 +138,14 @@ function ground(s: THREE.WebGLProgramParametersWithUniforms): void {
       #ifndef STREET_ALL
         // Where land is too steep for earth to stay on, the rock shows: grey, in blotches, with grass on its ledges.
         float steep = 1. - smoothstep(.66, .8, dot(normalize(vNormal), viewMatrix[1].xyz) + (streetCloud - .5) * .3 + (streetFine.x - .5) * .08);
-        // No street or pavement is that steep: there its paint only runs over an edge, down to rails beside it (Voksenlia). By the slope of the
-        // piece of ground itself: beside a wall the normals lean with the land on the other side.
-        float spill = 0.; if (streetTar > 0. || much > 0.) { vec3 lie = cross(dFdx(vViewPosition), dFdy(vViewPosition)); spill = 1. - smoothstep(.74, .86, abs(dot(lie, viewMatrix[1].xyz)) / max(length(lie), 1e-9)); }
-        c = mix(c, vec3(.2, .192, .176) * (.9 + .9 * (streetCloud - .5) + .7 * (streetFine.x - .5)) * mix(1., 1.4, streetSnow), max(steep * .75 * (1. - streetTar), spill * .94));
+        float spill = streetTar > 0. || much > 0. ? 1. - smoothstep(.74, .86, up) : 0.;
+        float blotch = streetCloud - .5, grain = streetFine.x - .5;
+        vec3 rock = vec3(.32, .305, .28) * (1. + .85 * blotch + .55 * grain) * mix(1., 1.4, streetSnow);
+        // Keep the old colours on gentle slopes. Steeper banks lose all traces of the painted ground.
+        vec3 earth = vec3(.2, .192, .176) * (.9 + .9 * blotch + .7 * grain) * mix(1., 1.4, streetSnow);
+        c = mix(c, earth, max(steep * .75 * (1. - streetTar), spill * .94));
+        vec3 concrete = vec3(.49, .465, .42) * (1. + .22 * blotch + .16 * grain);
+        c = mix(c, mix(rock, concrete, 1. - smoothstep(.38, .55, up)), side);
         streetTar *= 1. - spill;
       #endif
       // Where wheels run it is dark and wet, and there is less of it.
@@ -109,7 +159,7 @@ function ground(s: THREE.WebGLProgramParametersWithUniforms): void {
 export function street<M extends THREE.MeshStandardMaterial>(m: M, all = false): M {
   const before = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.defines = { ...m.defines, AIR_SMOOTH: '', ...(all && { STREET_ALL: '' }) }; // it has a grain of its own
-  m.onBeforeCompile = (s, r) => { before.call(m, s, r); ground(s); };
+  m.onBeforeCompile = (s, r) => { before.call(m, s, r); ground(s, r); };
   m.customProgramCacheKey = () => `${key}|street`;
   return m;
 }
@@ -123,7 +173,7 @@ const MARKS = /* glsl */`
 /** Widths are in metres all over. The numbers of the kinds are those in marks.ts. */
 const DRAW = /* glsl */`
   {
-    streetGrain();
+    streetGrain(streetAt);
     vec2 on = vOn, w = clamp(vec2(length(vec2(dFdx(on.x), dFdy(on.x))), length(vec2(dFdx(on.y), dFdy(on.y)))), .0006, ${(SOFT * 2).toFixed(2)});
     float kind = floor(vMark.z + .5), own = vMark.w, hu = vMark.x, hv = vMark.y, stone = streetFine.x - .5, a = 0.; vec3 c = vec3(0.);
     vec2 ragged = on + (streetFine.zw - .5) * .014;

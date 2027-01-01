@@ -7,7 +7,7 @@ import { area, underground } from './osm.mjs';
 /** Metres by kind of street. */
 export const WIDTH = { motorway: 11, trunk: 10, primary: 10, secondary: 9, tertiary: 8, unclassified: 7, residential: 7, living_street: 6, busway: 7, service: 4, pedestrian: 6, footway: 2.4, path: 2, cycleway: 2.5, steps: 2.2 };
 /** Metres: a lane, the strips beside its kerbs together, a bike lane, a row of parked cars by how they stand, and what is left free by each wall. */
-const LANE = 3.25, RIM = 0.5, BIKE = 1.8, PARKED = { parallel: 2, diagonal: 4.4, perpendicular: 5 }, WALK = 1.7;
+const LANE = 3.25, RIM = 0.5, BIKE = 1.8, PARKED = { parallel: 2, diagonal: 4.4, perpendicular: 5 }, WALK = 1.7, /** And at least by a wall on one side alone. */ EDGE = 0.65;
 const CAR = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|busway|living_street)(_link)?$/, BUSY = /^(motorway|trunk|primary|secondary|tertiary)/;
 const num = (v) => { const n = parseFloat(v); return n > 0 ? n : undefined; };
 const list = (v) => v?.split('|');
@@ -111,6 +111,10 @@ export function roadways({ index, geo }) {
     }
     return d;
   };
+  const trams = new Map();
+  for (const e of index.values()) if (e.type === 'way' && e.tags?.railway === 'tram' && !underground(e.tags)) { const p = geo.line(e); for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4) || 1; for (let k = 0; k <= n; k++) { const q = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n], c = key(...q); (trams.get(c) ?? trams.set(c, []).get(c)).push(q); } } }
+  /** Whether trams run in a roadway, or close beside it. */
+  const railed = (p, w) => p.some(([x, z], i) => { const [a, b] = p[i - 1] ?? [x, z], n = Math.ceil(Math.hypot(x - a, z - b) / 8) || 1; for (let k = 0; k <= n; k++) { const u = a + ((x - a) * k) / n, v = b + ((z - b) * k) / n; for (const dx of [-CELL, 0, CELL]) for (const dz of [-CELL, 0, CELL]) if (trams.get(key(u + dx, v + dz))?.some((q) => Math.hypot(q[0] - u, q[1] - v) < w / 2 + 3)) return true; } return false; });
   const trunks = new Map();
   for (const e of index.values()) if (e.type === 'node' && e.tags?.natural === 'tree') { const q = geo.pos(e.id), k = key(...q); const l = trunks.get(k); if (l) l.push(q); else trunks.set(k, [q]); }
   /** Keeps a roadway between the rows of trees along it: moved over if there is room, and narrower if not. */
@@ -137,9 +141,11 @@ export function roadways({ index, geo }) {
       out.set(e.id, { ...r, w: num(e.tags.width) ?? WIDTH[e.tags.highway.replace('_link', '')], shift: 0, known: 'hand', at: [0, 0] }); continue;
     }
     if (p.length > 1 && r.known !== 'width' && !underground(e.tags)) {
-      const gaps = [];
-      for (let i = 1; i < p.length; i++) { const dx = p[i][0] - p[i - 1][0], dz = p[i][1] - p[i - 1][1], l = Math.hypot(dx, dz); for (let s = 3; s < l - 2; s += 6) { const x = p[i - 1][0] + (dx * s) / l, z = p[i - 1][1] + (dz * s) / l, a = free(x, z, -dz / l, dx / l), b = free(x, z, dz / l, -dx / l); if (a < 18 && b < 18) gaps.push(a + b); } }
+      const gaps = [], sides = [];
+      for (let i = 1; i < p.length; i++) { const dx = p[i][0] - p[i - 1][0], dz = p[i][1] - p[i - 1][1], l = Math.hypot(dx, dz); for (let s = 3; s < l - 2; s += 6) { const x = p[i - 1][0] + (dx * s) / l, z = p[i - 1][1] + (dz * s) / l, a = free(x, z, -dz / l, dx / l), b = free(x, z, dz / l, -dx / l); if (a < 18 && b < 18) gaps.push(a + b); if (Math.min(a, b) > 2.2) sides.push(Math.min(a, b)); } }
       if (gaps.length > 2) { gaps.sort((a, b) => a - b); gap = gaps[Math.floor(gaps.length * 0.25)]; const most = Math.max(gap - 2 * WALK, r.one ? 3.5 : 5); if (r.w > most) { r.w = most; r.known += '+walls'; } }
+      // Nor may a wall on one side alone stand on its very edge: that street is narrower all along, and has room for a narrow pavement there. Not where trams run in it.
+      if (sides.length > 2 && !railed(p, r.w)) { sides.sort((a, b) => a - b); const most = Math.max(2 * (sides[Math.min(3, Math.floor(sides.length * 0.08))] - EDGE), r.one ? 3.5 : 5.5); if (r.w > most) { r.w = most; r.known += '+wall'; } }
     }
     if (p.length > 1 && !underground(e.tags)) between(p, r);
     if (KERBED[e.id]) r.w = KERBED[e.id];
@@ -167,9 +173,24 @@ export function roadways({ index, geo }) {
   }
   for (const list of ends.values()) for (const a of list) {
     const b = list.filter((o) => o !== a && o.d[0] * a.d[0] + o.d[1] * a.d[1] < -0.9 && o.r.one === a.r.one).sort((o, q) => Math.abs(o.r.w - a.r.w) - Math.abs(q.r.w - a.r.w))[0];
+    if (b && b.r.known.endsWith('+wall') && a.r.w - b.r.w > 0.3) (a.r.ease ??= [])[a.k] = b.r.w; // it narrows slowly towards it (`eased`)
     if (b) a.r.at[a.k] = (a.r.shift + b.r.shift * (a.k === b.k ? -1 : 1)) / 2;
   }
   return out;
+}
+
+/** A street by its widths, [{ p, w }], that becomes narrower towards an end where the next one is: a hand's breadth at a time, so that the kerb runs smoothly. */
+const SLOW = 9, NOTCH = 0.3;
+export function eased(pts, w, ease) {
+  let middle = pts; const before = [], after = [], long = (p) => p.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0), whole = long(pts);
+  const split = (p, d) => { let s = 0; for (let i = 1; i < p.length; i++) { const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (s + l >= d) { const t = (d - s) / (l || 1), m = p[i].map((v, c) => p[i - 1][c] + (v - p[i - 1][c]) * t); return [[...p.slice(0, i), m], [m, ...p.slice(i)]]; } s += l; } return [p, []]; };
+  for (const k of [0, 1]) if (ease?.[k] < w) {
+    const n = Math.ceil((w - ease[k]) / NOTCH), each = Math.min(((w - ease[k]) / 2) * SLOW, whole * 0.4) / n; if (each < 0.5) continue;
+    if (k) middle = [...middle].reverse();
+    for (let i = 0; i < n; i++) { const [a, b] = split(middle, each); if (b.length < 2) break; middle = b; const v = Math.round((ease[k] + ((w - ease[k]) * (i + 0.5)) / n) * 10) / 10; if (k) after.unshift({ p: a.reverse(), w: v }); else before.push({ p: a, w: v }); }
+    if (k) middle = [...middle].reverse();
+  }
+  return [...before, { p: middle, w }, ...after];
 }
 
 /** Where the lanes of a roadway lie: how far to the right of its middle each begins and ends. What the width leaves over is beside the kerbs; if it is too little, all lanes are narrower. */

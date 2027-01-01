@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { noise, type Cell, type Face, type Point } from '../../landmarks/builder';
-import type { Terrain } from '../../terrain';
+import type { Pieces } from '../../../breath';
+import { draping, type Faces } from '../onland';
 import { DECAL, canvas } from './textures';
 import { Works, face, lantern } from './kit';
 
@@ -194,16 +195,9 @@ function railing(b: Works, p: Path, y: Height): void {
 }
 
 /** Paving drawn on a copy of the ground, so that it lies exactly on it. `paint` draws in metres from the corner (x0, z0). */
-function carpet(terrain: Terrain, x0: number, z0: number, x1: number, z1: number, scale: number, paint: (c: CanvasRenderingContext2D) => void): THREE.Mesh {
-  const step = 10, nx = (x1 - x0) / step, nz = (z1 - z0) / step, pos: number[] = [], uv: number[] = [], idx: number[] = [];
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const x = x0 + i * step, z = z0 + j * step, k = pos.length / 3;
-    pos.push(x, terrain.height(x, z)!, z); uv.push(i / nx, 1 - j / nz);
-    if (i < nx && j < nz) idx.push(k, k + nx + 1, k + 1, k + 1, k + nx + 1, k + nx + 2); // cut the same way as in ground.ts
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx); g.computeVertexNormals();
+function* carpet(faces: Faces, x0: number, z0: number, x1: number, z1: number, scale: number, paint: (c: CanvasRenderingContext2D) => void): Pieces<THREE.Mesh> {
+  const g = yield* draping(faces, [{ p: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], css: '#ffffff' }], 1), pos = g.getAttribute('position'), uv = g.getAttribute('uv');
+  g.deleteAttribute('color'); for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - x0) / (x1 - x0), 1 - (pos.getZ(i) - z0) / (z1 - z0));
   const map = canvas((x1 - x0) * scale, (z1 - z0) * scale, (c) => { c.scale(scale, scale); c.translate(-x0, -z0); paint(c); });
   const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }));
   mesh.receiveShadow = true;
@@ -211,8 +205,10 @@ function carpet(terrain: Terrain, x0: number, z0: number, x1: number, z1: number
 }
 const trace = (c: CanvasRenderingContext2D, p: Path): void => { c.beginPath(); p.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z))); };
 
-export function carpets(terrain: Terrain): THREE.Mesh[] {
-  const gravel = carpet(terrain, -60, 90, 100, 260, 6, (c) => {
+/** The square before the palace and the one before the university: where they lie, from corner to corner. */
+export const CARPETS = [[-60, 90, 100, 260], [340, 320, 450, 410]] as const;
+export function* carpets(faces: Faces): Pieces<THREE.Mesh[]> {
+  const gravel = yield* carpet(faces, ...CARPETS[0], 6, (c) => {
     // A border of flowers and lawn on the side of the queen's statue.
     c.lineJoin = c.lineCap = 'round';
     trace(c, GRAVEL); c.closePath(); c.fillStyle = '#c4a792'; c.fill();
@@ -225,7 +221,7 @@ export function carpets(terrain: Terrain): THREE.Mesh[] {
     for (const [css, w] of [['#4a6a34', 2.6], ['#c97aa4', 1.6]] as const) { c.strokeStyle = css; c.lineWidth = w; trace(c, [[-33, 246], [-22, 247], [-8, 249], [8, 250], [22, 248]]); c.stroke(); }
     for (let i = 0; i < 260; i++) { const t = noise(i + 0.2); c.fillStyle = ['#e7a9c6', '#b4588b', '#5d7d3e'][i % 3]; c.fillRect(-33 + t * 55, 246.2 + Math.sin(t * 2.6) * 2.8 + (noise(i + 0.7) - 0.5) * 1.6, 0.3, 0.3); }
   });
-  const setts = carpet(terrain, 340, 320, 450, 410, 16, (c) => {
+  const setts = yield* carpet(faces, ...CARPETS[1], 16, (c) => {
     trace(c, UNIVERSITY); c.closePath(); c.save(); c.clip();
     c.fillStyle = '#a9a59c'; c.fillRect(340, 320, 110, 90);
     c.translate(345.5, 360.1); c.rotate(Math.atan2(44.5, 75.4)); // x along Karl Johans gate, y away from the square

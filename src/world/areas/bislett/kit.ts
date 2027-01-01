@@ -112,35 +112,3 @@ export const outline = (...q: (readonly [x: number, z: number])[]): Plan => { co
 /** Lowest and highest ground along an outline. */
 export const ground = (p: Plan, y: Height): [number, number] => { const h = walls(p).flatMap((f) => [0, 0.5, 1].map((t) => y(f.u + f.du * f.len * t, -(f.v + f.dv * f.len * t)))); return [Math.min(...h), Math.max(...h)]; };
 
-/** Paving that lies exactly on the ground: cut along the same triangles as the terrain (see ground.ts and karljohansgate/paving.ts). */
-export function drape(y: Height, patches: { p: [x: number, z: number][]; css: string }[], tile: number): THREE.BufferGeometry {
-  type Spot = [number, number];
-  const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [], c = new THREE.Color(), G = 10;
-  const cut = (p: Spot[], a: number, b: number, m: number): Spot[] => p.flatMap((q, i) => {
-    const r = p[(i + 1) % p.length], d = a * q[0] + b * q[1] - m, e = a * r[0] + b * r[1] - m, out: Spot[] = d <= 0 ? [q] : [];
-    if (d * e < 0) { const t = d / (d - e); out.push([q[0] + (r[0] - q[0]) * t, q[1] + (r[1] - q[1]) * t]); }
-    return out;
-  });
-  for (const { p, css } of patches) {
-    const xs = p.map((q) => q[0]), zs = p.map((q) => q[1]), l = Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]), dx = (p[1][0] - p[0][0]) / l, dz = (p[1][1] - p[0][1]) / l;
-    c.set(css);
-    for (let i = Math.floor(Math.min(...xs) / G); i * G < Math.max(...xs); i++) for (let j = Math.floor(Math.min(...zs) / G); j * G < Math.max(...zs); j++) {
-      const x = i * G, z = j * G, h = [y(x, z), y(x + G, z), y(x, z + G), y(x + G, z + G)], square = cut(cut(cut(cut(p, -1, 0, -x), 1, 0, x + G), 0, -1, -z), 0, 1, z + G);
-      for (const s of [1, -1]) {
-        const q = square.length > 2 ? cut(square, s, s, s * (x + z + G)) : [], k = pos.length / 3;
-        if (q.length < 3) continue;
-        for (const [a, b] of q) {
-          const u = (a - x) / G, v = (b - z) / G;
-          pos.push(a, s > 0 ? h[0] + (h[1] - h[0]) * u + (h[2] - h[0]) * v : h[3] + (h[2] - h[3]) * (1 - u) + (h[1] - h[3]) * (1 - v), b); col.push(c.r, c.g, c.b);
-          uv.push(((a - p[0][0]) * dx + (b - p[0][1]) * dz) / tile, ((a - p[0][0]) * dz - (b - p[0][1]) * dx) / tile);
-        }
-        const turn = (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]) > 0;
-        for (let n = 2; n < q.length; n++) idx.push(k, k + (turn ? n : n - 1), k + (turn ? n - 1 : n));
-      }
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx); g.computeVertexNormals();
-  return g;
-}

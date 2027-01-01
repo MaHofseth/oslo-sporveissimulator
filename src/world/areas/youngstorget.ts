@@ -10,7 +10,7 @@ import { geometry } from '../decks/model';
 import { inside } from '../index2d';
 import { Mesher, type Part } from '../mesh';
 import { Terrain } from '../terrain';
-import { drape } from './bislett/kit';
+import { draping, OnLand } from './onland';
 import { LIT, prism, spots, type Spot } from './gronland/kit';
 import { setts } from './karljohansgate/textures';
 import { Strollers, type Passing } from './karljohansgate/crowd';
@@ -28,7 +28,7 @@ type Building = ChunkData['buildings'][number];
 
 /** Metres from a point to the box this covers, 0 inside it. */
 const away = (x: number, z: number): number => Math.hypot(Math.max(0, BOX[0] - x, x - BOX[2]), Math.max(0, BOX[1] - z, z - BOX[3]));
-/** The paving of the square and the street, as patches for drape(): setts, then slabs. */
+/** The paving of the square and the street, as patches for draping(): setts, then slabs. */
 export function patches(): { setts: Spot[][]; slabs: Spot[][] } {
   const street = paving(), band = (t0: number, t1: number, w: number): Spot[] => [at(ACROSS, t0, -w), at(ACROSS, t1, -w), at(ACROSS, t1, w), at(ACROSS, t0, w)];
   return { setts: [[...PLAZA], ...street.setts], slabs: [band(2, 96, 3), ...street.slabs] };
@@ -69,7 +69,8 @@ export class Youngstorget implements Area {
   private find([x, z]: Spot): Building | undefined { for (const c of this.terrain.cells.values()) for (const b of c.data?.buildings ?? []) if (inside(x, z, b.p)) return b; return undefined; }
 
   private *make(): Generator<void> {
-    const g = (x: number, z: number): number => this.terrain.height(x, z) ?? 10, set: Sets = { wall: new Mesher(...MIDDLE), glass: new Mesher(...MIDDLE), sign: new Mesher(...MIDDLE, true) }, walls: number[] = [];
+    const on = new OnLand(this.terrain), g = on.y; yield* on.begin();
+    const set: Sets = { wall: new Mesher(...MIDDLE), glass: new Mesher(...MIDDLE), sign: new Mesher(...MIDDLE, true) }, walls: number[] = [];
     const hus = this.find(FOLKETS_HUS), hall = this.find(KONGRESS);
     if (hus) { const p = spots(hus.p); yield* folketsHus(set, p, hus.h, g); prism(walls, p, Math.min(...p.map((q) => g(...q))) - 1, g(...FOLKETS_HUS) + hus.h); }
     if (hall) { const p = spots(hall.p); yield* kongress(set, p, hall.h, g); prism(walls, p, Math.min(...p.map((q) => g(...q))) - 1, g(...KONGRESS) + hall.h); }
@@ -80,10 +81,10 @@ export class Youngstorget implements Area {
     this.add(this.group, set.sign.part(), new THREE.MeshStandardMaterial({ map: sign(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })); yield;
 
     // The paving, lying on the ground as it is drawn.
-    const lay = (x: number, z: number): number => g(x, z) + 0.03, { setts: s1, slabs: s2 } = patches(), small = setts(); yield; const big = slabs(); yield;
+    const { setts: s1, slabs: s2 } = patches(), small = setts(); yield; const big = slabs(); yield;
     for (const [list, map, tile, offset] of [[s1, small, 2.6, 1], [s2, big, 4, 2]] as const) {
       const mat = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -offset, polygonOffsetUnits: -4 * offset }), parts: THREE.BufferGeometry[] = [];
-      for (let i = 0; i < list.length; i += 4) { parts.push(drape(lay, list.slice(i, i + 4).map((p) => ({ p: p.map(([x, z]): [number, number] => [x, z]), css: '#ffffff' })), tile)); yield; }
+      for (let i = 0; i < list.length; i += 4) { parts.push(yield* draping(on.faces, list.slice(i, i + 4).map((p) => ({ p: p.map(([x, z]): [number, number] => [x, z]), css: '#ffffff' })), tile, 0.03)); yield; }
       const m = new THREE.Mesh(mergeGeometries(parts), mat); for (const q of parts) q.dispose(); m.receiveShadow = true; this.group.add(m); this.floors.push(mat); yield;
     }
 
@@ -100,7 +101,7 @@ export class Youngstorget implements Area {
     this.strollers = new Strollers(g, new THREE.Vector3(SQUARE[0], g(...SQUARE), SQUARE[1]), [...squareRounds(), ...streetRounds()].map((r) => r.map(([x, z]): [number, number] => [x, z])), 110);
     this.strollers.dress(this.weather); this.near.add(this.strollers.mesh);
     for (const m of [...this.group.children, ...this.near.children]) if (m !== this.near && m !== this.strollers.mesh) { m.updateMatrix(); m.matrixAutoUpdate = false; }
-    this.setWeather(this.weather);
+    this.setWeather(this.weather); on.end();
   }
   private add(to: THREE.Group, part: Part | undefined, mat: THREE.Material, cast = false): THREE.Mesh | undefined {
     if (!part) return undefined;

@@ -12,7 +12,7 @@ export const FALL = 0.35, RISE = 0.25;
 export const TILE = { along: 3, across: 6, kerb: 0.16 };
 /** Metres: so far at most a strip reaches over the border of the chunk it belongs to, which is the one its kerb lies in. */
 export const OVER = 6;
-const UNDER = 0.06, RING = 7;
+const UNDER = 0.06, RING = 6;
 
 type Height = (x: number, z: number) => number;
 
@@ -34,8 +34,7 @@ export function mesh(strips: readonly Strip[], x0: number, z0: number, height: H
       const at = (r: number, up: number, ax: number, ay: number, az: number, shade: number, across: number): void => { const px = x + nx * r, pz = z + nz * r; put(px, height(px, pz) + up, pz, ax, ay, az, shade, s, across); };
       const mid = Math.max(w * 0.5, w - 1.2);
       at(0, -UNDER, -nx, 0.1, -nz, 0.5, TILE.kerb * 0.9);
-      at(0.006, h - 0.022, -nx, 0.25, -nz, 0.86, 0.02);
-      at(0.035, h, gx, 1, gz, 1, 0.03);
+      at(0.008, h - 0.008, gx - nx, 0.8, gz - nz, 0.95, 0.02); // the edge of the stone, rounded by its light alone
       at(TILE.kerb, h, gx, 1, gz, 1, TILE.kerb);
       at(mid, h + ((b - h) * mid) / w, gx, 1, gz, 1, mid);
       at(w, b, gx + nx * 0.2 * (1 - wall), 1, gz + nz * 0.2 * (1 - wall), wall ? 0.76 : 0.97, w); // darker in the corner by the wall

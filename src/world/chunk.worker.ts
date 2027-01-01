@@ -29,6 +29,7 @@ import { placeLineSignals } from './linesignals';
 import { COARSE, Mesher, PLAIN, SHARP, TILE, type ChunkResult, type Part, type Result } from './mesh';
 import { water } from './lakes';
 import { mouthsOf, portal, type Mouth } from './mouths';
+import { onto, shadow } from './mound';
 import { placePointSignals } from './pointsignals';
 import { built, charting, digging, land } from './land';
 import { Scenery } from './scenery';
@@ -75,7 +76,7 @@ let mouths: Mouth[] = [];
 let dug: Dug[] = [];
 /** Houses along line 13 in the west that are made here and not by an area. */
 let west: Standing[] = [];
-const painters = new Map<string, Painter>(), laid = new Map<string, Laid>(), indices = new Map<string, Index2d>(), banks = new Map<string, Row[]>(), stones = new Map<string, Set<string>>();
+const painters = new Map<string, Painter>(), laid = new Map<string, Laid>(), indices = new Map<string, Index2d>(), banks = new Map<string, Row[]>(), stones = new Map<string, Set<string>>(), earths = new Map<string, Earth>();
 /** So many painters are kept on a phone. */
 const PAINTERS = 6;
 /** What was missing round a chunk when the last three of those were made for it, where something was. */
@@ -142,7 +143,7 @@ function vergeOf(cell: Cell): Row[] {
 /** Loads a chunk and those it touches. What was made for it while more of them were missing is made anew. */
 async function around(key: string): Promise<Cell> {
   const cell = await terrain.around(key), had = gaps.get(key), lacks = terrain.lacks(key).join();
-  if (had !== undefined && had !== lacks) for (const map of [painters, laid, banks, stones]) map.delete(key);
+  if (had !== undefined && had !== lacks) for (const map of [painters, laid, banks, stones, earths]) map.delete(key);
   if (lacks) gaps.set(key, lacks); else gaps.delete(key);
   return cell;
 }
@@ -153,6 +154,23 @@ function brooked(c: Cell): Cell {
   if (!lines.has(data)) lines.set(data, data.streams);
   data.streams = brooks({ areas: data.areas, streams: lines.get(data) }, height); return c;
 }
+/** How a street's tunnel is fitted into the land round its mouth. */
+const place = (town: (x: number, z: number) => boolean = () => false): Parameters<typeof portal>[2] => ({ height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => surroundings.building(x, z) || tracks.distance(x, z) < 4 || built(x, z), town });
+/** Whether the land is paved in a chunk, for that. */
+const builtUp = (cell: Cell): ((x: number, z: number) => boolean) => { const busy = scenery.town(cell), parks = (cell.data?.areas ?? []).filter((a) => a.t !== 'p'); return (x, z) => busy(x, z) && !parks.some((a) => inside(x, z, a.p)); };
+/** The earth over the tunnels of the tracks and of the streets in and round a chunk, which becomes a part of its ground (mound.ts). */
+interface Earth { tubes?: Part; streets?: Part }
+function earthOf(cell: Cell): Earth {
+  let e = earths.get(cell.key); const { size } = terrain, x0 = cell.i * size, z0 = cell.j * size;
+  if (!e) {
+    const near = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => `${cell.i + a}_${cell.j + b}`)), own = new Mesher(x0, z0), turf = new Mesher(x0, z0);
+    for (const m of mouths) { const key = `${Math.floor(m.x / size)}_${Math.floor(m.z / size)}`, c = near.includes(key) && m.x > x0 - 40 && m.z > z0 - 40 && m.x < x0 + size + 40 && m.z < z0 + size + 40 ? terrain.cells.get(key) : undefined; if (c) portal(own, m, place(builtUp(c)), turf); }
+    earths.set(cell.key, e = { tubes: tracks.earth(near, x0, z0, { ...surroundings, drawn: (x, z) => { const c = terrain.cells.get(`${Math.floor(x / size)}_${Math.floor(z / size)}`); return c ? drawnFor(terrain, c)(x, z) : drawn(x, z); } }), streets: turf.part() });
+  }
+  return e;
+}
+/** A square of a chunk's ground, with that earth. */
+const grounded = (cell: Cell, x0: number, z0: number, span: number): Part => { const { tubes, streets } = earthOf(cell), ox = x0 - cell.i * terrain.size, oz = z0 - cell.j * terrain.size; return onto(onto(patch(terrain, cell, x0, z0, span), tubes, ox, oz, span), streets, ox, oz, span); };
 async function painter(key: string): Promise<Painter> {
   const c = await around(key);
   let p = painters.get(key);
@@ -160,7 +178,7 @@ async function painter(key: string): Promise<Painter> {
     if (p) { painters.delete(key); painters.set(key, p); }
     for (const k of painters.keys()) { if (painters.size < PAINTERS) break; if (k !== key) painters.delete(k); }
   }
-  if (!p) painters.set(key, p = new Painter(brooked(c), tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road, drawnFor(terrain, c)));
+  if (!p) { const earth = earthOf(c), at = [c.i * terrain.size, c.j * terrain.size] as const; painters.set(key, p = new Painter(brooked(c), tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road, drawnFor(terrain, c), { tubes: shadow(earth.tubes, ...at), streets: shadow(earth.streets, ...at) })); }
   return p;
 }
 
@@ -181,10 +199,8 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   add('sea', sea.part());
   const lines = pylons(data?.power, x0, z0); if (lines.towers) parts.push({ mat: 'prop', part: lines.towers, solid: 1 });
   const track = tracks.build(key, x0, z0, { ...surroundings, drawn: drawnFor(terrain, cell), stones: (x, z) => stonesOf(cell).has(`${x}_${z}`) });
-  const portals = new Mesher(x0, z0), busy = scenery.town(cell), parks = (data?.areas ?? []).filter((a) => a.t !== 'p');
-  for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) {
-    portal(portals, m, { height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => surroundings.building(x, z) || tracks.distance(x, z) < 4 || built(x, z), town: (x, z) => busy(x, z) && !parks.some((a) => inside(x, z, a.p)) });
-  }
+  const portals = new Mesher(x0, z0), lawn = new Mesher(x0, z0), stony = builtUp(cell);
+  for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) portal(portals, m, place(stony), lawn); // the lawn on it is the ground's
   kerbs(portals, (await painter(key)).edges, drawnFor(terrain, cell), x0, z0, size);
   const front = portals.part();
   if (front) parts.push({ mat: 'prop', part: front, solid: 1 });
@@ -219,7 +235,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   const all = allRoads(data, x0, z0), walks = footways(all), far0 = data?.roads.length ?? 0;
   const bedded = (r: ChunkData['roads'][number]): ChunkResult['streets'][number] => { const { w, p, o, l, h, far } = r, f = walks.get(r); return { w, p, o, l, h, ...(far && { far }), ...(f && { f }) }; };
   const result: ChunkResult = {
-    kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: all.slice(0, far0).filter(driven).map(bedded).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: far && waits(terrain, tracks, cell) ? rough(cell, size) : patch(terrain, cell, x0, z0, size), parts, forests, walks: feet,
+    kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: all.slice(0, far0).filter(driven).map(bedded).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: far && waits(terrain, tracks, cell) ? rough(cell, size) : grounded(cell, x0, z0, size), parts, forests, walks: feet,
     quiet: all.slice(far0).filter(driven).map(bedded), mouths: (data?.roads ?? []).filter(crosses).map(({ w, p }) => ({ w, p })), ...(lacks.length && { lacks }),
     bikes: data && stands({ ...data, trees: [...data.trees, ...extra.trees, ...extra.wood] }, halts, { x: x0, z: z0, size }, {
       road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), height: drawn, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),
@@ -301,13 +317,13 @@ async function handle(m: Request): Promise<void> {
     west = [...standing(m.net), ...standing(m.net, EKEBERGLINE, 'el')];
   } else if (m.type === 'forget') {
     terrain.forget(m.x, m.z, m.beyond);
-    for (const map of [painters, indices, laid, banks, gaps]) for (const k of map.keys()) if (!terrain.cells.has(k)) map.delete(k);
+    for (const map of [painters, indices, laid, banks, gaps, earths]) for (const k of map.keys()) if (!terrain.cells.has(k)) map.delete(k);
   } else if (m.type === 'walks') {
     const cell = await around(m.key), { size } = terrain, walks = footing(walksOf(cell).strips, cell.i * size, cell.j * size, size);
     post.postMessage({ kind: 'walks', id: m.id, key: m.key, walks }, under(walks));
   } else if (m.type === 'chunk') await chunk(m.id, m.key, m.weather, m.res, m.far);
   else if (m.type === 'detail') {
-    const cell = await around(m.key), { size } = terrain, parts = detail(cell), ground = waits(terrain, tracks, cell) ? patch(terrain, cell, cell.i * size, cell.j * size, size) : undefined;
+    const cell = await around(m.key), { size } = terrain, parts = detail(cell), ground = waits(terrain, tracks, cell) ? grounded(cell, cell.i * size, cell.j * size, size) : undefined;
     post.postMessage({ kind: 'detail', id: m.id, key: m.key, parts, ground }, [...parts.map(({ part }) => part), ...(ground ? [ground] : [])].flatMap(buffers));
   }
   else {
@@ -316,7 +332,7 @@ async function handle(m: Request): Promise<void> {
     const key = tile ? `${Math.floor((x0 + 1) / size)}_${Math.floor((z0 + 1) / size)}` : m.key;
     const p = await painter(key), texture = p.paint(x0, z0, tile ? TILE : size, tile ? m.res ?? SHARP : terrain.cells.get(key)?.data ? Math.min(m.res ?? COARSE, COARSE) : PLAIN, m.weather);
     if (!tile) return post.postMessage({ kind: 'paint', id: m.id, key: m.key, weather: m.weather, texture }, [texture]);
-    const ground = patch(terrain, terrain.cells.get(key)!, x0, z0, TILE);
+    const ground = grounded(terrain.cells.get(key)!, x0, z0, TILE);
     post.postMessage({ kind: 'tile', id: m.id, key: m.key, weather: m.weather, ground, texture }, [texture, ground.pos.buffer, ground.nor!.buffer, ground.uv!.buffer, ground.idx!.buffer] as Transferable[]);
   }
 }

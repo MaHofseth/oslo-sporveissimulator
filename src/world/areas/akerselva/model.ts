@@ -1,7 +1,7 @@
 /** Draws Akerselva: its water, the walls and edges of its banks, its falls, and the bridges over it with the figures on Ankerbrua. */
 import { RIVER as VATERLAND } from '../gronland/plan';
 import { Deck, KERB, out, type Station } from '../../decks';
-import { CONCRETE, drawDeck, railing, type Works } from '../../decks/model';
+import { CONCRETE, drawDeck, pavements, railing, type Works } from '../../decks/model';
 import { rgb, type Mesher, type RGB, type Vec } from '../../mesh';
 import { BENDS, DEEP, FALL, aside, bank, beside, type Bend, type Bridge } from './plan';
 import { ENDS } from './survey';
@@ -148,6 +148,7 @@ function arch(w: Works, d: Deck, bridge: Bridge): void {
   // tram's rails go on, and the street's bed with them.
   const past = nybrua ? 0 : 0.6, on = (q: Station, by: number): Station => ({ ...q, x: q.x + q.dx * by, z: q.z + q.dz * by }), r = past ? [on(d.stations[0], -past), ...d.stations, on(d.stations[d.stations.length - 1], past)] : d.stations;
   for (let k = 1; k < r.length; k++) w.road.quad(out(r[k - 1], -half + (nybrua ? 0 : 0.45), -0.012), out(r[k - 1], half - (nybrua ? 0 : 0.45), -0.012), out(r[k], half - (nybrua ? 0 : 0.45), -0.012), out(r[k], -half + (nybrua ? 0 : 0.45), -0.012), rgb('#ffffff'));
+  pavements(w, d);
   if (bridge.name === 'Ankerbrua') figures(w, d, face - 0.22);
 }
 

@@ -117,14 +117,14 @@ export async function town(folder: 'map' | 'old' = 'map'): Promise<{ net: Networ
   for (const s of SITES) for (const c of s.cuts) { const q = c.deck.stations[0], to = new Works(Math.round(q.x), Math.round(q.z)), inner = new Mesher(to.x0, to.z0); drawCut(to, inner, c); works(`the cutting ${c.plan.name}`, to, inner); }
   for (const p of PORTALS) { const to = new Works(Math.round(p.x), Math.round(p.z)); drawMouth(to, p); works('a portal', to); }
   for (const s of (new MetroStructures(net) as unknown as { sites: { x: number; z: number; r: number; draw(to: Works, ground: typeof height, inner: Mesher): void }[] }).sites) { const to = new Works(Math.round(s.x), Math.round(s.z)), inner = new Mesher(to.x0, to.z0); s.draw(to, drawn, inner); works('a structure of the metro', to, inner); }
-  const mouths = mouthsOf(net.mouths), props = new Map<string, Part | undefined>();
-  const tubes = (key: string): Part | undefined => { if (!props.has(key)) { const [i, j] = key.split('_').map(Number); props.set(key, tracks.runs.has(key) ? tracks.build(key, i * size, j * size, { ...near, drawn: drawnFor(terrain, terrain.cells.get(key)! as Cell) }).props : undefined); } return props.get(key); };
+  const mouths = mouthsOf(net.mouths), props = new Map<string, (Part | undefined)[]>();
+  const tubes = (key: string): (Part | undefined)[] => { if (!props.has(key)) { const [i, j] = key.split('_').map(Number); const own = { ...near, drawn: drawnFor(terrain, terrain.cells.get(key)! as Cell) }; props.set(key, tracks.runs.has(key) ? [tracks.build(key, i * size, j * size, own).props, tracks.earth([key], i * size, j * size, own)] : []); } return props.get(key)!; };
 
   const pile = (key: string): { pile: Pile; cut: (x: number, z: number) => boolean } => {
     const cell = terrain.cells.get(key)! as Cell, x0 = cell.i * size, z0 = cell.j * size, M = 6, pile = new Pile([x0 - M, z0 - M, x0 + size + M, z0 + size + M]);
     pile.put('the ground', patch(terrain, cell, x0, z0, size), x0, z0);
     pile.put('a sidewalk', mesh(sidewalks(key, { ...fixed, size, cells: terrain.cells, tracks, density: scenery.mass50(cell), height: drawn }).strips, x0, z0, drawn), x0, z0);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) pile.put(TUBE, tubes(`${cell.i + a}_${cell.j + b}`), x0 + a * size, z0 + b * size);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const part of tubes(`${cell.i + a}_${cell.j + b}`)) pile.put(TUBE, part, x0 + a * size, z0 + b * size);
     const front = new Mesher(x0, z0), busy = scenery.town(cell);
     for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) portal(front, m, { height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => near.building(x, z) || tracks.distance(x, z) < 4, town: busy });
     pile.put('a portal', front.part(), x0, z0);

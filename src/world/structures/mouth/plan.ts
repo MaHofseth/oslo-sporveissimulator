@@ -60,7 +60,7 @@ export const OPERAGATA: DeckPlan = {
   name: 'Operagata over Akerselva', line: [opera(-14, 2.74), opera(0, 2.6), opera(13, 2.46)], half: OPERA_HALF, thick: 0.9, beam: 0.3, walk: true,
   rails: ['bars', 'bars'], abut: [true, true], // walls under its ends close what lies between it and the land, which falls towards the fjord on the south
   // A dashed line down the middle, and the edges of the cycle lanes 1.6 m in from the kerbs.
-  marks: [{ at: 0, dash: [3, 3] }, { at: -4.3 }, { at: 4.3 }],
+  marks: [{ at: 0, dash: [3, 3] }, { at: -4.3 }, { at: 4.3 }], curbs: [[-5.9], [5.9]],
 };
 export const MOUTH: readonly DeckPlan[] = [BOARDWALK, OPERAGATA];
 

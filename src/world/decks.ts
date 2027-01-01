@@ -51,6 +51,8 @@ export interface DeckPlan {
   rails?: readonly [left: Rail, right: Rail];
   /** White lines: metres to the right of the line, dashed if so many metres on and off, from and to if not all along, and width. */
   marks?: readonly { at: number; dash?: readonly [on: number, off: number]; from?: number; to?: number; w?: number }[];
+  /** Raised pavements: each from so many metres to the right of the line out to that edge (to the left if negative), and from and to if not all along. Those of a side that nearly meet are one. */
+  curbs?: readonly (readonly [at: number, from?: number, to?: number])[];
   piers?: readonly Pier[];
   /** End walls under the two ends of the bridge, down to the ground (both). */
   abut?: readonly [boolean, boolean];
@@ -81,6 +83,10 @@ const STEP = 3; // metres between stations
 const EIGHT = 8; // and how many of them share a box in `find`
 /** Height of the kerb along the edges, as decks/model.ts draws it. */
 export const KERB = 0.14;
+/** Height of a raised pavement over the road beside it, as of those along the streets; how far it takes to come down at an end that is not the deck's; and the narrowest there is. */
+const PAVED = 0.12, EASE = 1.5, NARROW = 0.5;
+/** Pieces of pavement on the same side no further apart than this are one, which shifts from the one to the other in between, over at least so many metres for each across. */
+const JOIN = 5, SHIFT = 5;
 /** How much above or below its surface something still counts as being on a deck. */
 export const REACH = 1.3;
 /** Roads that overlap closer together than this are one surface, of which the upper is seen. */
@@ -97,6 +103,8 @@ export class Deck {
   readonly gaps: [number, number][][] = [[], []];
   /** The island inside a closed line: the outer edge of its kerb all round, level with the top of the kerb, and the middle. */
   readonly isle?: { rim: Spot3[]; middle: Spot3 };
+  /** Its raised pavements: the side, and its kerb as [metres along, metres to the right of the line] from one end to the other. */
+  readonly curbs: readonly { side: 0 | 1; at: readonly (readonly [s: number, side: number])[] }[];
   /** Metres from each station to the next, for `find`, which is asked hundreds of thousands of times. */
   private readonly steps: Float64Array;
   /** Boxes round every EIGHT of those, and how far off a place on it can be from the line: most of a long line is ruled out by them. */
@@ -130,6 +138,17 @@ export class Deck {
     this.far = xs.some((x, i) => i > 0 && i + 1 < xs.length && (x - xs[i - 1]) * (xs[i + 1] - x) + (zs[i] - zs[i - 1]) * (zs[i + 1] - zs[i]) < 0.51 * this.steps[i - 1] * this.steps[i]) ? Infinity : 2 * (w - this.beam - 1); // twice its width, but no end to it where it turns by more than 60 degrees
     this.parts = new Float64Array(Math.ceil(this.steps.length / EIGHT) * 4);
     for (let i = 0; i < this.parts.length; i += 4) { const m = i / 4 * EIGHT, X = xs.slice(m, m + EIGHT + 1), Z = zs.slice(m, m + EIGHT + 1); this.parts.set([Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)], i); }
+    this.curbs = ([0, 1] as const).flatMap((side) => {
+      const runs: [number, number][][] = [];
+      for (const [at, a = 0, b = this.length] of (plan.curbs ?? []).filter((c) => (c[0] < 0) === (side === 0)).sort((p, q) => (p[1] ?? 0) - (q[1] ?? 0))) {
+        const last = runs[runs.length - 1], from = a < JOIN ? 0 : a, to = Math.min(this.length, b > this.length - JOIN ? this.length : b);
+        if (last && from - last[last.length - 1][0] < JOIN) {
+          const end = last[last.length - 1], more = Math.max(0, (Math.abs(at - end[1]) * SHIFT - (from - end[0])) / 2), a = Math.min(from + more, to), b = Math.max(end[0] - more, last[last.length - 2][0]);
+          end[0] = b; last.push([a, at], [to, at]);
+        } else runs.push([[from, at], [to, at]]);
+      }
+      return runs.map((at) => ({ side, at }));
+    });
     if (closed && plan.island !== undefined) {
       const rim = this.stations.map((q): Spot3 => { const [x, y, z] = out(q, -q.l - this.beam, KERB); return [x, z, y]; }), m = (k: 0 | 1 | 2): number => rim.reduce((t, p) => t + p[k], 0) / rim.length;
       this.isle = { rim, middle: [m(0), m(1), m(2) + plan.island] };
@@ -152,6 +171,21 @@ export class Deck {
     const i = Math.max(1, Math.min(l.length - 1, f)), a = l[i - 1], b = l[i], t = Math.max(0, Math.min(1, (s - a.s) / (b.s - a.s || 1))), m = (p: number, q: number): number => p + (q - p) * t;
     const dx = m(a.dx, b.dx), dz = m(a.dz, b.dz), d = Math.hypot(dx, dz) || 1;
     return { s, x: m(a.x, b.x), y: m(a.y, b.y), z: m(a.z, b.z), dx: dx / d, dz: dz / d, l: m(a.l, b.l), r: m(a.r, b.r) };
+  }
+  /** Where the kerb of a pavement stands at a place along it, and how high the pavement is there. */
+  kerb(c: Deck['curbs'][number], s: number): { at: number; up: number } | undefined {
+    const l = c.at, n = l.length - 1, [a] = l[0], [b] = l[n]; if (s < a || s > b) return undefined;
+    let k = 1; while (k < n && l[k][0] < s) k++;
+    const [p, x] = l[k - 1], [q, y] = l[k], t = q > p ? (s - p) / (q - p) : 1;
+    return { at: x + (y - x) * t, up: PAVED * Math.min(1, a > 0 ? (s - a) / EASE : 1, b < this.length ? (b - s) / EASE : 1) };
+  }
+  /** How much higher than the road it is at a place on it: on a raised pavement, unless another road carries on beside that. */
+  raised(s: number, side: number): number {
+    for (const c of this.curbs) {
+      if ((side < 0) !== (c.side === 0)) continue;
+      const k = this.kerb(c, s); if (k && Math.abs(side) >= Math.abs(k.at) && !this.gaps[c.side].some(([a, b]) => s > a && s < b)) { const h = this.half(s)[c.side]; return h - Math.abs(k.at) < NARROW ? 0 : k.up; }
+    }
+    return 0;
   }
   /** Whether it is a bridge there. */
   open(s: number): boolean { const { span } = this.plan; return span === undefined || (span !== null && s >= span[0] - 0.01 && s <= span[1] + 0.01); }
@@ -177,7 +211,8 @@ export class Deck {
   /** The top of what is drawn at a place: the road, and in a knot of roads also the kerb of an edge beam beside it, for whoever is up on the road at y, or the island in the middle. */
   surface(x: number, z: number, y = Infinity): number | undefined {
     const f = this.find(x, z);
-    if (f || !this.plan.knot) return f?.y;
+    if (f) return this.curbs.length ? f.y + this.raised(f.s, f.side) : f.y;
+    if (!this.plan.knot) return undefined;
     const k = this.find(x, z, this.beam), side = k && (k.side < 0 ? 0 : 1);
     if (k && (this.closed || (k.s > 0.01 && k.s < this.length - 0.01)) && !this.gaps[side!].some(([a, b]) => k.s > a && k.s < b)) return k.y - y < SEAM / 2 ? k.y + KERB : undefined;
     return this.island(x, z)?.top;

@@ -9,10 +9,11 @@ import type { Area } from '../areas';
 import type { Layer } from '../landmarks/builder';
 import { Terrain } from '../terrain';
 import { PLACES } from './bislett/places';
-import { Town, corners, drape, type Place, type Site, type Skin, type Work } from './bislett/kit';
+import { Town, corners, type Place, type Site, type Skin, type Work } from './bislett/kit';
 import { panes, signs } from './bislett/textures';
 import type { KarlJohan } from './karljohan';
 import { setts, SHOWN, windows } from './karljohansgate/textures';
+import { OnLand, draping } from './onland';
 import { share } from '../turns';
 
 const SIGHT: Record<Weather, number> = { clear: 900, rain: 480, snow: 330 }, SMALL = 220;
@@ -79,7 +80,7 @@ export class Bislett implements Area {
     if (!this.mat) yield* this.materials();
     const { place } = s, y = (x: number, z: number): number => this.terrain.height(x, z) ?? 0, raw = (id: number): number[] => this.marks.get(`bi-${id}`)?.p ?? [];
     const site: Site = { y, raw, plan: (id, straight) => corners(raw(id), straight), others: (id) => Object.keys(place.tall).filter((k) => +k !== id).map((k) => corners(raw(+k))) };
-    if (place.paved) { s.floor = new THREE.Mesh(drape(y, place.paved, 4), this.mat!.sett); s.floor.receiveShadow = true; s.group.add(s.floor); this.setWeather(this.weather); yield; }
+    if (place.paved) { const on = new OnLand(this.terrain); yield* on.begin(); const laid = yield* draping(on.faces, place.paved, 4); on.end(); s.floor = new THREE.Mesh(laid, this.mat!.sett); s.floor.receiveShadow = true; s.group.add(s.floor); this.setWeather(this.weather); yield; }
     yield* this.gather(place.big(site), s.group, s.group, true);
     if (place.small) yield* this.gather(place.small(site), s.small, s.plants, false, this.things[this.spots.indexOf(s)]);
   }

@@ -31,7 +31,8 @@ import { MetroStructures } from '../src/world/metro/structures';
 import { layout } from '../src/world/stops/layout';
 import { JAR_CUT, lidded } from '../src/world/structures/west/land';
 import { Terrain } from '../src/world/terrain';
-import { CONCRETE, EARTH, Tracks, TURF } from '../src/world/tracks';
+import { TURF } from '../src/world/mound';
+import { CONCRETE, Tracks } from '../src/world/tracks';
 
 const net: NetworkData = JSON.parse(readFileSync('public/map/network.json', 'utf8'));
 const size = net.chunkSize, known = new Set(net.chunks);
@@ -48,7 +49,7 @@ function put(name: string, p: ArrayLike<number>, idx: ArrayLike<number> | null |
   const n = idx ? idx.length : p.length / 3, v = new THREE.Vector3();
   for (let i = 0; i + 2 < n; i += 3) {
     for (let c = 0; c < 3; c++) { const k = idx ? idx[i + c] : i + c; v.set(p[k * 3] + x0, p[k * 3 + 1], p[k * 3 + 2] + z0); if (m) v.applyMatrix4(m); pos.push(v.x, v.y, v.z); }
-    const k = (idx ? idx[i] : i) * 4, inner = !!col && col[k + 3] === 0, outer = !!col && !inner && [EARTH, TURF, CONCRETE].some((q) => q.every((c, j) => col[k + j] === c));
+    const k = (idx ? idx[i] : i) * 4, inner = !!col && col[k + 3] === 0, outer = !!col && !inner && [TURF, CONCRETE].some((q) => q.every((c, j) => col[k + j] === c));
     kind.push(tag * SHIFT + (inner ? INNER : 0) + (outer ? OUTER : 0) + (two ? TWO : 0) + more);
   }
 }
@@ -88,7 +89,7 @@ beforeAll(async () => {
   const near = { road: (x: number, z: number) => plan(x, z).road(x, z), building: (x: number, z: number, least = 0) => plan(x, z).building(x, z, least), height };
   for (const k of keys) if (tracks.runs.has(k)) {
     const [i, j] = k.split('_').map(Number), t = tracks.build(k, i * size, j * size, near);
-    for (const [name, p] of [[TUBE, t.props], ['a lamp', t.lights], ['a sign', t.signs]] as const) if (p) put(name, p.pos, p.idx, i * size, j * size, false, name === TUBE ? p.col : undefined);
+    for (const [name, p] of [[TUBE, t.props], [TUBE, tracks.earth([k], i * size, j * size, near)], ['a lamp', t.lights], ['a sign', t.signs]] as const) if (p) put(name, p.pos, p.idx, i * size, j * size, false, name === TUBE ? p.col : undefined);
   }
   for (const d of DRESSED) { const kit = rooms(0, 0); d.draw(net, kit); for (const m of MATERIALS) { const p = kit[m].part(); if (p) put(`the hall of ${d.station}`, p.pos, p.idx, 0, 0, true); } }
   for (const p of layout(net)) if (p.metro) for (const run of p.runs) for (let i = 0; i < run.length; i++) {

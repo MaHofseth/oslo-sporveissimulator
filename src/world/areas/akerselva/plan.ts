@@ -73,9 +73,13 @@ export const measured = (x: number, z: number): boolean => land.has(key(Math.rou
 
 // ---------- the bridges ----------
 export type Bridge = (typeof BRIDGES)[number];
+/** Where the pavements over the larger ones begin. Nybrua has its own, in areas/lokka. */
+const CURBS: Readonly<Record<string, DeckPlan['curbs']>> = {
+  'Hausmanns bru': [[-11.5, 0, 10], [-10.1, 14, 18], [-8.6, 22, 99], [7.6, 0, 10], [9, 14, 18], [10.6, 22, 99]], 'Ankerbrua': [[-4.5], [4.5]], 'Vaterlands bru': [[-5.9], [5.6]], 'Grünerbrua': [[-4.4], [4.4]], 'Sannerbrua': [[-4.9], [4.9]],
+};
 /** Stone arches carry the streets; the paths go over on decks of steel or wood with railings. Over Nybrua's edges stand the railings of areas/lokka. */
 const rails = (b: Bridge): Rail => (b.arch ? 'wall' : 'bars');
 export const PLANS: readonly (DeckPlan & { bridge: Bridge })[] = BRIDGES.map((b) => ({
   bridge: b, name: b.name || `Akerselva ${b.id}`, line: b.line.map(([x, z, y]): Spot3 => [x, z, y]), half: [b.half, b.half] as const,
-  thick: b.arch ? 1 : b.foot ? 0.55 : 0.9, beam: b.arch ? 0.5 : 0.3, rails: [rails(b), rails(b)] as const, foot: b.foot, walk: !b.foot, abut: [false, false] as const,
+  thick: b.arch ? 1 : b.foot ? 0.55 : 0.9, beam: b.arch ? 0.5 : 0.3, rails: [rails(b), rails(b)] as const, foot: b.foot, walk: !b.foot, curbs: CURBS[b.name], abut: [false, false] as const,
 }));

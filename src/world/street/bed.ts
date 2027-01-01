@@ -877,6 +877,11 @@ let rails: Rails | undefined;
 /** The roads of chunks further off than the world has any, for the walls that are built there before it comes (metro/structures.ts): their tops lie on the land with the roads in it. */
 const further: ((key: string) => readonly Road[] | undefined)[] = [];
 export function lend(roads: (key: string) => readonly Road[] | undefined): void { further.push(roads); }
+let listed: ((key: string) => readonly Road[] | undefined) | undefined;
+/** Makes the beds of some chunks, a little at a time, for who is about to ask for many heights there. */
+export function* layAhead(keys: Iterable<string>): Pieces<void> {
+  for (const k of keys) { const list = listed?.(k); if (!list || !begin) continue; for (let more = true; more;) { const until = performance.now() + 3; more = !bedAhead(list, () => performance.now() < until); yield; } }
+}
 /**
  * Lays the roads into the land that land.ts gives: `roads(key)` is the list of roads of a chunk, as long as it is loaded.
  * The main thread, the worker that makes the ground and the tests each call it once.
@@ -886,9 +891,10 @@ export function* railsSoon(net: Pick<NetworkData, 'edges'>): Pieces<void> { if (
 export function pave(net: Pick<NetworkData, 'edges' | 'chunkSize'>, roads: (key: string) => readonly Road[] | undefined, platforms?: readonly Platform[]): (x: number, z: number) => Bed | undefined {
   rails ??= new Rails(net); const shelves = shelvesOf(net, platforms);
   let li = NaN, lj = NaN, lb: Bed | undefined; // the last asked for, as most asks come from the chunk before
+  const find = (k: string): readonly Road[] | undefined => { let list = roads(k); for (let n = 0; !list && n < further.length; n++) list = further[n](k); return list; }; listed = find;
   const size = net.chunkSize, of = (x: number, z: number): Bed | undefined => {
     const i = Math.floor(x / size), j = Math.floor(z / size); if (i === li && j === lj && lb) return lb;
-    const k = `${i}_${j}`; let list = roads(k); for (let n = 0; !list && n < further.length; n++) list = further[n](k);
+    const k = `${i}_${j}`; let list = find(k);
     // The very edge of the map is that of the square inside it.
     const a = x === i * size ? 1 : 0, c = z === j * size ? 1 : 0; if (!list && (a || c)) list = (a ? roads(`${i - 1}_${j}`) : undefined) ?? (c ? roads(`${i}_${j - 1}`) : undefined) ?? (a && c ? roads(`${i - 1}_${j - 1}`) : undefined);
     if (!list) return undefined;

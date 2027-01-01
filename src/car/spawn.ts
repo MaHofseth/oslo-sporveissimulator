@@ -61,7 +61,7 @@ export function placeFor(site: Site, to: From, hull: Hull, light = false): Stand
     const ox = x - to.x, oz = z - to.z, off = Math.hypot(ox, oz); ways.push({ cost: off + more + COST.back * 0.5 * (1 - (ox * to.dx + oz * to.dz) / (off || 1)), x, z, dx, dz, street });
   };
   // Beside the player, nearer or further: a bicycle at arm's length, a car with some room to walk.
-  for (const d of light ? [1.1, 1.5, 2, 2.8, 4, 6] : [r + 1, r + 2, r + 3.5, r + 5.5, r + 8, r + 12, r + 17]) for (let i = 0, n = light ? 12 : 16; i < n; i++) {
+  for (const d of light ? [1.1, 1.5, 2, 2.8, 3.4, 4, 5, 6] : [r + 1, r + 2, r + 3.5, r + 5.5, r + 8, r + 12, r + 17]) for (let i = 0, n = light ? 12 : 16; i < n; i++) {
     const a = (i / n) * Math.PI * 2, x = to.x + Math.sin(a) * d, z = to.z + Math.cos(a) * d, by = along(near, x, z, to), dx = by?.dx ?? to.dx, dz = by?.dz ?? to.dz, inRoad = by && by.off < by.w / 2 + r * 0.5;
     add(x, z, dx, dz, inRoad ? (light ? 3 : COST.road) : light ? 0 : COST.open);
   }

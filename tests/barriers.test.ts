@@ -14,9 +14,9 @@ const streets = (x: number, z: number): Street[] => {
 };
 
 /** Lets cars and bicycles loose on the real streets round a crossing, shuts it after a while, and counts those that go over the rails before and after. */
-function watch(crossing: number, down: boolean): { before: number; after: number; waiting: number } {
+function watch(crossing: number, down: boolean, start = 0): { before: number; after: number; waiting: number } {
   const c = CROSSINGS[crossing], l = Math.hypot(c.dx, c.dz), dx = c.dx / l, dz = c.dz / l, eye = new THREE.Vector3(c.x, 5, c.z), arms = new Crossings(net);
-  let seed = 11 + crossing; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  let seed = 11 + crossing + start * 7919; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const k of c.of) closed.set(k, false);
   const drivers = new Drivers({ streets, height: () => 0, blocked: () => false, barriers: shut, tracks: [] }, random), tram = { body: [{ x: 9e5, y: 0, z: 0 }], ahead: [], dx: 1, dz: 0, v: 0 };
   const was = new Map<object, number>(); let before = 0, after = 0;
@@ -46,4 +46,11 @@ it('nobody drives over a level crossing that is closed, on the real streets', ()
   });
   expect(over).toEqual([]);
   expect(passed).toBeGreaterThan(20); expect(waiting).toBeGreaterThan(5); // so there was somebody to stop
+});
+
+it('nor those who turn in from a street beside the tracks, right by the arm, whenever they come', () => {
+  // At Lillevann a street meets the crossing at the line of the arm, so that cars turn in from just inside it.
+  const i = CROSSINGS.findIndex((c) => c.of[0] === 'M Lillevann'), runs = Array.from({ length: 5 }, (_, start) => watch(i, true, start));
+  expect(runs.map((n) => n.after)).toEqual(runs.map(() => 0));
+  expect(runs.reduce((a, n) => a + n.before, 0)).toBeGreaterThan(20); // open, it is driven over
 });

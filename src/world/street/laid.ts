@@ -55,6 +55,8 @@ export interface Finer {
   drawn(x: number, z: number): number | undefined;
   /** Cuts a shape lying within one square (x, z flat) where the ground there is cut, for marks laid on it. */
   split(p: number[], put: (p: number[]) => void): void;
+  /** The same of a whole square, for what is laid on it by hand: the heights of its four corners (two flat triangles) or FACE numbers for each triangle; null where a place with land of its own draws it. */
+  faces(x: number, z: number): Float64Array | null;
   /** The pieces a square is drawn as: each a convex outline, its corners at their own heights, drawn as fan() has it. */
   pieces(x: number, z: number): P[][];
   /** The height of a point on an edge of the grid, as the squares on either side draw it. */
@@ -226,9 +228,10 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
     }
     return Float64Array.from(out);
   };
+  const kept = (x: number, z: number): Float64Array | null => { const k = key(x, z); let f = faces.get(k); if (f === undefined) faces.set(k, f = facesOf(x, z)); return f; };
   const drawn = (x: number, z: number): number | undefined => {
     const sx = floor(x), sz = floor(z);
-    if (sx !== hx || sz !== hz) { const k = key(sx, sz); let f = faces.get(k); if (f === undefined) faces.set(k, f = facesOf(sx, sz)); hx = sx; hz = sz; here = f; }
+    if (sx !== hx || sz !== hz) { here = kept(sx, sz); hx = sx; hz = sz; }
     const f = here; if (!f) return undefined;
     if (f.length === 4) {
       const u = (x - sx) / size, v = (z - sz) / size;
@@ -271,11 +274,11 @@ export function finer(size: number, grid: (x: number, z: number) => number | und
     return t;
   };
   const level = (x: number, z: number): boolean => { bed(x, z); return inside; };
-  return { size, way, tilt, level, moved, corner, drawn, split, pieces, rim: along, land: g, between, open: (x, z) => !own(floor(x), floor(z)) };
+  return { size, way, tilt, level, moved, corner, drawn, faces: (x, z) => kept(floor(x), floor(z)), split, pieces, rim: along, land: g, between, open: (x, z) => !own(floor(x), floor(z)) };
 }
 
 /** Numbers for each triangle in faces: a corner, the way to the two others, and twice its size. */
-const FACE = 10;
+export const FACE = 10;
 /** The places along the rails in a box (Bed.tops) but those where the road itself lies over them, as where it crosses. `land` is the land under the roads. */
 const rails = (x0: number, z0: number, x1: number, z1: number, land: (x: number, z: number) => number): number[] => {
   const l = bedAt((x0 + x1) / 2, (z0 + z1) / 2)?.tops(x0, z0, x1, z1) ?? [], out: number[] = [];

@@ -10,7 +10,7 @@ import { OVERS, type Over } from './survey';
 /** A track's half width with room beside it: from the middle of the outer track to the wall of its cutting. */
 export const SIDE = 2.6;
 /** How far the deck reaches past the road's line on the side of a footway that has no bridge of its own, and the road's beam. */
-const RIM = 0.5, BEAM = 0.35;
+const RIM = 0.5, BEAM = 0.35, /** So much beside the road is a pavement. */ WALK = 1;
 /** The deck lies on the land this far beyond the bridge way's ends, and over the track it climbs to its height there at most so steeply. */
 const ON = 22, CLIMB = 0.04;
 /** Metres a road may still lie above the land where its line ends, and how far above the rails it must stay to come down sooner. */
@@ -173,7 +173,7 @@ function road(o: Over, most = 8): Road {
   }
   const deck: DeckPlan = {
     name: `${o.name.replace(/ over the track.*$/, '')} over the metro`, line: spots, half: SPLAY[o.name] ?? [left, right], span, beam: BEAM, thick: o.thick, walk: !o.foot, foot: o.foot || undefined,
-    rails: o.foot ? ['bars', 'bars'] : ['wall', 'wall'], marks: o.foot ? undefined : [{ at: 0, dash: [3, 3] }], piers: piers.length ? piers : undefined, ...DRESS[o.id],
+    rails: o.foot ? ['bars', 'bars'] : ['wall', 'wall'], marks: o.foot ? undefined : [{ at: 0, dash: [3, 3] }], curbs: o.foot || SPLAY[o.name] ? undefined : [-left, right].filter((far) => Math.abs(far) > o.w / 2 + WALK).map((far) => [Math.sign(far) * o.w / 2] as const), piers: piers.length ? piers : undefined, ...DRESS[o.id],
   };
   return { over: o, deck, tracks, half, island: island || undefined };
 }

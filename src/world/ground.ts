@@ -1,6 +1,7 @@
 import type { Weather } from '../sim/tram';
 import type { ChunkData } from '../map';
 import { sphereOf, type Part } from './mesh';
+import { FAINT } from './mound';
 import { asphalt, LIES, slabs, PALETTES, type Palette } from './palette';
 import { shore } from './lakes';
 import { type Plain, plainOf } from './plain';
@@ -93,16 +94,20 @@ export class Painter {
   private readonly holes: ReturnType<typeof toPath>[];
   /** Land not to cut away: the bridges over the metro's cuttings. */
   private readonly kept: ReturnType<typeof toPath>[];
+  /** Earth over tunnels, which wears what is painted there, though the land under it is cut away. */
+  private readonly earth?: ReturnType<typeof toPath>;
+  /** All holes as one outline, for those: filled one by one, a line would stay between two of them. */
+  private readonly hollow?: ReturnType<typeof toPath>;
   private readonly size: number;
   /** The edges of the streets that end over a tunnel (street/brink.ts). */
   readonly edges: Edges = [];
 
-  constructor(private readonly cell: Cell, tracks: Tracks, private readonly density: Float32Array, onRoad: (x: number, z: number) => boolean, height: (x: number, z: number) => number, laid?: Laid, /** Rings of high grass beside the rails (verge.ts), the widest first. */ banks: readonly number[][][] = [], /** Where streets lie, as Tracks asks for them. */ road?: Parameters<Tracks['holes']>[2], /** The ground as it is drawn (drawnFor). */ drawn = height) {
+  constructor(private readonly cell: Cell, tracks: Tracks, private readonly density: Float32Array, onRoad: (x: number, z: number) => boolean, height: (x: number, z: number) => number, laid?: Laid, /** Rings of high grass beside the rails (verge.ts), the widest first. */ banks: readonly number[][][] = [], /** Where streets lie, as Tracks asks for them. */ road?: Parameters<Tracks['holes']>[2], /** The ground as it is drawn (drawnFor). */ drawn = height, /** Where earth lies over its tunnels (mound.ts), and over those of its streets. */ earth: { tubes: number[][]; streets: number[][] } = { tubes: [], streets: [] }) {
     const { data } = cell;
     this.size = tracks.net.chunkSize;
     // Round Pipervika the sea has its exact edge, and the 10 m grid must not stick out of it as a bank: see areas/vestbanen/quay.ts.
     const gone = cutAway(tracks, cell.key, height, road, drawn, this.edges); this.holes = gone.holes.map((h) => toPath([h], true)); this.holes.push(toPath(SHORES, true));
-    this.kept = gone.kept.map((h) => toPath([h], true));
+    this.kept = gone.kept.map((h) => toPath([h], true)); if (earth.tubes.length) { this.earth = toPath(earth.tubes, true); this.hollow = toPath(gone.holes.map((h) => (ringArea(h) < 0 ? h : h.flatMap((_, i) => (i % 2 ? [] : [h[h.length - 2 - i], h[h.length - 1 - i]])))), true); }
     if (!data) return;
     const fill = (rings: number[][], color: keyof Palette) =>
       this.shapes.push({ ...toPath(rings, true), draw: (c, p, pal) => { c.fillStyle = pal[color]; c.fill(p, 'evenodd'); } });
@@ -124,9 +129,9 @@ export class Painter {
     for (const { w, p } of data.streams ?? []) { stroke(p, 'wood', w + 2.4); stroke(p, 'water', w); }
     if (data.canopy) for (const b of data.buildings) this.garden(b, data.roads);
     for (const p of far.tracks) this.railway(p);
-    this.plain(far, stroke, !!laid && !!data.kinds);
+    this.plain(far, stroke, !!laid && !!data.kinds, laid?.paths);
     // What runs over a bridge is drawn with it, and not down here: see decks.ts.
-    const low = (t: 'f' | 'r') => data.roads.flatMap((r) => (r.t === t ? grounded(r.p, t === 'f').flatMap(unsunk).map((p) => ({ p, t: r.t, k: r.k, w: r.w, cap: (p === r.p ? 'round' : 'butt') as CanvasLineCap })) : [])), streets = low('r');
+    const low = (t: 'f' | 'r') => data.roads.flatMap((r) => (r.t === t ? (laid?.paths.get(r.p) ?? [r.p]).flatMap((q) => grounded(q, t === 'f')).flatMap(unsunk).map((p) => ({ p, t: r.t, k: r.k, w: r.w, cap: (p === r.p ? 'round' : 'butt') as CanvasLineCap })) : [])), streets = low('r');
     for (const r of low('f')) stroke(r.p, 'foot', r.w, [], r.cap);
     this.squares(data); // on the footpaths: they cross a square on its slabs
     if (cell.i > 1 && cell.i < 5 && cell.j > 0 && cell.j < 4) for (const p of BALLAST) stroke(p, 'ballast', 8.5, [], 'butt'); // the railway, drawn in areas/oslos
@@ -152,6 +157,8 @@ export class Painter {
       if (k > 1) stroke(on > 0 ? e.p.slice(0, k * 2) : e.p.slice((n - k) * 2), 'plate', 1.9, [], 'butt');
     });
     if (laid) this.sidewalks(laid);
+    // Over the mouth of a street's tunnel lies grass, and not the round end of that street.
+    for (const p of earth.streets) this.shapes.push({ ...toPath([p], true), draw: (c, q, pal) => { c.save(); c.clip(q); this.land(c, pal); c.restore(); } });
   }
 
   /** Water of the map but for the modelled Akerselva, whose own water lies below its banks: painted here, the map's wider outline shows blue on them. */
@@ -167,9 +174,9 @@ export class Painter {
   }
 
   /** The town away from the lines: earth along the walls of small houses, paths, and streets. A map that does not say which have a pavement gets one painted on either side of the wide ones; with the others `sidewalks` paints the real ones. */
-  private plain({ buildings, roads }: Plain, stroke: (pts: number[], color: keyof Palette, width: number) => void, real: boolean): void {
+  private plain({ buildings, roads }: Plain, stroke: (pts: number[], color: keyof Palette, width: number) => void, real: boolean, paths?: Laid['paths']): void {
     for (const { p, h } of buildings) if (h < 11 && Math.abs(ringArea(p)) < 320) { const { path, box: [a, b, c, d] } = toPath([p], true); this.shapes.push({ path, box: [a - 1, b - 1, c + 1, d + 1], draw: (q, w, pal) => { q.strokeStyle = pal.wood; q.lineWidth = 1.6; q.stroke(w); } }); }
-    const low = roads.flatMap((r) => grounded(r.p, r.t === 'f').flatMap(unsunk).map((p) => ({ p, w: r.w, t: r.t, wide: !real && r.w >= 5.5 && r.w < 10.5, worn: kerbed(r) }))), streets = low.filter((r) => r.t === 'r');
+    const low = roads.flatMap((r) => (paths?.get(r.p) ?? [r.p]).flatMap((q) => grounded(q, r.t === 'f')).flatMap(unsunk).map((p) => ({ p, w: r.w, t: r.t, wide: !real && r.w >= 5.5 && r.w < 10.5, worn: kerbed(r) }))), streets = low.filter((r) => r.t === 'r');
     for (const r of low) if (r.t === 'f') stroke(r.p, 'foot', r.w);
     for (const r of streets) if (r.wide) stroke(r.p, 'foot', r.w + 4);
     for (const r of streets) stroke(r.p, 'kerb', r.w + 0.3);
@@ -273,10 +280,24 @@ export class Painter {
     c.lineJoin = 'round';
     for (const s of this.shapes) if (hits(s.box)) s.draw(c, s.path, pal);
     c.globalCompositeOperation = 'destination-out';
-    const kept = this.kept.filter((h) => hits(h.box));
-    if (holes.length) for (const k of kept) { const clip = new Path2D(); clip.rect(x0 - 10, z0 - 10, span + 20, span + 20); clip.addPath(k.path); c.clip(clip, 'evenodd'); } // all but those
+    const kept = this.kept.filter((h) => hits(h.box)), but = (on: Ctx, path: Path2D): void => { const clip = new Path2D(); clip.rect(x0 - 10, z0 - 10, span + 20, span + 20); clip.addPath(path); on.clip(clip, 'evenodd'); };
+    if (holes.length) for (const k of kept) but(c, k.path); // all but those
+    const faint = this.faint(x0, z0, span, size);
+    if (faint) { // round the earth over tunnels the colours stay, too clear to be drawn as land
+      c.save(); c.resetTransform(); c.drawImage(faint.mask, faint.x, faint.y); c.restore(); const box = new Path2D(), k = span / size; box.rect(x0 + faint.x * k, z0 + faint.y * k, faint.mask.width * k, faint.mask.height * k); but(c, box); done(faint.mask);
+    }
     for (const h of holes) c.fill(h.path);
     const made = canvas.transferToImageBitmap(); done(canvas); return made;
+  }
+
+  /** What to rub out where earth lies over tunnels: all of the picture in the holes beside it, and but a part of it under the earth. Nothing where there is none. */
+  private faint(x0: number, z0: number, span: number, size: number): { mask: OffscreenCanvas; x: number; y: number } | undefined {
+    if (!this.earth || !this.hollow) return undefined;
+    const k = size / span, { path, box: b } = this.earth, x = Math.max(0, Math.floor((b[0] - x0) * k) - 2), y = Math.max(0, Math.floor((b[1] - z0) * k) - 2), w = Math.min(size, Math.ceil((b[2] - x0) * k) + 2) - x, h = Math.min(size, Math.ceil((b[3] - z0) * k) + 2) - y;
+    if (w <= 0 || h <= 0) return undefined;
+    const mask = new OffscreenCanvas(w, h), c = mask.getContext('2d')!; c.setTransform(k, 0, 0, k, -x0 * k - x, -z0 * k - y);
+    c.fill(this.hollow.path);
+    c.globalCompositeOperation = 'destination-out'; c.globalAlpha = FAINT; c.fill(path); return { mask, x, y };
   }
 
   /** Bare ground: paving between town houses, gardens and grass where houses are few. Outside the middle of town no two lawns are alike. */
@@ -387,14 +408,15 @@ const finest = (x: number, z: number, size: number): typeof FINE => FINE.filter(
 let last: { cell: Cell; f: Finer } | undefined;
 /** How finely each square of a chunk's ground is drawn where the car roads move it, and how high it is drawn: the same for its ground and for the marks laid on it. */
 export function finerFor(terrain: Terrain, cell: Cell): Finer {
-  if (last?.cell !== cell) {
-    const step = terrain.size / cell.n;
-    const { size } = terrain, cx = cell.i * size, cz = cell.j * size;
-    const fine = finest(cx, cz, size);
-    const grid = (x: number, z: number): number | undefined => (x >= cx && z >= cz && x <= cx + size && z <= cz + size ? faceted(cell.h, cell.n, size, x - cx, z - cz) : terrain.drawn(x, z));
-    last = { cell, f: finer(step, grid, (x, z) => fine.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01), lesser(terrain)) };
-  }
+  if (last?.cell !== cell) last = { cell, f: finerOf(terrain, cell) };
   return last.f;
+}
+/** The same, not kept, for who lays paving in several chunks (areas/onland.ts). */
+export function finerOf(terrain: Terrain, cell: Cell): Finer {
+  const step = terrain.size / cell.n, { size } = terrain, cx = cell.i * size, cz = cell.j * size;
+  const fine = finest(cx, cz, size);
+  const grid = (x: number, z: number): number | undefined => (x >= cx && z >= cz && x <= cx + size && z <= cz + size ? faceted(cell.h, cell.n, size, x - cx, z - cz) : terrain.drawn(x, z));
+  return finer(step, grid, (x, z) => fine.some((b) => x >= b[0] && z >= b[1] && x + step <= b[2] + 0.01 && z + step <= b[3] + 0.01), lesser(terrain));
 }
 /** How high the ground of a chunk is drawn: its banks are less steep than the land's, as its triangles are longer. */
 export const drawnFor = (terrain: Terrain, cell: Cell) => (x: number, z: number): number => (placeAt(x, z) ? undefined : finerFor(terrain, cell).drawn(x, z)) ?? land(x, z, terrain.drawn(x, z) ?? 0);

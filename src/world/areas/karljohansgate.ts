@@ -13,7 +13,8 @@ import { Strollers, type Passing } from './karljohansgate/crowd';
 import { HOUSES, corners, eaves, house, type House } from './karljohansgate/houses';
 import { LENGTH } from './karljohansgate/line';
 import { dressPark } from './karljohansgate/park';
-import { paving } from './karljohansgate/paving';
+import { paving, raised } from './karljohansgate/paving';
+import { OnLand } from './onland';
 import { SPECIAL } from './karljohansgate/special';
 import { alongS, dressStreet, sets, type Sets } from './karljohansgate/street';
 import { decals, setts, slabs, SHOWN, windows } from './karljohansgate/textures';
@@ -71,15 +72,17 @@ export class KarlJohansGate implements Area {
   }
 
   private *build(terrain: Terrain): Generator<void> {
-    const y = (x: number, z: number): number => terrain.height(x, z) ?? 0, make = (o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...o });
+    const on = new OnLand(terrain), { y } = on; yield* on.begin(); // on the street as it is drawn, not on the map's own land
+    const make = (o: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...o });
+    const top = (x: number, z: number): number => y(x, z) + raised(x, z); // of the sidewalks
     const panes = windows(); yield;
     this.mat = {
       ...this.square.mat, glass: rooms(make({ map: panes, roughness: 0.3 }), { shown: SHOWN }),
       decal: make({ map: decals(), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }),
     }; yield;
     const stone = slabs(); yield; const sett = setts(); yield;
-    const lie = (map: THREE.Texture): THREE.MeshStandardMaterial => make({ map, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }), slab = lie(stone), wear = slab.clone(), ground = paving(terrain); yield;
-    this.floors = ([['street', slab, true], ['park', wear, false], ['road', lie(sett), false]] as const).map(([key, m, snow]) => { const mesh = new THREE.Mesh(ground[key], m); mesh.receiveShadow = true; this.add(mesh, afar(SIGHT.clear)); return { mesh, snow }; });
+    const lie = (map: THREE.Texture, over = 1): THREE.MeshStandardMaterial => make({ map, roughness: 1, polygonOffset: true, polygonOffsetFactor: -over, polygonOffsetUnits: -4 * over }), slab = lie(stone), wear = slab.clone(), ground = yield* paving(on.faces); yield;
+    this.floors = ([['street', slab, true], ['park', wear, false], ['road', lie(sett, 1.5), false] /* over the setts that every such street has (street/look.ts) */] as const).map(([key, m, snow]) => { const mesh = new THREE.Mesh(ground[key], m); mesh.receiveShadow = true; this.add(mesh, afar(SIGHT.clear)); return { mesh, snow }; });
     yield;
     const outlines = this.houses.map((q) => q.outline);
     for (let i = 1; i < CUTS.length; i++) {
@@ -92,9 +95,9 @@ export class KarlJohansGate implements Area {
       for (const key of Object.keys(o) as (keyof Sets)[]) { if (LAYERS.some((l) => o[key].has(l))) this.draw([o[key]], SMALL, WHEN[key]); walls.solid.push(...o[key].solid); }
       if (walls.solid.length) this.things[i].geometry = walls.collider();
     };
-    for (let i = 1; i < CUTS.length; i++) { furnish(i, (o) => dressStreet(o, y, CUTS[i - 1], CUTS[i])); yield; }
+    for (let i = 1; i < CUTS.length; i++) { furnish(i, (o) => dressStreet(o, top, CUTS[i - 1], CUTS[i])); yield; }
     furnish(0, (o) => dressPark(o, y)); yield;
-    this.strollers = new Strollers(y, new THREE.Vector3(745, 8, 604)); this.strollers.dress(this.weather); this.group.add(this.strollers.mesh);
+    this.strollers = new Strollers(top, new THREE.Vector3(745, 8, 604)); this.strollers.dress(this.weather); this.group.add(this.strollers.mesh); on.end();
   }
 
   private add(group: THREE.Object3D, sight: number, when: readonly Weather[] = WHEN.always): void {

@@ -29,3 +29,8 @@ export function nearest(line: readonly (readonly [number, number])[], x: number,
   }
   return best;
 }
+
+/** How broad its sidewalks are where cars drive, in metres from the kerb. */
+export const BROAD = 5;
+/** Karl Johans gate where cars drive: its sidewalks are as broad as any. */
+export function avenue(x: number, z: number): boolean { if (x < 270 || x > 760 || z < 320 || z > 620) return false; const { d, s } = nearest(LINE, x, z); return s > 5 && s < CROSS.akersgata + 2 && Math.abs(d) < 6; }

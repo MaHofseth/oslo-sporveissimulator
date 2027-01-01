@@ -476,8 +476,8 @@ export class Drivers {
     return want;
   }
 
-  /** Whether a street that one could take has a barrier down close by, which one has not yet passed. */
-  private closed(m: Mover, way: Way): boolean { return !!this.env.barriers?.some((b) => before(m, b) && armAhead(way, b, 4) < 9); }
+  /** Whether a street that one could take has a barrier down close by, which one has not yet passed. Whoever turns in from the side right by the arm has not, wherever it is: only those who came past it along its way get out. */
+  private closed(m: Mover, way: Way): boolean { return !!this.env.barriers?.some((b) => (before(m, b) || m.hx * b.dx + m.hz * b.dz < 0.5) && armAhead(way, b, 4) < 9); }
 
   /** The streets that one can go on to at the end of a street piece. */
   private ways(m: Mover, at: { dx: number; dz: number }): Way[] {

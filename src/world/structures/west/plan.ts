@@ -87,13 +87,13 @@ export const JAR_COVERED = [38.5, 96.8] as const;
 /** Jar bru: Vollsveien over the tracks, as Kartverket's model of the surface (dom1) has its deck, from the square's corner on the north to where it goes on over Bærumsveien. */
 export const JAR_BRU: DeckPlan = {
   name: 'Jar bru, Vollsveien over the tracks', line: [[-5941.8, -903, 77.25], [-5941.8, -908.5, 77.34], [-5941.8, -918, 77.48], [-5941.7, -929.5, 77.6], [-5941.7, -933, 77.62]],
-  half: [5.4, 5.4], span: [9.8, 21.3], thick: 0.6, beam: 0.35, rails: ['bars', 'bars'], marks: [{ at: 0, dash: [3, 3] }],
+  half: [5.4, 5.4], curbs: [[-4.4], [4.4]], span: [9.8, 21.3], thick: 0.6, beam: 0.35, rails: ['bars', 'bars'], marks: [{ at: 0, dash: [3, 3] }],
 };
 
 /** The same bridge on over Bærumsveien, which lies 6 m lower; between the two it stands on a bank. */
 export const JAR_ROAD: DeckPlan = {
   name: 'Jar bru, Vollsveien over Bærumsveien', line: [[-5941.7, -933, 77.62], [-5941.7, -937.2, 77.64], [-5941.65, -947.5, 77.73], [-5941.6, -958.3, 77.8], [-5941.6, -962.5, 77.8]],
-  half: [5.4, 5.4], span: [5.4, 24.4], thick: 0.6, beam: 0.35, rails: ['bars', 'bars'], marks: [{ at: 0, dash: [3, 3] }],
+  half: [5.4, 5.4], curbs: [[-4.4, 0, 4], [-3.6, 9, 99], [4.4, 0, 4], [3.6, 9, 99]], span: [5.4, 24.4], thick: 0.6, beam: 0.35, rails: ['bars', 'bars'], marks: [{ at: 0, dash: [3, 3] }],
 };
 
 export const STRUCTURES: readonly DeckPlan[] = [HOFF_CYCLES, HOFF_FOOT, HOFF_PATH, ULLERNVEIEN, ULLERN_CYCLES, JAR_BRU, JAR_ROAD];

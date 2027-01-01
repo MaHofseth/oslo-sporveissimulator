@@ -12,7 +12,7 @@ import type { Kit } from '../src/world/areas/youngstorget/kit';
 import { ACROSS, BASAR, BLOCKS, BOX, FOLKETS_HUS, FOUNTAIN, KONGRESS, MOLLER, OWN, PLAZA, STREET, at, local } from '../src/world/areas/youngstorget/plan';
 import { fountain, market, monuments, serving, squareRounds } from '../src/world/areas/youngstorget/square';
 import { along, beds, place, plant, streetRounds } from '../src/world/areas/youngstorget/torggata';
-import { drape } from '../src/world/areas/bislett/kit';
+import { drape } from '../src/world/areas/onland';
 import { inside } from '../src/world/index2d';
 import { DISTRICT_OWN } from './districtown';
 import { Mesher } from '../src/world/mesh';

@@ -20,6 +20,7 @@ import { buffers, DERAILERS, drawBuffers, drawDerailer } from './metro/tramstops
 import { cover, sides as sidesOf, type Shell, type Side } from './areas/undergrounds/shells';
 import { holes as cuts } from './areas/undergrounds/laid';
 import { laid } from './areas/undergrounds/plans';
+import { TURF } from './mound';
 import { Mesher, rgb, type Part, type RGB, type SignalPost, type Switch, type Vec } from './mesh';
 import { onBridge as overMouth } from './structures/mouth/plan';
 import { lidded } from './structures/west/land';
@@ -105,9 +106,6 @@ const BED = 0.015, FLOOR = -0.35;
 /** The ballast on a tram's deck, over the track's height, metres from one sleeper to the next as they are painted on the ground, and how many samples it goes on past the deck. */
 const GRAVEL = rgb(PALETTES.clear.ballast), TIMBER = rgb(PALETTES.clear.sleeper), STONES = 0.005, TIE = 0.66, APRON = 3;
 /** Earth heaped over a tube where the land lies lower, as far as HEAP metres in from a portal: it slopes down from 0.3 m over the lid, 1 in 1.5, at most 8 m out. */
-export const EARTH = rgb('#6f9350');
-/** The earth over a tube, which lies in the middle of the land: as that comes out with its grain (ground.ts). */
-export const TURF = rgb('#5f7044'); // as dark as grass on the ground is once its shader has been over it
 const HEAP = 80;
 /** So far past its edges a street's pavement lies on the land too: neither that land nor the street may be cut away over a tube. */
 const PAVED = 2.5;
@@ -846,7 +844,7 @@ export class Tracks {
       }
     }
     this.lamplit(out, r, sections, inner, lamps.slice(first));
-    this.heap(out, r, sections, near);
+    this.heap(out, new Mesher(out.x0, out.z0), r, sections, near);
     // Portal faces where the tunnel meets open track.
     for (const [end, i] of [['a', 0], ['b', n]] as const) {
       const at = i === 0 ? r.from === 0 : r.to === n;
@@ -936,11 +934,23 @@ export class Tracks {
   }
 
   /**
+   * The earth heaped on the tubes of some chunks, which ground.ts makes a part of the ground (mound.ts): of those round a chunk as well, as a slope may reach over its edge.
+   */
+  earth(keys: readonly string[], x0: number, z0: number, near: Surroundings): Part | undefined {
+    const turf = new Mesher(x0, z0), rest = new Mesher(x0, z0), roof = this.roofs(near.height);
+    for (const key of keys) for (const whole of this.runs.get(key) ?? []) {
+      const e = this.net.edges[whole.edge]; if (!e.tunnel || sinsen(e.p[0], e.p[1]) || lidded(e.p[0], e.p[1])) continue;
+      for (const r of this.drawn(whole)) this.heap(rest, turf, r, this.tube(r.edge).wide.slice(r.from, r.to + 1).map((c, k) => ({ ...c, roof: roof(r.edge, r.from + k) })), near);
+    }
+    return turf.part();
+  }
+
+  /**
    * Earth over a tube that the land beside a portal does not cover (holes() cuts that land away over it), so that no concrete box stands in
    * the open: a top 0.3 m over the lid, and a slope down to the land on each side that is not another track's tube. A slope stops short of
    * another track, a platform, a road or a house; where there is no room for it the wall stays bare. Where the portal is, its end is closed.
    */
-  private heap(out: Mesher, r: Run, sections: Section[], near: Surroundings): void {
+  private heap(out: Mesher, turf: Mesher, r: Run, sections: Section[], near: Surroundings): void {
     const e = this.net.edges[r.edge], n = e.y.length - 1, step = this.step[r.edge];
     // The ends by a portal, and how far on it lies: at the end, or past a short piece of tunnel beyond it, as from the points under the lid at Mortensrud.
     const open = (links: readonly { edge: number }[]) => links.some((l) => !this.net.edges[l.edge].tunnel);
@@ -974,7 +984,7 @@ export class Tracks {
       if (!heaped[k]) continue;
       const a = sections[k - 1], b = sections[k];
       const edge = (c: Section, q: number, side: 1 | -1): Vec => { const w = side > 0 ? c.right : c.left, lap = q === 0 ? -0.02 : q === sections.length - 1 ? 0.02 : 0, v = beside(c.p, side * (w.w + (w.end ? 0.4 : 0)), high[q][side > 0 ? 1 : 0]); return [v[0] + c.p.dx * lap, v[1], v[2] + c.p.dz * lap]; }; // a hair over the next edge's
-      out.quad(edge(a, k - 1, -1), edge(a, k - 1, 1), edge(b, k, 1), edge(b, k, -1), TURF);
+      turf.quad(edge(a, k - 1, -1), edge(a, k - 1, 1), edge(b, k, 1), edge(b, k, -1), TURF);
       // Where the land beside is higher than the earth over the tube, its cut edge is closed down to that, or one would look in under the land.
       for (const side of [-1, 1] as const) {
         const i = side > 0 ? 1 : 0, out2 = (c: Section): number | undefined => { const w = side > 0 ? c.right : c.left; return w.end ? w.w + 0.22 : undefined; }, wa = out2(a), wb = out2(b); if (wa === undefined || wb === undefined) continue;
@@ -983,14 +993,14 @@ export class Tracks {
           const f = n / N, p = { ...a.p, x: a.p.x + (b.p.x - a.p.x) * f, y: a.p.y + (b.p.y - a.p.y) * f, z: a.p.z + (b.p.z - a.p.z) * f, dx: a.p.dx + (b.p.dx - a.p.dx) * f, dz: a.p.dz + (b.p.dz - a.p.dz) * f }, o = side * (wa + (wb - wa) * f), low = la + (lb - la) * f;
           return [beside(p, o, low - 0.05), beside(p, o, Math.max(low, rim(p, o) + 0.02))] as const;
         });
-        for (let n = 0; n < N; n++) { const [A, D] = posts[n], [B, C] = posts[n + 1]; if (D[1] - A[1] < 0.08 && C[1] - B[1] < 0.08) continue; out.quad(A, B, C, D, TURF); out.quad(D, C, B, A, TURF); }
+        for (let n = 0; n < N; n++) { const [A, D] = posts[n], [B, C] = posts[n + 1]; if (D[1] - A[1] < 0.08 && C[1] - B[1] < 0.08) continue; turf.quad(A, B, C, D, TURF); turf.quad(D, C, B, A, TURF); }
       }
       for (const side of [-1, 1] as const) {
         const i = side > 0 ? 1 : 0, sa = slopes[k - 1][i], sb = slopes[k][i];
         if (!sa || !sb) continue;
         const wa = (side > 0 ? a.right : a.left).w + 0.4, wb = (side > 0 ? b.right : b.left).w + 0.4;
         const ha = high[k - 1][i], hb = high[k][i], [from, to, f, t, wf, wt, hf, ht] = side > 0 ? [a, b, sa, sb, wa, wb, ha, hb] : [b, a, sb, sa, wb, wa, hb, ha];
-        out.quad(beside(from.p, side * wf, hf), beside(from.p, side * f[0], f[1]), beside(to.p, side * t[0], t[1]), beside(to.p, side * wt, ht), TURF);
+        turf.quad(beside(from.p, side * wf, hf), beside(from.p, side * f[0], f[1]), beside(to.p, side * t[0], t[1]), beside(to.p, side * wt, ht), TURF);
       }
     }
     // Where it ends partway along, as the land rises over the tube again, the land's cut edge across the track is closed down to it too, with a lip of turf; and before a street the earth ends with a face down to the pavement, and no lip.
@@ -998,7 +1008,7 @@ export class Tracks {
       if (heaped[k] === heaped[k + 1]) continue;
       const c = sections[k], w0 = -(c.left.w + (c.left.end ? 0.42 : 0)), w1 = c.right.w + (c.right.end ? 0.42 : 0), N = 12, paved = this.street(c, near.road);
       const posts = Array.from({ length: N + 1 }, (_, i) => { const o = w0 + ((w1 - w0) * i) / N, top = high[k][o > 0 ? 1 : 0], land = rim(c.p, o), by = this.passing(c.p, 7).some((q) => Math.abs(q.d - o) < CLEAR); return [beside(c.p, o, Math.max(OVER(c), Math.min(top - 0.05, land - 0.05))), beside(c.p, o, Math.max(top, land + (paved || by ? 0.02 : 0.1)))] as const; });
-      for (let i = 0; i < N; i++) { const [A, D] = posts[i], [B, C] = posts[i + 1]; out.quad(A, B, C, D, TURF); out.quad(D, C, B, A, TURF); }
+      for (let i = 0; i < N; i++) { const [A, D] = posts[i], [B, C] = posts[i + 1]; turf.quad(A, B, C, D, TURF); turf.quad(D, C, B, A, TURF); }
     }
     // Close the heap where it meets a portal, with a wing wall that slopes down with it, both ways round, as one may look at it from in front or from the slope.
     for (const k of [0, sections.length - 1]) {

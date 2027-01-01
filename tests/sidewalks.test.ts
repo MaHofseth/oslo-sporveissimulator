@@ -78,7 +78,8 @@ describe('sidewalks', () => {
     expect(bad).toEqual([]);
   });
 
-  it('are nowhere that is paved by hand', () => { expect(places.filter((p) => bare(p.x + (p.nx * p.w) / 2, p.z + (p.nz * p.w) / 2, ground)).map((p) => `${p.x.toFixed(0)} ${p.z.toFixed(0)}`)).toEqual([]); });
+  // On the quays and round the fortress they lie where the map has a footway beside a street, as everywhere.
+  it('are nowhere that is paved by hand', () => { expect(places.filter((p) => bare(p.x + (p.nx * p.w) / 2, p.z + (p.nz * p.w) / 2, ground, false, true)).map((p) => `${p.x.toFixed(0)} ${p.z.toFixed(0)}`)).toEqual([]); });
 
   it('change height gently, and are lowered where one crosses', () => {
     let steep = 0, low = 0, full = 0;

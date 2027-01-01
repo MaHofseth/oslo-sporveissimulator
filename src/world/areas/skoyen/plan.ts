@@ -7,7 +7,7 @@ import type { DeckPlan } from '../../decks';
 /** Southwards: the side to the left is the east. The eastern one carries the ring, the way out into Bygdøy allé and a path, and is wider where they meet. */
 export const WEST_BRIDGE: DeckPlan = { name: 'Skøyen, west bridge', line: [[-2299.1, 44.4, 4.88], [-2299, 54, 5.02], [-2298.8, 63.9, 5.1]], half: [4.1, 4], beam: 0.35, thick: 0.8, rails: ['bars', 'bars'] };
 export const EAST_BRIDGE: DeckPlan = {
-  name: 'Skøyen, east bridge', walk: true, line: [[-2269.5, 35.4, 4.74], [-2270.8, 39.4, 4.78], [-2273, 46, 4.83], [-2274.4, 52, 4.87], [-2274.2, 56, 4.9], [-2273.6, 59.5, 4.9]],
+  name: 'Skøyen, east bridge', walk: true, curbs: [[-8.3, 0, 8], [-6.7, 11, 15], [-6, 18, 99]], line: [[-2269.5, 35.4, 4.74], [-2270.8, 39.4, 4.78], [-2273, 46, 4.83], [-2274.4, 52, 4.87], [-2274.2, 56, 4.9], [-2273.6, 59.5, 4.9]],
   half: [[0, 14, 9.4], [4, 12, 9.2], [7, 10.5, 9.1], [13, 9, 8.6], [17.5, 8.4, 9.6], [21, 7.8, 14.5], [25, 6.6, 18.2]], beam: 0.35, thick: 0.8, rails: ['bars', 'bars'],
 };
 export const SKOYEN: readonly DeckPlan[] = [WEST_BRIDGE, EAST_BRIDGE];

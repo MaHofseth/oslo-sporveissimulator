@@ -20,7 +20,8 @@ import { charting, digging, land } from '../src/world/land';
 import { Mesher } from '../src/world/mesh';
 import { MetroStructures } from '../src/world/metro/structures';
 import { Terrain } from '../src/world/terrain';
-import { EARTH, Tracks, TURF } from '../src/world/tracks';
+import { TURF } from '../src/world/mound';
+import { Tracks } from '../src/world/tracks';
 
 const net: NetworkData = JSON.parse(readFileSync('public/map/network.json', 'utf8'));
 const size = net.chunkSize, known = new Set(net.chunks);
@@ -52,7 +53,7 @@ function add(tag: string, pos: ArrayLike<number>, idx: ArrayLike<number> | undef
     const tri = [0, 1, 2].flatMap((c) => at(idx ? idx[t + c] : t + c)), xs = [tri[0], tri[3], tri[6]], zs = [tri[2], tri[5], tri[8]];
     if (Math.max(...xs) - Math.min(...xs) > 400 || Math.max(...zs) - Math.min(...zs) > 400) continue;
     const first = idx ? idx[t] : t;
-    if (col && [EARTH, TURF].some((q) => [0, 1, 2].every((c) => col[first * 4 + c] === q[c]))) earth.add(tri);
+    if (col && [0, 1, 2].every((c) => col[first * 4 + c] === TURF[c])) earth.add(tri);
     for (let i = Math.floor(Math.min(...xs) / CELL); i <= Math.floor(Math.max(...xs) / CELL); i++) for (let j = Math.floor(Math.min(...zs) / CELL); j <= Math.floor(Math.max(...zs) / CELL); j++) {
       const k = `${i},${j}`, l = triangles.get(k); tags.set(tri, tag); if (l) l.push(tri); else triangles.set(k, [tri]);
     }
@@ -86,7 +87,7 @@ beforeAll(async () => {
   try { for (const k of keys) await terrain.load(k); } finally { globalThis.fetch = real; }
   digging((x, z) => tracks.cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
   const near = { road: () => false, building: () => false, height };
-  for (const k of keys) { const [i, j] = k.split('_').map(Number), t = tracks.build(k, i * size, j * size, near); if (t.props) add(`tracks ${k}`, t.props.pos, t.props.idx, i * size, j * size, undefined, t.props.col); }
+  for (const k of keys) { const [i, j] = k.split('_').map(Number), t = tracks.build(k, i * size, j * size, near); if (t.props) add(`tracks ${k}`, t.props.pos, t.props.idx, i * size, j * size, undefined, t.props.col); const soil = tracks.earth([k], i * size, j * size, near); if (soil) add(`tracks ${k}`, soil.pos, soil.idx, i * size, j * size, undefined, soil.col); } // the earth over the tubes is laid into the ground (mound.ts)
   // The metro's structures near a portal.
   const sites = (new MetroStructures(net) as unknown as { sites: { x: number; z: number; r: number; draw(to: Works, ground: typeof height, inner: Mesher): void }[] }).sites;
   for (const s of sites) if (portals.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < s.r + REACH + 20)) {

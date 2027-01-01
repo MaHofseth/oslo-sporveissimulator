@@ -12,8 +12,11 @@ import { CHANNEL, OPERA, SITE, UNDER, bank, flights } from '../src/world/structu
 import { build } from '../src/world/structures/mouth/model';
 import { BED, BOARDS, BOARDWALK, OPERAGATA, SOFFIT, WATER, onBridge } from '../src/world/structures/mouth/plan';
 import { lay, stepped } from '../src/world/steps';
+import { KERB } from '../src/world/sidewalks';
+import { STRIDE } from '../src/world/sidewalks/walks';
 import { bilinear } from '../src/world/terrain';
 import { wireOver, WIRE } from '../src/world/tracks';
+import { laid } from './sidewalks.town';
 
 const read = (name: string): unknown => JSON.parse(readFileSync(new URL(`../public/map/${name}.json`, import.meta.url), 'utf8'));
 const net = read('network') as NetworkData, size = net.chunkSize, chunks = new Map<string, ChunkData>(), maps = new Map<ChunkData, Float32Array>();
@@ -144,10 +147,19 @@ describe('Akerselva at Bjørvika', () => {
   it('carries Operagata over it on a deck with railings, level with the street on both banks, with nothing across it for the van', () => {
     const deck = DECKS.find((k) => k.plan === OPERAGATA)!, walls = new Walls(); CHANNEL.walls(walls, 'mouth', (x, z, y) => SITE.surface(x, z, map(x, z) ?? y));
     expect(OPERA[1] - OPERA[0]).toBeGreaterThan(15); expect(OPERA[0]).toBeGreaterThan(UNDER[1] + 30);
-    for (let s = 0; s <= deck.length; s += 1) for (const o of [-8.5, -4, 0, 4, 9]) { const q = deck.at(s), [x, , z] = out(q, o); expect(deckHeight(x, z, q.y), `deck at ${s}, ${o}`).toBeCloseTo(q.y, 1); }
+    for (let s = 0; s <= deck.length; s += 1) for (const [o, up] of [[-8.5, KERB], [-5.6, 0], [-4, 0], [0, 0], [4, 0], [5.6, 0], [9, KERB]]) { const q = deck.at(s), [x, , z] = out(q, o); expect(deckHeight(x, z, q.y), `deck at ${s}, ${o}`).toBeCloseTo(q.y + up, 1); } // the roadway between the kerbs at the street's height, the sidewalks a kerb higher
     for (const s of [0, deck.length]) { const q = deck.at(s); expect(Math.abs(height(q.x, q.z) - q.y), `step where it lands, at ${s}`).toBeLessThan(0.15); }
     for (let s = 1; s < deck.length; s += 1) for (const o of [-6, 0, 6]) { const q = deck.at(s), [x, , z] = out(q, o); expect(walls.touch(x, z, 1, q.y + 0.2, q.y + 3), `wall across Operagata at ${s}, ${o}`).toBeUndefined(); }
     expect(OPERAGATA.rails).toEqual(['bars', 'bars']);
+  });
+  it('has its two sidewalks go on from the raised ones on both banks, in line and with the same kerb', async () => {
+    const deck = DECKS.find((k) => k.plan === OPERAGATA)!, { strips } = await laid('3_2');
+    for (const s of [0, deck.length]) for (const o of [-7, 7]) {
+      const q = deck.at(s), side = Math.sign(o), [ex, , ez] = out(q, side * 5.9), [mx, , mz] = out(q, o);
+      let edge = Infinity, kerb = 0, wide = 0; // the nearest place on the edge of a sidewalk on the bank, on the same side
+      for (const { p } of strips) for (let i = 0; i < p.length; i += STRIDE) { const d = Math.hypot(p[i] - ex, p[i + 1] - ez); if (d < edge && p[i + 2] * (mx - ex) + p[i + 3] * (mz - ez) > 0) [edge, kerb, wide] = [d, p[i + 5], p[i + 4]]; }
+      const where = `sidewalk at ${s}, ${o}`; expect(edge, where).toBeLessThan(2); expect(kerb, where).toBeCloseTo(KERB, 2); expect(wide, where).toBeGreaterThan(1.5);
+    }
   });
   it('has a deck or a bridge wherever a street or a path of the map crosses its water', () => {
     const roads = ['3_2', '3_1'].flatMap((k) => (read(`chunks/${k}`) as ChunkData).roads), wet: string[] = [], over: string[] = [];

@@ -25,7 +25,7 @@ export const RUNS: readonly Run[] = [
   { side: 1, from: 640, to: 671, deep: 6, edge: 'hedge' },
 ];
 /** How far the fence is from the middle of the street: behind the sidewalk, which is nearer on one side below the crossing. */
-export const fence = ({ side, from }: Run): number => side * (side > 0 ? (from < TURNED ? 6.9 : 7.4) : from < 140 ? 6.5 : 7.7);
+export const fence = ({ side, from }: Run): number => side * (side > 0 ? (from < TURNED ? 6.9 : 7.4) : from < 140 ? 6.85 : 7.7);
 const TURNED = 400, GATE = 1.15;
 /** Flagpoles in the gardens, in metres along the street and to its side. */
 export const FLAGS: readonly [s: number, d: number][] = [[513, -24], [499, 9.6], [455, 10], [204, -11]];

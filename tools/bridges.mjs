@@ -8,6 +8,8 @@
 //            build leaves the town's streets among them out. With `dry` on the map that was measured, else on one built with those heights. WHY=1 says more about what was tried.
 //        node tools/bridges.mjs walks <map> [file]
 //            makes room on the decks of that plan for the footways and cycleways that the map has on the same bridge, beside the street. `decks` ends with it too.
+//        node tools/bridges.mjs pavements <map> [file]
+//            lays a raised pavement along the streets of that plan wherever there is room beside the roadway. Needs a map built with the widths of its streets; run it after the others.
 // Sources: OpenStreetMap (ODbL); Kartverket's heights (CC BY 4.0).
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { COARSE, EDGE, N, SQUARE, picture } from './greenery.mjs';
@@ -53,7 +55,7 @@ const boxOf = (p, by) => [Math.min(...p.map((q) => q[0])) - by, Math.min(...p.ma
 export async function game(use, plan) {
   const [{ createServer }, { mkdtempSync }, { tmpdir }] = await Promise.all([import('vite'), import('node:fs'), import('node:os')]);
   const vite = await createServer({ configFile: false, root: process.cwd(), cacheDir: mkdtempSync(`${tmpdir()}/bridges-`), server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true }, plugins: [{ name: 'plan', enforce: 'pre', load: (id) => (plan && id.split('?')[0].endsWith('/structures/town/plan.ts') ? plan : undefined) }] });
-  try { const [decks, town, land, bed] = [await vite.ssrLoadModule('/src/world/decks.ts'), await vite.ssrLoadModule('/src/world/structures/town/plan.ts'), await vite.ssrLoadModule('/src/world/land.ts'), await vite.ssrLoadModule('/src/world/street/bed.ts')], { Terrain } = await vite.ssrLoadModule('/src/world/terrain.ts'), { deck: fort } = await vite.ssrLoadModule('/src/world/areas/akershus/ground.ts'), { streetsOf } = await vite.ssrLoadModule('/src/world/plain.ts'); return await use({ streetsOf, ...decks, ...town, ...land, ...bed, Terrain, fort }); } finally { await vite.close(); }
+  try { const [decks, town, land, bed] = [await vite.ssrLoadModule('/src/world/decks.ts'), await vite.ssrLoadModule('/src/world/structures/town/plan.ts'), await vite.ssrLoadModule('/src/world/land.ts'), await vite.ssrLoadModule('/src/world/street/bed.ts')], { allRoads } = await vite.ssrLoadModule('/src/world/plain.ts'), { Terrain } = await vite.ssrLoadModule('/src/world/terrain.ts'), { deck: fort } = await vite.ssrLoadModule('/src/world/areas/akershus/ground.ts'), { streetsOf } = await vite.ssrLoadModule('/src/world/plain.ts'); return await use({ streetsOf, ...decks, ...town, ...land, ...bed, allRoads, Terrain, fort }); } finally { await vite.close(); }
 }
 /** The road decks of the game that are not from here (src/world/decks.ts), read as the game itself reads them, and the places with land of their own. */
 const byHand = () => game(({ DECKS, TOWN, placeAt, surface, fort }) => ({ made: DECKS.filter((d) => !d.plan.foot && !TOWN.includes(d.plan)), placeAt, surface, fort }));
@@ -277,7 +279,7 @@ const written = (plans) => `import type { DeckPlan } from '../../decks';
  */
 const plain = (name: string, half: number | readonly (readonly [number, number, number])[], span: readonly [number, number], big: 0 | 1, line: DeckPlan['line'], edges: readonly (readonly [at: number, from: number, to: number])[] = []): DeckPlan => ({
   name, line, half: typeof half === 'number' ? [half, half] : half, span, solid: [[0, span[0]], [span[1], 1e4]], thick: ${THICK}, beam: 0.3, rails: big ? ['guard', 'guard'] : ['bars', 'bars'], knot: true, walk: true,
-  ...(edges.length ? { marks: edges.map(([at, from, to]) => ({ at, from, to, w: 0.12 })) } : {}), // between the street and those who walk
+  ...(edges.length ? { curbs: edges } : {}), // between the street and those who walk
 });
 export const TOWN: readonly DeckPlan[] = [
 ${plans.map((q) => `  plain(${JSON.stringify(q.name).replace(/^"|"$/g, "'")}, ${JSON.stringify(q.half).replaceAll(',', ', ')}, [${q.a}, ${q.b}], ${q.big ? 1 : 0}, ${JSON.stringify(q.line).replaceAll(',', ', ')}${q.edges?.length ? `, ${JSON.stringify(q.edges).replaceAll(',', ', ')}` : ''}),`).join('\n')}
@@ -439,4 +441,35 @@ async function walks([map, file = PLAN]) {
   }
   writeFileSync(file, written(plans)); console.log(`${sides} sides of decks made wider for those who walk, ${short} without room for it, ${back} decks put back; ${plans.filter((q, i) => q.half !== base[i].half).length} of ${plans.length} decks changed\n${told.join('\n')}`);
 }
-if (process.argv[1]?.endsWith('bridges.mjs')) { const [, , what, ...rest] = process.argv; const done = () => process.exit(); /* connections left open would keep it alive */ if (what === 'measure') void measure(rest).then(done); else if (what === 'decks') void lay(rest).then(() => walks(rest.slice(0, 2))).then(done); else if (what === 'walks') void walks(rest).then(done); } // not awaited: city.mjs, which reads this file too, could never be loaded
+/**
+ * Raised pavements along every street's deck: from the edge of the roadway, as the map has it, out to the edge of the deck on both sides, wherever at least so much is left
+ * there. Beside a road that has no pavement (`n`) only where a footway runs on the same bridge, as `walks` found it.
+ */
+const SLIM = 0.8;
+async function pavements([map, file = PLAN]) {
+  const plans = plansOf(file); let metres = 0;
+  await game(({ DECKS, TOWN, allRoads }) => {
+    const made = new Map(DECKS.map((d) => [d.plan, d])), near = new Map();
+    const roads = (key) => near.get(key) ?? near.set(key, existsSync(`${map}/chunks/${key}.json`) ? (([i, j]) => allRoads(readSquare(`${map}/chunks/${key}.json`), i * SIZE, j * SIZE))(key.split('_').map(Number)).filter((r) => r.t === 'r') : []).get(key);
+    plans.forEach((q, i) => {
+      const d = made.get(TOWN[i]), n = Math.max(2, Math.ceil(d.length)), S = Array.from({ length: n + 1 }, (_, k) => (d.length * k) / n), keys = new Set([0, 2].flatMap((a) => [1, 3].map((b) => `${Math.floor(d.box[a] / SIZE)}_${Math.floor(d.box[b] / SIZE)}`))), list = [...keys].flatMap(roads);
+      const edge = [0, 1].map(() => S.map(() => undefined)); // how far out the roadway goes, and whether it is one without pavements
+      S.forEach((s, m) => { const c = d.at(Math.min(d.length - 0.3, Math.max(0.3, s)));
+        for (const r of list) for (let k = 3; k < r.p.length; k += 2) {
+          const ax = r.p[k - 3] - c.x, az = r.p[k - 2] - c.z, bx = r.p[k - 1] - c.x, bz = r.p[k] - c.z, a = ax * c.dx + az * c.dz, b = bx * c.dx + bz * c.dz; if (a * b > 0 || a === b) continue;
+          const t = a / (a - b), x = ax + (bx - ax) * t, z = az + (bz - az) * t, side = z * c.dx - x * c.dz; if (Math.abs(b - a) < 0.85 * Math.hypot(bx - ax, bz - az) || side < -c.l || side > c.r) continue;
+          for (const w of [0, 1]) { const e = (w ? side : -side) + r.w / 2; if (!edge[w][m] || edge[w][m].e < e) edge[w][m] = { e, n: !!r.n }; }
+        }
+      });
+      const edges = [];
+      for (const k of [0, 1]) {
+        const way = k ? 1 : -1, had = (q.edges ?? []).filter((e) => e[0] * way > 0), at = S.map((s, m) => { const h = d.at(s)[k ? 'r' : 'l'], e = edge[k][m], old = had.find(([, a, b]) => s >= a - 0.1 && s <= b + 0.1); if (!e || e.n) return old && Math.abs(old[0]); return h - Math.max(0.1, e.e) >= SLIM ? Math.max(0.1, e.e) : undefined; });
+        for (let m = 1; m < n; m++) if (at[m] === undefined && at[m - 1] !== undefined && at[m + 1] !== undefined) at[m] = Math.max(at[m - 1], at[m + 1]);
+        for (let m = 0, from; m <= n + 1; m++) { const same = from !== undefined && m <= n && at[m] !== undefined && Math.abs(at[m] - at[from]) < 0.3; if (from !== undefined && !same) { if (S[m - 1] - S[from] > 2.5) { edges.push([r1(way * Math.max(...at.slice(from, m))), r1(S[from]), r1(S[m - 1])]); metres += S[m - 1] - S[from]; } from = undefined; } if (from === undefined && m <= n && at[m] !== undefined) from = m; }
+      }
+      if (edges.length) q.edges = edges; else delete q.edges;
+    });
+  });
+  writeFileSync(file, written(plans)); console.log(`${Math.round(metres)} m of pavement on ${plans.filter((q) => q.edges).length} of ${plans.length} decks`);
+}
+if (process.argv[1]?.endsWith('bridges.mjs')) { const [, , what, ...rest] = process.argv; const done = () => process.exit(); /* connections left open would keep it alive */ if (what === 'measure') void measure(rest).then(done); else if (what === 'decks') void lay(rest).then(() => walks(rest.slice(0, 2))).then(done); else if (what === 'walks') void walks(rest).then(done); else if (what === 'pavements') void pavements(rest).then(done); } // not awaited: city.mjs, which reads this file too, could never be loaded

@@ -63,6 +63,7 @@ export function drawDeck(to: Works, d: Deck, ground: (x: number, z: number) => n
     for (let i = 0; i <= n; i++) { const [x, y, z] = at(-q.l + ((q.l + q.r) * i) / n, 0); to.steel.post(x, y, z, 0.018, 1.2, STEEL, 3); }
   });
   for (const m of plan.marks ?? []) mark(to, d, m);
+  pavements(to, d);
   for (const p of plan.piers ?? []) {
     const q = d.at(p.s), top = q.y - thick + 0.05, head = p.head ?? 0, [wide, deep] = typeof p.size === 'number' ? [p.size * 2, p.size * 2] : p.size;
     for (const o of p.at) { const [x, , z] = out(q, o), y = ground(x, z) - 1; if (typeof p.size === 'number') to.stone.post(x, y, z, p.size, top - head - y, SHADE, 14); else to.stone.box(x, y, z, q.dx, q.dz, wide, top - head - y, deep, SHADE); }
@@ -77,6 +78,23 @@ export function drawDeck(to: Works, d: Deck, ground: (x: number, z: number) => n
     to.stone.quad([a[0], low, a[2]], [b[0], low, b[2]], [b[0], q.y - 0.1, b[2]], [a[0], q.y - 0.1, a[2]], SHADE);
   });
   for (const [s, side] of plan.lamps ?? []) lamp(to, d.at(s), side);
+}
+
+const SLABS = rgb('#b9b2a6'), STONE = rgb('#c9c5bb'), RIM = 0.3;
+/** The raised pavements: slabs on top and a kerb of granite towards the road, as along the streets. */
+export function pavements(to: Works, d: Deck): void {
+  for (const c of d.curbs) {
+    const way = c.side ? 1 : -1, s0 = c.at[0][0], s1 = c.at[c.at.length - 1][0];
+    const cuts = [...new Set([...d.stations.map((q) => q.s), ...c.at.map(([s]) => s), s0 + 1.5, s1 - 1.5, ...d.gaps[c.side].flat()])].filter((s) => s >= s0 && s <= s1).sort((a, b) => a - b).filter((s, i, l) => !i || s - l[i - 1] > 0.02);
+    for (let i = 1; i < cuts.length; i++) {
+      const mid = (cuts[i - 1] + cuts[i]) / 2; if (!d.raised(mid, way * (d.half(mid)[c.side] - 0.01))) continue;
+      const pair = [cuts[i - 1], cuts[i]].map((s) => { const q = d.at(s), k = d.kerb(c, s)!; return { q, k: k.at, up: k.up, far: way * (c.side ? q.r : q.l) }; }), [a, b] = way > 0 ? pair : [pair[1], pair[0]];
+      to.stone.quad(out(a.q, a.k + way * RIM, a.up), out(a.q, a.far, a.up), out(b.q, b.far, b.up), out(b.q, b.k + way * RIM, b.up), SLABS);
+      to.stone.quad(out(a.q, a.k, a.up), out(a.q, a.k + way * RIM, a.up), out(b.q, b.k + way * RIM, b.up), out(b.q, b.k, b.up), STONE);
+      to.stone.quad(out(b.q, b.k, -0.02), out(a.q, a.k, -0.02), out(a.q, a.k, a.up), out(b.q, b.k, b.up), STONE);
+      if (d.gaps[c.side].length) to.stone.quad(out(a.q, a.far, -0.05), out(b.q, b.far, -0.05), out(b.q, b.far, b.up), out(a.q, a.far, a.up), STONE);
+    }
+  }
 }
 
 /** A piece of a deck between two stations, parted where a tunnel begins and ends to pass under its edge: the rails in that, if there is one. */

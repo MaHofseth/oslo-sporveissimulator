@@ -25,7 +25,7 @@ export async function* planted(net: NetworkData, keys: readonly string[], spent 
   vi.doMock('../src/world/gardens', async (real) => { const m = await real<typeof import('../src/world/gardens')>(), hedges = timed(m.hedges); return { ...m, hedges: (...a: Parameters<typeof m.hedges>) => { edge = hedges(...a); rows = a[5]?.rows ?? []; return edge; } }; });
   vi.doMock('../src/world/trees', async (real) => { const m = await real<typeof import('../src/world/trees')>(); return { ...m, trees: timed(m.trees) }; });
   vi.doMock('../src/world/verge', async (real) => { const m = await real<typeof import('../src/world/verge')>(); return { ...m, tufts: timed(m.tufts) }; });
-  vi.doMock('../src/world/ground', async (real) => ({ ...(await real<object>()), patch: () => ({ pos: new Float32Array(9), sphere: [0, 0, 0, 1] }), Painter: class { edges = []; paint(): object { return { close() {} }; } } }));
+  vi.doMock('../src/world/ground', async (real) => ({ ...(await real<object>()), patch: () => ({ pos: new Float32Array(9), nor: new Int8Array(12), uv: new Float32Array(6), idx: new Uint16Array(0), sphere: [0, 0, 0, 1] }), Painter: class { edges = []; paint(): object { return { close() {} }; } } }));
   vi.doMock('../src/world/buildings', async (real) => ({ ...(await real<object>()), buildings: () => [] }));
   vi.doMock('../src/shade/nooks', async (real) => ({ ...(await real<object>()), nooks: () => undefined }));
   try {
