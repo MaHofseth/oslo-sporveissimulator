@@ -16,6 +16,7 @@ export function duskOn<M extends { envMapIntensity: number }>(m: M, left = 0.2):
  * the shares are what a place in there gets on the whole: more of the sky near the panes, and of the sun where it comes through one (cab.ts).
  */
 export function indoors<M extends THREE.Material>(m: M, share: number, sky = 1, panes?: readonly Glass[]): M {
+  m.defines = { ...m.defines, AIR_INDOORS: '' };
   const SUN = 'getDirectionalLightInfo( directionalLight, directLight );', SKY = 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )'; // more may follow it (chunks.ts)
   let chunk = THREE.ShaderChunk.lights_fragment_begin.split(SUN).join(`${SUN}\n  directLight.color *= ${share.toFixed(3)};`);
   if (sky !== 1) chunk = chunk.split(SKY).join(`irradiance += ${sky.toFixed(3)} * getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )`);

@@ -318,10 +318,12 @@ export function deckHeight(x: number, z: number, y: number): number | undefined 
 }
 /** The highest road of a bridge here that is no higher than y: what something lands on. */
 export function deckBelow(x: number, z: number, y: number): number | undefined { let best: number | undefined; for (const d of here(x, z)) { const h = d.surface(x, z, y); if (h !== undefined && h <= y && (best === undefined || h > best)) best = h; } return best; }
+/** How nearly a street runs a bridge's way at a place, as a cosine. Where one begins on its middle line in a bend, the way it bends to counts as well. */
+const along = (d: Deck, f: { s: number; side: number; dx: number; dz: number }, ux: number, uz: number): number => { const c = Math.abs(f.dx * ux + f.dz * uz); return c > 0.85 || c < 0.75 || Math.abs(f.side) > 0.3 ? c : ([-0.5, 0.5].some((e) => { const q = d.at(f.s + e); return Math.abs(q.dx * ux + q.dz * uz) > 0.95; }) ? 1 : c); };
 /** Height of the street that runs along (dx, dz) through a place, for putting cars on it: of bridges that cross there, the right one. */
-export function streetHeight(x: number, z: number, dx: number, dz: number): number | undefined {
+export function streetHeight(x: number, z: number, dx: number, dz: number, /** How nearly it must run the deck's way, as a cosine. */ least = 0.85): number | undefined {
   let best: number | undefined, off = Infinity; const l = Math.hypot(dx, dz) || 1;
-  for (const d of here(x, z)) { if (d.plan.foot) continue; const f = d.find(x, z); if (f && Math.abs(f.dx * dx + f.dz * dz) / l > 0.85 && Math.abs(f.side) < off) { off = Math.abs(f.side); best = f.y; } }
+  for (const d of here(x, z)) { if (d.plan.foot) continue; const f = d.find(x, z); if (f && along(d, f, dx / l, dz / l) > least && Math.abs(f.side) < off) { off = Math.abs(f.side); best = f.y; } }
   return best;
 }
 /** The lowest underside above y, for cameras, masts, the wire, and whoever might hit the roof. */

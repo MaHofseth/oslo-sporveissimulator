@@ -51,6 +51,8 @@ export const SKY = /* glsl */`
   #define airSnowAt air[12].z
   // Light from the sky and from the sun as it is used inside vehicles (cabin.ts), and whether there is any sun: gone at night, when their lamps are all there is.
   #define airRoomSky air[13].rgb
+  // And what is thrown back on walls in the shade by all that lies in the sun (BOUNCE in air.ts): 0 but on a clear day, and in the showroom.
+  #define airThrown air[13].w
   #define airRoomSun air[14]
   // The sky without its clouds, in one direction. Anything far away ends up in this colour, so hills and streets meet it without an edge.
   vec3 airSky(vec3 d) {
@@ -122,6 +124,18 @@ const PARS = /* glsl */`
       by = max(by, .42 * upright * exp(-1.1 * max(y, 0.))); // the foot of a wall, wheels and shoes
       by = max(by, .6 * smoothstep(.3, .9, -n.y) * (1. - smoothstep(.8, 5., y))); // and what is low over the ground, from below
       return by * .9 * airNookAt.w * smoothstep(-7., -2., y) * (1. - smoothstep(130., 210., off));
+    }
+    // A wall the sun does not reach looks at what it does reach: the street, and houses that turn their light side to it. Walls on the sunny side look at shaded ones
+    // and get little of it, roofs next to none, and the ground none. Deep between houses there is less of it. Vehicles have a light of their own for this (coat.ts), and rooms none.
+    float airLeaves = 0.; // 1 on trees and hedges, which let light through instead
+    float airBounce(vec3 normal) {
+      #if defined( AIR_COAT ) || defined( AIR_INDOORS )
+        return 0.;
+      #else
+        if (airThrown <= 0. || vFogDepth < airInside) return 0.;
+        vec3 n = (vec4(normal, 0.) * viewMatrix).xyz; float upright = 1. - n.y * n.y;
+        return airThrown * (1. - airLeaves) * upright * upright * clamp(.6 - .7 * dot(n.xz, airSun.xz), .35, 1.) * (1. - .5 * airHide(normal));
+      #endif
     }
     // Further off than shadows are drawn, narrow streets would lie in full sun.
     float airFar(vec3 normal) { float off = vFogDepth; return off < 85. ? 1. : 1. - .85 * airHide(normal) * smoothstep(85., 125., off); }
@@ -227,7 +241,7 @@ export const PATCHES: Patch[] = [
   { chunk: 'fog_fragment', to: FOG, has: ['float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );', 'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );'] },
   { chunk: 'lights_fragment_begin', from: 'vec3 geometryNormal = normal;', to: 'vec3 geometryNormal = normal;\n#ifdef USE_FOG\n  airDown(geometryNormal);\n#endif' },
   { chunk: 'lights_fragment_begin', from: 'getDirectionalLightInfo( directionalLight, directLight );', to: 'getDirectionalLightInfo( directionalLight, directLight );\n#ifdef AIR_LIT\n  directLight.color *= airLight() * airFar(geometryNormal) * airGraze(nonPerturbedNormal, geometryNormal, directLight.direction);\n#endif\n#ifdef USE_FOG\n  directLight.color *= 1. - airBelow;\n#endif' },
-  { chunk: 'lights_fragment_begin', from: 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );', to: 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )\n#ifdef AIR_LIT\n  * airSide(geometryNormal, geometryViewDir) * (1. - airHide(geometryNormal))\n#endif\n;\n#ifdef USE_FOG\n  irradiance = mix(irradiance, airLamps(geometryNormal), airBelow);\n#endif\n#ifdef AIR_LIT\n  if (airLamp.w > 0.) irradiance += airBeam(geometryNormal);\n#endif\n#ifdef airPoolAt\n  if (airPoolAt.w > 0.) irradiance += airPool(geometryNormal) * (1. - airBelow);\n#endif\n#if defined( AIR_COAT ) && defined( AIR_LIT )\n  irradiance += coatFill(geometryNormal);\n#endif' },
+  { chunk: 'lights_fragment_begin', from: 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );', to: 'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal )\n#ifdef AIR_LIT\n  * airSide(geometryNormal, geometryViewDir) * (1. - airHide(geometryNormal)) + airBounce(geometryNormal)\n#endif\n;\n#ifdef USE_FOG\n  irradiance = mix(irradiance, airLamps(geometryNormal), airBelow);\n#endif\n#ifdef AIR_LIT\n  if (airLamp.w > 0.) irradiance += airBeam(geometryNormal);\n#endif\n#ifdef airPoolAt\n  if (airPoolAt.w > 0.) irradiance += airPool(geometryNormal) * (1. - airBelow);\n#endif\n#if defined( AIR_COAT ) && defined( AIR_LIT )\n  irradiance += coatFill(geometryNormal);\n#endif' },
   { chunk: 'lights_fragment_end', from: '#if defined( RE_IndirectSpecular )', to: '#if defined( AIR_LIT ) && defined( RE_IndirectSpecular ) && ! defined( USE_ENVMAP )\n  #ifndef AIR_COAT\n    radiance += airMirror(geometryViewDir, geometryNormal, material.roughness);\n  #elif AIR_COAT != 3\n    radiance += coatMirror(geometryViewDir, geometryNormal, material.roughness);\n  #endif\n#endif\n#if defined( RE_IndirectSpecular )' },
   { chunk: 'aomap_fragment', from: '#ifdef USE_AOMAP', to: `${COAT_END}\n#ifdef USE_AOMAP` },
   { chunk: 'lights_physical_fragment', from: 'PhysicalMaterial material;', to: '#ifdef AIR_LIT\n  airGrain(diffuseColor.rgb, roughnessFactor, normal);\n  #ifdef AIR_COAT\n    airCoat(diffuseColor.rgb, roughnessFactor, normal);\n  #endif\n  if (airWetness + airRoofAt.w + airSnowAt > 0.) airRain(diffuseColor.rgb, roughnessFactor, normal);\n#endif\nPhysicalMaterial material;' },

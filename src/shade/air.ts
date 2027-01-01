@@ -15,6 +15,8 @@ export interface Air {
   sun: number; sunlight: string; from: [number, number, number];
   /** Light from above, and thrown back by the street. */
   fill: number; above: string; below: string;
+  /** What the sunlit ground and the houses opposite throw back on a wall the sun does not reach, as light: see BOUNCE. */
+  bounce: number;
   /** Clouds: how much of the sky is free of them (of 0 to 1), how soft their edges are, how well they show, and how much sun they take from the ground. */
   clear: number; soft: number; clouds: number; shade: number;
   cloud: string; cloudShade: string;
@@ -26,27 +28,32 @@ export interface Air {
 }
 /** Under a grey sky most light comes from straight above, from no point in it: with soft edges (index.ts) it leaves the shade that lies close round people, trees and vehicles. */
 const OVERHEAD: [number, number, number] = [-38, 190, 48];
+/**
+ * How light a shaded wall is on a clear day. Without this a white wall in the shade is as grey as concrete: it had the sky, but next to nothing
+ * of what comes back from everything in the sun in front of it. 0 is none, 0.5 a little, 1 clearly lighter.
+ */
+export const BOUNCE = 1;
 const DAY: Record<Weather, Air> = {
   clear: {
     haze: '#c9d9e4', zenith: '#3f87c6', glow: '#3d2f1c', ground: '#6f6a62', fog: [180, 900], mist: 0.0004,
-    sun: 3, sunlight: '#ffe9c8', from: [-90, 140, 120], fill: 1.24, above: '#cde1f7', below: '#a08b70',
+    sun: 3, sunlight: '#ffe9c8', from: [-90, 140, 120], fill: 1.24, above: '#cde1f7', below: '#a08b70', bounce: BOUNCE,
     clear: 0.56, soft: 0.26, clouds: 0.9, shade: 0.34, cloud: '#fbfcfd', cloudShade: '#b9c9d8', sheen: 1.1, wet: 0, rim: 1.4, stars: 0, exposure: 0.95,
   },
   rain: {
     haze: '#98a4ab', zenith: '#707e88', glow: '#050505', ground: '#43484c', fog: [60, 480], mist: 0.0005,
-    sun: 1.15, sunlight: '#eef2f6', from: OVERHEAD, fill: 1.4, above: '#dbe4ea', below: '#7b7a78',
+    sun: 1.15, sunlight: '#eef2f6', from: OVERHEAD, fill: 1.4, above: '#dbe4ea', below: '#7b7a78', bounce: 0,
     clear: 0.3, soft: 0.5, clouds: 0.6, shade: 0, cloud: '#a3aeb5', cloudShade: '#66737d', sheen: 1.05, wet: 1, rim: 0.4, stars: 0, exposure: 1,
   },
   snow: {
     haze: '#cdd5db', zenith: '#b3bec8', glow: '#0c0a06', ground: '#a9b0b6', fog: [40, 330], mist: 0.0004,
-    sun: 1.35, sunlight: '#fbf4ea', from: OVERHEAD, fill: 1.55, above: '#e0eaf4', below: '#8f969f',
+    sun: 1.35, sunlight: '#fbf4ea', from: OVERHEAD, fill: 1.55, above: '#e0eaf4', below: '#8f969f', bounce: 0,
     clear: 0.35, soft: 0.5, clouds: 0.45, shade: 0, cloud: '#d7dee3', cloudShade: '#a8b4be', sheen: 0.6, wet: 0, rim: 0.6, stars: 0, exposure: 1,
   },
 };
 /** The sun is low in the west in the evening, and the moon is high in the south-east at night. The town lights up the haze from below. */
 const EVENING: Record<Weather, Partial<Air>> = {
   clear: {
-    haze: '#d9b79c', zenith: '#4a659c', glow: '#5a3416', ground: '#4d443f', sun: 2.1, sunlight: '#ffb877', from: [-165, 62, 70], fill: 0.86, above: '#a9b7dd', below: '#7a6250',
+    haze: '#d9b79c', zenith: '#4a659c', glow: '#5a3416', ground: '#4d443f', sun: 2.1, sunlight: '#ffb877', from: [-165, 62, 70], fill: 0.86, above: '#a9b7dd', below: '#7a6250', bounce: 0,
     cloud: '#f3c8a8', cloudShade: '#7c7c9c', shade: 0.28, rim: 2,
   },
   rain: { haze: '#6f7480', zenith: '#4a525f', ground: '#2c2f34', sun: 0.45, fill: 0.82, above: '#a7b3c6', below: '#6b6560', cloud: '#747b88', cloudShade: '#434a56' },
@@ -54,7 +61,7 @@ const EVENING: Record<Weather, Partial<Air>> = {
 };
 const NIGHT: Record<Weather, Partial<Air>> = {
   clear: {
-    haze: '#453c4b', zenith: '#0c1531', glow: '#141a26', ground: '#15161c', sun: 0.42, sunlight: '#b4c8ff', from: [110, 150, 90], fill: 0.8, above: '#7d92cf', below: '#7c6146',
+    haze: '#453c4b', zenith: '#0c1531', glow: '#141a26', ground: '#15161c', sun: 0.42, sunlight: '#b4c8ff', from: [110, 150, 90], fill: 0.8, above: '#7d92cf', below: '#7c6146', bounce: 0,
     cloud: '#3c415a', cloudShade: '#1b2138', clouds: 0.7, shade: 0.2, rim: 1, stars: 1,
   },
   rain: { haze: '#49413f', zenith: '#21242e', glow: '#030303', ground: '#1d1c1e', sun: 0.25, sunlight: '#b4c8ff', from: [40, 190, 34], fill: 1.12, above: '#8c98b5', below: '#8a7055', cloud: '#4d4748', cloudShade: '#1f222c' },

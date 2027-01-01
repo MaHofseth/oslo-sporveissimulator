@@ -186,7 +186,7 @@ export class Sky {
     fill.intensity = a.fill; fill.color.set(a.above); fill.groundColor.set(a.below);
     // Inside vehicles: little of the sky is left at night, and the moon does not show against the lamps.
     const day = 1 - 0.85 * dark.value, late = Math.max(0, 1 - Math.max(0, dark.value - 0.5) * 4), k = a.sun * 0.44 * late;
-    air.set([fill.color.r * a.fill * day, fill.color.g * a.fill * day, fill.color.b * a.fill * day, 0, sun.color.r * k, sun.color.g * k, sun.color.b * k, k > 0.002 ? 1 : 0], 52);
+    air.set([fill.color.r * a.fill * day, fill.color.g * a.fill * day, fill.color.b * a.fill * day, a.bounce, sun.color.r * k, sun.color.g * k, sun.color.b * k, k > 0.002 ? 1 : 0], 52);
   }
 
   /**

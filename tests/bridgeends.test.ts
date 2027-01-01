@@ -67,11 +67,24 @@ describe('roads at bridges and cuttings', () => {
     expect(torn).toEqual([]);
   });
 
-  it('do so away from the lines as well, but for three bridges that stand off the land of the map', () => {
-    // Risbakken, Rolf Wickstrøms vei and the paths to Kværnerveien: the streets there lie on the land as it is.
-    const { torn, ends } = tears(true), known = [[-1615, -2789], [1918, -3886], [3118, 1523]];
+  it('do so away from the lines as well', () => {
+    const { torn, ends } = tears(true);
     expect(ends).toBeGreaterThan(40);
-    expect(torn.filter((t) => { const [x, z] = t.split(/[,:]/).map(Number); return !known.some(([a, b]) => Math.hypot(a - x, b - z) < 8); })).toEqual([]);
+    expect(torn).toEqual([]);
+  });
+
+  it('do not lift a street that passes slantwise far under a bridge up onto it', () => {
+    // Ring 3 under Risbakken stood in a hump 5 m high, and the main road under Karihaugveien in one of 8 m.
+    const wrong: string[] = []; let seen = 0;
+    for (const k of net.chunks) for (const r of streetsOf(terrain as any, k) ?? []) { if (!r.h || !driven(r)) continue; let s = 0, run: { x: number; z: number; own: number }[] = [], on = false;
+      const done = (): void => { if (run.length && !on) { seen++; for (const q of run) { const off = height(q.x, q.z) - q.own; if (off > 1.5) wrong.push(`${q.x.toFixed(0)}, ${q.z.toFixed(0)}: ${off.toFixed(1)} m over its own height`); } } run = []; on = false; };
+      for (let i = 2; i < r.p.length; i += 2) { const dx = r.p[i] - r.p[i - 2], dz = r.p[i + 1] - r.p[i - 1], d = Math.hypot(dx, dz) || 1;
+        for (let u = 0; u < d; u += 2) { const x = r.p[i - 2] + (dx * u) / d, z = r.p[i - 1] + (dz * u) / d, t = (s + u) * 10, up = streetHeight(x, z, dx, dz); let q = 0; while (q + 4 < r.h.length && r.h[q + 2] < t) q += 2;
+          const own = (r.h[q + 1] + (r.h[q + 3] - r.h[q + 1]) * Math.max(0, Math.min(1, (t - r.h[q]) / (r.h[q + 2] - r.h[q] || 1)))) / 100;
+          if (up === undefined) { done(); continue; } if (up - own < 4 || streetHeight(x, z, dx, dz, 0.95) !== undefined) on = true; run.push({ x, z, own }); }
+        s += d; }
+      done(); }
+    expect(seen).toBeGreaterThan(5); expect(wrong).toEqual([]);
   });
 
   it('do not pull down the land above a cutting that they run in', () => {

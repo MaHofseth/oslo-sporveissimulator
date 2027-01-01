@@ -57,9 +57,10 @@ const NARROW = 5.5;
 
 /** The ways that the game drives cars on (`driven` in src/world/street/roads.ts), as world.mjs lays them, but those on bridges, in tunnels or in `low`. */
 export function carRoads({ index, geo, ways, low, near }) {
-  const out = [];
+  const out = []; out.mouths = new Set(); // where streets go into tunnels
   for (const e of index.values()) {
     const t = e.tags;
+    if (e.type === 'way' && t?.highway && t.tunnel === 'yes') { out.mouths.add(e.nodes[0]); out.mouths.add(e.nodes.at(-1)); }
     if (e.type !== 'way' || !t?.highway || low.has(e.id) || underground(t) || t.area === 'yes') continue;
     if (/footway|path|cycleway|steps|pedestrian|crossing/.test(t.highway) || t.footway === 'crossing') continue;
     const lane = ways.get(e.id), w = lane?.w ?? (parseFloat(t.width) || WIDTH[t.highway.replace('_link', '')]);
@@ -127,13 +128,20 @@ const BROOK = 1.6;
 const HOLE = 0.6;
 /** A notch or a hump of this length at most and this depth at least, with both its sides so much steeper than the street on either side of it, is none of the street's. */
 const NOTCH = { long: 50, deep: 1.2, sharp: 0.15, side: 8 };
+/** One with sides as steep as these is a bridge or the hole under one for certain, and may be longer: a wide bridge that crosses the street aslant (Risbakken over Ring 3). */
+const CLIFF = { ...NOTCH, long: 90, deep: 3, sharp: 0.3 };
 /**
  * Kartverket's ground has no bridges. Where a street runs over the tunnel of a footpath, or over another street, it has the hole under it, and the
  * street dipped into that by up to 7 m; and where a street runs under a wide bridge it has the banks beside, and the street climbed over them. Real
  * streets run straight on in both. Pairs of samples, before and after each such place, to lay the street straight between. Not on a bridge of its
  * own (tools/bridges.mjs lays those), nor where it shares rails.
  */
-export function notches(p, raw, ok, on = []) {
+export function notches(p, raw, ok, on = [], /** Only those that are certain, as where some of the heights are the coarse land's. */ sure = false) {
+  // The certain ones first: a long hump otherwise looks like a dip before it and a shorter hump, and the street climbed it all the same.
+  const out = notchesOf(p, raw, ok, on, CLIFF); if (!sure) out.push(...notchesOf(p, raw, ok, on, NOTCH).filter(([a, b]) => !out.some(([c, d]) => a < d && c < b)));
+  return out;
+}
+function notchesOf(p, raw, ok, on, NOTCH) {
   const out = [], n = p.length;
   // The grade over NOTCH.side metres on from each sample.
   const grade = p.map((q, i) => { if (!ok[i]) return undefined; let k = i + 1; while (k < n && (!ok[k] || p[k].s - q.s < NOTCH.side - 1e-6)) k++; return k < n ? { k, g: (raw[k] - raw[i]) / (p[k].s - q.s) } : undefined; });
@@ -191,7 +199,7 @@ export function profiles(roads, height, rail, fixed = () => false, known = () =>
     // Where the land is kept (KEEP) the game draws its own, but it meets the map's at the edges, and the roads are laid on that there (ROAD2).
     const near = c.p.map((q) => (q.bridge ? { d: Infinity } : rail(q.x, q.z))), own = c.p.map((q) => height(q.x, q.z)), on = near.map((r, i) => r.d < ON && !(own[i] > r.y + ABOVE)), raw = own.map((h, i) => (on[i] ? near[i].y : h)), ok = raw.map((v) => v !== undefined && v > 0.5);
     c.fixed = c.p.map((q) => !q.bridge && fixed(q.x, q.z));
-    c.pin = near.map((r, i) => on[i] || c.fixed[i]); c.fine = [...c.ids].every(known);
+    c.pin = near.map((r, i) => on[i] || c.fixed[i]); c.fine = [...c.ids].every(known); const some = c.fine || [...c.ids].some(known);
     // Where a street comes to a bridge the last height of it may be that of the hole under the bridge already: it goes on as it came.
     for (const [m, e] of c.at) if (spanned.has(m) && !c.p[e].bridge && (e === 0 || e === c.p.length - 1)) {
       const by = e ? -1 : 1, from = (l) => { let k = e; while (c.p[k + by] && Math.abs(c.p[k].s - c.p[e].s) < l) k += by; return k; };
@@ -202,9 +210,14 @@ export function profiles(roads, height, rail, fixed = () => false, known = () =>
         const g = Math.max(-0.1, Math.min(0.1, (raw[a] - raw[b]) / l(b))); if (raw[a] + g * l(e) - raw[e] > HOLE) for (let k = e; k !== a; k += by) raw[k] = raw[a] + g * l(k); break;
       }
     }
+    // And where it goes into a tunnel the last height may be that of the land on top of it: it goes in as it came.
+    for (const [m, e] of c.at) if (some && roads.mouths?.has(m) && !c.p[e].bridge && (e === 0 || e === c.p.length - 1)) {
+      const by = e ? -1 : 1, from = (l) => { let k = e; while (c.p[k + by] && Math.abs(c.p[k].s - c.p[e].s) < l) k += by; return k; }, a = from(9), b = from(18), l = (k) => Math.abs(c.p[k].s - c.p[a].s); if (l(b) < 6 || on[e] || !ok[a] || !ok[b]) continue;
+      const g = Math.max(-0.1, Math.min(0.1, (raw[a] - raw[b]) / l(b))); if (raw[e] - raw[a] - g * l(e) > HOLE) for (let k = e; k !== a; k += by) raw[k] = raw[a] + g * l(k);
+    }
     // A bridge over a brook in a pipe is as level as its two ends.
     { const n = c.p.length, line = (i) => raw[0] + ((raw[n - 1] - raw[0]) * c.p[i].s) / c.p[n - 1].s; if (c.p.every((q, i) => q.bridge && line(i) - raw[i] < BROOK)) for (let i = 1; i < n - 1; i++) raw[i] = line(i); }
-    if (c.fine) for (const [i, j] of notches(c.p, raw, ok, on)) for (let k = i + 1; k < j; k++) if (ok[k]) raw[k] = raw[i] + ((raw[j] - raw[i]) * (c.p[k].s - c.p[i].s)) / (c.p[j].s - c.p[i].s);
+    if (some) for (const [i, j] of notches(c.p, raw, ok, on, !c.fine)) for (let k = i + 1; k < j; k++) if (ok[k]) raw[k] = raw[i] + ((raw[j] - raw[i]) * (c.p[k].s - c.p[i].s)) / (c.p[j].s - c.p[i].s);
     c.y = smooth(c.p, raw.map((v) => v ?? 0), ok, c.pin, c.fine);
     c.p.forEach((q, i) => { const a = c.p[Math.max(0, i - 1)], b = c.p[Math.min(c.p.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; q.dx = (b.x - a.x) / l; q.dz = (b.z - a.z) / l; });
     c.ok = ok;

@@ -198,8 +198,9 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   const tubes = tracks.tunnelled(key, height);
   for (const p of buildings([...huts((data?.buildings ?? []).filter((b) => !owned(b.p))), ...farOf(cell).buildings.filter((b) => !owned(b.p)), ...extra.buildings, ...besides], x0, z0, size, height, town, (w) => shops.push(w), housesBy(cell), tubes, (x, z, by) => local(x, z).road(x, z, by))) add('facade', p);
   const close = new Near(halls, x0 - 40, z0 - 40, size + 80);
-  const street = streetLamps(data?.roads ?? [], { x: x0, z: z0, size }, {
+  const street = streetLamps(allRoads(data, x0, z0), { x: x0, z: z0, size }, {
     road: (x, z, by) => local(x, z).road(x, z, by), building: (x, z, least = 0) => local(x, z).building(x, z, least) || close.has(x, z) || beneath(x, z) || (!least && terminal(x, z)), height, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z), town,
+    water: (x, z) => !!data && (data.areas.some((a) => a.t === 'w' && inside(x, z, a.p) && !a.o.some((h) => inside(x, z, h))) || data.sea.some((p) => inside(x, z, p))),
   }), lamps = Float32Array.from([...street, ...shopLight(shops), ...track.lamps]);
   const own = walksOf(cell), { strips: paving } = own, feet = footing(paving, x0, z0, size), known = !!(data?.garden || data?.canopy), paved = new Walks();
   paved.open(size, () => {}); paved.add(key, own.over.length ? footing([...paving, ...own.over], x0, z0, size) : feet); // with what reaches in from beside

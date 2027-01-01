@@ -5,6 +5,7 @@
  * Where things made by hand stand on the land (bridges, decks, Majorstuen, Gaustad) the road comes back to the land as it was. land.ts
  * answers with it, for everyone who asks how high the ground is, and the worker draws the ground finer where it moves it (laid.ts). No graphics.
  */
+import { PORTALS } from '../structures/town/portals';
 import { atOnce, type Pieces } from '../../breath';
 import { Filed } from '../../filed';
 import type { ChunkData, NetworkData } from '../../map';
@@ -94,23 +95,36 @@ const smooth = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 
 
 /** Metres from a bridge of a street within which the streets away from the lines lie on the land as it is, and over which they come to their own height from there. */
 const CLEAROF = 16, RAMP = 48, WIDE = 64;
-/** Points along the bridges, by the squares of WIDE metres they count in: x, z, and how far the bridge reaches to its sides. */
-let bridges: Map<number, number[]> | undefined;
+/**
+ * But one that passes so many metres under a bridge, from none of its own height to all of it, has nothing to do with the land at the bridge's ends. Not within so
+ * many metres of the end of a bridge, from none of that to all of it: those ends were fitted to the land. An end so
+ * much higher than the street as ABOVE, from some to none, does not count. And at the mouth of a tunnel the land is
+ * that on top of it: within so many metres of one, from all of its own height to none, a street keeps that.
+ */
+const UNDER: readonly [number, number] = [2.5, 3.3], MEETS: readonly [number, number] = [12, 28], ABOVE: readonly [number, number] = [5, 5.4], MOUTHS: readonly [number, number] = [3, 11], /** As a cosine: a street that is on a bridge runs this nearly its way somewhere. */ ASKEW = 0.95;
+/** Points along the bridges, by the squares of WIDE metres they count in: x, z, how far the bridge reaches to its sides, and its height. */
+let bridges: Map<number, number[]> | undefined, ends: number[] = [];
 /**
  * How much of its own height such a street has at a place, 0 to 1. The bridges were fitted to the land and to the streets by the lines, so those away from the lines
  * leave the land by them as it is. It goes by the way to the bridge and not along the street, of which a square knows no more than what is in it.
  */
-function clearOf(x: number, z: number): number {
+function clearOf(x: number, z: number, /** Its own height there. */ y: number): number {
   if (!bridges) {
-    bridges = new Map();
+    bridges = new Map(); ends = DECKS.filter((d) => !d.plan.foot).flatMap((d) => [d.at(0), d.at(d.length)].flatMap((q) => [q.x, q.z, q.y]));
     for (const d of DECKS) for (let s = 0, n = Math.max(1, Math.ceil(d.length / 8)); s <= n; s++) {
       const q = d.at((d.length * s) / n), wide = Math.max(q.l, q.r), r = wide + CLEAROF + RAMP;
-      for (let a = Math.floor((q.x - r) / WIDE); a <= Math.floor((q.x + r) / WIDE); a++) for (let b = Math.floor((q.z - r) / WIDE); b <= Math.floor((q.z + r) / WIDE); b++) { const l = bridges.get(key(a, b)); if (l) l.push(q.x, q.z, wide); else bridges.set(key(a, b), [q.x, q.z, wide]); }
+      for (let a = Math.floor((q.x - r) / WIDE); a <= Math.floor((q.x + r) / WIDE); a++) for (let b = Math.floor((q.z - r) / WIDE); b <= Math.floor((q.z + r) / WIDE); b++) { const l = bridges.get(key(a, b)); if (l) l.push(q.x, q.z, wide, q.y); else bridges.set(key(a, b), [q.x, q.z, wide, q.y]); }
     }
   }
-  const l = bridges.get(key(Math.floor(x / WIDE), Math.floor(z / WIDE))); let f = 1;
-  if (l) for (let i = 0; i < l.length && f > 0; i += 3) f = Math.min(f, Math.max(0, (Math.hypot(l[i] - x, l[i + 1] - z) - l[i + 2] - CLEAROF) / RAMP));
-  return smooth(f);
+  const l = bridges.get(key(Math.floor(x / WIDE), Math.floor(z / WIDE))); let f = 1, clear = 1;
+  if (l) for (let i = 0; i < ends.length && clear > 0; i += 3) if (Math.abs(ends[i] - x) < MEETS[1] && Math.abs(ends[i + 1] - z) < MEETS[1]) clear = Math.min(clear, Math.max(smooth((ends[i + 2] - y - ABOVE[0]) / (ABOVE[1] - ABOVE[0])), smooth((Math.hypot(ends[i] - x, ends[i + 1] - z) - MEETS[0]) / (MEETS[1] - MEETS[0]))));
+  if (l) for (let i = 0; i < l.length && f > 0; i += 4) {
+    const own = Math.max(0, (Math.hypot(l[i] - x, l[i + 1] - z) - l[i + 2] - CLEAROF) / RAMP); if (own >= f) continue;
+    f = Math.min(f, Math.max(own, clear * smooth((l[i + 3] - y - UNDER[0]) / (UNDER[1] - UNDER[0]))));
+  }
+  f = smooth(f);
+  if (f < 1) for (const m of PORTALS) if (Math.abs(m.x - x) < MOUTHS[1] && Math.abs(m.z - z) < MOUTHS[1]) f = Math.max(f, smooth((MOUTHS[1] - Math.hypot(m.x - x, m.z - z)) / (MOUTHS[1] - MOUTHS[0])));
+  return f;
 }
 
 /** How far from things made by hand a place is, from 0 inside them to 1 at BORDER metres and beyond. */
@@ -305,8 +319,11 @@ export class Bed {
         return [r.p[i * 2 - 2] + dx * f, r.p[i * 2 - 1] + dz * f, dx, dz];
       };
       const sunk = placed(y, m, point, r.w / 2);
-      const mine = new Float32Array(m); let deck: Float32Array | undefined;
-      for (let k = 0; k < m; k++) { const [x, z, dx, dz] = point(k), up = streetHeight(x, z, dx, dz); mine[k] = up !== undefined ? 0 : r.far ? Math.min(clearOf(x, z), free(x, z)) : free(x, z); if (up !== undefined) (deck ??= new Float32Array(m).fill(NaN))[k] = up; }
+      const mine = new Float32Array(m); let deck: Float32Array | undefined, clear: Float32Array | undefined;
+      const ups = Array.from({ length: m }, (_, k) => streetHeight(...point(k)));
+      // A street that passes slantwise under a bridge, and never runs its way, is not on it: it was lifted up there by as much as 10 m.
+      for (let a = 0; a < m; a++) { if (ups[a] === undefined) continue; let b = a, off = true; for (; b < m && ups[b] !== undefined; b++) if (ups[b]! - y[b] < UNDER[0] || streetHeight(...point(b), ASKEW) !== undefined) off = false; if (off) ups.fill(undefined, a, b); a = b; }
+      for (let k = 0; k < m; k++) { const [x, z] = point(k), up = ups[k]; mine[k] = up !== undefined ? 0 : free(x, z); if (r.far && up === undefined) (clear ??= new Float32Array(m).fill(1))[k] = clearOf(x, z, y[k]); if (up !== undefined) (deck ??= new Float32Array(m).fill(NaN))[k] = up; }
       const back = RETURN / STEP;
       if (mine.every((v) => v === 1)) own.fill(1);
       else for (let k = 0; k < m; k++) {
@@ -314,6 +331,7 @@ export class Bed {
         for (let j = Math.max(0, k - back); j <= Math.min(m - 1, k + back) && o > 0; j++) o = Math.min(o, Math.max(mine[j], Math.abs(j - k) / back));
         own[k] = o;
       }
+      if (clear) for (let k = 0; k < m; k++) own[k] = Math.min(own[k], clear[k]); // this comes and goes slowly already
       // STOPS: on the floor of a cutting, whose walls hold up the land beside it; but by its ends the road keeps its bed for MOUTH metres more, or the bank would come out over its edges there.
       if (sunk) for (let k = 0; k < m; k++) if (sunk[k] && [-MOUTH, MOUTH].every((d) => sunk[Math.max(0, Math.min(m - 1, k + d / STEP))])) own[k] = 0;
       const half = r.w / 2, core = half + SHOULDER, reach = Math.min(REACH, core + STEEPEST);

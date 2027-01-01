@@ -201,7 +201,8 @@ export class Materials {
           else if (layer < 2.5) diffuseColor.rgb *= 1. - .3 * exp(-4. * max(vBay.y, 0.)); // less light gets down to the pavement
           #ifdef AIR_LIT
             // A hedge (gardens.ts) has leaves as the trees have, by its place on the map.
-            float leafy = !roof && layer > 3.5 && vBay.y < ${HEDGE + 1}. ? airNookAt.w * airFull * (1. - smoothstep(30., 110., vFogDepth)) : 0.; vec4 leaf = vec4(.5);
+            airLeaves = !roof && layer > 3.5 && vBay.y < ${HEDGE + 1}. ? 1. : 0.;
+            float leafy = airLeaves > .5 ? airNookAt.w * airFull * (1. - smoothstep(30., 110., vFogDepth)) : 0.; vec4 leaf = vec4(.5);
             if (leafy > 0.) {
               vec3 side = abs((vec4(normalize(vNormal), 0.) * viewMatrix).xyz) + .001; side *= side; side *= side; side /= side.x + side.y + side.z;
               vec2 at = (vAir.xz * ${(1 / RIPPLES).toFixed(6)} + airRippleAt) * 13.;
@@ -276,7 +277,7 @@ export function foliage<M extends THREE.MeshStandardMaterial>(m: M): M {
         diffuseColor.rgb = mix(c, dot(c, vec3(.3, .45, .25)) * vec3(.96, 1.01, 1.04), lie * .8);
       }
       #ifdef AIR_LIT
-        leafy = step(diffuseColor.r, diffuseColor.g);
+        airLeaves = 1.; leafy = step(diffuseColor.r, diffuseColor.g);
         float leafNear = leafy * airNookAt.w * airFull * (1. - smoothstep(30., 110., vFogDepth));
         if (leafNear > 0.) {
           vec3 side = abs(vLeafSide) + .001; side *= side; side *= side; side /= side.x + side.y + side.z;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { airAt, CLOUDS, isSmall, Pace, RIPPLES, within } from '../src/shade/air';
+import { airAt, BOUNCE, CLOUDS, isSmall, Pace, RIPPLES, within } from '../src/shade/air';
 import { FIELDS, PATCHES, patch, SKY } from '../src/shade/chunks';
 import { weatherMap } from '../src/shade/noise';
 import { Roofs, SPAN } from '../src/shade/roofs';
@@ -59,6 +59,10 @@ describe('air', () => {
       // When the light changes from the sun to the moon there is none.
       expect(airAt(w, 0.75).sun).toBeLessThan(0.01);
     }
+  });
+  it('throws light back on shaded walls on a clear day only', () => {
+    expect(airAt('clear', 0).bounce).toBe(BOUNCE); expect(BOUNCE).toBeGreaterThan(0);
+    for (const w of ALL) for (const t of TIMES) if (w !== 'clear' || t >= 0.5) expect(airAt(w, t).bounce).toBe(0);
   });
   it('keeps places far out small enough for a shader', () => {
     for (const v of [-12345.6, -0.001, 0, 9999.9]) for (const tile of [CLOUDS, RIPPLES]) { const p = within(v, tile); expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThanOrEqual(1); expect((((p * tile - v) / tile) % 1 + 1.5) % 1).toBeCloseTo(0.5, 6); }
