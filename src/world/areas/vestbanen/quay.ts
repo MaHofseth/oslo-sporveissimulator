@@ -158,7 +158,7 @@ function rim(p: readonly Spot[], closed: boolean, y: number, left: number, most 
 const COPE = { wide: 0.7, up: 0.035 };
 const WEED = '#5a5b4b';
 /** Walls down into the water, the coping along the edge, and the decks of piers and jetties. */
-export function* edges(out: Sheets): Generator<void> {
+export function* edges(terrain: Terrain, out: Sheets): Generator<void> {
   const top = (d: Pier, kind: Paving, dx: number, dz: number, css = '#ffffff'): void => { for (const t of triangles(d.p)) sheet(out, kind).piece(t.map(([x, z]) => [x, deckY(d, x, z), z]), t.map((q) => course(q, { dx, dz })), [0, 1, 0], css); };
   const wall = (r: Rim, y: number, low: number, kind: Paving, css: string, off = 0): void => {
     const u = course([r.ax, r.az], { dx: r.nz, dz: -r.nx })[0], l = Math.hypot(r.bx - r.ax, r.bz - r.az), w = (r.bx - r.ax) * r.nz - (r.bz - r.az) * r.nx > 0 ? l : -l;
@@ -173,6 +173,19 @@ export function* edges(out: Sheets): Generator<void> {
     s.piece([[d[0], y, d[1]], [c[0], y, c[1]], [c[0], h, c[1]], [d[0], h, d[1]]], [[u, 0.2], [u + w, 0.2], [u + w, 0.24], [u, 0.24]], [-r.nx, 0, -r.nz], '#c9c5bd');
   };
   const stones = (r: Rim, y: number): void => { const low = Math.max(-1.2, r.beyond), mid = SEA + 0.45; if (low < mid) { wall(r, y, mid, 'rows', '#b9b5ac'); wall(r, mid, low, 'rows', WEED); } else wall(r, y, low, 'rows', '#b9b5ac'); };
+  // Where the land stands higher than the quay its paving ends in a low kerb of stone, or one would see out under it from a boardwalk.
+  const over = (x: number, z: number): number => terrain.drawn(x, z) ?? QUAY;
+  for (const r of rim(COAST, false, 99, 1, 1)) {
+    const i = 0.22, mx = (r.ax + r.bx) / 2, mz = (r.az + r.bz) / 2, more = Math.max(0, over(mx - r.nx * 0.02, mz - r.nz * 0.02) - (over(r.ax, r.az) + over(r.bx, r.bz)) / 2);
+    const ya = over(r.ax, r.az) + more, yb = over(r.bx, r.bz) + more, from = r.beyond > 0 ? 0.004 : COPE.up;
+    if (Math.max(ya, yb) < QUAY + from) continue;
+    const l = Math.hypot(r.bx - r.ax, r.bz - r.az), low = QUAY - 0.05, up = 0.02, c: Spot = [r.bx - r.nx * i, r.bz - r.nz * i], d: Spot = [r.ax - r.nx * i, r.az - r.nz * i], s = sheet(out, 'large');
+    const t = (y: number): number => Math.max(y, QUAY) + up;
+    s.piece([[r.ax, low, r.az], [r.bx, low, r.bz], [r.bx, t(yb), r.bz], [r.ax, t(ya), r.az]], [[0, 0.2], [l, 0.2], [l, 0.5], [0, 0.5]], [r.nx, 0, r.nz], '#c9c5bd');
+    s.piece([[r.ax, t(ya), r.az], [r.bx, t(yb), r.bz], [c[0], t(yb), c[1]], [d[0], t(ya), d[1]]], [[0, 0.15], [l, 0.15], [l, 0.4], [0, 0.4]], [0, 1, 0], '#d8d4cc');
+    s.piece([[d[0], t(ya) - 0.06, d[1]], [c[0], t(yb) - 0.06, c[1]], [c[0], t(yb), c[1]], [d[0], t(ya), d[1]]], [[0, 0.2], [l, 0.2], [l, 0.24], [0, 0.24]], [-r.nx, 0, -r.nz], '#c9c5bd');
+  }
+  yield;
   let count = 0;
   for (const r of rim(COAST, false, QUAY, 1)) { stones(r, QUAY); cope(r, QUAY); if (++count % 80 === 0) yield; }
   yield;

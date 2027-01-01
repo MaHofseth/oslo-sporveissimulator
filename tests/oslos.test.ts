@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { ChunkData, NetworkData } from '../src/map';
-import { CUTOUT, OSLOS, HALL, RAILWAY, STAGES, along, fences, floor, level, portals, rail, yard } from '../src/world/areas/oslos/plan';
+import { CUTOUT, OSLOS, HALL, PIT, RAILWAY, STAGES, along, beside, fences, floor, level, pits, portals, rail, yard } from '../src/world/areas/oslos/plan';
 import { cross } from '../src/world/areas/oslos/platform';
 import { cuttings, overStreet, portalsOfTunnels } from '../src/world/areas/oslos/track';
 import { MASSES } from '../src/world/areas/oslos/station';
@@ -35,6 +35,23 @@ describe('the railway at Oslo S', () => {
     let n = 0; const cut = CUTOUT.map((c) => c.reduce<[number, number][]>((l, v, i) => { if (i % 2) l[l.length - 1][1] = v; else l.push([v, 0]); return l; }, []));
     for (const t of RAILWAY) for (let s = 1; s < t.length - 1; s += 2) { const p = along(t, s); for (const o of [-0.8, 0.8]) { const x = p.x - p.dz * o, z = p.z + p.dx * o; if (cut.some((c) => Math.abs(c[0][0] - x) < 20 && inside(c, x, z))) continue; n++; expect(drawn(x, z) - p.y, `ground over the rails at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeLessThan(0.02); } }
     expect(n).toBeGreaterThan(10000);
+  });
+  it('has walls in its cuttings that reach up to the land everywhere, so that no sky shows between them', () => {
+    const m = new Mesher(2000, 1200), beds = new Mesher(2000, 1200, true); for (const _ of cuttings(m, beds, drawn)) void _;
+    const { pos, idx } = m.part()!, open: string[] = []; let n = 0;
+    const walls: number[][] = []; for (let t = 0; t + 2 < (idx ? idx.length : pos.length / 3); t += 3) walls.push([0, 1, 2].flatMap((c) => { const k = (idx ? idx[t + c] : t + c) * 3; return [pos[k] + 2000, pos[k + 1], pos[k + 2] + 1200]; }));
+    for (const [k, p] of pits.entries()) for (let i = 1; i < p.length; i++) for (const o of [-PIT, PIT]) {
+      const a = beside(p, i - 1, o), b = beside(p, i, o), l = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+      // The wall's own triangles, as metres along it and up.
+      const own = walls.flatMap((w) => { const q = [0, 3, 6].map((c) => [(w[c] - a[0]) * ux + (w[c + 2] - a[1]) * uz, w[c + 1], Math.abs((w[c] - a[0]) * uz - (w[c + 2] - a[1]) * ux)]); return q.every((v) => v[2] < 0.03 && v[0] > -0.05 && v[0] < l + 0.05) ? [q] : []; });
+      for (let d = 0.25; d < l; d += 0.5) {
+        const x = a[0] + ux * d, z = a[1] + uz * d; let top = -Infinity;
+        for (const q of own) for (let c = 0; c < 3; c++) { const [u, v] = [q[c], q[(c + 1) % 3]], f = (d - u[0]) / (v[0] - u[0]); if (f >= 0 && f <= 1) top = Math.max(top, u[1] + (v[1] - u[1]) * f); }
+        if (top === -Infinity) continue; // within another cutting
+        n++; if (!decks.some((e) => e.find(x, z, 1)) && drawn(x, z) > top + 0.02) open.push(`${x.toFixed(0)}, ${z.toFixed(0)} by ${(drawn(x, z) - top).toFixed(2)} (${k})`);
+      }
+    }
+    expect(n).toBeGreaterThan(1000); expect(open).toEqual([]);
   });
   it('has masts beside its tracks and not on them', () => {
     for (const { a, b, y } of portals) for (const [x, z] of [a, b]) { const r = rail(x, z); if (r && Math.abs(r.y - y) < 3) expect(r.d, `mast at ${x}, ${z}`).toBeGreaterThan(HALF + 0.12); }

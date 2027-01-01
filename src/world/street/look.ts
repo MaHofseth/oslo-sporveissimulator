@@ -111,6 +111,10 @@ function ground(s: THREE.WebGLProgramParametersWithUniforms, r?: THREE.WebGLRend
         // Use the triangle itself. At the lip of a cutting its smooth normal can point straight up.
         vec3 face = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
         float up = abs(dot(face, viewMatrix[1].xyz)), side = 1. - smoothstep(.58, .8, up);
+        // Earth laid over a tunnel has no rock in it, and the streets and paths on it run up its banks.
+        #ifdef USE_MAP
+          if (vEarth > .5) { side = 0.; up = 1.; }
+        #endif
         if (side < 1.) streetGrain(streetAt);
         #ifdef USE_FOG
           // Read the same grain across the face and up it. Only the banks in between need both views.
@@ -138,6 +142,9 @@ function ground(s: THREE.WebGLProgramParametersWithUniforms, r?: THREE.WebGLRend
       #ifndef STREET_ALL
         // Where land is too steep for earth to stay on, the rock shows: grey, in blotches, with grass on its ledges.
         float steep = 1. - smoothstep(.66, .8, dot(normalize(vNormal), viewMatrix[1].xyz) + (streetCloud - .5) * .3 + (streetFine.x - .5) * .08);
+        #ifdef USE_MAP
+          steep *= step(vEarth, .5);
+        #endif
         float spill = streetTar > 0. || much > 0. ? 1. - smoothstep(.74, .86, up) : 0.;
         float blotch = streetCloud - .5, grain = streetFine.x - .5;
         vec3 rock = vec3(.32, .305, .28) * (1. + .85 * blotch + .55 * grain) * mix(1., 1.4, streetSnow);

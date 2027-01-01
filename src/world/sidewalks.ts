@@ -9,7 +9,7 @@ import { bare, sill } from './sidewalks/places';
 import { FALL, OVER, type Strip } from './sidewalks/walks';
 import { allRoads, plainOf } from './plain';
 import type { Platform, Tracks as Rails } from './stops/layout';
-import { carried } from './decks';
+import { roadOn } from './decks';
 import { kerbed } from './street/roads';
 import type { Cell } from './terrain';
 import type { Tracks } from './tracks';
@@ -188,7 +188,7 @@ function round(p: number[], street: number[][]): number[] {
 export interface Town {
   size: number;
   cells: ReadonlyMap<string, Cell>;
-  /** Tracks at street level, as pieces of line. */
+  /** Tracks at street level, as pieces of line. The fifth number marks the metro. */
   lines: readonly Seg[];
   /** Outlines of houses with models of their own. */
   halls: readonly number[][];
@@ -209,7 +209,13 @@ export function plots(net: NetworkData, platforms: readonly Pick<Platform, 'runs
     ...p.items.filter((i) => i.house).map((i) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([a, b]) => { const r = i.r + (a * i.across) / 2, q = (b * i.along) / 2; return [i.x + i.nx * r + i.tx * q, i.z + i.nz * r + i.tz * q]; })),
   ]);
   const lines: Seg[] = [];
-  for (const e of net.edges) if (!e.tunnel && !e.bridge) { const p = thin(e.p, 0.04); for (let i = 3; i < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i - 1] - p[i - 3], p[i] - p[i - 2]) / 12); for (let k = 0; k < n; k++) lines.push([k, k + 1].flatMap((f) => [p[i - 3] + ((p[i - 1] - p[i - 3]) * f) / n, p[i - 2] + ((p[i] - p[i - 2]) * f) / n]) as unknown as Seg); } }
+  for (const e of net.edges) if (!e.tunnel && !e.bridge) {
+    const p = thin(e.p, 0.04);
+    for (let i = 3; i < p.length; i += 2) {
+      const x = p[i - 3], z = p[i - 2], dx = p[i - 1] - x, dz = p[i] - z, n = Math.ceil(Math.hypot(dx, dz) / 12);
+      for (let k = 0; k < n; k++) lines.push([x + dx * k / n, z + dz * k / n, x + dx * (k + 1) / n, z + dz * (k + 1) / n, e.third ? 1 : 0]);
+    }
+  }
   return { lines, halls: [...net.depots.flatMap((d) => d.buildings.map((b) => b.p)), ...(net.landmarks ?? []).map((l) => l.p)], platforms: outlines, depots: net.depots.flatMap((d) => (d.area ? [d.area] : [])) };
 }
 
@@ -238,11 +244,14 @@ export function sidewalks(key: string, t: Town, /** Is shown every edge as it wa
   // Rails that run along the side of a street belong to it, so that its edge goes round them as smoothly as round everything else.
   const walks = new Net(feet);
   const roads = new Net(streets.slice(), 1 + Math.max(...streets.map((g) => g[4])) + BAND);
-  for (const [ax, az, bx, bz] of t.lines) if (close(ax, az, bx, bz)) {
+  const besideMetro: Seg[] = [];
+  for (const [ax, az, bx, bz, third] of t.lines) if (close(ax, az, bx, bz)) {
+    if (third) besideMetro.push([ax, az, bx, bz]);
     const x = (ax + bx) / 2, z = (az + bz) / 2; let gap = Infinity;
     roads.near(x, z, x, z, (g) => { gap = Math.min(gap, away(g, x, z) - g[4]); });
     if (gap > -BAND && gap < BAND + LEAST) { streets.push([ax, az, bx, bz, BAND, TRACK]); out.street.push(shape([ax, az, bx, bz, BAND])); }
   }
+  const metro = new Net(besideMetro, 8);
   for (const c of allRoads(t.cells.get(key)?.data, x0, z0)) if (c.t === 'x' && !c.u) out.zebra.push(...over(c.p, streets));
   const greens = [...t.cells.values()].filter((c) => Math.abs(c.i - ci) < 2 && Math.abs(c.j - cj) < 2).flatMap((c) => c.data?.areas.filter((a) => (a.t === 'g' || a.t === 'f') && a.p.length > 5) ?? []).map(({ p }) => ({ p, box: [0, 1].flatMap((o) => { const v = p.filter((_, i) => i % 2 === o); return [Math.min(...v), Math.max(...v)]; }) }));
   const green = (x: number, z: number): boolean => greens.some(({ p, box }) => x > box[0] && x < box[1] && z > box[2] && z < box[3] && within(x, z, p));
@@ -391,7 +400,7 @@ export function sidewalks(key: string, t: Town, /** Is shown every edge as it wa
       const l = Math.hypot(g[2] - g[0], g[3] - g[1]) || 1; if (((g[3] - g[1]) / l) * nx - ((g[2] - g[0]) / l) * nz > -0.3) return; // not the far side of the block
       meet(g, (lo) => { if (lo > -0.2) other = Math.min(other, Math.max(0, lo)); });
     });
-    if ((rural && other > ISLAND) || (d < 0.5 && carried(x - 0.5, z, x + 0.5, z))) { p.hard = true; p.why = rural ? Why.bare : Why.bridge; return; }
+    if ((rural && other > ISLAND) || roadOn(x + nx * 0.1, z + nz * 0.1, t.height(x, z))) { p.hard = true; p.why = rural ? Why.bare : Why.bridge; return; }
     wall.near(x1, z1, x2, z2, (g) => meet(g, (lo, hi) => {
       if (g[4] !== 3 && (hi < -2 || lo > REACH)) return;
       if (g[4] === 3) { const s = spans.get(g[5]); if (s) { s[0] = Math.min(s[0], lo); s[1] = Math.max(s[1], hi); } else spans.set(g[5], [lo, hi]); }
@@ -430,6 +439,9 @@ export function sidewalks(key: string, t: Town, /** Is shown every edge as it wa
     // Two edges in the same place leave only one behind, so the far one may be missing: nothing is laid in a street all the same.
     for (let r = from + 0.3; r < to + 0.4; r += 0.45) { const px = x + nx * Math.min(r, to), pz = z + nz * Math.min(r, to); if (inStreet(px, pz)) { to = Math.max(0, r - 0.8); break; } }
     tell(Why.crossing);
+    // Nor on the road of a bridge beside it, which has pavements of its own.
+    for (let r = from + 0.3; r < to + 0.15; r += 0.3) { const e = Math.min(r, to), px = x + nx * e, pz = z + nz * e; if (roadOn(px, pz, t.height(px, pz))) { to = Math.max(0, e - 0.3); break; } }
+    tell(Why.bridge);
     // On top of a bank it ends at the edge, and does not hang down over it in broken slabs (by the metro at Brynseng).
     if (to > 0.3) { const at = (r: number): number => t.height(x + nx * r, z + nz * r); if (at(from) - at(to + FALL) > BRINK) for (let r = from, h = at(r); r < to + FALL; r += 0.15) { const next = at(r + 0.15); if (h - next > BRINK) { to = Math.max(0, r - FALL); bank = true; break; } h = next; } }
     tell(Why.bank);
@@ -476,6 +488,16 @@ export function sidewalks(key: string, t: Town, /** Is shown every edge as it wa
       p.r1 = Math.min(p.r1, q.r1 + d / (kinds ? GROW : 1)); p.r0 = Math.max(p.r0, q.r0 - d * SLANT); p.k = Math.min(p.k, q.k + d * 0.12);
     }
     for (const p of list) if (p.on && (p.r1 - p.r0 < SQUEEZE - 0.01 || (p.r0 >= 0 && inStreet(p.x + p.nx * p.r1, p.z + p.nz * p.r1)))) { p.on = false; p.why ||= p.r0 > 0.3 ? Why.rails : Why.tight; }
+    // The back and the ends slope another FALL beyond the paving. Leave room for both,
+    // even where the street above a cutting put the kerb out of reach of swept().
+    if (metro.list.length) for (const p of list) if (p.on) {
+      const { x, z, nx, nz, r0, r1 } = p;
+      metro.near(x, z, x, z, (g) => {
+        if (!p.on || away(g, x, z) > 7 + r1) return;
+        const d = Math.min(away(g, x + nx * r0, z + nz * r0), away(g, x + nx * r1, z + nz * r1));
+        if (d < 2.5 || (d < 6.2 && r1 - r0 < NARROW)) { p.on = false; p.why = Why.rails; }
+      });
+    }
     runs(true, kinds ? 2 : 3, () => true);
   }
 
@@ -556,6 +578,15 @@ export function sidewalks(key: string, t: Town, /** Is shown every edge as it wa
       if (!list[i].on) { i++; continue; }
       let j = i; while (j < list.length && list[j].on) j++;
       if (j - i > 1) {
+        // A line can start or finish inside a run, so settle() has no gap on both sides to measure.
+        if (besideMetro.length && list[j - 1].s - list[i].s < 3) {
+          let area = 0;
+          for (let k = i + 1; k < j; k++) {
+            const a = list[k - 1], b = list[k];
+            area += (b.s - a.s) * (a.r1 - a.r0 + b.r1 - b.r0) / 2;
+          }
+          if (area < 1 && besideMetro.some((g) => away(g, list[i].x, list[i].z) < 24)) { i = j; continue; }
+        }
         const all = slim(list.slice(i, j));
         const shut = i === 0 && j === list.length && Math.hypot(list[0].x - list[j - 1].x, list[0].z - list[j - 1].z) < 0.06;
         const push = (to: Strip, p: Sample): void => { to.p.push(p.x + p.nx * p.r0, p.z + p.nz * p.r0, p.nx, p.nz, p.r1 - p.r0, p.h, p.k, p.wall, p.s); };

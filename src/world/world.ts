@@ -21,6 +21,7 @@ import { distances, fogOf, type Distances, type Reach } from '../reach';
 import { around, extent } from '../lean';
 import { lamps } from '../shade/lamps';
 import { nookMap } from '../shade/nooks';
+import { roofs } from './roofs';
 import { walks, type Spot } from './sidewalks/walks';
 import { MARK_RANGE, street } from './street/look';
 import { RAIL } from './tracks';
@@ -201,7 +202,7 @@ export class World {
     this.worker.onerror = (e) => broken(e.message || 'the worker did not start'); this.worker.onmessageerror = () => broken('an answer could not be read');
     this.send(this.first = { type: 'init', net, base: new URL(opts.baseUrl, document.baseURI).href, ...(lean && { tries: lean.tries }) });
     if (paveNow) this.pave(net);
-    walks.open(this.size, (key) => this.send({ type: 'walks', id: 0, key }));
+    roofs.open(this.size); walks.open(this.size, (key) => this.send({ type: 'walks', id: 0, key }));
     this.materials = new Materials(opts.anisotropy, paveNow);
     for (const e of net.edges) for (let i = 0; i < e.p.length; i += 20) {
       for (const [dx, dz] of [[0, 0], [45, 0], [-45, 0], [0, 45], [0, -45]]) this.nearTrack.add(`${Math.floor((e.p[i] + dx) / TILE)}_${Math.floor((e.p[i + 1] + dz) / TILE)}`);
@@ -251,7 +252,7 @@ export class World {
   }
 
   /** The same with the raised sidewalks on top: where people, parked things and whatever lies about belong. */
-  surface(x: number, z: number): number | undefined { const h = this.height(x, z); return h === undefined ? undefined : h + walks.rise(x, z); }
+  surface(x: number, z: number): number | undefined { const h = this.height(x, z); return h === undefined ? undefined : roofs.over(x, z, h + walks.rise(x, z)); }
   /** Where on a sidewalk a place is, if it is on one. */
   pavement(x: number, z: number): Spot | undefined { return walks.at(x, z); }
 
@@ -561,7 +562,7 @@ export class World {
     }
     this.chunks.set(r.key, c); this.bare.push(c);
     if (!old) for (const { p } of r.quiet ?? []) for (let k = 2; k < p.length; k += 2) for (let t = 0, n = Math.ceil(Math.hypot(p[k] - p[k - 2], p[k + 1] - p[k - 1]) / 25); t <= n; t++) this.elsewhere.add(`${Math.floor((p[k - 2] + ((p[k] - p[k - 2]) * t) / n) / TILE)}_${Math.floor((p[k - 1] + ((p[k + 1] - p[k - 1]) * t) / n) / TILE)}`); // the ground right by a street is sharp, as its kerb is
-    walks.add(r.key, r.walks); lamps.set(r.key, r.lamps); this.homes.set(r.key, r.homes);
+    walks.add(r.key, r.walks); roofs.add(r.key, r.roof); lamps.set(r.key, r.lamps); this.homes.set(r.key, r.homes);
     const { heights, n } = r; // and not all of `r`, which would stay as long as this does
     if (r.nooks) nookMap.set(r.key, i * this.size, j * this.size, r.nooks, (u, v) => bilinear(heights, n, this.size, u, v));
     this.group.add(group);

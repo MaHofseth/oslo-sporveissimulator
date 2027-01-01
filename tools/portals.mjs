@@ -22,7 +22,7 @@ for (const f of readdirSync(`${map}/chunks`)) {
 }
 // The two flat triangles that each square of the ground is drawn with.
 const ground = (x, z) => { const i = Math.floor(x / SIZE), j = Math.floor(z / SIZE), h = chunks.get(`${i}_${j}`); if (!h) return NaN; const fx = (x - i * SIZE) / G, fz = (z - j * SIZE) / G, a = Math.min(49, Math.floor(fx)), b = Math.min(49, Math.floor(fz)), u = fx - a, v = fz - b, k = b * 51 + a; return (u + v < 1 ? h[k] + (h[k + 1] - h[k]) * u + (h[k + 51] - h[k]) * v : h[k + 52] + (h[k + 51] - h[k + 52]) * (1 - u) + (h[k + 1] - h[k + 52]) * (1 - v)) / 100; };
-const osm = withTiles(await loadOsm()), geo = geometry(osm.index), wide = roadways({ index: osm.index, geo }), ends = new Map(), mouths = [], flat = [];
+const osm = withTiles(await loadOsm()), geo = geometry(osm.index), wide = roadways({ index: osm.index, geo }), ends = new Map(), mouths = [], flat = [], low = [];
 for (const e of osm.index.values()) if (e.type === 'way' && road(e.tags ?? {}) && e.nodes.length > 1) for (const n of new Set([e.nodes[0], e.nodes.at(-1)])) (ends.get(n) ?? ends.set(n, []).get(n)).push(e);
 /** The height of a bridge's road at a place, near a height (lay the bridges first), and the ground with the streets at their own heights, as the game draws it: a mouth stands on its street, and not on the coarse land there. */
 const { bridges, laid, over } = await game(async ({ deckHeight, Terrain, land, pave, streetsOf }) => {
@@ -48,7 +48,8 @@ for (const [n, l] of ends) {
   const cut = deep > street; if (cut) deep = Math.floor(street);
   const rise = Math.max(...[10, 20, 30].map((q) => ground(x + dx * q, z + dz * q) - y).filter(Number.isFinite), 0), text = `${name} at ${Math.round(x)}, ${Math.round(z)}`;
   const deck = bridges(x, z, y); // where a bridge begins at once its road does not lie on the ground
-  if (rise < RISE) flat.push(`${text}: the ground rises ${rise.toFixed(1)} m`); else if (cut && (deep < 3 || ground(x + dx * deep, z + dz * deep) < y + TOP - 1.5)) flat.push(`${text}: a street lies over it, ${street.toFixed(1)} m in`); else if (deck !== undefined && Math.abs(deck - y) > 0.3) flat.push(`${text}: a bridge begins there, ${(deck - y).toFixed(1)} m over the ground`); else mouths.push({ name: text, x: r1(x), z: r1(z), dx: r3(dx), dz: r3(dz), half: r1(half), y: r2(y), deep: Math.max(3, deep) });
+  if (rise >= RISE - 1 && cut) low.push({ text, x: r1(x), z: r1(z), dx: r3(dx), dz: r3(dz), half: r1(half), y: r2(y) });
+  if (rise < RISE) flat.push(`${text}: the ground rises ${rise.toFixed(1)} m`); else if (cut && (deep < 3 || ground(x + dx * deep, z + dz * deep) < y + TOP - 1.5)) flat.push(`${text}: a street lies over it, ${street.toFixed(1)} m in, where the ground is ${(ground(x + dx * deep, z + dz * deep) - y).toFixed(1)} m over the road`); else if (deck !== undefined && Math.abs(deck - y) > 0.3) flat.push(`${text}: a bridge begins there, ${(deck - y).toFixed(1)} m over the ground`); else mouths.push({ name: text, x: r1(x), z: r1(z), dx: r3(dx), dz: r3(dz), half: r1(half), y: r2(y), deep: Math.max(3, deep) });
 }
 // Two that go in through each other, where a slip road joins at the tunnel, are one.
 for (let i = 0; i < mouths.length; i++) for (let j = mouths.length - 1; j > i; j--) {
@@ -56,13 +57,15 @@ for (let i = 0; i < mouths.length; i++) for (let j = mouths.length - 1; j > i; j
   const lo = Math.min(-a.half, side - b.half), hi = Math.max(a.half, side + b.half), mid = (lo + hi) / 2; if (b.half > a.half) a.name = b.name;
   a.x = r1(a.x - a.dz * mid); a.z = r1(a.z + a.dx * mid); a.half = r1((hi - lo) / 2); a.y = r2(laid(a.x, a.z)); a.deep = Math.max(a.deep, b.deep); mouths.splice(j, 1); console.log('one of two:', a.name);
 }
+// One that a street lies too low over, right beside one that has room, gets its opening in the same front.
+for (const { text, ...q } of low) { const m = mouths.find((a) => { const f = (q.x - a.x) * a.dx + (q.z - a.z) * a.dz, side = Math.abs((q.z - a.z) * a.dx - (q.x - a.x) * a.dz); return a.dx * q.dx + a.dz * q.dz > 0.84 && Math.abs(f) < 7 && side > 1 && side < a.half + q.half + 6 && Math.abs(a.y - q.y) < 1.6; }); if (m) { (m.also ??= []).push(q); console.log('in the front of', m.name, ':', text); } }
 mouths.sort((a, b) => a.x - b.x || a.z - b.z);
 writeFileSync(file, `/** The mouth of a tunnel: where the road goes in, which way, half its width, its height, and how far the mouth goes back into the slope. */
-export interface Portal { name: string; x: number; z: number; dx: number; dz: number; half: number; y: number; deep: number }
+export interface Portal { name: string; x: number; z: number; dx: number; dz: number; half: number; y: number; deep: number; /** Openings beside it in the same front, whose own roof a street would lie too low over. */ also?: readonly Omit<Portal, 'name' | 'deep' | 'also'>[] }
 
 /** Mouths of road tunnels in the town away from the lines. Written by tools/portals.mjs, which says how: do not edit. Places are OpenStreetMap's, how they look is a guess. */
 export const PORTALS: readonly Portal[] = [
-${mouths.map((m) => `  { name: ${JSON.stringify(m.name).replace(/^"|"$/g, "'")}, x: ${m.x}, z: ${m.z}, dx: ${m.dx}, dz: ${m.dz}, half: ${m.half}, y: ${m.y}, deep: ${m.deep} },`).join('\n')}
+${mouths.map((m) => `  { name: ${JSON.stringify(m.name).replace(/^"|"$/g, "'")}, x: ${m.x}, z: ${m.z}, dx: ${m.dx}, dz: ${m.dz}, half: ${m.half}, y: ${m.y}, deep: ${m.deep}${m.also ? `, also: [${m.also.map((q) => `{ x: ${q.x}, z: ${q.z}, dx: ${q.dx}, dz: ${q.dz}, half: ${q.half}, y: ${q.y} }`).join(', ')}]` : ''} },`).join('\n')}
 ];
 /** From the road to the top of a mouth, and to the top of its opening. */
 export const TOP = ${TOP}, OPENING = 4.5;

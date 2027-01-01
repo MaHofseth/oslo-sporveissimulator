@@ -68,7 +68,10 @@ export function* cuttings(m: Mesher, beds: Mesher, land: (x: number, z: number) 
         const [a, b] = o > 0 ? [i, i - 1] : [i - 1, i], A = q(a, o), B = q(b, o), [A1, B1, A2, B2] = [q(a, o * 1.15), q(b, o * 1.15), q(a, o * 1.17), q(b, o * 1.17)], mid = (P: readonly number[], Q: readonly number[], t: number): [number, number] => [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t];
         const rim = (t: number): number => Math.max(land(...mid(A, B, t)), land(...mid(A1, B1, t))) + 0.14, foot = (t: number): number => p[a][2] + (p[b][2] - p[a][2]) * t - 0.7;
         // None within another cutting, and lower under a bridge: it is cut where either begins or ends.
-        const kind = (t: number): number => { const [x, z] = mid(A, B, t); return inPit(x, z, n) ? 2 : bridge(x, z, rim(t)) === undefined ? 0 : 1; }, cuts = [0, ...turns(kind, Math.hypot(B[0] - A[0], B[1] - A[1])), 1];
+        const kind = (t: number): number => { const [x, z] = mid(A, B, t); return inPit(x, z, n) ? 2 : bridge(x, z, rim(t)) === undefined ? 0 : 1; }, long = Math.hypot(B[0] - A[0], B[1] - A[1]), cuts = [0, ...turns(kind, long), 1];
+        // Where the land rises to a ridge on the way the wall follows it up, or there would be a hole between the two.
+        const follow = (t0: number, t1: number): number[] => { const m = (t0 + t1) / 2; return (t1 - t0) * long > 1.2 && [0.25, 0.5, 0.75].some((k) => rim(t0 + (t1 - t0) * k) > rim(t0) + (rim(t1) - rim(t0)) * k + 0.05) ? [...follow(t0, m), m, ...follow(m, t1)] : []; };
+        for (let c = cuts.length - 1; c > 0; c--) if (kind((cuts[c - 1] + cuts[c]) / 2) === 0) cuts.splice(c, 0, ...follow(cuts[c - 1], cuts[c]));
         for (let c = 1; c < cuts.length; c++) {
           const [t0, t1] = [cuts[c - 1], cuts[c]], is = kind((t0 + t1) / 2); if (is === 2) continue;
           const [C, D, C2, D2] = [mid(A, B, t0), mid(A, B, t1), mid(A2, B2, t0), mid(A2, B2, t1)], lc = foot(t0), ld = foot(t1);

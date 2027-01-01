@@ -41,6 +41,8 @@ export function waterOf(m: Mesher, from: number, to: number): void {
 
 /** Whether a place by the edge lies under one of the bridges. */
 const under = (decks: readonly Deck[], x: number, z: number): boolean => decks.some((d) => d.find(x, z, d.beam + 0.6));
+/** The top of a bank at a place, `y` high by the land: under a bridge that lies on it there it stays so far under the road, or its coping came up through that (Grünerbrua). */
+const BELOW = 0.35, lidded = (decks: readonly Deck[], x: number, z: number, y: number): number => { for (const d of decks) { const f = d.find(x, z, d.beam); if (f && y > f.y - 1) y = Math.min(y, f.y - BELOW); } return y; };
 
 /**
  * The edges of the banks from bend `from` to `to`: a wall of granite from the bed up to the land, with a coping and an iron railing where it
@@ -58,12 +60,17 @@ export function banks(w: Works, from: number, to: number, decks: readonly Deck[]
       const into: Vec = [b.dz * side, 0, -b.dx * side], c = GRANITE[(i * 7 + (side > 0 ? 3 : 0)) % GRANITE.length];
       // A low bank has a row of edge stones as high as a kerb, so that one sees what stops the van there.
       const quay = Math.min(A - a.water, B - b.water) > 1.3, lift = quay ? 0.12 : EDGING;
-      facing(w.stone, [ax, a.water - DEEP - 0.3, az], [bx, b.water - DEEP - 0.3, bz], [bx, B + lift, bz], [ax, A + lift, az], into, c);
-      { // on top a coping as wide as the wall, or the edge stones
-        const o = side * (quay ? 0.45 : 0.3), [px, pz] = aside(a, side * ((side < 0 ? a.l : a.r)) + o), [qx, qz] = aside(b, side * ((side < 0 ? b.l : b.r)) + o);
-        const foot = quay ? 0.4 : 0.1 + Math.max(0, A - top(px, pz, A), B - top(qx, qz, B)), face = quay ? COPING : GRANITE[(i * 5 + (side > 0 ? 1 : 0)) % GRANITE.length];
-        facing(w.stone, [ax, A + lift, az], [bx, B + lift, bz], [qx, B + lift, qz], [px, A + lift, pz], [0, 1, 0], COPING);
-        facing(w.stone, [px, A - foot, pz], [qx, B - foot, qz], [qx, B + lift, qz], [px, A + lift, pz], [-into[0], 0, -into[2]], face);
+      const o = side * (quay ? 0.45 : 0.3), [px, pz] = aside(a, side * ((side < 0 ? a.l : a.r)) + o), [qx, qz] = aside(b, side * ((side < 0 ? b.l : b.r)) + o);
+      const foot = quay ? 0.4 : 0.1 + Math.max(0, A - top(px, pz, A), B - top(qx, qz, B)), face = quay ? COPING : GRANITE[(i * 5 + (side > 0 ? 1 : 0)) % GRANITE.length];
+      // In one piece, but in short ones where it goes in under a bridge.
+      const n = [[ax, az], [bx, bz], [px, pz], [qx, qz], [(ax + bx) / 2, (az + bz) / 2]].some(([x, z]) => under(decks, x, z)) ? Math.ceil(Math.hypot(bx - ax, bz - az) / 0.5) : 1, m = (p: number, q: number, t: number): number => p + (q - p) * t;
+      const at = (t: number): { bed: Vec; lip: Vec; back: Vec; toe: Vec } => { const x = m(ax, bx, t), z = m(az, bz, t), u = m(px, qx, t), v = m(pz, qz, t), h = m(A, B, t) + lift, y = n > 1 ? Math.min(lidded(decks, x, z, h), lidded(decks, u, v, h)) : h; return { bed: [x, m(a.water, b.water, t) - DEEP - 0.3, z], lip: [x, y, z], back: [u, y, v], toe: [u, y - lift - foot, v] }; };
+      for (let k = 0, p = at(0); k < n; k++) {
+        const q = at((k + 1) / n);
+        facing(w.stone, p.bed, q.bed, q.lip, p.lip, into, c);
+        facing(w.stone, p.lip, q.lip, q.back, p.back, [0, 1, 0], COPING); // on top a coping as wide as the wall, or the edge stones
+        facing(w.stone, p.toe, q.toe, q.back, p.back, [-into[0], 0, -into[2]], face);
+        p = q;
       }
       // Where one could fall far, a railing; not under the bridges, nor where Grønland has its own along Vaterlandsparken.
       const high = Math.min(A - a.water, B - b.water) > 1.8, own = bz > VATERLAND.z[0] && bz < VATERLAND.z[1] && bx > VATERLAND.x[0] && bx < VATERLAND.x[1];

@@ -7,6 +7,7 @@ import { TRAM } from '../sim/tram';
 import type { Platform } from '../world/stops/layout';
 import { DECKS } from '../world/decks';
 import { SITES, surface } from '../world/land';
+import { roofs } from '../world/roofs';
 import { walks } from '../world/sidewalks/walks';
 import { mouthWalls } from '../world/structures/town/mouths';
 import { PORTALS } from '../world/structures/town/portals';
@@ -37,7 +38,7 @@ interface Missing { o: THREE.Mesh; trees: boolean; away: number }
 const UNDER = 'underground';
 
 /** The street, its pavements and the steps drawn on it. */
-export function street(city: Pick<City, 'height'>, x: number, z: number): number | undefined { const h = city.height(x, z); if (h === undefined) return undefined; const s = stepped(x, z); return s === undefined ? h + walks.rise(x, z, true) : Math.max(h, s); }
+export function street(city: Pick<City, 'height'>, x: number, z: number): number | undefined { const h = city.height(x, z); if (h === undefined) return undefined; const s = stepped(x, z); return roofs.over(x, z, s === undefined ? h + walks.rise(x, z, true) : Math.max(h, s)); }
 
 export class Around {
   readonly ground: CityGround;

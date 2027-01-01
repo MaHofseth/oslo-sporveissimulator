@@ -2,7 +2,7 @@
 import { lamps } from '../../shade/lamps';
 import * as THREE from 'three';
 import type { Weather } from '../../sim/tram';
-import { KERB, out, type Deck, type DeckPlan, type Rail, type Station } from '../decks';
+import { KERB, footing, out, type Deck, type DeckPlan, type Rail, type Station } from '../decks';
 import { Mesher, rgb, type Part, type RGB, type Vec } from '../mesh';
 import { PALETTES } from '../palette';
 import type { Under } from './tracks';
@@ -27,7 +27,7 @@ export function drawDeck(to: Works, d: Deck, ground: (x: number, z: number) => n
   const { plan, thick, beam } = d, l = d.stations, bridge = (i: number): boolean => d.open(l[i - 1].s) && d.open(l[i].s), rails = plan.rails ?? ['guard', 'guard'];
   for (let i = 1; i < l.length; i++) {
     const a = l[i - 1], b = l[i];
-    to.road.quad(out(a, -a.l), out(a, a.r), out(b, b.r), out(b, -b.l), PLAIN);
+    if (!plan.foot || !sunken(to, a, b)) to.road.quad(out(a, -a.l), out(a, a.r), out(b, b.r), out(b, -b.l), PLAIN);
     if (bridge(i)) to.stone.quad(out(a, a.r - 1.4, -thick), out(a, 1.4 - a.l, -thick), out(b, 1.4 - b.l, -thick), out(b, b.r - 1.4, -thick), UNDER);
   }
   for (const side of [-1, 1] as const) {
@@ -95,6 +95,19 @@ export function pavements(to: Works, d: Deck): void {
       if (d.gaps[c.side].length) to.stone.quad(out(a.q, a.far, -0.05), out(b.q, b.far, -0.05), out(b.q, b.far, b.up), out(a.q, a.far, a.up), STONE);
     }
   }
+}
+
+/** Metres that the surface of a bridge for people lies under the pavement of a road bridge it runs on, and the size of its pieces there. */
+const SUNK = 0.04, CELL = 0.5;
+/** Draws it between two stations if it lies on one: two at nearly the same height showed in patches. Nothing, and false, where it lies on none. */
+function sunken(to: Works, a: Station, b: Station): boolean {
+  const wide = Math.ceil((a.l + a.r) / CELL), long = Math.ceil((b.s - a.s) / CELL); let any = false;
+  const rows = Array.from({ length: long + 1 }, (_, i) => Array.from({ length: wide + 1 }, (_, j): Vec => {
+    const t = i / long, u = j / wide, p = out(a, -a.l + (a.l + a.r) * u), q = out(b, -b.l + (b.l + b.r) * u), m = (k: 0 | 1 | 2): number => p[k] + (q[k] - p[k]) * t, y = footing(m(0), m(2), m(1));
+    any ||= y !== undefined; return [m(0), y === undefined ? m(1) : Math.min(m(1), y - SUNK), m(2)];
+  }));
+  if (any) for (let i = 1; i <= long; i++) for (let j = 1; j <= wide; j++) to.road.quad(rows[i - 1][j - 1], rows[i - 1][j], rows[i][j], rows[i][j - 1], PLAIN);
+  return any;
 }
 
 /** A piece of a deck between two stations, parted where a tunnel begins and ends to pass under its edge: the rails in that, if there is one. */

@@ -20,7 +20,7 @@ import { buffers, DERAILERS, drawBuffers, drawDerailer } from './metro/tramstops
 import { cover, sides as sidesOf, type Shell, type Side } from './areas/undergrounds/shells';
 import { holes as cuts } from './areas/undergrounds/laid';
 import { laid } from './areas/undergrounds/plans';
-import { TURF } from './mound';
+import { drawEarth, drawWalls, rows, type Across, type Land, type Row } from './heap';
 import { Mesher, rgb, type Part, type RGB, type SignalPost, type Switch, type Vec } from './mesh';
 import { onBridge as overMouth } from './structures/mouth/plan';
 import { lidded } from './structures/west/land';
@@ -106,7 +106,10 @@ const BED = 0.015, FLOOR = -0.35;
 /** The ballast on a tram's deck, over the track's height, metres from one sleeper to the next as they are painted on the ground, and how many samples it goes on past the deck. */
 const GRAVEL = rgb(PALETTES.clear.ballast), TIMBER = rgb(PALETTES.clear.sleeper), STONES = 0.005, TIE = 0.66, APRON = 3;
 /** Earth heaped over a tube where the land lies lower, as far as HEAP metres in from a portal: it slopes down from 0.3 m over the lid, 1 in 1.5, at most 8 m out. */
-const HEAP = 80;
+const HEAP = 80, /** So much of it at least goes towards another tube beside it. */ LITTLE = 1;
+/** So far past a tube the earth over it goes down again where a street runs over it: that is not to be buried for longer. */
+const RAMP = 3.5;
+interface Heap { from: number; rows: (Row | undefined)[]; land: Land }
 /** So far past its edges a street's pavement lies on the land too: neither that land nor the street may be cut away over a tube. */
 const PAVED = 2.5;
 /** A hall over a metro platform underground: the side of the track it lies on, and from where to where along the edge (from node a). */
@@ -844,7 +847,7 @@ export class Tracks {
       }
     }
     this.lamplit(out, r, sections, inner, lamps.slice(first));
-    this.heap(out, new Mesher(out.x0, out.z0), r, sections, near);
+    this.heap(out, r, near);
     // Portal faces where the tunnel meets open track.
     for (const [end, i] of [['a', 0], ['b', n]] as const) {
       const at = i === 0 ? r.from === 0 : r.to === n;
@@ -934,95 +937,61 @@ export class Tracks {
   }
 
   /**
-   * The earth heaped on the tubes of some chunks, which ground.ts makes a part of the ground (mound.ts): of those round a chunk as well, as a slope may reach over its edge.
+   * The earth over the tubes in and round a chunk that the land beside a portal does not cover (holes() cuts that land away over them), so that no concrete box stands in the
+   * open: its shape is heap.ts's, and ground.ts makes it a part of the ground (mound.ts). What lies round the chunk counts too, as a bank may reach over its edge.
    */
-  earth(keys: readonly string[], x0: number, z0: number, near: Surroundings): Part | undefined {
-    const turf = new Mesher(x0, z0), rest = new Mesher(x0, z0), roof = this.roofs(near.height);
-    for (const key of keys) for (const whole of this.runs.get(key) ?? []) {
-      const e = this.net.edges[whole.edge]; if (!e.tunnel || sinsen(e.p[0], e.p[1]) || lidded(e.p[0], e.p[1])) continue;
-      for (const r of this.drawn(whole)) this.heap(rest, turf, r, this.tube(r.edge).wide.slice(r.from, r.to + 1).map((c, k) => ({ ...c, roof: roof(r.edge, r.from + k) })), near);
+  earth(key: string, x0: number, z0: number, near: Surroundings): Part | undefined {
+    const turf = new Mesher(x0, z0), [i, j] = key.split('_').map(Number), size = this.net.chunkSize, done = new Set<number>(), here = (x: number, z: number): boolean => x > x0 - 20 && z > z0 - 20 && x < x0 + size + 20 && z < z0 + size + 20;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const { edge } of this.runs.get(`${i + a}_${j + b}`) ?? []) {
+      const e = this.net.edges[edge]; if (done.has(edge) || !e.tunnel) continue; done.add(edge);
+      for (const { rows: list } of this.banks(edge, near, here)) drawEarth(turf, list, (k) => { const { p } = (list[k] ?? list[k - 1])!.c; return here(p.x, p.z); });
     }
     return turf.part();
   }
-
-  /**
-   * Earth over a tube that the land beside a portal does not cover (holes() cuts that land away over it), so that no concrete box stands in
-   * the open: a top 0.3 m over the lid, and a slope down to the land on each side that is not another track's tube. A slope stops short of
-   * another track, a platform, a road or a house; where there is no room for it the wall stays bare. Where the portal is, its end is closed.
-   */
-  private heap(out: Mesher, turf: Mesher, r: Run, sections: Section[], near: Surroundings): void {
-    const e = this.net.edges[r.edge], n = e.y.length - 1, step = this.step[r.edge];
+  private readonly heaps = new WeakMap<Surroundings, Map<number, Heap[]>>();
+  /** The earth over a tunnel's tube by its portals, as far as HEAP metres in: from which sample on, and a row for each. */
+  private banks(edge: number, near: Surroundings, /** Where it is asked for: the rest is left out. */ here?: (x: number, z: number) => boolean): Heap[] {
+    let all = this.heaps.get(near); if (!all) this.heaps.set(near, all = new Map()); const had = all.get(edge); if (had) return had;
+    const e = this.net.edges[edge], out: Heap[] = [], n = e.y.length - 1, step = this.step[edge]; all.set(edge, out); if (sinsen(e.p[0], e.p[1]) || lidded(e.p[0], e.p[1])) return out;
     // The ends by a portal, and how far on it lies: at the end, or past a short piece of tunnel beyond it, as from the points under the lid at Mortensrud.
-    const open = (links: readonly { edge: number }[]) => links.some((l) => !this.net.edges[l.edge].tunnel);
-    const ends = (['a', 'b'] as const).flatMap((end) => {
-      const on = open(e.next[end]) ? 0 : Math.min(...e.next[end].map((l) => { const f = this.net.edges[l.edge]; return l.edge !== r.edge && open(f.next[l.dir > 0 ? 'b' : 'a']) ? f.length : Infinity; }));
-      return on < HEAP ? [[end === 'a' ? 0 : n * step, on] as const] : [];
-    });
-    if (!ends.length) return;
-    const ground = (p: Pose, o: number): number => { const [x, , z] = beside(inward(p), o); return near.height(x, z) - p.y; };
-    // The rim of the land that holes() cut: as it is drawn, for what has to meet it.
-    const rim = (p: Pose, o: number): number => { const [x, , z] = beside(p, o); return (near.drawn ?? near.height)(x, z) - p.y; };
-    const free = (p: Pose, o: number): boolean => { const [x, , z] = beside(p, o); return !near.road(x, z) && !near.building(x, z); };
-    const bare = sections.map((c, k) => ends.some(([q, on]) => Math.abs(q - (r.from + k) * step) + on < HEAP) && this.uncovered(r.edge, c, (o) => ground(c.p, o)) > 0 && free(c.p, 0));
-    // How high it is by either side: lower under a track that passes over it, but always over the lid.
-    const high = sections.map((c): [number, number] => { const by = this.passing(c.p, 5), top = (side: 1 | -1): number => Math.min(HEAPED(c), ...by.filter((o) => o.d * side > -1.5).map((o) => Math.max(OVER(c) + 0.05, o.up - 0.45))); return [top(-1), top(1)]; });
-    // How far out the slope on one side of a section reaches past the wall, and how high its foot is: none where there is no room.
-    const slope = (c: Section, side: 1 | -1, top: number): [number, number] | undefined => {
-      const q = side > 0 ? c.right : c.left; if (!q.end) return undefined;
-      const o = q.w + 0.4, other = this.beside(c.p, side, r.edge, 14);
-      let k = Math.min(8, Math.max(0.5, (top - ground(c.p, side * (o + 3))) * 1.5), other ? other.d - CLEAR - o : 8);
-      while (k >= 0.5 && !free(c.p, side * (o + k))) k /= 2;
-      for (let by = 0.5; by <= k; by += 0.5) { const [x, , z] = beside(c.p, side * (o + by)); if (this.platform(x, z, c.p.y) < 1.5) k = by - 0.5; } // nor on a platform that ends at the portal
-      for (const { d, up } of this.passing(c.p, 14, 2.3)) if (d * side > 0 && up - 0.4 < top - (d * side - 1.6 - o) / 1.5) k = Math.min(k, d * side - CLEAR - o);
-      return k < 0.5 ? undefined : [o + k, ground(c.p, side * (o + k)) - 0.3];
-    };
-    // As holes() does, a piece (from section k - 1 to k) is heaped over where the land is low at either end of it, but not under a street.
-    const heaped = sections.map((c, k) => k > 0 && (bare[k - 1] || bare[k]) && !this.beneath(r.edge, sections[k - 1], c, near.height, near.road));
-    const beside_ = (k: number): boolean => bare[k] || bare[k - 1] === true || bare[k + 1] === true;
-    const slopes = sections.map((c, k) => (beside_(k) ? ([slope(c, -1, high[k][0]), slope(c, 1, high[k][1])] as const) : ([undefined, undefined] as const)));
-    for (let k = 1; k < sections.length; k++) {
-      if (!heaped[k]) continue;
-      const a = sections[k - 1], b = sections[k];
-      const edge = (c: Section, q: number, side: 1 | -1): Vec => { const w = side > 0 ? c.right : c.left, lap = q === 0 ? -0.02 : q === sections.length - 1 ? 0.02 : 0, v = beside(c.p, side * (w.w + (w.end ? 0.4 : 0)), high[q][side > 0 ? 1 : 0]); return [v[0] + c.p.dx * lap, v[1], v[2] + c.p.dz * lap]; }; // a hair over the next edge's
-      turf.quad(edge(a, k - 1, -1), edge(a, k - 1, 1), edge(b, k, 1), edge(b, k, -1), TURF);
-      // Where the land beside is higher than the earth over the tube, its cut edge is closed down to that, or one would look in under the land.
-      for (const side of [-1, 1] as const) {
-        const i = side > 0 ? 1 : 0, out2 = (c: Section): number | undefined => { const w = side > 0 ? c.right : c.left; return w.end ? w.w + 0.22 : undefined; }, wa = out2(a), wb = out2(b); if (wa === undefined || wb === undefined) continue;
-        const la = high[k - 1][i], lb = high[k][i], N = 4; // in short pieces, as the land may peak between two sections
-        const posts = Array.from({ length: N + 1 }, (_, n) => {
-          const f = n / N, p = { ...a.p, x: a.p.x + (b.p.x - a.p.x) * f, y: a.p.y + (b.p.y - a.p.y) * f, z: a.p.z + (b.p.z - a.p.z) * f, dx: a.p.dx + (b.p.dx - a.p.dx) * f, dz: a.p.dz + (b.p.dz - a.p.dz) * f }, o = side * (wa + (wb - wa) * f), low = la + (lb - la) * f;
-          return [beside(p, o, low - 0.05), beside(p, o, Math.max(low, rim(p, o) + 0.02))] as const;
-        });
-        for (let n = 0; n < N; n++) { const [A, D] = posts[n], [B, C] = posts[n + 1]; if (D[1] - A[1] < 0.08 && C[1] - B[1] < 0.08) continue; turf.quad(A, B, C, D, TURF); turf.quad(D, C, B, A, TURF); }
-      }
-      for (const side of [-1, 1] as const) {
-        const i = side > 0 ? 1 : 0, sa = slopes[k - 1][i], sb = slopes[k][i];
-        if (!sa || !sb) continue;
-        const wa = (side > 0 ? a.right : a.left).w + 0.4, wb = (side > 0 ? b.right : b.left).w + 0.4;
-        const ha = high[k - 1][i], hb = high[k][i], [from, to, f, t, wf, wt, hf, ht] = side > 0 ? [a, b, sa, sb, wa, wb, ha, hb] : [b, a, sb, sa, wb, wa, hb, ha];
-        turf.quad(beside(from.p, side * wf, hf), beside(from.p, side * f[0], f[1]), beside(to.p, side * t[0], t[1]), beside(to.p, side * wt, ht), TURF);
-      }
+    const open = (links: readonly { edge: number }[]): boolean => links.some((l) => !this.net.edges[l.edge].tunnel), spans: [number, number][] = [];
+    for (const end of ['a', 'b'] as const) {
+      const on = open(e.next[end]) ? 0 : Math.min(...e.next[end].map((l) => { const f = this.net.edges[l.edge]; return l.edge !== edge && open(f.next[l.dir > 0 ? 'b' : 'a']) ? f.length : Infinity; })); if (on >= HEAP) continue;
+      const long = Math.min(n, Math.ceil((HEAP - on) / step) + 6), [from, to] = end === 'a' ? [0, long] : [n - long, n];
+      if (here) { let some = false; for (let k = from; k <= to && !some; k++) some = here(e.p[k * 2], e.p[k * 2 + 1]); if (!some) { all.delete(edge); continue; } } // left out here, but not known to have none
+      if (spans.length && from <= spans[0][1] + 1) spans[0][1] = to; else spans.push([from, to]);
     }
-    // Where it ends partway along, as the land rises over the tube again, the land's cut edge across the track is closed down to it too, with a lip of turf; and before a street the earth ends with a face down to the pavement, and no lip.
-    for (let k = 1; k < sections.length - 1; k++) {
-      if (heaped[k] === heaped[k + 1]) continue;
-      const c = sections[k], w0 = -(c.left.w + (c.left.end ? 0.42 : 0)), w1 = c.right.w + (c.right.end ? 0.42 : 0), N = 12, paved = this.street(c, near.road);
-      const posts = Array.from({ length: N + 1 }, (_, i) => { const o = w0 + ((w1 - w0) * i) / N, top = high[k][o > 0 ? 1 : 0], land = rim(c.p, o), by = this.passing(c.p, 7).some((q) => Math.abs(q.d - o) < CLEAR); return [beside(c.p, o, Math.max(OVER(c), Math.min(top - 0.05, land - 0.05))), beside(c.p, o, Math.max(top, land + (paved || by ? 0.02 : 0.1)))] as const; });
-      for (let i = 0; i < N; i++) { const [A, D] = posts[i], [B, C] = posts[i + 1]; turf.quad(A, B, C, D, TURF); turf.quad(D, C, B, A, TURF); }
+    if (!spans.length) return out; const roof = this.roofs(near.height), own = e.own ?? [], tube = this.tube(edge), wide = tube.wide;
+    const land: Land = (p, o) => { const [x, , z] = beside(inward(p), o); return (near.drawn ?? near.height)(x, z) - p.y; };
+    for (const [from, to] of spans) {
+      const sections = wide.slice(from, to + 1).map((c, k): Section => ({ ...c, roof: roof(edge, from + k) })), on = (c: Section, o: number, what: (x: number, z: number) => boolean): boolean => { const [x, , z] = beside(c.p, o); return what(x, z); };
+      const bare = sections.map((c) => this.uncovered(edge, c, (o) => { const [x, , z] = beside(inward(c.p), o); return near.height(x, z) - c.p.y; }) > 0), house = sections.map((c) => on(c, 0, (x, z) => near.building(x, z))), street = sections.map((c) => on(c, 0, (x, z) => near.road(x, z)));
+      const list = sections.map((c, k): Across => {
+        const i = from + k, over = [c.left.w + (c.left.end ? 0.4 : 0), c.right.w + (c.right.end ? 0.4 : 0)], lid = OVER(c), above = this.passing(c.p, 7).filter((q) => q.up > lid || (q.d > -over[0] && q.d < over[1])), cut = k > 0 && (bare[k] || bare[k - 1]), crossed = [-2, -1, 0, 1, 2].some((q) => street[k + q]);
+        // Another tunnel beside it, with a tube of its own: as far as that.
+        const next = ([-1, 1] as const).map((side, q) => { const o = (side < 0 ? c.left : c.right).end ? this.alongside(c.p, side, edge, 15 + over[q] + 3) : undefined; return o && this.net.edges[o.edge].tunnel && o.d > over[q] + 2.6 ? Math.min(15, Math.max(LITTLE, o.d - over[q] - 2.8)) : 15; });
+        return { p: c.p, left: { w: over[0], end: c.left.end }, right: { w: over[1], end: c.right.end }, lid, cut, street: crossed,
+          not: k > 0 && ((house[k] && house[k - 1]) || own.some((a, q) => q % 2 === 0 && i - 1 >= a && i <= own[q + 1]) || this.beneath(edge, sections[k - 1], c, near.height, near.road)),
+          under: (o) => Math.max(o > -over[0] && o < over[1] ? lid + 0.05 : -Infinity, Math.min(Infinity, ...above.map((q) => q.up - 0.45 + Math.max(0, Math.abs(o - q.d) - 2.3) / 1.5))),
+          room: [0, 1].map((q) => Math.min(next[q], bare[k] || bare[k - 1] || bare[k + 1] ? this.room(c, q ? 1 : -1, over[q], near, crossed) : 15)) as [number, number], against: [next[0] < 15, next[1] < 15] };
+      });
+      out.push({ from, rows: rows(list, land), land });
     }
-    // Close the heap where it meets a portal, with a wing wall that slopes down with it, both ways round, as one may look at it from in front or from the slope.
-    for (const k of [0, sections.length - 1]) {
-      const s = (r.from + k) * step;
-      if (!bare[k] || !ends.some(([q, on]) => !on && Math.abs(q - s) < 0.01)) continue;
-      const c = sections[k];
-      for (const side of [-1, 1] as const) {
-        const q = slopes[k][side > 0 ? 1 : 0], w = (side > 0 ? c.right : c.left).w + 0.4;
-        if (!q) continue;
-        const A = beside(c.p, side * w, high[k][side > 0 ? 1 : 0]), B = beside(c.p, side * q[0], q[1]), C = beside(c.p, side * w, Math.min(q[1], ground(c.p, side * w) - 0.3));
-        // Just inside the portal's face, which stands in the same plane, and a hand's breadth apart, as both are seen from both sides.
-        const inn = (v: Vec, by: number): Vec => [v[0] + c.p.dx * (k ? -by : by), v[1], v[2] + c.p.dz * (k ? -by : by)];
-        out.quad(inn(A, 0.06), inn(B, 0.06), inn(C, 0.06), inn(C, 0.06), CONCRETE); out.quad(inn(A, 0.14), inn(C, 0.14), inn(B, 0.14), inn(B, 0.14), CONCRETE);
-      }
+    return out;
+  }
+  /** How far past the wall of a tube (`w` from its middle) the earth over it may reach on one side: to another track in the open, a platform, a street beside it or a house. */
+  private room(c: Section, side: 1 | -1, w: number, near: Surroundings, crossed: boolean): number {
+    let most = crossed ? RAMP : 15; const top = OVER(c) + 0.55;
+    for (const { d, up } of this.passing(c.p, 19, -2.6)) { const far = d * side - w; if (far > 0 && up - 0.4 < top - Math.max(0, far - CLEAR) / 2) most = Math.min(most, far - CLEAR - 0.35); }
+    for (let d = 0.25; d <= most; d += 0.25) { const [x, , z] = beside(c.p, side * (w + d)); if ((!crossed && near.road(x, z, 0.3)) || near.building(x, z) || this.platform(x, z, c.p.y) < 0.5) return d - 0.25; }
+    return Math.max(0, most);
+  }
+  /** The walls that hold that earth, along a run. */
+  private heap(out: Mesher, r: Run, near: Surroundings): void {
+    const e = this.net.edges[r.edge], n = e.y.length - 1;
+    for (const { from, rows: list, land } of this.banks(r.edge, near)) {
+      const mouths = ([['a', 0], ['b', n]] as const).filter(([end, i]) => i >= r.from && i <= r.to && i >= from && i < from + list.length && e.next[end].some((l) => !this.net.edges[l.edge].tunnel)).map(([, i]) => i - from);
+      drawWalls(out, list, (k) => from + k > r.from && from + k <= r.to, mouths, from, land, CONCRETE);
     }
   }
 
@@ -1252,14 +1221,14 @@ type Lip = [across: number, up: number][];
 const LIP = 0.2, UNDERLAP = 0.004, /** So far from the middle of its track a train reaches, low down. */ SWEPT = 1.6;
 const heightOn = (l: Lip, o: number): number => { for (let i = 1; i < l.length; i++) if (o <= l[i][0] || i === l.length - 1) { const [a, b] = [l[i - 1], l[i]], t = Math.max(0, Math.min(1, (o - a[0]) / (b[0] - a[0] || 1))); return a[1] + (b[1] - a[1]) * t; } return l[0][1]; };
 type Up = number | ((s: Section) => number);
-/** The underside and the top of a tube's roof, and the top of the earth heaped on it. */
 /** Where a tunnel's mouth opens straight into a cutting of a place with land of its own, as at Røa, its last cross-section lies on the edge between them: what land it has over it is asked for a little further in. */
 function inward(p: Pose): Pose {
   const floor = (q: Pose): boolean => !!placeAt(q.x, q.z)?.floor(q.x, q.z); if (!floor(p)) return p;
   for (const o of [-0.4, 0.4]) { const q = { ...p, x: p.x + p.dx * o, z: p.z + p.dz * o }; if (!floor(q)) return q; }
   return p;
 }
-const UNDER = (s: Section): number => s.roof, OVER = (s: Section): number => s.roof + LID - CEILING, HEAPED = (s: Section): number => OVER(s) + 0.3;
+/** The underside and the top of a tube's roof. */
+const UNDER = (s: Section): number => s.roof, OVER = (s: Section): number => s.roof + LID - CEILING;
 /** A quad between two cross-sections. Corners are [side, height, extra width]; seen from its front, `from` is on the left. */
 function strip(out: Mesher, a: Section, b: Section, from: readonly [1 | -1, Up, number?], to: readonly [1 | -1, Up, number?], c: RGB): void {
   const at = (s: Section, [side, up, extra = 0]: readonly [1 | -1, Up, number?]): Vec =>

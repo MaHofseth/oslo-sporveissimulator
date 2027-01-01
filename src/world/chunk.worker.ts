@@ -28,15 +28,17 @@ import { decked, openForTracks } from './decks';
 import { placeLineSignals } from './linesignals';
 import { COARSE, Mesher, PLAIN, SHARP, TILE, type ChunkResult, type Part, type Result } from './mesh';
 import { water } from './lakes';
-import { mouthsOf, portal, type Mouth } from './mouths';
+import { fronts, mouthsOf, onRails, portal, type Front, type Mouth } from './mouths';
+import { townMouths } from './structures/town/mouths';
 import { onto, shadow } from './mound';
+import { roofOf, topOf } from './roofs';
 import { placePointSignals } from './pointsignals';
 import { built, charting, digging, land } from './land';
 import { Scenery } from './scenery';
 import { HALL, nooks, TUNNEL, type Dug } from '../shade/nooks';
 import { PLANS } from './areas/undergrounds/plans';
 import { plots, sidewalks, type Laid, type Town } from './sidewalks';
-import { footing, mesh, Walks, type Footing } from './sidewalks/walks';
+import { footing, mesh, STRIDE, Walks, type Footing, type Strip } from './sidewalks/walks';
 import { kerbs } from './street/brink';
 import { footways } from './street/ledge';
 import { reserved, verges } from './street/eufemia';
@@ -122,7 +124,16 @@ const drawn = height;
 function walksOf(cell: Cell): Laid {
   let l = laid.get(cell.key);
   if (!l) laid.set(cell.key, l = sidewalks(cell.key, { ...fixed, size: terrain.size, cells: terrain.cells, tracks, density: scenery.mass50(cell), height: drawn }));
+  else return l;
+  // None round the end of a street that lies under a lid, or on the land over it.
+  const { covers } = earthOf(cell); if (covers.length) { const off = (x: number, z: number): boolean => covers.some((c) => inside(x, z, c)), spare = (s: Strip): Strip[] => bared(s, off); l.strips = l.strips.flatMap(spare); l.over = l.over.flatMap(spare); }
   return l;
+}
+/** A strip of sidewalk without what lies in some places. */
+function bared(s: Strip, off: (x: number, z: number) => boolean): Strip[] {
+  const out: Strip[] = [], n = s.p.length / STRIDE, gone = (k: number): boolean => { const [x, z, nx, nz, w] = s.p.slice(k * STRIDE, k * STRIDE + 5); return off(x, z) || off(x + (nx * w) / 2, z + (nz * w) / 2); }; let from = 0, some = false;
+  for (let k = 0; k <= n; k++) { const end = k === n; if (!end && !gone(k)) continue; some ||= !end; if (k - from > 1) out.push({ p: s.p.slice(from * STRIDE, k * STRIDE), from: from ? true : s.from, to: end ? s.to : true }); from = k + 1; }
+  return some ? out : [s];
 }
 
 /** The points of a chunk's tracks that lie in ballast, as x_z. */
@@ -154,21 +165,40 @@ function brooked(c: Cell): Cell {
   if (!lines.has(data)) lines.set(data, data.streams);
   data.streams = brooks({ areas: data.areas, streams: lines.get(data) }, height); return c;
 }
+/** A line without the pieces of it that touch a place where nothing may stand. */
+function spared(p: number[], bare: (x: number, z: number) => boolean): number[][] {
+  const out: number[][] = []; let run: number[] = [], cut = false;
+  for (let i = 2; i < p.length; i += 2) {
+    const n = Math.max(1, Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]))); let hit = false; for (let k = 0; k <= n && !hit; k++) hit = bare(p[i - 2] + ((p[i] - p[i - 2]) * k) / n, p[i - 1] + ((p[i + 1] - p[i - 1]) * k) / n);
+    if (hit) { cut = true; if (run.length) out.push(run); run = []; } else { if (!run.length) run.push(p[i - 2], p[i - 1]); run.push(p[i], p[i + 1]); }
+  }
+  if (run.length) out.push(run); return cut ? out : [p];
+}
+/** A railway of the map that is only painted. */
+const railway = (x: number, z: number): boolean => { const c = terrain.cells.get(`${Math.floor(x / terrain.size)}_${Math.floor(z / terrain.size)}`); return !!c && onRails(farOf(c).tracks, x, z); };
+/** The ground as it is drawn right there, with the streets' own heights. */
+const fine = (x: number, z: number): number => { const c = terrain.cells.get(`${Math.floor(x / terrain.size)}_${Math.floor(z / terrain.size)}`); return c ? drawnFor(terrain, c)(x, z) : drawn(x, z); };
+/** A house as high as this may stand on the lid of a street's tunnel. */
+const TALL = 9;
 /** How a street's tunnel is fitted into the land round its mouth. */
-const place = (town: (x: number, z: number) => boolean = () => false): Parameters<typeof portal>[2] => ({ height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => surroundings.building(x, z) || tracks.distance(x, z) < 4 || built(x, z), town });
+const place = (town: (x: number, z: number) => boolean = () => false): Parameters<typeof portal>[2] => ({ height: fine, street: (x, z) => local(x, z).road(x, z, -1), edge: (x, z) => local(x, z).road(x, z, 0.3), ahead: (x, z, from) => local(x, z).ahead(x, z, from, 0.3), taken: (x, z) => tracks.distance(x, z) < 4 || built(x, z), rail: railway, house: (x, z) => surroundings.building(x, z) && !surroundings.building(x, z, TALL), stands: surroundings.building, town });
+/** The fronts in and round a chunk, no further from it than the earth on one reaches. Those beside each other have one together, which needs the land of all. */
+const EARTH = 50, near = (cell: Cell): Front[] => { const { size } = terrain, x0 = cell.i * size, z0 = cell.j * size; return fronts(mouths.filter((m) => m.x > x0 - EARTH - 20 && m.z > z0 - EARTH - 20 && m.x < x0 + size + EARTH + 20 && m.z < z0 + size + EARTH + 20 && terrain.cells.has(`${Math.floor(m.x / size)}_${Math.floor(m.z / size)}`)), fine).filter((m) => m.x > x0 - EARTH && m.z > z0 - EARTH && m.x < x0 + size + EARTH && m.z < z0 + size + EARTH); };
 /** Whether the land is paved in a chunk, for that. */
 const builtUp = (cell: Cell): ((x: number, z: number) => boolean) => { const busy = scenery.town(cell), parks = (cell.data?.areas ?? []).filter((a) => a.t !== 'p'); return (x, z) => busy(x, z) && !parks.some((a) => inside(x, z, a.p)); };
 /** The earth over the tunnels of the tracks and of the streets in and round a chunk, which becomes a part of its ground (mound.ts). */
-interface Earth { tubes?: Part; streets?: Part }
+interface Earth { tubes?: Part; streets?: Part; /** Where streets end under that, and where no tree may stand (mouths.ts). */ covers: number[][]; bare: { ring: number[]; least: number }[]; /** How high that of the streets lies. */ top?: ReturnType<typeof topOf> }
 function earthOf(cell: Cell): Earth {
   let e = earths.get(cell.key); const { size } = terrain, x0 = cell.i * size, z0 = cell.j * size;
   if (!e) {
-    const near = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => `${cell.i + a}_${cell.j + b}`)), own = new Mesher(x0, z0), turf = new Mesher(x0, z0);
-    for (const m of mouths) { const key = `${Math.floor(m.x / size)}_${Math.floor(m.z / size)}`, c = near.includes(key) && m.x > x0 - 40 && m.z > z0 - 40 && m.x < x0 + size + 40 && m.z < z0 + size + 40 ? terrain.cells.get(key) : undefined; if (c) portal(own, m, place(builtUp(c)), turf); }
-    earths.set(cell.key, e = { tubes: tracks.earth(near, x0, z0, { ...surroundings, drawn: (x, z) => { const c = terrain.cells.get(`${Math.floor(x / size)}_${Math.floor(z / size)}`); return c ? drawnFor(terrain, c)(x, z) : drawn(x, z); } }), streets: turf.part() });
+    const own = new Mesher(x0, z0), turf = new Mesher(x0, z0), covers: number[][] = [], bare: Earth['bare'] = [];
+    for (const m of near(cell)) portal(own, m, place(), turf, (ring, none) => { if (ring) covers.push(ring); if (none) bare.push(none); });
+    earths.set(cell.key, e = { tubes: tracks.earth(cell.key, x0, z0, { ...surroundings, drawn: fine }), streets: turf.part(), covers, bare }); const roof = roofOf(e.streets, x0, z0); if (roof) e.top = topOf(roof);
   }
   return e;
 }
+/** Whether a place is on a thin lid or in front of an opening. */
+const lidless = ({ bare }: Earth) => (x: number, z: number): boolean => bare.some((b) => inside(x, z, b.ring) && height(x, z) < b.least);
 /** A square of a chunk's ground, with that earth. */
 const grounded = (cell: Cell, x0: number, z0: number, span: number): Part => { const { tubes, streets } = earthOf(cell), ox = x0 - cell.i * terrain.size, oz = z0 - cell.j * terrain.size; return onto(onto(patch(terrain, cell, x0, z0, span), tubes, ox, oz, span), streets, ox, oz, span); };
 async function painter(key: string): Promise<Painter> {
@@ -178,7 +208,7 @@ async function painter(key: string): Promise<Painter> {
     if (p) { painters.delete(key); painters.set(key, p); }
     for (const k of painters.keys()) { if (painters.size < PAINTERS) break; if (k !== key) painters.delete(k); }
   }
-  if (!p) { const earth = earthOf(c), at = [c.i * terrain.size, c.j * terrain.size] as const; painters.set(key, p = new Painter(brooked(c), tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road, drawnFor(terrain, c), { tubes: shadow(earth.tubes, ...at), streets: shadow(earth.streets, ...at) })); }
+  if (!p) { const earth = earthOf(c), at = [c.i * terrain.size, c.j * terrain.size] as const; painters.set(key, p = new Painter(brooked(c), tracks, scenery.density(c), (x, z) => local(x, z).street(x, z), height, walksOf(c), [1, 0.86, 0.7].flatMap((s) => strips(vergeOf(c), s)), surroundings.road, drawnFor(terrain, c), { tubes: shadow(earth.tubes, ...at), streets: earth.covers, ...(earth.bare.length && { bare: lidless(earth) }) })); }
   return p;
 }
 
@@ -200,7 +230,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   const lines = pylons(data?.power, x0, z0); if (lines.towers) parts.push({ mat: 'prop', part: lines.towers, solid: 1 });
   const track = tracks.build(key, x0, z0, { ...surroundings, drawn: drawnFor(terrain, cell), stones: (x, z) => stonesOf(cell).has(`${x}_${z}`) });
   const portals = new Mesher(x0, z0), lawn = new Mesher(x0, z0), stony = builtUp(cell);
-  for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) portal(portals, m, place(stony), lawn); // the lawn on it is the ground's
+  for (const m of near(cell)) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) portal(portals, m, place(stony), lawn); // the lawn on it is the ground's
   kerbs(portals, (await painter(key)).edges, drawnFor(terrain, cell), x0, z0, size);
   const front = portals.part();
   if (front) parts.push({ mat: 'prop', part: front, solid: 1 });
@@ -212,7 +242,7 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   for (const w of west) if (Math.floor(w.x / size) === cell.i && Math.floor(w.z / size) === cell.j) w.model.make(new Brush(models, height), w.p, besides);
   add('facade', models.part());
   const tubes = tracks.tunnelled(key, height);
-  for (const p of buildings([...huts((data?.buildings ?? []).filter((b) => !owned(b.p))), ...farOf(cell).buildings.filter((b) => !owned(b.p)), ...extra.buildings, ...besides], x0, z0, size, height, town, (w) => shops.push(w), housesBy(cell), tubes, (x, z, by) => local(x, z).road(x, z, by))) add('facade', p);
+  for (const p of buildings([...huts((data?.buildings ?? []).filter((b) => !owned(b.p))), ...farOf(cell).buildings.filter((b) => !owned(b.p)), ...extra.buildings, ...besides], x0, z0, size, height, town, (w) => shops.push(w), housesBy(cell), tubes, (x, z, by) => local(x, z).road(x, z, by), (x, z) => tracks.distance(x, z))) add('facade', p);
   const close = new Near(halls, x0 - 40, z0 - 40, size + 80);
   const street = streetLamps(allRoads(data, x0, z0), { x: x0, z: z0, size }, {
     road: (x, z, by) => local(x, z).road(x, z, by), building: (x, z, least = 0) => local(x, z).building(x, z, least) || close.has(x, z) || beneath(x, z) || (!least && terminal(x, z)), height, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z), town,
@@ -222,20 +252,22 @@ async function chunk(id: number, key: string, weather: Weather, res = COARSE, fa
   paved.open(size, () => {}); paved.add(key, own.over.length ? footing([...paving, ...own.over], x0, z0, size) : feet); // with what reaches in from beside
   const onStreet = (x: number, z: number): boolean => local(x, z).road(x, z, 0.4) || paved.rise(x, z) > 0;
   const sides = { height: drawn, street: onStreet, house: surroundings.building, stones: (x: number, z: number) => stonesOf(cell).has(`${x}_${z}`) };
-  const sown = [...(data?.hedges ?? []), ...verges(x0, z0, size), ...fences(tracks, key, data, sides), ...tramside(tracks, key, data, sides)]; // and those along the tracks in Dronning Eufemias gate
+  // Nothing grows or stands on a thin lid, nor in front of an opening.
+  const earth = earthOf(cell), thin = lidless(earth);
+  const sown = [...(data?.hedges ?? []).flatMap((h) => (earth.bare.length ? spared(h.p, thin).map((p) => (p === h.p ? h : { ...h, p })) : [h])), ...verges(x0, z0, size), ...fences(tracks, key, data, sides), ...tramside(tracks, key, data, sides)]; // and those along the tracks in Dronning Eufemias gate
   const rails = planting(tracks, tubes, height, indoors);
   const notes = new Notes();
   if (sown.length) add('facade', hedges(sown, x0, z0, size, { houses: housesBy(cell), height: drawn, street: onStreet, house: surroundings.building, rails, platform: (x, z) => tracks.platform(x, z) }, notes), notes.rows);
   // Walls of stone beside footways high over the street or the tracks next to them, with a low wall on top where the map has nothing there.
   const upper = bedAt(x0 + size / 2, z0 + size / 2)?.terraces((x, z) => terrain.drawn(x, z) ?? 0) ?? [];
   if (upper.length) { const held = new Mesher(x0, z0, true); terraces(held, upper, x0, z0, size, fencedBy(data?.hedges ?? [], (x, z) => !onStreet(x, z))); add('facade', held.part()); }
-  const forests = trees([{ at: data?.trees ?? [], spruce: 0, mapped: 1 }, { at: extra.trees, spruce: 0.35 }, { at: extra.wood, spruce: 0.7 }], x0, z0, size, (x, z) => fortress(x, z) ?? height(x, z), tracks, (x, z, mapped) => built(x, z) || decked(x, z, 0.6) || surroundings.building(x, z) || ((known || data?.plain) && !mapped && onStreet(x, z)) || reserved(x, z), data?.garden, canopyOf(data, x0, z0, size).trees, rails); // areas/eufemia.ts draws those
+  const forests = trees([{ at: data?.trees ?? [], spruce: 0, mapped: 1 }, { at: extra.trees, spruce: 0.35 }, { at: extra.wood, spruce: 0.7 }], x0, z0, size, (x, z) => fortress(x, z) ?? Math.max(height(x, z), earth.top?.(x, z) ?? -Infinity), tracks, (x, z, mapped) => thin(x, z) || built(x, z) || decked(x, z, 0.6) || surroundings.building(x, z) || ((known || data?.plain) && !mapped && onStreet(x, z)) || reserved(x, z), data?.garden, canopyOf(data, x0, z0, size).trees, rails); // areas/eufemia.ts draws those
   forests.push(...tufts(vergeOf(cell), x0, z0, size, drawn, (x, z) => built(x, z) || decked(x, z, 0) || surroundings.building(x, z) || onStreet(x, z) || reserved(x, z) || tracks.platform(x, z) < 1, rails));
   if (!far) parts.push(...detail(cell));
   const all = allRoads(data, x0, z0), walks = footways(all), far0 = data?.roads.length ?? 0;
   const bedded = (r: ChunkData['roads'][number]): ChunkResult['streets'][number] => { const { w, p, o, l, h, far } = r, f = walks.get(r); return { w, p, o, l, h, ...(far && { far }), ...(f && { f }) }; };
   const result: ChunkResult = {
-    kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: all.slice(0, far0).filter(driven).map(bedded).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: far && waits(terrain, tracks, cell) ? rough(cell, size) : grounded(cell, x0, z0, size), parts, forests, walks: feet,
+    kind: 'chunk', id, key, weather, n: cell.n, heights: cell.h.slice(), streets: all.slice(0, far0).filter(driven).map(bedded).concat((data?.low ?? []).map(({ w, p, o }) => ({ w, p, o, low: 1 as const }))), ground: far && waits(terrain, tracks, cell) ? rough(cell, size) : grounded(cell, x0, z0, size), parts, forests, walks: feet, roof: roofOf(earth.streets, x0, z0),
     quiet: all.slice(far0).filter(driven).map(bedded), mouths: (data?.roads ?? []).filter(crosses).map(({ w, p }) => ({ w, p })), ...(lacks.length && { lacks }),
     bikes: data && stands({ ...data, trees: [...data.trees, ...extra.trees, ...extra.wood] }, halts, { x: x0, z: z0, size }, {
       road: (x, z, by) => local(x, z).road(x, z, by), house: (x, z) => surroundings.building(x, z) || decked(x, z, 0) || storo(x, z) || extra.buildings.some((b) => inside(x, z, b.p)), height: drawn, rails: (x, z) => tracks.distance(x, z), platform: (x, z) => tracks.platform(x, z),
@@ -309,7 +341,7 @@ async function handle(m: Request): Promise<void> {
     digging((x, z) => tracks.cutting.floor(x, z) ?? tracks.bank.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
     pave(m.net, (key) => streetsOf(terrain, key), platforms); // reuse the track layout for the land under the platforms
     shelters = platforms.flatMap((p) => p.items.filter((i) => i.kind === 'shelter' || i.kind === 'house').map((i) => ({ x: i.x, z: i.z, at: [i.x + i.nx * i.r, i.z + i.nz * i.r], reach: i.house ? i.along / 2 + 2.5 : 0 })));
-    mouths = mouthsOf(m.net.mouths); dug = undergroundOf(m.net);
+    mouths = [...mouthsOf(m.net.mouths), ...townMouths()]; dug = undergroundOf(m.net);
     halts = m.net.stops.map((site) => { const { x, z } = tracks.pose(site.edge, site.s); return { x, z, site }; });
     fixed = { ...plots(m.net, platforms), rails: new Rails(m.net.edges) };
     halls = [...m.net.depots.flatMap((d) => d.buildings.map((b) => b.p)), ...(m.net.landmarks ?? []).map((l) => l.p)];

@@ -594,11 +594,11 @@ function furnish(p: Platform, tracks: Tracks, at: (q: number) => Frame): void {
   for (let i = 0; i < lamps; i++) { const q = ((i + 0.5) * L) / lamps; back('lamp', [0, 1, -1, 2, -2, 3, -3, 4, -4].map((d) => q + d * 0.7).filter((v) => v > rear && v < L - rear), 0.16, 0.16, 0.06); }
 }
 
-/** Whether there is room for a ramp past an end of a platform, clear of every track. */
+/** Whether there is room for a ramp past an end of a platform, clear of every track, also of one that passes up to 7 m below: the ramp would hang in its trains' way. */
 const room = (p: Platform, tracks: Tracks) => (end: -1 | 1, r0: number, r1: number, long: number): boolean => {
   for (let by = 0; by <= long + 0.5; by += 1) {
-    const f = past(p, end, by), near = tracks.near(f.x + f.nx * r0, f.z + f.nz * r0, f.y, 12);
-    for (const r of [r0 - 0.1, (r0 + r1) / 2, r1]) { const x = f.x + f.nx * r, z = f.z + f.nz * r; if (near.gap(x, z) < GAP + 0.15 || near.distance(x, z) < CLEAR + 0.25) return false; }
+    const f = past(p, end, by), [near, below] = [f.y, f.y - 3.5].map((y) => tracks.near(f.x + f.nx * r0, f.z + f.nz * r0, y, 12));
+    for (const r of [r0 - 0.1, (r0 + r1) / 2, r1]) { const x = f.x + f.nx * r, z = f.z + f.nz * r; if (near.gap(x, z) < GAP + 0.15 || Math.min(near.distance(x, z), below.distance(x, z)) < CLEAR + 0.25) return false; }
   }
   return true;
 };

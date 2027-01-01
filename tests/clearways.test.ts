@@ -7,10 +7,9 @@ import { borders, brims, cracks, hanging, heaps, KERB, ledge, ledges, places, si
  * Where a tube still comes up through a street, by the station closest to it: the place, how many metres round it, how many of the places looked at
  * at most, and why. Nothing may be added here to make a test pass. A place that is mended is taken out.
  */
-const MOUTH = 'the road runs over the very mouth, and the land there falls to the track beside it', LOW = 'the map has the lane across the mouth hardly higher than the rails, too low for any tube under it';
+const MOUTH = 'the road runs over the very mouth, and the land there falls to the track beside it', MEET = 'two lanes and a path meet over the tubes, and the bank beside them begins a hand over the edge of one', SIDE = 'the land falls to the track outside from under the edge of the lane, and the bank over the tube begins there';
 const LEFT: readonly { name: string; x: number; z: number; r: number; most: number; why: string }[] = [
-  { name: 'Lindeberg', x: 8783, z: -1758, r: 25, most: 18, why: LOW }, { name: 'Kalbakken', x: 7831, z: -4184, r: 25, most: 16, why: LOW }, { name: 'Grorud', x: 8604, z: -4782, r: 20, most: 9, why: LOW },
-  { name: 'Skullerud, towards Mortensrud', x: 6252, z: 6089, r: 20, most: 15, why: LOW }, { name: 'Tveita, towards Hellerud', x: 6540, z: 302, r: 20, most: 13, why: LOW },
+  { name: 'Lindeberg', x: 8783, z: -1758, r: 25, most: 1, why: MEET }, { name: 'Skullerud, towards Mortensrud', x: 6252, z: 6089, r: 20, most: 2, why: SIDE },
   { name: 'Rødtvet', x: 7122, z: -3474, r: 20, most: 1, why: MOUTH }, { name: 'Helsfyr', x: 4202, z: 685, r: 15, most: 2, why: MOUTH },
 ];
 

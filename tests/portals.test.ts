@@ -87,7 +87,7 @@ beforeAll(async () => {
   try { for (const k of keys) await terrain.load(k); } finally { globalThis.fetch = real; }
   digging((x, z) => tracks.cutting.floor(x, z)); charting((x, z) => terrain.drawn(x, z));
   const near = { road: () => false, building: () => false, height };
-  for (const k of keys) { const [i, j] = k.split('_').map(Number), t = tracks.build(k, i * size, j * size, near); if (t.props) add(`tracks ${k}`, t.props.pos, t.props.idx, i * size, j * size, undefined, t.props.col); const soil = tracks.earth([k], i * size, j * size, near); if (soil) add(`tracks ${k}`, soil.pos, soil.idx, i * size, j * size, undefined, soil.col); } // the earth over the tubes is laid into the ground (mound.ts)
+  for (const k of keys) { const [i, j] = k.split('_').map(Number), t = tracks.build(k, i * size, j * size, near); if (t.props) add(`tracks ${k}`, t.props.pos, t.props.idx, i * size, j * size, undefined, t.props.col); const soil = tracks.earth(k, i * size, j * size, near); if (soil) add(`tracks ${k}`, soil.pos, soil.idx, i * size, j * size, undefined, soil.col); } // the earth over the tubes is laid into the ground (mound.ts)
   // The metro's structures near a portal.
   const sites = (new MetroStructures(net) as unknown as { sites: { x: number; z: number; r: number; draw(to: Works, ground: typeof height, inner: Mesher): void }[] }).sites;
   for (const s of sites) if (portals.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < s.r + REACH + 20)) {

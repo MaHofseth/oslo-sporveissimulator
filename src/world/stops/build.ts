@@ -1,6 +1,7 @@
 import { Kind, lamps } from '../../shade/lamps';
 import { Finish, FROST, GLASS, GREEN, GREY, STEEL, WOOD, along, bench, pane, place, type Area, type Builder, type Faces, type Site, type Surf, type V } from './geometry';
 import * as A from './atlas';
+import { backWall, BEFORE, THICK } from './backwall';
 import { heads, mast } from '../areas/steast/canopy';
 import { hut, shed } from './hut';
 import { EDGE, hash, random, surface, type Frame, type Item, type Platform } from './layout';
@@ -175,13 +176,13 @@ function slab(p: Platform, b: Builder, g: Floor): void {
     strip(back, (s) => s.w, '#b7b3aa', Finish.kerb, 0.8);
     b.quad(P(a, a.e, -0.3), P(c, c.e, -0.3), P(c, c.e, c.h), P(a, a.e, a.h), [-a.nx, 0, -a.nz], '#aaa69d', { kind: Finish.kerb }, [[a.q, 0], [c.q, 0], [c.q, 0.5], [a.q, 0.5]]);
     b.quad(P(a, a.w, -(a.d ?? 0.5)), P(c, c.w, -(c.d ?? 0.5)), P(c, c.w, c.h), P(a, a.w, a.h), [a.nx, 0, a.nz], '#a09c94');
-    // The wall that holds up a road above its back, with its coping (station.ts).
-    if (a.up && c.up) {
-      const f = 0.12, t = 0.34, ya = a.h + a.up, yc = c.h + c.up;
-      b.quad(P(a, a.w + f, 0), P(c, c.w + f, 0), P(c, c.w + f, yc), P(a, a.w + f, ya), [-a.nx, 0, -a.nz], '#9b978f', { kind: Finish.cast });
-      b.quad(P(a, a.w + f, ya), P(c, c.w + f, yc), P(c, c.w + f + t, yc), P(a, a.w + f + t, ya), [0, 1, 0], '#b6b3ab');
-      b.quad(P(a, a.w + f + t, 0), P(c, c.w + f + t, 0), P(c, c.w + f + t, yc), P(a, a.w + f + t, ya), [a.nx, 0, a.nz], '#9b978f');
-    }
+  }
+  // The wall that holds up a road above its back, with its coping (station.ts).
+  for (const run of p.runs) for (const { a, b: c, ya, yb: yc } of backWall(run)) {
+    const P = (s: typeof a, r: number, u: number): V => place(s, r, u, 0), f = BEFORE, t = THICK;
+    b.quad(P(a, a.w + f, 0), P(c, c.w + f, 0), P(c, c.w + f, yc), P(a, a.w + f, ya), [-a.nx, 0, -a.nz], '#9b978f', { kind: Finish.cast });
+    b.quad(P(a, a.w + f, ya), P(c, c.w + f, yc), P(c, c.w + f + t, yc), P(a, a.w + f + t, ya), [0, 1, 0], '#b6b3ab');
+    b.quad(P(a, a.w + f + t, 0), P(c, c.w + f + t, 0), P(c, c.w + f + t, yc), P(a, a.w + f + t, ya), [a.nx, 0, a.nz], '#9b978f');
   }
   for (const run of p.runs) for (const [s, d] of [[run[0], -1], [run[run.length - 1], 1]] as const)
     b.quad(place(s, s.e, -(s.d ?? 0.5), 0), place(s, s.w, -(s.d ?? 0.5), 0), place(s, s.w, s.h, 0), place(s, s.e, s.h, 0), [s.tx * d, 0, s.tz * d], '#a09c94');

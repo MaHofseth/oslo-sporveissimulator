@@ -27,7 +27,7 @@ type P = THREE.Vector2;
 const STONE = rgb('#8f8c86');
 
 /** Buildings of a chunk in quarters, so that only nearby ones are drawn and tested for collisions. `around` has them and those near by, for the walls they share. */
-export function buildings(list: ChunkData['buildings'], x0: number, z0: number, size: number, height: (x: number, z: number) => number, town: (x: number, z: number) => boolean, shop?: (wall: { ax: number; az: number; bx: number; bz: number; y: number }) => void, around: Iterable<Pick<ChunkData['buildings'][number], 'p' | 'h'>> = list, tubes: readonly Burrow[] = [], drive?: (x: number, z: number, by: number) => boolean): Part[] {
+export function buildings(list: ChunkData['buildings'], x0: number, z0: number, size: number, height: (x: number, z: number) => number, town: (x: number, z: number) => boolean, shop?: (wall: { ax: number; az: number; bx: number; bz: number; y: number }) => void, around: Iterable<Pick<ChunkData['buildings'][number], 'p' | 'h'>> = list, tubes: readonly Burrow[] = [], drive?: (x: number, z: number, by: number) => boolean, /** How far it is to a track's middle. */ rails?: (x: number, z: number) => number): Part[] {
   const quarters = Array.from({ length: 4 }, () => new Mesher(x0, z0, true)), small = quarters.map(() => new Mesher(x0, z0, true)), next = new Neighbours(around);
   for (const b of list) {
     const outer = orient(toPoints(b.p), true), holes = b.o.map((h) => orient(toPoints(h), false));
@@ -98,7 +98,7 @@ export function buildings(list: ChunkData['buildings'], x0: number, z0: number, 
     }
     if ((b.f === 9 || b.f === 10 || b.f === 12) && top - street > shop4 + 2.4) roof.crown(small[quarter], street + shop4 + 0.12, rgb(wallCss, 1.2), 0.24, 0.18); // between the ground floor and the first
     if (b.f === 4 || (roof.plan.old && b.f !== 13 && b.f !== 15)) roof.crown(b.f === 4 ? out : small[quarter], top, rgb(wallCss, 1.3));
-    if (entry?.length) enter(small[quarter], entry, n, height, drive);
+    if (entry?.length) enter(small[quarter], entry, n, height, drive, rails);
     if (b.s) for (const s of b.s) streetfront(small[quarter], s, height, below);
     if (b.b) { const from = street + (shops ? shop4 : 0.3), n = rows(from); balconies(out, outer, b.b, front?.bay ?? BAY, from + (shops ? 0 : (top - from) / n), (top - from) / n, n - (shops ? 0 : 1), (i, s, y) => !!lifts.get(i)?.some(([t0, t1, up]) => s > t0 && s < t1 && y < up - 0.01)); }
     if (b.t) { topped(out, top, b.t); for (const t of b.t) if (t[0] === 5) { const c = rgb(t[5], front ? front.tone ** -2.2 : 1); bay(small[quarter], top, t, c, rgb(t[5]), front ? front.layer + frames : LAYER.home, floor); } }
@@ -135,10 +135,11 @@ function toPoints(p: number[]): P[] {
 export const orient = (p: P[], positive: boolean) => (THREE.ShapeUtils.area(p) > 0 === positive ? p : p.reverse());
 
 /** Puts the door in one of the walls that may have it: one with a street or a drive before it if there is any, or else any of them, at a window where the ground is level with the floor. */
-function enter(out: Mesher, walls: readonly Step[], n: number, height: (x: number, z: number) => number, drive?: (x: number, z: number, by: number) => boolean): void {
+function enter(out: Mesher, walls: readonly Step[], n: number, height: (x: number, z: number) => number, drive?: (x: number, z: number, by: number) => boolean, rails?: (x: number, z: number) => number): void {
   const far = (w: Step): number => { for (let d = 2; d < 15; d += 3) if (drive?.(w.x + w.ux * w.l * 0.5 + w.uz * d, w.z + w.uz * w.l * 0.5 - w.ux * d, 0.5)) return d; return 20; };
   for (const { w } of walls.map((w, i) => ({ w, d: far(w) * 10 + ((n + i * 7) % 9) })).sort((a, b) => a.d - b.d)) for (let j = 0; j < w.bays; j++) {
     const k = (Math.floor(w.bays / 2) + (n % 3) - 1 + j + w.bays) % w.bays, s = ((k + 0.5) * w.l) / w.bays, g = height(w.x + w.ux * s + w.uz * 0.8, w.z + w.uz * s - w.ux * 0.8);
+    if (rails && rails(w.x + w.ux * s + w.uz, w.z + w.uz * s - w.ux) < 3) continue; // its steps would reach into the trains' way
     if (w.l / w.bays > 1.8 && g > w.y0 - 0.9 && g < w.y0 + 0.15) return porch(out, w, k, g, n);
   }
 }

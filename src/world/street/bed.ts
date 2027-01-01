@@ -15,6 +15,7 @@ import { bare, layered, paving, placeAt, SITES } from '../land';
 import type { Platform } from '../stops/layout';
 import { shelvesOf, type Shelves } from '../stops/shelf';
 import { footways, type Footways } from './ledge';
+import { passes } from './passes';
 import { driven } from './roads';
 
 type Road = Pick<ChunkData['roads'][number], 'w' | 'p' | 'h'> & Partial<ChunkData['roads'][number]> & { f?: Footways };
@@ -300,7 +301,7 @@ export class Bed {
   /** Lays the roads, with a pause after each: some squares take the page as long as several pictures. */
   *lay(roads: readonly Road[]): Pieces<void> {
     const walks = footways(roads);
-    for (const r of roads) {
+    for (const r of [...roads, ...passes(roads)] as readonly Road[]) { // and the lanes over the mouths of tunnels
       if (!r.h || r.h.length < 4 || r.p.length < 4 || (r.t && !driven(r as ChunkData['roads'][number]))) continue; // the roads cars drive on, as the game has them (a chunk's streets are those already)
       const n = r.p.length / 2, s = new Float64Array(n);
       for (let i = 1; i < n; i++) s[i] = s[i - 1] + Math.hypot(r.p[i * 2] - r.p[i * 2 - 2], r.p[i * 2 + 1] - r.p[i * 2 - 1]);

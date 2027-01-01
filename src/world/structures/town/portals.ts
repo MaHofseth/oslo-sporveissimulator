@@ -1,5 +1,5 @@
 /** The mouth of a tunnel: where the road goes in, which way, half its width, its height, and how far the mouth goes back into the slope. */
-export interface Portal { name: string; x: number; z: number; dx: number; dz: number; half: number; y: number; deep: number }
+export interface Portal { name: string; x: number; z: number; dx: number; dz: number; half: number; y: number; deep: number; /** Openings beside it in the same front, whose own roof a street would lie too low over. */ also?: readonly Omit<Portal, 'name' | 'deep' | 'also'>[] }
 
 /** Mouths of road tunnels in the town away from the lines. Written by tools/portals.mjs, which says how: do not edit. Places are OpenStreetMap's, how they look is a guess. */
 export const PORTALS: readonly Portal[] = [
@@ -16,12 +16,12 @@ export const PORTALS: readonly Portal[] = [
   { name: 'Lysakerlokket at -5302, 740', x: -5302.5, z: 740, dx: 0.792, dz: -0.61, half: 6.5, y: 12.95, deep: 30 },
   { name: 'Lysakerlokket at -5298, 748', x: -5298.5, z: 747.5, dx: 0.559, dz: -0.829, half: 3.7, y: 12.43, deep: 30 },
   { name: 'Lysaker atrium at -5268, 796', x: -5267.8, z: 796, dx: 0.992, dz: -0.125, half: 3.4, y: 14.04, deep: 5 },
-  { name: 'Lysaker atrium at -5265, 786', x: -5264.6, z: 786.1, dx: 0.993, dz: -0.12, half: 3.7, y: 13.97, deep: 6 },
-  { name: 'Lysaker atrium at -5209, 769', x: -5209.4, z: 769.3, dx: -0.79, dz: 0.613, half: 4.5, y: 17.71, deep: 30 },
+  { name: 'Lysaker atrium at -5265, 786', x: -5264.6, z: 786.1, dx: 0.993, dz: -0.12, half: 3.7, y: 13.97, deep: 6, also: [{ x: -5267.8, z: 796, dx: 0.992, dz: -0.125, half: 3.4, y: 14.04 }] },
+  { name: 'Lysaker atrium at -5209, 769', x: -5209.4, z: 769.3, dx: -0.79, dz: 0.613, half: 4.5, y: 17.71, deep: 30, also: [{ x: -5216.5, z: 759.9, dx: -0.722, dz: 0.692, half: 3.7, y: 17.12 }] },
   { name: 'Strandveitunnelen at -5188, 775', x: -5187.5, z: 775.4, dx: 0.437, dz: 0.899, half: 3, y: 19.59, deep: 7 },
   { name: 'Strandveitunnelen at -5179, 773', x: -5179, z: 773.1, dx: 0.036, dz: 0.999, half: 4.5, y: 19.03, deep: 5 },
   { name: 'Lysakerlokket at -5070, 635', x: -5069.8, z: 634.9, dx: -0.965, dz: 0.262, half: 6.7, y: 9.95, deep: 22 },
-  { name: 'Lysakerlokket at -5064, 647', x: -5064.5, z: 647.1, dx: -0.966, dz: 0.259, half: 6.4, y: 9.95, deep: 23 },
+  { name: 'Lysakerlokket at -5064, 647', x: -5064.5, z: 647.1, dx: -0.966, dz: 0.259, half: 6.4, y: 9.95, deep: 23, also: [{ x: -5069.8, z: 634.9, dx: -0.965, dz: 0.262, half: 6.7, y: 9.95 }] },
   { name: 'Strandveitunnelen at -4986, 879', x: -4986.3, z: 878.9, dx: -1, dz: -0.007, half: 3, y: 8.89, deep: 15 },
   { name: 'Granfosstunnelen at -4377, -837', x: -4376.9, z: -836.5, dx: -0.895, dz: 0.445, half: 5.2, y: 65.16, deep: 13 },
   { name: 'Granfosstunnelen at -4372, -826', x: -4371.8, z: -826.3, dx: -0.875, dz: 0.483, half: 6.8, y: 65.16, deep: 13 },
@@ -31,7 +31,7 @@ export const PORTALS: readonly Portal[] = [
   { name: 'Smestadtunnelen at -2673, -2016', x: -2672.9, z: -2016, dx: 0.844, dz: -0.536, half: 4.7, y: 55.93, deep: 11 },
   { name: 'Sjølysttunnelen at -2626, -137', x: -2625.6, z: -136.9, dx: -0.868, dz: -0.496, half: 6.9, y: 3.79, deep: 29 },
   { name: 'Sjølysttunnelen at -2617, -147', x: -2617.3, z: -147.2, dx: -0.854, dz: -0.52, half: 6.2, y: 3.71, deep: 30 },
-  { name: 'Smestadtunnelen at -2256, -2279', x: -2256.3, z: -2279.4, dx: -0.851, dz: 0.526, half: 4.4, y: 63.28, deep: 4 },
+  { name: 'Smestadtunnelen at -2256, -2279', x: -2256.3, z: -2279.4, dx: -0.851, dz: 0.526, half: 4.4, y: 63.28, deep: 4, also: [{ x: -2260.2, z: -2287.5, dx: -0.846, dz: 0.533, half: 4.4, y: 63.28 }] },
   { name: 'Tunnel at 1748, -3890', x: 1748, z: -3890.2, dx: -0.999, dz: 0.048, half: 3.4, y: 124.94, deep: 30 },
   { name: 'Tunnel at 1806, -3887', x: 1806.1, z: -3886.7, dx: 0.999, dz: -0.032, half: 3.4, y: 125.69, deep: 5 },
   { name: 'Tunnel at 1888, -3858', x: 1887.9, z: -3858, dx: -0.817, dz: -0.577, half: 3.4, y: 124.74, deep: 22 },

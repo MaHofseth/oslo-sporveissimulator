@@ -24,7 +24,7 @@ const run = <T>(g: Generator<void, T>): T => { let r = g.next(); while (!r.done)
 /** As in world.ts. */
 const ground = (x: number, z: number): number => { const fort = fortress(x, z), y = harbour(x, z, (onPaving(x, z) ? terrain.drawn(x, z) : terrain.height(x, z)) ?? QUAY); return fort === undefined ? y : onPaving(x, z) ? Math.max(fort, y) : fort; };
 const room = survey(terrain, net);
-const floors: Sheets = {}; run(pave(terrain, net, floors)); const onLand = Object.fromEntries(Object.entries(floors).map(([k, s]) => [k, s.pos.length])); run(edges(floors));
+const floors: Sheets = {}; run(pave(terrain, net, floors)); const onLand = Object.fromEntries(Object.entries(floors).map(([k, s]) => [k, s.pos.length])); run(edges(terrain, floors));
 const yard = new Yard(); run(furnish(yard, net, room, []));
 /** Middles of all triangles of the paving on land. */
 const middles = Object.entries(floors).flatMap(([k, s]) => Array.from({ length: onLand[k] / 9 || 0 }, (_, i) => [0, 1, 2].map((c) => (s.pos[i * 9 + c] + s.pos[i * 9 + 3 + c] + s.pos[i * 9 + 6 + c]) / 3)));
@@ -58,6 +58,21 @@ describe('the ground of Aker brygge', () => {
 });
 
 describe('the quays and jetties', () => {
+  it('leave no slit under the edge of the paving where the land stands higher than a boardwalk beside it', () => {
+    const shore = LAND.slice(0, LAND.length - 27), walls: number[][] = []; let high = 0; const open: string[] = [];
+    for (const s of Object.values(floors)) for (let i = 0; i < s.pos.length; i += 9) if (Math.abs(s.nor[i + 1]) < 0.01) walls.push(s.pos.slice(i, i + 9));
+    for (let i = 1; i < shore.length; i++) {
+      const [ax, az] = shore[i - 1], [bx, bz] = shore[i], l = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / l, nz = (bx - ax) / l;
+      for (let d = 0.35; d < l; d += 0.7) {
+        const x = ax + (bx - ax) * d / l, z = az + (bz - az) * d / l, deck = harbour(x + nx * 0.25, z + nz * 0.25, -3), y = terrain.drawn(x - nx * 0.02, z - nz * 0.02) ?? QUAY;
+        if (deck < 0 || y < deck + 0.02) continue;
+        high++;
+        const by = walls.filter((w) => [0, 3, 6].some((k) => Math.hypot(w[k] - x, w[k + 2] - z) < 1.1) && [0, 3, 6].every((k) => Math.abs((w[k] - x) * nx + (w[k + 2] - z) * nz) < 0.05)).flatMap((w) => [w[1], w[4], w[7]]);
+        if (!by.length || Math.max(...by) < y - 0.005 || Math.min(...by) > deck) open.push(`${x.toFixed(1)} ${z.toFixed(1)} ${(y - deck).toFixed(2)}`);
+      }
+    }
+    expect(high).toBeGreaterThan(20); expect(open, `${high} high`).toEqual([]);
+  });
   it('are walked on at their own height, with water beside them', () => {
     for (const d of PIERS) if (!d.slope) { const tri = THREE.ShapeUtils.triangulateShape(d.p.map(([x, z]) => new THREE.Vector2(x, z)), []).map((t) => t.map((i) => d.p[i])).sort((a, b) => Math.abs(area(b)) - Math.abs(area(a)))[0], x = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, z = (tri[0][1] + tri[1][1] + tri[2][1]) / 3; expect(harbour(x, z, -3)).toBeGreaterThanOrEqual(d.y); }
     for (const f of FINGERS) expect(harbour((f[0] + f[2] * 2) / 3, (f[1] + f[3] * 2) / 3, -3)).toBeCloseTo(fingerY(f), 5);

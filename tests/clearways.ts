@@ -18,7 +18,7 @@ import { Mesher, type Part } from '../src/world/mesh';
 import { Cutting } from '../src/world/metro/cutting';
 import { MetroStructures } from '../src/world/metro/structures';
 import { kerbs } from '../src/world/street/brink';
-import { mouthsOf, portal } from '../src/world/mouths';
+import { fronts, mouthsOf, onRails, portal, type Front, type Place } from '../src/world/mouths';
 import { allRoads, plainOf, streetsOf } from '../src/world/plain';
 import { Scenery } from '../src/world/scenery';
 import { plots, sidewalks } from '../src/world/sidewalks';
@@ -27,8 +27,7 @@ import { withMetro } from '../src/sim/metrolines';
 import { layout, Tracks as Rails } from '../src/world/stops/layout';
 import { bedAt, pave } from '../src/world/street/bed';
 import { driven } from '../src/world/street/roads';
-import { drawMouth } from '../src/world/structures/town/mouths';
-import { PORTALS } from '../src/world/structures/town/portals';
+import { townMouths } from '../src/world/structures/town/mouths';
 import { Terrain, type Cell } from '../src/world/terrain';
 import { Tracks } from '../src/world/tracks';
 
@@ -99,7 +98,7 @@ export const TUBE = 'a tube or the earth on it';
 /** And the kerb of a street that ends over one, which is part of that street: only `gone`, where it lies on the very edge, is no fault of it. */
 export const KERB = 'a kerb over a tunnel';
 /** The town, loaded: what the chunk worker knows. */
-export async function town(folder: 'map' | 'old' = 'map'): Promise<{ net: NetworkData; /** The ground of a square, as its triangles. */ ground: (key: string) => Part; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number; /** The map's own, before anything is laid into it. */ map: (x: number, z: number) => number | undefined }> {
+export async function town(folder: 'map' | 'old' = 'map'): Promise<{ net: NetworkData; /** The fronts of the streets' tunnels, and what they are fitted into. */ mouths: Front[]; place: Place; /** The ground of a square, as its triangles. */ ground: (key: string) => Part; /** The earth over the tunnels in and round it (mound.ts), before it is laid into that. */ earth: (key: string) => Part | undefined; survey: (keys: readonly string[], only?: (way: Fault['way']) => boolean) => Survey; pile: (key: string) => { pile: Pile; cut: (x: number, z: number) => boolean }; /** The land people and wheels are on. */ height: (x: number, z: number) => number; drawn: (x: number, z: number) => number; /** The map's own, before anything is laid into it. */ map: (x: number, z: number) => number | undefined }> {
   const net: NetworkData = withMetro(JSON.parse(readFileSync(`public/${folder}/network.json`, 'utf8'))), /* as the game has it: without its lines the metro has no platforms, nor the land round them */ terrain = new Terrain(net, ''), size = net.chunkSize, real = globalThis.fetch;
   globalThis.fetch = (async (url: string) => ({ ok: true, json: async () => JSON.parse(readFileSync(`public/${url}`, 'utf8')) })) as unknown as typeof fetch;
   try { for (const k of net.chunks) await terrain.load(k); } finally { globalThis.fetch = real; }
@@ -115,18 +114,18 @@ export async function town(folder: 'map' | 'old' = 'map'): Promise<{ net: Networ
   const works = (name: string, to: Works, inner?: Mesher): void => { for (const m of [to.stone, to.road, to.steel, inner]) { const part = m?.part(); if (part) fixtures.push({ name, part, x0: to.x0, z0: to.z0 }); } };
   for (const d of DECKS) { const q = d.stations[0], to = new Works(Math.round(q.x), Math.round(q.z)); drawDeck(to, d, drawn, tracksUnder(net.edges, d.box)); works(`the bridge ${d.plan.name}`, to); }
   for (const s of SITES) for (const c of s.cuts) { const q = c.deck.stations[0], to = new Works(Math.round(q.x), Math.round(q.z)), inner = new Mesher(to.x0, to.z0); drawCut(to, inner, c); works(`the cutting ${c.plan.name}`, to, inner); }
-  for (const p of PORTALS) { const to = new Works(Math.round(p.x), Math.round(p.z)); drawMouth(to, p); works('a portal', to); }
   for (const s of (new MetroStructures(net) as unknown as { sites: { x: number; z: number; r: number; draw(to: Works, ground: typeof height, inner: Mesher): void }[] }).sites) { const to = new Works(Math.round(s.x), Math.round(s.z)), inner = new Mesher(to.x0, to.z0); s.draw(to, drawn, inner); works('a structure of the metro', to, inner); }
-  const mouths = mouthsOf(net.mouths), props = new Map<string, (Part | undefined)[]>();
-  const tubes = (key: string): (Part | undefined)[] => { if (!props.has(key)) { const [i, j] = key.split('_').map(Number); const own = { ...near, drawn: drawnFor(terrain, terrain.cells.get(key)! as Cell) }; props.set(key, tracks.runs.has(key) ? [tracks.build(key, i * size, j * size, own).props, tracks.earth([key], i * size, j * size, own)] : []); } return props.get(key)!; };
+  /* as the chunk worker sees it */ const fine = (x: number, z: number): number => { const c = terrain.cells.get(`${Math.floor(x / size)}_${Math.floor(z / size)}`); return c ? drawnFor(terrain, c as Cell)(x, z) : drawn(x, z); }, place: Place = { height: fine, street: (x, z) => local(x, z).road(x, z, -1), edge: (x, z) => local(x, z).road(x, z, 0.3), ahead: (x, z, from) => local(x, z).ahead(x, z, from, 0.3), taken: (x, z) => tracks.distance(x, z) < 4, house: (x, z) => near.building(x, z) && !near.building(x, z, 9), stands: near.building, rail: (x, z) => { const c = terrain.cells.get(`${Math.floor(x / size)}_${Math.floor(z / size)}`); return !!c && onRails(plainOf(c.data, c.i * size, c.j * size).tracks, x, z); } };
+  const mouths = fronts([...mouthsOf(net.mouths), ...townMouths()], fine), props = new Map<string, (Part | undefined)[]>();
+  const tubes = (key: string): (Part | undefined)[] => { if (!props.has(key)) { const [i, j] = key.split('_').map(Number); const own = { ...near, drawn: drawnFor(terrain, terrain.cells.get(key)! as Cell) }; props.set(key, tracks.runs.has(key) ? [tracks.build(key, i * size, j * size, own).props, tracks.earth(key, i * size, j * size, own)] : []); } return props.get(key)!; };
 
   const pile = (key: string): { pile: Pile; cut: (x: number, z: number) => boolean } => {
     const cell = terrain.cells.get(key)! as Cell, x0 = cell.i * size, z0 = cell.j * size, M = 6, pile = new Pile([x0 - M, z0 - M, x0 + size + M, z0 + size + M]);
     pile.put('the ground', patch(terrain, cell, x0, z0, size), x0, z0);
     pile.put('a sidewalk', mesh(sidewalks(key, { ...fixed, size, cells: terrain.cells, tracks, density: scenery.mass50(cell), height: drawn }).strips, x0, z0, drawn), x0, z0);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const part of tubes(`${cell.i + a}_${cell.j + b}`)) pile.put(TUBE, part, x0 + a * size, z0 + b * size);
-    const front = new Mesher(x0, z0), busy = scenery.town(cell);
-    for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) portal(front, m, { height: drawn, street: (x, z) => local(x, z).road(x, z, -1), taken: (x, z) => near.building(x, z) || tracks.distance(x, z) < 4, town: busy });
+    const front = new Mesher(x0, z0);
+    for (const m of mouths) if (Math.floor(m.x / size) === cell.i && Math.floor(m.z / size) === cell.j) portal(front, m, place);
     pile.put('a portal', front.part(), x0, z0);
     for (const f of fixtures) { const [x, , z, r] = f.part.sphere, px = f.x0 + x, pz = f.z0 + z; if (px + r > x0 - M && px - r < x0 + size + M && pz + r > z0 - M && pz - r < z0 + size + M) pile.put(f.name, f.part, f.x0, f.z0); }
     const edges: number[] = [], { holes, kept } = cutAway(tracks, key, height, near.road, drawnFor(terrain, cell), edges), boxed = holes.map((p) => { const xs = p.filter((_, i) => i % 2 === 0), zs = p.filter((_, i) => i % 2 === 1); return { p, b: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] }; }).filter(({ b }) => b[2] > x0 && b[0] < x0 + size && b[3] > z0 && b[1] < z0 + size);
@@ -204,7 +203,8 @@ export async function town(folder: 'map' | 'old' = 'map'): Promise<{ net: Networ
     return out;
   };
   const ground = (key: string): Part => { const c = terrain.cells.get(key)! as Cell; return patch(terrain, c, c.i * size, c.j * size, size); };
-  return { net, ground, survey, pile, height, drawn, map: (x, z) => terrain.drawn(x, z) };
+  const earth = (key: string): Part | undefined => { const c = terrain.cells.get(key)! as Cell; return tracks.earth(key, c.i * size, c.j * size, { ...near, drawn: drawnFor(terrain, c) }); };
+  return { net, mouths, place, ground, earth, survey, pile, height, drawn, map: (x, z) => terrain.drawn(x, z) };
 }
 
 /** Faults close to each other as one place, the worst first. */

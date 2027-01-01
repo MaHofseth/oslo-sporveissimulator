@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Footways } from './street/ledge';
 import type { Weather } from '../sim/tram';
 import type { Stands } from '../ride/stands';
+import type { Roof } from './roofs';
 import type { Footing } from './sidewalks/walks';
 import type { Nooks } from '../shade/nooks';
 
@@ -37,6 +38,8 @@ export interface ChunkResult {
   ground: Part; texture: ImageBitmap;
   /** Raised sidewalks, for standing on. */
   walks: Footing;
+  /** The earth over the mouths of streets' tunnels, for the same. */
+  roof?: Roof;
   parts: { mat: MaterialKey; part: Part; /** Walls that stop the van and people, besides those of the houses. */ solid?: 1; /** What of it can be knocked over: rows of knock/things.ts. Those of the `prop` part may have a picture in the `sign` part. */ things?: Float32Array }[];
   forests: Forest[];
   wires?: Part;

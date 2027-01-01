@@ -89,7 +89,7 @@ beforeAll(async () => {
   const near = { road: (x: number, z: number) => plan(x, z).road(x, z), building: (x: number, z: number, least = 0) => plan(x, z).building(x, z, least), height };
   for (const k of keys) if (tracks.runs.has(k)) {
     const [i, j] = k.split('_').map(Number), t = tracks.build(k, i * size, j * size, near);
-    for (const [name, p] of [[TUBE, t.props], [TUBE, tracks.earth([k], i * size, j * size, near)], ['a lamp', t.lights], ['a sign', t.signs]] as const) if (p) put(name, p.pos, p.idx, i * size, j * size, false, name === TUBE ? p.col : undefined);
+    for (const [name, p] of [[TUBE, t.props], [TUBE, tracks.earth(k, i * size, j * size, near)], ['a lamp', t.lights], ['a sign', t.signs]] as const) if (p) put(name, p.pos, p.idx, i * size, j * size, false, name === TUBE ? p.col : undefined);
   }
   for (const d of DRESSED) { const kit = rooms(0, 0); d.draw(net, kit); for (const m of MATERIALS) { const p = kit[m].part(); if (p) put(`the hall of ${d.station}`, p.pos, p.idx, 0, 0, true); } }
   for (const p of layout(net)) if (p.metro) for (const run of p.runs) for (let i = 0; i < run.length; i++) {

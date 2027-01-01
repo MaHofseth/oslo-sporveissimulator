@@ -29,6 +29,13 @@ describe('fronts of ordinary homes', () => {
     expect(kinds[1] / 400).toBeGreaterThan(0.06); expect(kinds[1] / 400).toBeLessThan(0.18); expect(kinds[2] / 400).toBeGreaterThan(0.05); expect(kinds[2] / 400).toBeLessThan(0.16);
     expect(print(draw([many[7]]))).toBe(print(draw([many[7]])));
   });
+  it('have no doorstep in the way of trains where a track runs close by the wall', () => {
+    const points = (rails?: (x: number, z: number) => number): number[][] => buildings([villa()], 0, 0, 500, () => 7, () => false, undefined, [villa()], [], (_x, z) => z < 6, rails).filter((p) => p.to).flatMap((p) => Array.from({ length: p.pos.length / 3 }, (_, i) => [...p.pos.slice(i * 3, i * 3 + 3)]));
+    const before = (l: number[][]): number => Math.min(...l.map((v) => v[2]));
+    expect(before(points())).toBeLessThan(9.2); // on the wall at z = 10, a metre out
+    expect(before(points((_x, z) => Math.abs(z - 8)))).toBeGreaterThan(9.6); // on another one
+  });
+
   it('have one door each, on a wall towards the street, with its step on the ground', () => {
     const height = (): number => 7, door = extra(villa(), height, (_x, z) => z < 6); expect(door.length).toBeGreaterThan(20); expect(door.length).toBeLessThan(70);
     for (const [x, , z] of door) { expect(z).toBeLessThan(10.001); expect(z).toBeGreaterThan(8.9); expect(x).toBeGreaterThan(10); expect(x).toBeLessThan(20); }

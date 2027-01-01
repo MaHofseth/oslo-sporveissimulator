@@ -44,6 +44,15 @@ export class Index2d {
     }
     return false;
   }
+  /** Whether a street here runs in front of a place, seen that way (dx, dz). Its own does not, which ends there or a few metres further on, the same way. */
+  ahead(x: number, z: number, from: { x: number; z: number; dx: number; dz: number }, margin = 0.2): boolean {
+    const l = this.roads.get(cell(x, z));
+    if (l) for (let i = 0; i < l.length; i += 6) {
+      const ux = l[i + 2] - l[i], uz = l[i + 3] - l[i + 1], t = Math.max(0, Math.min(1, ((x - l[i]) * ux + (z - l[i + 1]) * uz) / (ux * ux + uz * uz || 1))), px = l[i] + ux * t, pz = l[i + 1] + uz * t, far = (px - from.x) * from.dx + (pz - from.z) * from.dz, along = Math.abs(ux * from.dx + uz * from.dz) > 0.8 * Math.hypot(ux, uz);
+      if (far > (along ? OWN : 1) && Math.hypot(px - x, pz - z) < l[i + 4] + margin) return true;
+    }
+    return false;
+  }
 
   building(x: number, z: number, least = 0): boolean { return (this.houses.get(cell(x, z)) ?? []).some(({ p, h }) => h >= least && inside(x, z, p)); }
 }
@@ -68,6 +77,8 @@ export function inside(x: number, z: number, p: number[]): boolean {
   }
   return hit;
 }
+/** So far past a mouth its own street may end. */
+const OWN = 8;
 const SIZE = 20;
 const cell = (x: number, z: number) => Math.floor(x / SIZE) * 100003 + Math.floor(z / SIZE);
 function each(x0: number, z0: number, x1: number, z1: number, f: (k: number) => void): void {

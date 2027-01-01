@@ -72,7 +72,7 @@ export class Basin {
   private *build(terrain: Terrain): Generator<void> {
     const floors: Sheets = {};
     yield* pave(terrain, this.net, floors);
-    yield* edges(floors);
+    yield* edges(terrain, floors);
     for (const [kind, s] of Object.entries(floors)) {
       const m = new THREE.Mesh(s.geometry(), this.floors.get(kind as Paving));
       m.name = kind; m.receiveShadow = true; this.group.add(m); yield;

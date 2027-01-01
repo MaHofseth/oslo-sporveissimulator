@@ -90,7 +90,7 @@ const JOIN = 5, SHIFT = 5;
 /** How much above or below its surface something still counts as being on a deck. */
 export const REACH = 1.3;
 /** Roads that overlap closer together than this are one surface, of which the upper is seen. */
-const SEAM = 0.6;
+const SEAM = 0.6, /** And one for people that lies so near a road bridge's pavement is one with it. */ SAME = 0.2;
 
 export class Deck {
   readonly stations: Station[] = [];
@@ -179,11 +179,11 @@ export class Deck {
     const [p, x] = l[k - 1], [q, y] = l[k], t = q > p ? (s - p) / (q - p) : 1;
     return { at: x + (y - x) * t, up: PAVED * Math.min(1, a > 0 ? (s - a) / EASE : 1, b < this.length ? (b - s) / EASE : 1) };
   }
-  /** How much higher than the road it is at a place on it: on a raised pavement, unless another road carries on beside that. */
+  /** How much higher than the road it is at a place on it: on a raised pavement, unless another road carries on beside that. Where only people come in from the side (`openings`: stairs, a path) it goes on past them. */
   raised(s: number, side: number): number {
     for (const c of this.curbs) {
       if ((side < 0) !== (c.side === 0)) continue;
-      const k = this.kerb(c, s); if (k && Math.abs(side) >= Math.abs(k.at) && !this.gaps[c.side].some(([a, b]) => s > a && s < b)) { const h = this.half(s)[c.side]; return h - Math.abs(k.at) < NARROW ? 0 : k.up; }
+      const k = this.kerb(c, s); if (k && Math.abs(side) >= Math.abs(k.at) && (!this.gaps[c.side].some(([a, b]) => s > a && s < b) || this.plan.openings?.some(([on, a, b]) => on === c.side && s > a && s < b))) { const h = this.half(s)[c.side]; return h - Math.abs(k.at) < NARROW ? 0 : k.up; }
     }
     return 0;
   }
@@ -372,6 +372,10 @@ export function ceiling(x: number, z: number, y: number): number | undefined {
 }
 /** Whether a place lies on or under one of these, or so many metres beside it: grass and trees there would come up through its road. */
 export function decked(x: number, z: number, by: number): boolean { return here(x, z).some((d) => !!d.find(x, z, d.beam + by)); }
+/** Whether the road of a bridge lies at a place at about the height `y` of the land, so that what is laid on the land there would lie on that road. Not right at its ends, where a pavement on the land goes up to it. */
+export function roadOn(x: number, z: number, y: number): boolean { return here(x, z).some((d) => { const f = d.plan.foot ? undefined : d.find(x, z); return !!f && Math.abs(f.y - y) < SEAM && (d.closed || (f.s > 0.3 && f.s < d.length - 0.3)); }); }
+/** How high a road bridge lies at a place where one for people lies on it at about the same height `y`, as a cycleway over its pavement: that one is not to be seen there. */
+export function footing(x: number, z: number, y: number): number | undefined { let best: number | undefined; for (const d of here(x, z)) { const h = d.plan.foot ? undefined : d.surface(x, z, y); if (h !== undefined && Math.abs(h - y) < SAME && (best === undefined || h > best)) best = h; } return best; }
 /** Whether a piece of street on the map runs along one of these, and so is not to be painted on the ground. */
 export function carried(ax: number, az: number, bx: number, bz: number, foot = false): boolean {
   const l = Math.hypot(bx - ax, bz - az) || 1;

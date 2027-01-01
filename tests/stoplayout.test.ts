@@ -7,6 +7,7 @@ import { patch } from '../src/world/ground';
 import { bottom, charting, digging, land, roadbed } from '../src/world/land';
 import { Cutting } from '../src/world/metro/cutting';
 import { layout, type Platform, type Section } from '../src/world/stops/layout';
+import { flights } from '../src/world/stops/station';
 import { pave } from '../src/world/street/bed';
 import { Terrain } from '../src/world/terrain';
 import { streetsOf } from '../src/world/plain';
@@ -68,6 +69,24 @@ describe('the stops in the open', () => {
 
   it('have a way up from the street at every station', () => {
     expect(open.filter((p) => p.metro && !p.site.own && !p.twin && !p.ways?.length).map(name)).toEqual([]);
+  });
+
+  it('have no way up where trains pass, beside a track or hanging over one', () => {
+    const low: string[] = [], pieces = new Map<string, number[][]>(), square = (v: number): number => Math.floor(v / 20); let seen = 0;
+    for (const e of net.edges) for (let i = 2; !e.old && i < e.p.length; i += 2) {
+      const g = [e.p[i - 2], e.p[i - 1], e.p[i], e.p[i + 1], e.y[i / 2]], n = Math.ceil(Math.hypot(g[2] - g[0], g[3] - g[1]) / 10) + 1, of = new Set<string>();
+      for (let t = 0; t <= n; t++) for (const a of [-2, 0, 2]) for (const b of [-2, 0, 2]) of.add(`${square(g[0] + ((g[2] - g[0]) * t) / n + a)}_${square(g[1] + ((g[3] - g[1]) * t) / n + b)}`);
+      for (const k of of) { const l = pieces.get(k); if (l) l.push(g); else pieces.set(k, [g]); }
+    }
+    for (const p of open) for (const f of flights(p)) for (let k = 0; k <= 10; k++) for (const side of [0, 1]) {
+      const t = k / 10, [x, z] = [0, 1].map((c) => f.foot[side][c] + (f.head[side][c] - f.foot[side][c]) * t), y = f.y0 + (f.y1 - f.y0) * t; seen++;
+      for (const [ax, az, bx, bz, rail] of pieces.get(`${square(x)}_${square(z)}`) ?? []) {
+        const ux = bx - ax, uz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1)));
+        if (Math.hypot(ax + ux * u - x, az + uz * u - z) < 1.5 && y > rail - 0.15 && y < rail + 4) low.push(`${name(p)} at ${x.toFixed(0)},${z.toFixed(0)}, ${(y - rail).toFixed(1)} m over the rails`);
+      }
+    }
+    expect(seen).toBeGreaterThan(1000);
+    expect(low).toEqual([]);
   });
 
   it('have ground without cracks where a platform lies on a place\'s own land', () => {

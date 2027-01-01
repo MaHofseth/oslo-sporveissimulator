@@ -102,7 +102,7 @@ export class Painter {
   /** The edges of the streets that end over a tunnel (street/brink.ts). */
   readonly edges: Edges = [];
 
-  constructor(private readonly cell: Cell, tracks: Tracks, private readonly density: Float32Array, onRoad: (x: number, z: number) => boolean, height: (x: number, z: number) => number, laid?: Laid, /** Rings of high grass beside the rails (verge.ts), the widest first. */ banks: readonly number[][][] = [], /** Where streets lie, as Tracks asks for them. */ road?: Parameters<Tracks['holes']>[2], /** The ground as it is drawn (drawnFor). */ drawn = height, /** Where earth lies over its tunnels (mound.ts), and over those of its streets. */ earth: { tubes: number[][]; streets: number[][] } = { tubes: [], streets: [] }) {
+  constructor(private readonly cell: Cell, tracks: Tracks, private readonly density: Float32Array, onRoad: (x: number, z: number) => boolean, height: (x: number, z: number) => number, laid?: Laid, /** Rings of high grass beside the rails (verge.ts), the widest first. */ banks: readonly number[][][] = [], /** Where streets lie, as Tracks asks for them. */ road?: Parameters<Tracks['holes']>[2], /** The ground as it is drawn (drawnFor). */ drawn = height, /** Where earth lies over its tunnels (mound.ts), and where its streets end under some (mouths.ts). */ earth: { tubes: number[][]; streets: number[][]; /** Where no tree stands because of them. */ bare?: (x: number, z: number) => boolean } = { tubes: [], streets: [] }) {
     const { data } = cell;
     this.size = tracks.net.chunkSize;
     // Round Pipervika the sea has its exact edge, and the 10 m grid must not stick out of it as a bank: see areas/vestbanen/quay.ts.
@@ -124,11 +124,12 @@ export class Painter {
     const color = { w: 'water', g: 'green', f: 'wood', s: 'sand', p: 'plaza', a: 'field', m: 'rough', e: 'putt' } as const;
     for (const a of data.areas) if (a.t === 'w' && touches(river(), toPath([a.p], true).box)) this.water([a.p, ...a.o]); else if (a.t !== 'p') fill([a.p, ...a.o], a.t === 'w' && shore(a.p) ? 'rough' : color[a.t]);
     const parks = data.areas.filter((a) => a.t === 'g' || a.t === 'f');
-    this.leaves(canopyOf(data, cell.i * this.size, cell.j * this.size, this.size).trees, (x, z) => inside(x, z, CENTRE) && !parks.some((a) => inside(x, z, a.p)));
+    const { trees } = canopyOf(data, cell.i * this.size, cell.j * this.size, this.size); this.leaves(earth.bare ? Array.from({ length: trees.length / 4 }, (_, i) => trees.slice(i * 4, i * 4 + 4)).filter(([x, z]) => !earth.bare!(x, z)).flatMap((t) => [...t]) : trees, (x, z) => inside(x, z, CENTRE) && !parks.some((a) => inside(x, z, a.p)));
     for (const rings of banks) this.shapes.push({ ...toPath(rings, true), draw: (c, q, pal) => { c.globalAlpha = 0.42; c.fillStyle = pal.rough; c.fill(q); c.globalAlpha = 1; } });
     for (const { w, p } of data.streams ?? []) { stroke(p, 'wood', w + 2.4); stroke(p, 'water', w); }
     if (data.canopy) for (const b of data.buildings) this.garden(b, data.roads);
     for (const p of far.tracks) this.railway(p);
+    const before = this.shapes.length; // all but streets and paths
     this.plain(far, stroke, !!laid && !!data.kinds, laid?.paths);
     // What runs over a bridge is drawn with it, and not down here: see decks.ts.
     const low = (t: 'f' | 'r') => data.roads.flatMap((r) => (r.t === t ? (laid?.paths.get(r.p) ?? [r.p]).flatMap((q) => grounded(q, t === 'f')).flatMap(unsunk).map((p) => ({ p, t: r.t, k: r.k, w: r.w, cap: (p === r.p ? 'round' : 'butt') as CanvasLineCap })) : [])), streets = low('r');
@@ -157,8 +158,8 @@ export class Painter {
       if (k > 1) stroke(on > 0 ? e.p.slice(0, k * 2) : e.p.slice((n - k) * 2), 'plate', 1.9, [], 'butt');
     });
     if (laid) this.sidewalks(laid);
-    // Over the mouth of a street's tunnel lies grass, and not the round end of that street.
-    for (const p of earth.streets) this.shapes.push({ ...toPath([p], true), draw: (c, q, pal) => { c.save(); c.clip(q); this.land(c, pal); c.restore(); } });
+    // Over the mouth of a street's tunnel lies what the land is beside it, and not the round end of that street.
+    const under = this.shapes.slice(0, before); for (const p of earth.streets) { const { box } = toPath([p], true); this.shapes.push({ ...toPath([p], true), draw: (c, q, pal) => { c.save(); c.clip(q); this.land(c, pal); for (const s of under) if (touches(s, box)) s.draw(c, s.path, pal); c.restore(); } }); }
   }
 
   /** Water of the map but for the modelled Akerselva, whose own water lies below its banks: painted here, the map's wider outline shows blue on them. */
